@@ -1,0 +1,25 @@
+import * as Joi from 'joi';
+import { ENodeEnv } from '@common/enums/node-env.enum';
+
+export const configValidationSchema = Joi.object({
+  app: Joi.object({
+    port: Joi.number().required(),
+    name: Joi.string().required(),
+    env: Joi.string()
+      .valid(...Object.values(ENodeEnv))
+      .required(),
+    logging: Joi.boolean().default(true).optional(),
+  }).required(),
+  seqLogger: Joi.object({
+    apiKey: Joi.string().required(),
+    serverUrl: Joi.string().required(),
+  }),
+  database: Joi.object({
+    name: Joi.string().required(),
+    username: Joi.string().required(),
+    password: Joi.string().required(),
+    host: Joi.string().required(),
+    port: Joi.number().required(),
+    logging: Joi.boolean().required(),
+  }).required(),
+});
