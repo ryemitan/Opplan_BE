@@ -1,0 +1,30 @@
+services:
+  db:
+    image: mongo:latest
+    ports:
+      - "27017:27017"
+    restart: always
+    volumes:
+      - mongo-data:/data/db
+    environment:
+      MONGODB_DATABASE: "operation_plan_db"
+
+  api:
+    container_name: "operation_plan_api"
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ".:/app"
+      - "/app/node_modules"
+    ports:
+      - "3000:3000"
+    #    env_file: "docker.env"
+    restart: always
+    depends_on:
+      - db
+    environment:
+      MONGO_URI: mongodb://db:27017/operation_plan
+
+volumes:
+  mongo-data:
