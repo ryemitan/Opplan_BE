@@ -1,10 +1,14 @@
+import { ICreateUserRequest } from '@modules/user/interfaces/user.interface';
+import { UserRepository } from '@modules/user/user.repository';
 import { Injectable } from '@nestjs/common';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { User } from './schemas/user.schema';
 
 @Injectable()
 export class UserService {
   constructor(
+    private readonly userRepository: UserRepository,
     private readonly config: AppConfigService,
     private readonly logger: AppLogger,
   ) {}
@@ -12,5 +16,13 @@ export class UserService {
   hello(): string {
     this.logger.error('NEW_LOG', { data: 'Hello' });
     return `Hello World! port: ${this.config.appEnv}`;
+  }
+
+  async create(createUserDto: ICreateUserRequest): Promise<User> {
+    return this.userRepository.create(createUserDto);
+  }
+
+  async findAll(): Promise<User[]> {
+    return this.userRepository.findAll();
   }
 }

@@ -1,15 +1,24 @@
-import { EPermissionAction } from '@common/enums/permission-action.enum';
-import { checkPermission } from '@common/decorators/permission.decorator';
+import { CreateUserDto } from '@modules/user/dto/user.dto';
+import { User } from '@modules/user/interfaces/user.interface';
+import { Body, Controller, Get, Post } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
-import { Controller, Get } from '@nestjs/common';
 
 @Controller('user')
 export class UserController {
   constructor(protected readonly usersService: UserService) {}
 
   @Get('/hello')
-  @checkPermission(EPermissionAction.UPDATE, 'Document')
   hello(): string {
     return this.usersService.hello();
+  }
+
+  @Post()
+  create(@Body() createUserDto: CreateUserDto) {
+    return this.usersService.create(createUserDto);
+  }
+
+  @Get('/')
+  findAllUsers(): Promise<User[]> {
+    return this.usersService.findAll();
   }
 }
