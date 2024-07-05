@@ -10,7 +10,7 @@
     "serverUrl": "http://localhost:5341"
   },
   "database": {
-    "name": "document_builder_db",
+    "name": "operation_plan_db",
     "host": "db",
     "port": 27017
   }
