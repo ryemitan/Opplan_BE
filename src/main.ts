@@ -6,6 +6,8 @@ import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { ValidationPipe } from '@nestjs/common';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { duplicateErrors } from '@common/validation/validate-errors';
+import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error.vocabulary';
 
 (async () => {
   const app = await NestFactory.create(AppModule, {
@@ -45,5 +47,12 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
   }
 
   app.useLogger(logger);
+
+  if (duplicateErrors.length > 0) {
+    throw new Error(
+      `${SYSTEM_ERROR_VOCABULARY.DUPLICATE_ERROR_CODE.message} ${JSON.stringify(duplicateErrors)}`,
+    );
+  }
+
   await app.listen(configService.get('app.port'));
 })();
