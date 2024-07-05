@@ -10,11 +10,8 @@
     "serverUrl": "http://localhost:5341"
   },
   "database": {
-    "name": "postgres",
-    "username": "user",
-    "password": "password",
-    "host": "localhost",
-    "port": 6432,
-    "logging": false
+    "name": "document_builder_db",
+    "host": "db",
+    "port": 27017
   }
 }

@@ -16,10 +16,7 @@ export const configValidationSchema = Joi.object({
   }),
   database: Joi.object({
     name: Joi.string().required(),
-    username: Joi.string().required(),
-    password: Joi.string().required(),
     host: Joi.string().required(),
     port: Joi.number().required(),
-    logging: Joi.boolean().required(),
   }).required(),
 });
