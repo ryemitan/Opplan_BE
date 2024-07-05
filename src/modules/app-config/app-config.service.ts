@@ -20,4 +20,12 @@ export class AppConfigService {
   get seqServerUrl(): string {
     return this.configService.get<string>('seqLogger.serverUrl');
   }
+
+  get mongoConnectionUrl(): string {
+    const name = this.configService.get<string>('database.name');
+    const port = this.configService.get<string>('database.port');
+    const host = this.configService.get<string>('database.host');
+
+    return `mongodb://${host}:${port}/${name}`;
+  }
 }
