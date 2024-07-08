@@ -1,4 +1,4 @@
-import { AbstractRepository } from '@modules/app-database/repositories/abstract.repository';
+import { AbstractRepository } from '@common/helpers/abstract.repository';
 import { User } from '@modules/user/schemas/user.schema';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
