@@ -3,7 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from '@modules/app.module';
 import { ConfigService } from '@nestjs/config';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
-import { ValidationPipe } from '@nestjs/common';
+import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { duplicateErrors } from '@common/validation/validate-errors';
@@ -13,6 +13,8 @@ import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
   });
+
+  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
 
   app.useGlobalPipes(
     new ValidationPipe({
