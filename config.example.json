@@ -13,5 +13,10 @@
     "name": "operation_plan_db",
     "host": "db",
     "port": 27017
+  },
+  "okta": {
+    "issuer": "abc",
+    "clientId": "abc",
+    "audience": "abc"
   }
 }

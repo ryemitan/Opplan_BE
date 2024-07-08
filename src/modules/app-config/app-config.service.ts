@@ -28,4 +28,16 @@ export class AppConfigService {
 
     return `mongodb://${host}:${port}/${name}`;
   }
+
+  get oktaIssuer(): string {
+    return this.configService.get<string>('okta.issuer');
+  }
+
+  get oktaClientId(): string {
+    return this.configService.get<string>('okta.clientId');
+  }
+
+  get oktaAudience(): string {
+    return this.configService.get<string>('okta.audience');
+  }
 }
