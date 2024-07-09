@@ -1,3 +1,4 @@
+import { IPostgresConfig } from '@common/interfaces/postgres-config.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -22,10 +23,21 @@ export class AppConfigService {
   }
 
   get mongoConnectionUrl(): string {
-    const name = this.configService.get<string>('database.name');
-    const port = this.configService.get<string>('database.port');
-    const host = this.configService.get<string>('database.host');
+    const name = this.configService.get<string>('mongoDatabase.name');
+    const port = this.configService.get<string>('mongoDatabase.port');
+    const host = this.configService.get<string>('mongoDatabase.host');
 
     return `mongodb://${host}:${port}/${name}`;
+  }
+
+  get postgresConfig(): IPostgresConfig {
+    return {
+      host: this.configService.get<string>('postgresDatabase.host'),
+      port: this.configService.get<number>('postgresDatabase.port'),
+      username: this.configService.get<string>('postgresDatabase.username'),
+      password: this.configService.get<string>('postgresDatabase.password'),
+      database: this.configService.get<string>('postgresDatabase.name'),
+      logging: this.configService.get<boolean>('postgresDatabase.logging'),
+    };
   }
 }

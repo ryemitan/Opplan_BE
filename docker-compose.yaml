@@ -1,5 +1,5 @@
 services:
-  db:
+  mongo_db:
     image: mongo:latest
     ports:
       - "27017:27017"
@@ -8,6 +8,16 @@ services:
       - mongo-data:/data/db
     environment:
       MONGODB_DATABASE: "operation_plan_db"
+
+  postgres_db:
+    restart: always
+    image: postgis/postgis:12-3.2
+    environment:
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_USER=user
+      - POSTGRES_DB=postgres
+    ports:
+      - '6432:5432'
 
   api:
     container_name: "operation_plan_api"
@@ -22,7 +32,8 @@ services:
     #    env_file: "docker.env"
     restart: always
     depends_on:
-      - db
+      - mongo_db
+      - postgres_db
     environment:
       MONGO_URI: mongodb://db:27017/operation_plan
 
