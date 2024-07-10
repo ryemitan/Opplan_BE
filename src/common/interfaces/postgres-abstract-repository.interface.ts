@@ -8,10 +8,7 @@ import {
 export interface IPostgresAbstractRepository<T extends Model> {
   create(item: CreationAttributes<T>): Promise<T>;
   findAll(): Promise<T[]>;
-  findOne(id: string): Promise<T>;
-  update(
-    values: Partial<T>,
-    options: UpdateOptions,
-  ): Promise<[affectedCount: number]>;
+  findOne(id: string | number): Promise<T | null>;
+  update(values: Partial<T>, options: UpdateOptions): Promise<T | null>;
   delete(options: DestroyOptions<T>): Promise<number>;
 }

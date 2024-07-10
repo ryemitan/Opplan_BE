@@ -9,26 +9,33 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
 {
   protected constructor(private readonly model: ModelCtor<T>) {}
 
-  create(item: any): Promise<T> {
+  async create(item: any): Promise<T> {
     return this.model.create(item);
   }
 
-  findAll(): Promise<T[]> {
+  async findAll(): Promise<T[]> {
     return this.model.findAll();
   }
 
-  findOne(id: string): Promise<T> {
+  async findOne(id: string | number): Promise<T | null> {
     return this.model.findByPk(id);
   }
 
-  update(
+  async update(
     values: Partial<T>,
     options: UpdateOptions<T>,
-  ): Promise<[affectedCount: number]> {
-    return this.model.update(values, options);
+  ): Promise<T | null> {
+    const result = await this.model.update(values, {
+      ...options,
+      returning: true,
+    });
+    if (result.length && result[0] > 0 && result[1].length) {
+      return result[1][0].toJSON();
+    }
+    return null;
   }
 
-  delete(options: DestroyOptions<T>): Promise<number> {
+  async delete(options: DestroyOptions<T>): Promise<number> {
     return this.model.destroy(options);
   }
 }
