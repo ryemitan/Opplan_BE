@@ -1,12 +1,11 @@
-import { AbstractRepository } from '@common/helpers/abstract.repository';
-import { User } from '@modules/user/schemas/user.schema';
+import { User } from '@common/database/models/user.model';
+import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { InjectModel } from '@nestjs/sequelize';
 
 @Injectable()
-export class UserRepository extends AbstractRepository<User> {
-  constructor(@InjectModel(User.name) userModel: Model<User>) {
+export class UserRepository extends PostgresAbstractRepository<User> {
+  constructor(@InjectModel(User) userModel: typeof User) {
     super(userModel);
   }
 }

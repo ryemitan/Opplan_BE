@@ -1,9 +1,9 @@
+import { User } from '@common/database/models/user.model';
 import { ICreateUserRequest } from '@modules/user/interfaces/user.interface';
 import { UserRepository } from '@modules/user/user.repository';
 import { Injectable } from '@nestjs/common';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
-import { User } from './schemas/user.schema';
 
 @Injectable()
 export class UserService {

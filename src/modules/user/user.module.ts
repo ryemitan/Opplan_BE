@@ -1,14 +1,12 @@
+import { User } from '@common/database/models/user.model';
 import { Module } from '@nestjs/common';
 import { UserController } from '@modules/user/user.controller';
 import { UserService } from '@modules/user/user.service';
-import { MongooseModule } from '@nestjs/mongoose';
-import { User, UserSchema } from '@modules/user/schemas/user.schema';
 import { UserRepository } from '@modules/user/user.repository';
+import { SequelizeModule } from '@nestjs/sequelize';
 
 @Module({
-  imports: [
-    MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
-  ],
+  imports: [SequelizeModule.forFeature([User])],
   providers: [UserService, UserRepository],
   controllers: [UserController],
 })

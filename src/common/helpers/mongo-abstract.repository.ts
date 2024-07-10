@@ -1,8 +1,8 @@
 import { Model } from 'mongoose';
 import { InjectModel } from '@nestjs/mongoose';
-import { IAbstractRepository } from '@common/interfaces/abstract.repository.interface';
+import { IMongoAbstractRepository } from '@common/interfaces/mongo-abstract-repository.interface';
 
-export class AbstractRepository<T> implements IAbstractRepository<T> {
+export class MongoAbstractRepository<T> implements IMongoAbstractRepository<T> {
   constructor(@InjectModel('MODEL') private readonly model: Model<T>) {}
 
   async create(item: Partial<T>): Promise<any> {
