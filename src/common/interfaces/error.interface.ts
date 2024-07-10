@@ -27,3 +27,7 @@ export interface IContentErrorVocabularyInterface {
   INVALID_FILE_TYPE: ErrorDetail;
   DUPLICATE_EMAIL_IN_USERS_CSV: ErrorDetail;
 }
+
+export interface IUserErrorVocabularyInterface {
+  USER_NOT_FOUND: ErrorDetail;
+}

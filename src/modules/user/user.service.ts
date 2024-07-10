@@ -1,5 +1,9 @@
 import { User } from '@common/database/models/user.model';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { parse } from 'csv-parse/sync';
 import {
   IAddUsersFromFileResponse,
@@ -10,6 +14,7 @@ import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { hasDuplicateEmails } from '@common/helpers/csv-validation';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
+import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
 
 @Injectable()
 export class UserService {
@@ -36,6 +41,10 @@ export class UserService {
 
   async findAllByEmails(emails: string[]): Promise<User[]> {
     return this.userRepository.findAllByEmails(emails);
+  }
+
+  async findAllByIds(ids: number[]): Promise<User[]> {
+    return this.userRepository.findAllByIds(ids);
   }
 
   async processFile(
@@ -78,5 +87,15 @@ export class UserService {
       duplicateEmails: [],
       usersAdded: records.length,
     };
+  }
+
+  async findById(id: number, throwError = false): Promise<User> {
+    const user = await this.userRepository.findOne(id);
+
+    if (!user && throwError) {
+      throw new NotFoundException(USER_ERROR_VOCABULARY.USER_NOT_FOUND);
+    }
+
+    return user;
   }
 }
