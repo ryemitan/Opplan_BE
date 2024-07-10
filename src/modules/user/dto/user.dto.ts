@@ -11,7 +11,7 @@ import {
 export class CreateUserDto {
   @ApiProperty({
     example: 'John',
-    description: 'user firstname',
+    description: 'user first name',
     required: true,
   })
   @IsNotEmpty()

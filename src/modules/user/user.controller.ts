@@ -1,7 +1,31 @@
 import { User } from '@common/database/models/user.model';
 import { CreateUserDto } from '@modules/user/dto/user.dto';
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
+} from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiResponse,
+} from '@nestjs/swagger';
+import { memoryStorage } from 'multer';
+import { validateCsvData } from '@common/helpers/csv-validation';
+import { TEN_MEGA_BYTES_IN_BYTES } from '@common/constanst/constants';
+import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
+import { IAddUsersFromFileResponse } from '@modules/user/interfaces/user.interface';
+import {
+  invalidFileTypeResponse,
+  uploadUsersFromCSVResponse,
+} from '@common/response-samples/user.response';
 
 @Controller('user')
 export class UserController {
@@ -20,5 +44,46 @@ export class UserController {
   @Get('/')
   findAllUsers(): Promise<User[]> {
     return this.usersService.findAll();
+  }
+
+  @ApiOperation({ summary: 'Add users from CSV file' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiResponse(uploadUsersFromCSVResponse)
+  @ApiResponse(invalidFileTypeResponse)
+  @Post('upload')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { files: 1, fileSize: TEN_MEGA_BYTES_IN_BYTES },
+      fileFilter: (req, file, cb) => {
+        const allowedMimeTypes = ['text/csv'];
+        if (!allowedMimeTypes.includes(file.mimetype)) {
+          cb(
+            new BadRequestException(CONTENT_ERROR_VOCABULARY.INVALID_FILE_TYPE),
+            false,
+          );
+        } else if (file?.size > TEN_MEGA_BYTES_IN_BYTES) {
+          cb(
+            new BadRequestException(
+              CONTENT_ERROR_VOCABULARY.MAX_FILE_SIZE_REACHED,
+            ),
+            false,
+          );
+        }
+        cb(null, true);
+      },
+    }),
+  )
+  async uploadCsvFile(
+    @UploadedFile() file: Express.Multer.File,
+  ): Promise<IAddUsersFromFileResponse> {
+    await validateCsvData(file, CreateUserDto);
+    return this.usersService.processFile(file);
   }
 }

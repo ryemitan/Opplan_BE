@@ -4,3 +4,9 @@ export interface ICreateUserRequest {
   email: string;
   isActive: boolean;
 }
+
+export interface IAddUsersFromFileResponse {
+  success: boolean;
+  duplicateEmails: string[];
+  usersAdded: number;
+}
