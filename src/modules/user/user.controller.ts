@@ -1,5 +1,5 @@
+import { User } from '@common/database/models/user.model';
 import { CreateUserDto } from '@modules/user/dto/user.dto';
-import { User } from '@modules/user/interfaces/user.interface';
 import { Body, Controller, Get, Post } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 
