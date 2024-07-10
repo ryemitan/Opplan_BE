@@ -20,3 +20,10 @@ export interface ICommonErrorVocabularyInterface {
 export interface ISystemErrorVocabularyInterface {
   DUPLICATE_ERROR_CODE: ErrorDetail;
 }
+
+export interface IContentErrorVocabularyInterface {
+  EMPTY_FILE_PROVIDED: ErrorDetail;
+  MAX_FILE_SIZE_REACHED: ErrorDetail;
+  INVALID_FILE_TYPE: ErrorDetail;
+  DUPLICATE_EMAIL_IN_USERS_CSV: ErrorDetail;
+}
