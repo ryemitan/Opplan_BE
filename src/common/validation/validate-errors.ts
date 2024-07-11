@@ -2,11 +2,14 @@ import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error
 import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error.vocabulary';
 import { ICommonErrorInterface } from '@common/interfaces/error.interface';
 import { validateUniqueApiErrorCodesAcrossFiles } from '@common/helpers/error-code.validation';
+import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 
-const errorFiles: ICommonErrorInterface[] = [
+const errorFiles = [
   COMMON_ERROR_VOCABULARY,
   SYSTEM_ERROR_VOCABULARY,
+  CONTENT_ERROR_VOCABULARY,
 ];
 
-export const duplicateErrors =
-  validateUniqueApiErrorCodesAcrossFiles(errorFiles);
+export const duplicateErrors = validateUniqueApiErrorCodesAcrossFiles(
+  errorFiles as unknown as ICommonErrorInterface[],
+);

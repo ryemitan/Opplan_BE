@@ -1,11 +1,12 @@
-import { Document } from 'mongoose';
-
-export interface User extends Document {
-  readonly name: string;
-  readonly email: string;
+export interface ICreateUserRequest {
+  firstName: string;
+  lastName: string;
+  email: string;
+  isActive: boolean;
 }
 
-export interface ICreateUserRequest {
-  name: string;
-  email: string;
+export interface IAddUsersFromFileResponse {
+  success: boolean;
+  duplicateEmails: string[];
+  usersAdded: number;
 }

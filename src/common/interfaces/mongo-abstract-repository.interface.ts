@@ -1,4 +1,4 @@
-export interface IAbstractRepository<T> {
+export interface IMongoAbstractRepository<T> {
   create(item: T): Promise<T>;
   findAll(): Promise<T[]>;
   findOne(id: string): Promise<T>;

@@ -9,10 +9,18 @@
     "apiKey": "your_api_key",
     "serverUrl": "http://localhost:5341"
   },
-  "database": {
+  "mongoDatabase": {
     "name": "operation_plan_db",
-    "host": "db",
+    "host": "mongo_db",
     "port": 27017
+  },
+  "postgresDatabase": {
+    "name": "postgres",
+    "username": "user",
+    "password": "password",
+    "host": "postgres_db",
+    "port": 6432,
+    "logging": false
   },
   "okta": {
     "issuer": "abc",

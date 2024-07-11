@@ -1,9 +1,15 @@
-import { ICreateUserRequest } from '@modules/user/interfaces/user.interface';
+import { User } from '@common/database/models/user.model';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { parse } from 'csv-parse/sync';
+import {
+  IAddUsersFromFileResponse,
+  ICreateUserRequest,
+} from '@modules/user/interfaces/user.interface';
 import { UserRepository } from '@modules/user/user.repository';
-import { Injectable } from '@nestjs/common';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
-import { User } from './schemas/user.schema';
+import { hasDuplicateEmails } from '@common/helpers/csv-validation';
+import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 
 @Injectable()
 export class UserService {
@@ -18,11 +24,59 @@ export class UserService {
     return `Hello World! port: ${this.config.appEnv}`;
   }
 
-  async create(createUserDto: ICreateUserRequest): Promise<User> {
+  async create(
+    createUserDto: ICreateUserRequest | ICreateUserRequest[],
+  ): Promise<User> {
     return this.userRepository.create(createUserDto);
   }
 
   async findAll(): Promise<User[]> {
     return this.userRepository.findAll();
+  }
+
+  async findAllByEmails(emails: string[]): Promise<User[]> {
+    return this.userRepository.findAllByEmails(emails);
+  }
+
+  async processFile(
+    file: Express.Multer.File,
+  ): Promise<IAddUsersFromFileResponse> {
+    const records = parse(file.buffer, {
+      columns: true,
+      skip_empty_lines: true,
+    });
+
+    const emailsFormFile = records.map(
+      (record: ICreateUserRequest) => record.email,
+    );
+    const duplicatesInCsv = hasDuplicateEmails(emailsFormFile);
+
+    if (duplicatesInCsv) {
+      throw new BadRequestException(
+        CONTENT_ERROR_VOCABULARY.DUPLICATE_EMAIL_IN_USERS_CSV,
+      );
+    }
+
+    const existUsers = await this.findAllByEmails(emailsFormFile);
+
+    if (existUsers.length) {
+      const existUsersEmails = existUsers.map(
+        (existUser: { email: string }) => existUser.email,
+      );
+
+      return {
+        success: false,
+        duplicateEmails: existUsersEmails,
+        usersAdded: 0,
+      };
+    }
+
+    await this.create(records);
+
+    return {
+      success: true,
+      duplicateEmails: [],
+      usersAdded: records.length,
+    };
   }
 }

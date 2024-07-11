@@ -16,6 +16,8 @@ import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error
 
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
 
+  app.enableCors();
+
   app.useGlobalPipes(
     new ValidationPipe({
       transform: true,
