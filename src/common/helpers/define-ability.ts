@@ -1,6 +1,6 @@
 import { AbilityBuilder, createMongoAbility } from '@casl/ability';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
-import { User } from '@modules/user/interfaces/user.interface';
+import { User } from '@common/database/models/user.model';
 
 export const defineAbility = (user: User) => {
   const { can, build } = new AbilityBuilder(createMongoAbility);

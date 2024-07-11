@@ -1,4 +1,4 @@
-import { User } from '@modules/user/interfaces/user.interface';
+import { User } from '@common/database/models/user.model';
 import { Request } from 'express';
 
 export type TExtendedRequest = Request & { user: User };

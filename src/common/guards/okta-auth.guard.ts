@@ -1,7 +1,12 @@
 import { TExtendedRequest } from '@common/types/extended-request.type';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { UserRepository } from '@modules/user/user.repository';
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import * as OktaJwtVerifier from '@okta/jwt-verifier';
 
 @Injectable()
@@ -22,15 +27,18 @@ export class OktaAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<TExtendedRequest>();
     const token = request.headers['authorization'].replace('Bearer ', '');
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const payload = await this.oktaVerifier.verifyAccessToken(
       token,
       this.config.oktaAudience,
     );
-    const user = await this.userRepository.findOne(token);
+    const user = await this.userRepository.findOneByEmail(payload.claims.sub);
+
+    if (!user) {
+      throw new UnauthorizedException();
+    }
 
     request.user = user;
 
-    return !!user;
+    return true;
   }
 }
