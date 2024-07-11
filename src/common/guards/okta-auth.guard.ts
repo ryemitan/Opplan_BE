@@ -37,7 +37,7 @@ export class OktaAuthGuard implements CanActivate {
       throw new UnauthorizedException();
     }
 
-    request.user = user;
+    request.user = user.toJSON();
 
     return true;
   }
