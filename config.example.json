@@ -23,8 +23,8 @@
     "logging": false
   },
   "okta": {
-    "issuer": "abc",
-    "clientId": "abc",
-    "audience": "abc"
+    "issuer": "https://okta-domain-here/oauth2/default",
+    "clientId": "0oagm83td5GzSxgY6976",
+    "audience": "api://default"
   }
 }
