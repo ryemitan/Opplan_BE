@@ -27,4 +27,9 @@ export const configValidationSchema = Joi.object({
     port: Joi.number().required(),
     logging: Joi.boolean().required(),
   }).required(),
+  okta: Joi.object({
+    issuer: Joi.string().required(),
+    clientId: Joi.string().required(),
+    audience: Joi.string().required(),
+  }).required(),
 });

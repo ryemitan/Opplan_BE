@@ -21,5 +21,10 @@
     "host": "postgres_db",
     "port": 6432,
     "logging": false
+  },
+  "okta": {
+    "issuer": "https://okta-domain-here/oauth2/default",
+    "clientId": "0oagm83td5GzSxgY6976",
+    "audience": "api://default"
   }
 }
