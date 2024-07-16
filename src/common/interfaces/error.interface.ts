@@ -31,3 +31,7 @@ export interface IContentErrorVocabularyInterface {
 export interface IUserErrorVocabularyInterface {
   USER_NOT_FOUND: ErrorDetail;
 }
+
+export interface IClusterErrorVocabularyInterface {
+  CLUSTER_NOT_FOUND: ErrorDetail;
+}
