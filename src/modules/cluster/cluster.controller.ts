@@ -6,40 +6,71 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ClusterService } from '@modules/cluster/cluster.service';
-import { CreateClusterDto } from '@modules/cluster/dto/cluster.dto';
+import {
+  CreateClusterDto,
+  GetAllClustersDto,
+} from '@modules/cluster/dto/cluster.dto';
 import { Cluster } from '@common/database/models/cluster.model';
+import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import { IdDto } from '@common/validation/common.dto';
+import {
+  clusterNotFoundResponse,
+  createClusterResponse,
+  deleteClusterResponse,
+  getClusterResponse,
+  getClustersListResponse,
+  updateClusterResponse,
+} from '@common/response-samples/cluster.response';
+import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
+import { commonValidationErrorResponse } from '@common/response-samples/common.response';
+import { userNotFoundResponse } from '@common/response-samples/user.response';
 
+@ApiTags('Cluster')
 @Controller('cluster')
 export class ClusterController {
   constructor(protected readonly clusterService: ClusterService) {}
 
   @Post()
+  @ApiResponse(createClusterResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(userNotFoundResponse)
   create(@Body() createClusterDto: CreateClusterDto) {
     return this.clusterService.create(createClusterDto);
   }
 
   @Get('/')
-  findAllClusters(): Promise<Cluster[]> {
-    return this.clusterService.findAll();
+  @ApiResponse(getClustersListResponse)
+  findAllClusters(
+    @Query() paginationDto: GetAllClustersDto,
+  ): Promise<{ rows: Cluster[]; count: number }> {
+    return this.clusterService.findAll(paginationDto);
   }
 
   @Get(':id')
-  findClustersById(@Param() id: number): Promise<Cluster> {
-    return this.clusterService.findById(id);
+  @ApiResponse(getClusterResponse)
+  @ApiResponse(clusterNotFoundResponse)
+  findClustersById(@Param() idDto: IdDto): Promise<Cluster> {
+    return this.clusterService.findById(idDto.id);
   }
 
   @Patch(':id')
+  @ApiResponse(clusterNotFoundResponse)
+  @ApiResponse(updateClusterResponse)
   updateCluster(
-    @Param() id: number,
+    @Param() idDto: IdDto,
     @Body() changeClusterReq: CreateClusterDto,
   ): Promise<void> {
-    return this.clusterService.updateById(id, changeClusterReq);
+    return this.clusterService.updateById(idDto.id, changeClusterReq);
   }
 
   @Delete(':id')
-  DeleteClustersById(@Param() id: number): Promise<void> {
-    return this.clusterService.deleteById(id);
+  @ApiResponse(clusterNotFoundResponse)
+  @ApiResponse(deleteClusterResponse)
+  DeleteClustersById(@Param() idDto: IdDto): Promise<number> {
+    return this.clusterService.deleteById(idDto.id);
   }
 }
