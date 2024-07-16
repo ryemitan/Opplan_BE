@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsArray, IsInt, IsOptional, IsString } from 'class-validator';
+import { PaginationDto } from '@common/validation/common.dto';
 
 export class CreateClusterDto {
   @ApiProperty({
@@ -22,11 +23,10 @@ export class CreateClusterDto {
   fullName: string;
 
   @ApiProperty({
-    example: [1],
+    example: 1,
     description: 'user ids array',
     required: false,
   })
-  @IsArray()
   @IsOptional()
   @IsInt({ each: true })
   executive: number;
@@ -63,4 +63,15 @@ export class CreateClusterDto {
   @Type(() => Number)
   @IsInt({ each: true })
   delegatedAuthority: number[];
+}
+
+export class GetAllClustersDto extends PaginationDto {
+  @ApiProperty({
+    example: 'test',
+    description: 'search text',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  search: string;
 }
