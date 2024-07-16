@@ -20,6 +20,16 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     });
   }
 
+  async findAllByIds(ids: number[]) {
+    return this.userModel.findAll({
+      where: {
+        id: {
+          [Op.in]: ids,
+        },
+      },
+    });
+  }
+
   async findOneByEmail(email: string) {
     return this.userModel.findOne({
       where: { email },

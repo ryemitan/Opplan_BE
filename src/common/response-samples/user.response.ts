@@ -1,5 +1,7 @@
 import { HttpStatus } from '@nestjs/common';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
+import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
+import { User } from '@common/database/models/user.model';
 
 export const uploadUsersFromCSVResponse: {
   status: number;
@@ -33,4 +35,26 @@ export const invalidFileTypeResponse = {
       error: 'BadRequest',
     },
   },
+};
+
+export const userNotFoundResponse = {
+  status: HttpStatus.NOT_FOUND,
+  description: 'User not found',
+  schema: {
+    example: {
+      statusCode: HttpStatus.NOT_FOUND,
+      message: USER_ERROR_VOCABULARY.USER_NOT_FOUND.message,
+      error: 'NotFound',
+    },
+  },
+};
+
+export const userBaseResponse: Partial<User> = {
+  id: 1,
+  firstName: 'test',
+  lastName: 'test',
+  email: 'test@gmail.com',
+  isActive: true,
+  createdAt: new Date(),
+  updatedAt: new Date(),
 };

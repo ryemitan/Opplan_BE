@@ -2,6 +2,7 @@ import { IPostgresAbstractRepository } from '@common/interfaces/postgres-abstrac
 import { Injectable } from '@nestjs/common';
 import { Model, ModelCtor } from 'sequelize-typescript';
 import { UpdateOptions, DestroyOptions } from 'sequelize/types/model';
+import { Transaction } from 'sequelize/types';
 
 @Injectable()
 export abstract class PostgresAbstractRepository<T extends Model<T>>
@@ -9,16 +10,42 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
 {
   protected constructor(private readonly model: ModelCtor<T>) {}
 
-  async create(item: any): Promise<T> {
-    return this.model.create(item);
+  async create(item: any, transaction?: Transaction): Promise<T> {
+    return this.model.create(item, { transaction });
   }
 
-  async findAll(): Promise<T[]> {
-    return this.model.findAll();
+  async bulkCreate(items: any[], transaction?: Transaction): Promise<T[]> {
+    return this.model.bulkCreate(items, { transaction });
   }
 
-  async findOne(id: string | number): Promise<T | null> {
-    return this.model.findByPk(id);
+  async findAll(transaction?: Transaction): Promise<T[]> {
+    return this.model.findAll({ transaction });
+  }
+
+  async findAndCountAll(
+    page?: number,
+    limit?: number,
+    where?: any,
+    include?: object[],
+    transaction?: Transaction,
+  ): Promise<{ rows: T[]; count: number }> {
+    const offset = (page - 1) * limit;
+
+    return this.model.findAndCountAll({
+      where: where ? where : {},
+      limit,
+      offset,
+      transaction,
+      include,
+    });
+  }
+
+  async findOne(
+    id: string | number,
+    transaction?: Transaction,
+    include?: object[],
+  ): Promise<T | null> {
+    return this.model.findByPk(id, { transaction, include });
   }
 
   async update(

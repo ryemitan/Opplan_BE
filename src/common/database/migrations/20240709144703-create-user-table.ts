@@ -36,6 +36,6 @@ module.exports = {
   },
 
   async down(queryInterface) {
-    await queryInterface.dropTable('organization');
+    await queryInterface.dropTable('user');
   },
 };
