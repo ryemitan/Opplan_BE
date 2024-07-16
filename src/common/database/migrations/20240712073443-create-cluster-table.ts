@@ -13,7 +13,7 @@ module.exports = {
       fullName: {
         type: Sequelize.TEXT,
       },
-      executive: {
+      executiveId: {
         type: Sequelize.INTEGER,
         references: {
           model: 'user',

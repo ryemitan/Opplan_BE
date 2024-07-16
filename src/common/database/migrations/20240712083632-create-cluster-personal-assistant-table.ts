@@ -7,7 +7,7 @@ module.exports = {
         primaryKey: true,
         autoIncrement: true,
       },
-      clusterId: {
+      userId: {
         type: Sequelize.INTEGER,
         references: {
           model: 'user',
@@ -16,7 +16,7 @@ module.exports = {
         onDelete: 'CASCADE',
         allowNull: false,
       },
-      userId: {
+      clusterId: {
         type: Sequelize.INTEGER,
         references: {
           model: 'cluster',
