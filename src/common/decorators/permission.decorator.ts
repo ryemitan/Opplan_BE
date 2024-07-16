@@ -1,6 +1,7 @@
 import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { defineAbility } from '@common/helpers/define-ability';
-import { User } from '@common/helpers/tempUser';
+import { TExtendedRequest } from '@common/types/extended-request.type';
 import {
   applyDecorators,
   CanActivate,
@@ -17,9 +18,8 @@ class CheckPermissionGuard implements CanActivate {
     this.entity = entity;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const user = new User(1); // Get user for example by DB.findOne()
+    const user = context.switchToHttp().getRequest<TExtendedRequest>().user;
     const ability = defineAbility(user);
 
     return ability.can(this.action, this.entity);
@@ -27,5 +27,8 @@ class CheckPermissionGuard implements CanActivate {
 }
 
 export function checkPermission(action: EPermissionAction, entity: unknown) {
-  return applyDecorators(UseGuards(new CheckPermissionGuard(action, entity)));
+  return applyDecorators(
+    UseGuards(OktaAuthGuard),
+    UseGuards(new CheckPermissionGuard(action, entity)),
+  );
 }

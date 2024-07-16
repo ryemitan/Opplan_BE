@@ -29,4 +29,10 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       },
     });
   }
+
+  async findOneByEmail(email: string) {
+    return this.userModel.findOne({
+      where: { email },
+    });
+  }
 }
