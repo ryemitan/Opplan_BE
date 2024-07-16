@@ -16,6 +16,7 @@ import {
   ApiConsumes,
   ApiOperation,
   ApiResponse,
+  ApiTags,
 } from '@nestjs/swagger';
 import { memoryStorage } from 'multer';
 import { validateCsvData } from '@common/helpers/csv-validation';
@@ -27,6 +28,7 @@ import {
   uploadUsersFromCSVResponse,
 } from '@common/response-samples/user.response';
 
+@ApiTags('User')
 @Controller('user')
 export class UserController {
   constructor(protected readonly usersService: UserService) {}
