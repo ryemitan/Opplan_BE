@@ -15,6 +15,7 @@ import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { hasDuplicateEmails } from '@common/helpers/csv-validation';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
+import { Transaction } from 'sequelize';
 
 @Injectable()
 export class UserService {
@@ -89,13 +90,24 @@ export class UserService {
     };
   }
 
-  async findById(id: number, throwError = false): Promise<User> {
-    const user = await this.userRepository.findOne(id);
+  async findById(
+    id: number,
+    throwError = false,
+    transaction?: Transaction,
+  ): Promise<User> {
+    const user = await this.userRepository.findOne(id, transaction);
 
     if (!user && throwError) {
       throw new NotFoundException(USER_ERROR_VOCABULARY.USER_NOT_FOUND);
     }
 
     return user;
+  }
+
+  async checkIfAllUsersExistInDb(ids: number[]): Promise<void> {
+    const users = await this.findAllByIds(ids);
+    if (ids.length > users.length) {
+      throw new NotFoundException(USER_ERROR_VOCABULARY.USER_NOT_FOUND);
+    }
   }
 }

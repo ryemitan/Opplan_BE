@@ -3,6 +3,8 @@ import { Cluster } from './cluster.model';
 import { ClusterPersonalAssistant } from './cluster-personal-assistant.model';
 import { ClusterSpecialAssistant } from '@common/database/models/cluster-special-assistant.model';
 import { ClusterDelegatedAuthority } from '@common/database/models/cluster-delegated-authority.model';
+import { Division } from '@common/database/models/division.model';
+import { DivisionPersonalAssistant } from '@common/database/models/division-personal-assistant.model';
 
 export const databaseModels = [
   User,
@@ -10,4 +12,6 @@ export const databaseModels = [
   Cluster,
   ClusterSpecialAssistant,
   ClusterDelegatedAuthority,
+  Division,
+  DivisionPersonalAssistant,
 ];

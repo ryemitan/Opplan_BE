@@ -1,0 +1,70 @@
+import { ApiProperty } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  IsArray,
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+} from 'class-validator';
+import { GetAllClustersDto } from '@modules/cluster/dto/cluster.dto';
+
+export class CreateDivisionDto {
+  @ApiProperty({
+    example: 'test',
+    description: 'short name',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  shortName: string;
+
+  @ApiProperty({
+    example: 'test',
+    description: 'full name',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  fullName: string;
+
+  @ApiProperty({
+    example: 1,
+    description: 'cluster id',
+    required: false,
+  })
+  @IsOptional()
+  @IsInt()
+  clusterId: number;
+
+  @ApiProperty({
+    example: 1,
+    description: 'Managing director id',
+    required: false,
+  })
+  @IsOptional()
+  @IsInt()
+  managingDirectorId: number;
+
+  @ApiProperty({
+    example: [1, 2, 3],
+    description: 'user ids array',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  personalAssistant: number[];
+
+  @ApiProperty({
+    example: true,
+    description: 'Has an OP Plan ?',
+    required: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  hasAnOpPlan: boolean;
+}
+
+export class GetAllDivisionsDto extends GetAllClustersDto {}

@@ -35,3 +35,7 @@ export interface IUserErrorVocabularyInterface {
 export interface IClusterErrorVocabularyInterface {
   CLUSTER_NOT_FOUND: ErrorDetail;
 }
+
+export interface IDivisionErrorVocabularyInterface {
+  DIVISION_NOT_FOUND: ErrorDetail;
+}

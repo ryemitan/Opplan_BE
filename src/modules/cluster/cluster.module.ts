@@ -30,5 +30,6 @@ import { ClusterSpecialAssistant } from '@common/database/models/cluster-special
     ClusterSpecialAssistantRepository,
   ],
   controllers: [ClusterController],
+  exports: [ClusterService],
 })
 export class ClusterModule {}
