@@ -7,7 +7,6 @@ import {
   IsOptional,
   IsString,
 } from 'class-validator';
-import { PaginationDto } from '@common/validation/common.dto';
 import { GetAllClustersDto } from '@modules/cluster/dto/cluster.dto';
 
 export class CreateDivisionDto {
