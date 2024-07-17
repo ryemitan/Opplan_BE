@@ -44,3 +44,22 @@ export const jobTitleFullNameExists: IBaseResponseSample = {
     },
   },
 };
+
+export const getJobTitlesResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Get all job titles',
+  schema: {
+    example: {
+      count: 1,
+      rows: [
+        {
+          id: 1,
+          shortName: 'CEO',
+          fullName: 'Chef Ecexutive Officer',
+          createdAt: '2024-07-17T11:29:33.294Z',
+          updatedAt: '2024-07-17T11:29:33.294Z',
+        },
+      ],
+    },
+  },
+};

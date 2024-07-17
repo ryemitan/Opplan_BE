@@ -121,12 +121,12 @@ export class ClusterService {
       ];
     }
 
-    return this.clusterRepository.findAndCountAll(
+    return this.clusterRepository.findAndCountAll({
       page,
       limit,
       where,
-      CLUSTER_RELATIONS,
-    );
+      include: CLUSTER_RELATIONS,
+    });
   }
 
   async findById(id: number, throwError = false, transaction?: Transaction) {

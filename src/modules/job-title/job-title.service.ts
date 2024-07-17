@@ -1,4 +1,5 @@
 import { JOB_TITLE_ERROR_VOCABULARY } from '@common/error-vocabularies/job-title.error.vocabulary';
+import { PaginationDto } from '@common/validation/common.dto';
 import { IJobTitle } from '@modules/job-title/interfaces/job-title.interface';
 import { JobTitleRepository } from '@modules/job-title/job-title.repository';
 import { BadRequestException, Injectable } from '@nestjs/common';
@@ -27,5 +28,13 @@ export class JobTitleService {
     }
 
     return this.jobTitleRepository.create(data);
+  }
+
+  async findAll(data: PaginationDto) {
+    return this.jobTitleRepository.findAndCountAll({
+      page: data.page,
+      limit: data.limit,
+      order: [['fullName', 'ASC']],
+    });
   }
 }
