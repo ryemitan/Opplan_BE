@@ -77,3 +77,8 @@ export const updateJobTitlesResponse: IBaseResponseSample = {
     },
   },
 };
+
+export const deleteJobTitlesResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Delete job title',
+};

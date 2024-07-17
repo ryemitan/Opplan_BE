@@ -64,4 +64,8 @@ export class JobTitleService {
 
     return this.jobTitleRepository.update({ ...data }, { where: { id } });
   }
+
+  async delete(id: number) {
+    return this.jobTitleRepository.delete({ where: { id } });
+  }
 }

@@ -2,6 +2,7 @@ import { unauthorizedExceptionResponse } from '@common/response-samples/auth.res
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import {
   createJobTitleResponse,
+  deleteJobTitlesResponse,
   getJobTitlesResponse,
   jobTitleFullNameExists,
   jobTitleShortNameExists,
@@ -14,6 +15,7 @@ import { JobTitleService } from '@modules/job-title/job-title.service';
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -53,5 +55,13 @@ export class JobTitleController {
   @ApiResponse(jobTitleFullNameExists)
   async update(@Param() query: IdDto, @Body() data: UpdateJobTitleDto) {
     return this.jobTitleService.update(query.id, data);
+  }
+
+  @Delete('/:id')
+  @ApiResponse(deleteJobTitlesResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  async delete(@Param() query: IdDto) {
+    return this.jobTitleService.delete(query.id);
   }
 }
