@@ -70,7 +70,7 @@ export class ClusterController {
   @Delete(':id')
   @ApiResponse(clusterNotFoundResponse)
   @ApiResponse(deleteClusterResponse)
-  DeleteClustersById(@Param() idDto: IdDto): Promise<number> {
+  deleteClusterById(@Param() idDto: IdDto): Promise<number> {
     return this.clusterService.deleteById(idDto.id);
   }
 }
