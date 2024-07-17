@@ -99,12 +99,12 @@ export class DivisionService {
       ];
     }
 
-    return this.divisionRepository.findAndCountAll(
+    return this.divisionRepository.findAndCountAll({
       page,
       limit,
       where,
-      DIVISION_RELATIONS,
-    );
+      include: DIVISION_RELATIONS,
+    });
   }
 
   async findById(id: number, throwError = false, transaction?: Transaction) {

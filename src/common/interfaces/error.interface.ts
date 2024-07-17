@@ -3,7 +3,7 @@ export interface ErrorDetail {
   message: string;
 }
 
-export interface ICommonErrorInterface {
+export interface ICommonError {
   [key: string]: ErrorDetail;
 }
 
@@ -12,30 +12,35 @@ export interface IDuplicateErrorDetail {
   count: number;
 }
 
-export interface ICommonErrorVocabularyInterface {
+export interface ICommonErrorVocabulary {
   ENTITY_NOT_FOUND: ErrorDetail;
   FORBIDDEN: ErrorDetail;
 }
 
-export interface ISystemErrorVocabularyInterface {
+export interface ISystemErrorVocabulary {
   DUPLICATE_ERROR_CODE: ErrorDetail;
 }
 
-export interface IContentErrorVocabularyInterface {
+export interface IContentErrorVocabulary {
   EMPTY_FILE_PROVIDED: ErrorDetail;
   MAX_FILE_SIZE_REACHED: ErrorDetail;
   INVALID_FILE_TYPE: ErrorDetail;
   DUPLICATE_EMAIL_IN_USERS_CSV: ErrorDetail;
 }
 
-export interface IUserErrorVocabularyInterface {
+export interface IUserErrorVocabulary {
   USER_NOT_FOUND: ErrorDetail;
 }
 
-export interface IClusterErrorVocabularyInterface {
+export interface IClusterErrorVocabulary {
   CLUSTER_NOT_FOUND: ErrorDetail;
 }
 
-export interface IDivisionErrorVocabularyInterface {
+export interface IDivisionErrorVocabulary {
   DIVISION_NOT_FOUND: ErrorDetail;
+}
+
+export interface IJobTitleErrorVocabulary {
+  JOB_TITLE_WITH_SUCH_SHORT_NAME_ALREADY_EXISTS: ErrorDetail;
+  JOB_TITLE_WITH_SUCH_FULL_NAME_ALREADY_EXISTS: ErrorDetail;
 }
