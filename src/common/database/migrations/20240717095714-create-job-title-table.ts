@@ -9,9 +9,11 @@ module.exports = {
       },
       shortName: {
         type: Sequelize.TEXT,
+        unique: true,
       },
       fullName: {
         type: Sequelize.TEXT,
+        unique: true,
       },
       createdAt: {
         type: Sequelize.DATE,
