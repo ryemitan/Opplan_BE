@@ -63,3 +63,17 @@ export const getJobTitlesResponse: IBaseResponseSample = {
     },
   },
 };
+
+export const updateJobTitlesResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Update job title',
+  schema: {
+    example: {
+      id: 1,
+      shortName: 'CEO',
+      fullName: 'Chef Ecexutive Officer',
+      createdAt: '2024-07-17T11:29:33.294Z',
+      updatedAt: '2024-07-17T11:29:33.294Z',
+    },
+  },
+};

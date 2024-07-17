@@ -5,11 +5,21 @@ import {
   getJobTitlesResponse,
   jobTitleFullNameExists,
   jobTitleShortNameExists,
+  updateJobTitlesResponse,
 } from '@common/response-samples/job-title.response';
-import { PaginationDto } from '@common/validation/common.dto';
+import { IdDto, PaginationDto } from '@common/validation/common.dto';
 import { CreateJobTitleDto } from '@modules/job-title/dto/create-job-title.dto';
+import { UpdateJobTitleDto } from '@modules/job-title/dto/update-job-title.dto';
 import { JobTitleService } from '@modules/job-title/job-title.service';
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 
 @ApiTags('Job title')
@@ -33,5 +43,15 @@ export class JobTitleController {
   @ApiResponse(commonValidationErrorResponse)
   async findAll(@Query() data: PaginationDto) {
     return this.jobTitleService.findAll(data);
+  }
+
+  @Patch('/:id')
+  @ApiResponse(updateJobTitlesResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(jobTitleShortNameExists)
+  @ApiResponse(jobTitleFullNameExists)
+  async update(@Param() query: IdDto, @Body() data: UpdateJobTitleDto) {
+    return this.jobTitleService.update(query.id, data);
   }
 }
