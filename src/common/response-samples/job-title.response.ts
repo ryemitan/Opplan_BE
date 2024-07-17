@@ -1,3 +1,4 @@
+import { JOB_TITLE_ERROR_VOCABULARY } from '@common/error-vocabularies/job-title.error.vocabulary';
 import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
 
 export const createJobTitleResponse: IBaseResponseSample = {
@@ -10,6 +11,36 @@ export const createJobTitleResponse: IBaseResponseSample = {
       fullName: 'Chef Executive Officer',
       updatedAt: '2024-07-17T10:59:48.317Z',
       createdAt: '2024-07-17T10:59:48.317Z',
+    },
+  },
+};
+
+export const jobTitleShortNameExists: IBaseResponseSample = {
+  status: 400,
+  description: 'Job title with such a short name already exists',
+  schema: {
+    example: {
+      error_code:
+        JOB_TITLE_ERROR_VOCABULARY.JOB_TITLE_WITH_SUCH_SHORT_NAME_ALREADY_EXISTS
+          .error_code,
+      message:
+        JOB_TITLE_ERROR_VOCABULARY.JOB_TITLE_WITH_SUCH_SHORT_NAME_ALREADY_EXISTS
+          .message,
+    },
+  },
+};
+
+export const jobTitleFullNameExists: IBaseResponseSample = {
+  status: 400,
+  description: 'Job title with such a full name already exists',
+  schema: {
+    example: {
+      error_code:
+        JOB_TITLE_ERROR_VOCABULARY.JOB_TITLE_WITH_SUCH_FULL_NAME_ALREADY_EXISTS
+          .error_code,
+      message:
+        JOB_TITLE_ERROR_VOCABULARY.JOB_TITLE_WITH_SUCH_FULL_NAME_ALREADY_EXISTS
+          .message,
     },
   },
 };
