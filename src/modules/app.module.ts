@@ -9,6 +9,7 @@ import { AppLoggerModule } from '@modules/app-logger/app-logger.module';
 import { MongooseModule } from '@nestjs/mongoose';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { ClusterModule } from '@modules/cluster/cluster.module';
+import { DivisionModule } from '@modules/division/division.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { ClusterModule } from '@modules/cluster/cluster.module';
     AppLoggerModule,
     UserModule,
     ClusterModule,
+    DivisionModule,
   ],
 })
 export class AppModule {}
