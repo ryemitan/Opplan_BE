@@ -1,4 +1,5 @@
 import { User } from '@common/database/models/user.model';
+import { PaginationDto } from '@common/validation/common.dto';
 import {
   BadRequestException,
   Injectable,
@@ -10,8 +11,6 @@ import {
   ICreateUserRequest,
 } from '@modules/user/interfaces/user.interface';
 import { UserRepository } from '@modules/user/user.repository';
-import { AppConfigService } from '@modules/app-config/app-config.service';
-import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { hasDuplicateEmails } from '@common/helpers/csv-validation';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
@@ -19,16 +18,7 @@ import { Transaction } from 'sequelize';
 
 @Injectable()
 export class UserService {
-  constructor(
-    private readonly userRepository: UserRepository,
-    private readonly config: AppConfigService,
-    private readonly logger: AppLogger,
-  ) {}
-
-  hello(): string {
-    this.logger.error('NEW_LOG', { data: 'Hello' });
-    return `Hello World! port: ${this.config.appEnv}`;
-  }
+  constructor(private readonly userRepository: UserRepository) {}
 
   async create(
     createUserDto: ICreateUserRequest | ICreateUserRequest[],
@@ -36,8 +26,12 @@ export class UserService {
     return this.userRepository.create(createUserDto);
   }
 
-  async findAll(): Promise<User[]> {
-    return this.userRepository.findAll();
+  async findAll(data: PaginationDto) {
+    return this.userRepository.findAndCountAll({
+      page: data.page,
+      limit: data.limit,
+      order: [['firstName', 'ASC']],
+    });
   }
 
   async findAllByEmails(emails: string[]): Promise<User[]> {

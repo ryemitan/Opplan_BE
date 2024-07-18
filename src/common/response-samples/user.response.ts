@@ -1,3 +1,4 @@
+import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
 import { HttpStatus } from '@nestjs/common';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
@@ -57,4 +58,41 @@ export const userBaseResponse: Partial<User> = {
   isActive: true,
   createdAt: new Date(),
   updatedAt: new Date(),
+};
+
+export const getUsersResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Get all users',
+  schema: {
+    example: {
+      count: 1,
+      rows: [
+        {
+          id: 1,
+          firstName: 'John',
+          lastName: 'Wick',
+          email: 'johnwick@example.com',
+          isActive: true,
+          createdAt: '2024-07-17T11:29:33.294Z',
+          updatedAt: '2024-07-17T11:29:33.294Z',
+        },
+      ],
+    },
+  },
+};
+
+export const createUserResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Get all users',
+  schema: {
+    example: {
+      id: 1,
+      firstName: 'John',
+      lastName: 'Wick',
+      email: 'johnwick@example.com',
+      isActive: true,
+      createdAt: '2024-07-17T11:29:33.294Z',
+      updatedAt: '2024-07-17T11:29:33.294Z',
+    },
+  },
 };

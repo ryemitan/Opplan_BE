@@ -1,4 +1,6 @@
-import { User } from '@common/database/models/user.model';
+import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
+import { commonValidationErrorResponse } from '@common/response-samples/common.response';
+import { PaginationDto } from '@common/validation/common.dto';
 import { CreateUserDto } from '@modules/user/dto/user.dto';
 import {
   Body,
@@ -8,6 +10,7 @@ import {
   UseInterceptors,
   UploadedFile,
   BadRequestException,
+  Query,
 } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -24,6 +27,8 @@ import { TEN_MEGA_BYTES_IN_BYTES } from '@common/constanst/constants';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { IAddUsersFromFileResponse } from '@modules/user/interfaces/user.interface';
 import {
+  createUserResponse,
+  getUsersResponse,
   invalidFileTypeResponse,
   uploadUsersFromCSVResponse,
 } from '@common/response-samples/user.response';
@@ -33,19 +38,20 @@ import {
 export class UserController {
   constructor(protected readonly usersService: UserService) {}
 
-  @Get('/hello')
-  hello(): string {
-    return this.usersService.hello();
-  }
-
   @Post()
+  @ApiResponse(createUserResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
   create(@Body() createUserDto: CreateUserDto) {
     return this.usersService.create(createUserDto);
   }
 
-  @Get('/')
-  findAllUsers(): Promise<User[]> {
-    return this.usersService.findAll();
+  @Get()
+  @ApiResponse(getUsersResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  findAllUsers(@Query() data: PaginationDto) {
+    return this.usersService.findAll(data);
   }
 
   @ApiOperation({ summary: 'Add users from CSV file' })
@@ -63,7 +69,7 @@ export class UserController {
     FileInterceptor('file', {
       storage: memoryStorage(),
       limits: { files: 1, fileSize: TEN_MEGA_BYTES_IN_BYTES },
-      fileFilter: (req, file, cb) => {
+      fileFilter: (_req, file, cb) => {
         const allowedMimeTypes = ['text/csv'];
         if (!allowedMimeTypes.includes(file.mimetype)) {
           cb(
