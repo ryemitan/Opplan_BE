@@ -4,6 +4,7 @@ import { clusterBase } from '@common/response-samples/cluster.response';
 import { IDivisionBaseResponse } from '@common/interfaces/division.interface';
 import { HttpStatus } from '@nestjs/common';
 import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
+import { departmentBase } from '@common/response-samples/department.response';
 
 export const createDivisionResponse: IBaseResponseSample = {
   status: 201,
@@ -25,6 +26,7 @@ export const divisionBase = {
   cluster: clusterBase,
   managingDirector: userBaseResponse,
   personalAssistant: [userBaseResponse],
+  departments: [departmentBase],
   createdAt: new Date(),
   updatedAt: new Date(),
 };

@@ -1,6 +1,11 @@
 import { Op, Transaction } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
-import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ClusterRepository } from '@modules/cluster/repositories/cluster.repository';
 import { IManipulateClusterRequest } from '@modules/cluster/interfaces/cluster.interface';
 import { ClusterDelegatedAuthorityRepository } from '@modules/cluster/repositories/cluster-delegated-authority.repository';
@@ -12,6 +17,8 @@ import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { GetAllClustersDto } from '@modules/cluster/dto/cluster.dto';
 import { CLUSTER_ERROR_VOCABULARY } from '@common/error-vocabularies/cluster.error.vocabulary';
 import { CLUSTER_RELATIONS } from '@modules/cluster/constants/constants';
+import { Department } from '@common/database/models/department.model';
+import { Division } from '@common/database/models/division.model';
 
 @Injectable()
 export class ClusterService {
@@ -144,7 +151,37 @@ export class ClusterService {
   }
 
   async deleteById(id: number): Promise<number> {
-    await this.findById(id, true);
+    const clusterWithRelations = await this.clusterRepository.findOne(
+      id,
+      null,
+      [
+        {
+          model: Division,
+          as: 'divisions',
+          required: false,
+        },
+        {
+          model: Department,
+          as: 'departments',
+          required: false,
+        },
+      ],
+    );
+
+    if (!clusterWithRelations) {
+      throw new NotFoundException(CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND);
+    }
+
+    if (
+      clusterWithRelations &&
+      (clusterWithRelations?.departments?.length ||
+        clusterWithRelations?.divisions?.length)
+    ) {
+      throw new BadRequestException(
+        CLUSTER_ERROR_VOCABULARY.CLUSTER_CAN_NOT_BE_DELETED,
+      );
+    }
+
     return this.clusterRepository.delete({
       where: {
         id,

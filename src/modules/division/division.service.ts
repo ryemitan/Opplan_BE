@@ -1,5 +1,10 @@
 import { Sequelize } from 'sequelize-typescript';
-import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { IManipulateDivisionRequest } from '@modules/division/interfaces/division.interface';
 import { DivisionRepository } from '@modules/division/repositories/division.repository';
@@ -11,6 +16,7 @@ import { Op, Transaction } from 'sequelize';
 import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
 import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
+import { Department } from '@common/database/models/department.model';
 
 @Injectable()
 export class DivisionService {
@@ -64,13 +70,13 @@ export class DivisionService {
 
       if (personalAssistant && personalAssistant.length) {
         await this.userService.checkIfAllUsersExistInDb(personalAssistant);
-        const delegatedAuthorityToStore = this.prepareRelationsDataToSave(
+        const personalAssistantToStore = this.prepareRelationsDataToSave(
           division.id,
           personalAssistant,
         );
 
         await this.divisionPersonalAssistantRepository.bulkCreate(
-          delegatedAuthorityToStore,
+          personalAssistantToStore,
           transaction,
         );
       }
@@ -122,7 +128,31 @@ export class DivisionService {
   }
 
   async deleteById(id: number): Promise<number> {
-    await this.findById(id, true);
+    const divisionWithDepartments = await this.divisionRepository.findOne(
+      id,
+      null,
+      [
+        {
+          model: Department,
+          as: 'departments',
+          required: false,
+        },
+      ],
+    );
+
+    if (!divisionWithDepartments) {
+      throw new NotFoundException(DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND);
+    }
+
+    if (
+      divisionWithDepartments &&
+      divisionWithDepartments?.departments?.length
+    ) {
+      throw new BadRequestException(
+        DIVISION_ERROR_VOCABULARY.DIVISION_CAN_NOT_BE_DELETED,
+      );
+    }
+
     return this.divisionRepository.delete({
       where: {
         id,
