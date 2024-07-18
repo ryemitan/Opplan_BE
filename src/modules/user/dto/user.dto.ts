@@ -1,9 +1,11 @@
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { ApiProperty } from '@nestjs/swagger';
 import {
-  IsBoolean,
   IsEmail,
+  IsEnum,
   IsNotEmpty,
   IsString,
+  IsUUID,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -41,11 +43,20 @@ export class CreateUserDto {
   email: string;
 
   @ApiProperty({
-    example: true,
-    description: 'user status',
+    example: 'b391cb9f-7cf1-4761-a185-7eb205f1b1f2',
+    description: 'employee ID',
     required: true,
   })
   @IsNotEmpty()
-  @IsBoolean()
-  isActive: boolean;
+  @IsUUID()
+  employeeId: string;
+
+  @ApiProperty({
+    example: EUserAssignment.DEPARTMENT,
+    description: 'user assignment',
+    required: true,
+  })
+  @IsNotEmpty()
+  @IsEnum(EUserAssignment)
+  assignment: EUserAssignment;
 }

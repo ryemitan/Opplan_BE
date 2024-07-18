@@ -1,8 +1,11 @@
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+
 export interface ICreateUserRequest {
   firstName: string;
   lastName: string;
   email: string;
-  isActive: boolean;
+  employeeId: string;
+  assignment: EUserAssignment;
 }
 
 export interface IAddUsersFromFileResponse {

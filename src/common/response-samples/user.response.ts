@@ -1,8 +1,9 @@
-import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
-import { HttpStatus } from '@nestjs/common';
+import { User } from '@common/database/models/user.model';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
-import { User } from '@common/database/models/user.model';
+import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { HttpStatus } from '@nestjs/common';
 
 export const uploadUsersFromCSVResponse: {
   status: number;
@@ -55,7 +56,8 @@ export const userBaseResponse: Partial<User> = {
   firstName: 'test',
   lastName: 'test',
   email: 'test@gmail.com',
-  isActive: true,
+  employeeId: 'string',
+  assignment: EUserAssignment.DEPARTMENT,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -66,17 +68,7 @@ export const getUsersResponse: IBaseResponseSample = {
   schema: {
     example: {
       count: 1,
-      rows: [
-        {
-          id: 1,
-          firstName: 'John',
-          lastName: 'Wick',
-          email: 'johnwick@example.com',
-          isActive: true,
-          createdAt: '2024-07-17T11:29:33.294Z',
-          updatedAt: '2024-07-17T11:29:33.294Z',
-        },
-      ],
+      rows: [userBaseResponse],
     },
   },
 };
@@ -85,14 +77,6 @@ export const createUserResponse: IBaseResponseSample = {
   status: 201,
   description: 'Get all users',
   schema: {
-    example: {
-      id: 1,
-      firstName: 'John',
-      lastName: 'Wick',
-      email: 'johnwick@example.com',
-      isActive: true,
-      createdAt: '2024-07-17T11:29:33.294Z',
-      updatedAt: '2024-07-17T11:29:33.294Z',
-    },
+    example: userBaseResponse,
   },
 };

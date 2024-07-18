@@ -17,10 +17,13 @@ module.exports = {
         type: Sequelize.TEXT,
         allowNull: false,
       },
-      isActive: {
-        type: Sequelize.BOOLEAN,
+      employeeId: {
+        type: Sequelize.UUID,
         allowNull: false,
-        defaultValue: false,
+      },
+      assignment: {
+        type: Sequelize.ENUM(['department', 'division', 'cluster']),
+        allowNull: false,
       },
       createdAt: {
         type: Sequelize.DATE,
