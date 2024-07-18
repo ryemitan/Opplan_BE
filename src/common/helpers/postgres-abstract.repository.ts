@@ -26,17 +26,20 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
     return this.model.findAll({ where, transaction, include });
   }
 
-  async findAndCountAll(
-    page?: number,
-    limit?: number,
-    where?: any,
-    include?: object[],
-    transaction?: Transaction,
-  ): Promise<{ rows: T[]; count: number }> {
+  async findAndCountAll(data: {
+    page?: number;
+    limit?: number;
+    where?: any;
+    include?: object[];
+    order?: [string, 'ASC' | 'DESC'][];
+    transaction?: Transaction;
+  }): Promise<{ rows: T[]; count: number }> {
+    const { page, limit, order, where, include, transaction } = data;
     const offset = (page - 1) * limit;
 
     return this.model.findAndCountAll({
       where: where ? where : {},
+      order: order ? order : [],
       limit,
       offset,
       transaction,

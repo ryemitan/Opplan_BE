@@ -1,5 +1,6 @@
 import { databaseModels } from '@common/database/models';
 import { AppConfigService } from '@modules/app-config/app-config.service';
+import { JobTitleModule } from '@modules/job-title/job-title.module';
 import { Module } from '@nestjs/common';
 import { UserModule } from '@modules/user/user.module';
 import { ConfigModule } from '@nestjs/config';
@@ -44,6 +45,7 @@ import { DepartmentModule } from '@modules/department/department.module';
     ClusterModule,
     DivisionModule,
     DepartmentModule,
+    JobTitleModule,
   ],
 })
 export class AppModule {}
