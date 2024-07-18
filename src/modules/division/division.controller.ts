@@ -44,7 +44,7 @@ export class DivisionController {
 
   @Get('/')
   @ApiResponse(getDivisionsListResponse)
-  findAllClusters(
+  findAll(
     @Query() paginationDto: GetAllDivisionsDto,
   ): Promise<{ rows: Division[]; count: number }> {
     return this.divisionService.findAll(paginationDto);
@@ -53,14 +53,14 @@ export class DivisionController {
   @Get(':id')
   @ApiResponse(getDivisionResponse)
   @ApiResponse(divisionNotFoundResponse)
-  findClustersById(@Param() idDto: IdDto): Promise<Division> {
+  findById(@Param() idDto: IdDto): Promise<Division> {
     return this.divisionService.findById(idDto.id);
   }
 
   @Patch(':id')
   @ApiResponse(divisionNotFoundResponse)
   @ApiResponse(updateDivisionResponse)
-  updateCluster(
+  update(
     @Param() idDto: IdDto,
     @Body() changeDivisionReq: CreateDivisionDto,
   ): Promise<void> {
@@ -70,7 +70,7 @@ export class DivisionController {
   @Delete(':id')
   @ApiResponse(divisionNotFoundResponse)
   @ApiResponse(deleteDivisionResponse)
-  DeleteClustersById(@Param() idDto: IdDto): Promise<number> {
+  deleteById(@Param() idDto: IdDto): Promise<number> {
     return this.divisionService.deleteById(idDto.id);
   }
 }
