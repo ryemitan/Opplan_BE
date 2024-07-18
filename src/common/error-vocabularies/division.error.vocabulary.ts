@@ -6,4 +6,8 @@ export const DIVISION_ERROR_VOCABULARY: IDivisionErrorVocabularyInterface =
       error_code: 10,
       message: 'Division not found',
     },
+    DIVISION_CAN_NOT_BE_DELETED: {
+      error_code: 12,
+      message: 'Division with associations can not be deleted',
+    },
   });
