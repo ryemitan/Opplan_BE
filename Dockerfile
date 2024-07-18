@@ -10,6 +10,6 @@ RUN npm ci
 
 COPY . .
 
-EXPOSE $API_PORT
+EXPOSE 8443
 
 CMD [ "npm", "run", "start:debug" ]
