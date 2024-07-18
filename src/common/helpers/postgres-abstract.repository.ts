@@ -2,7 +2,7 @@ import { IPostgresAbstractRepository } from '@common/interfaces/postgres-abstrac
 import { Injectable } from '@nestjs/common';
 import { Model, ModelCtor } from 'sequelize-typescript';
 import { UpdateOptions, DestroyOptions } from 'sequelize/types/model';
-import { Transaction } from 'sequelize/types';
+import { Transaction, WhereOptions, Attributes } from 'sequelize/types';
 
 @Injectable()
 export abstract class PostgresAbstractRepository<T extends Model<T>>
@@ -18,8 +18,12 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
     return this.model.bulkCreate(items, { transaction });
   }
 
-  async findAll(transaction?: Transaction): Promise<T[]> {
-    return this.model.findAll({ transaction });
+  async findAll(
+    transaction?: Transaction,
+    where?: WhereOptions<Attributes<T>>,
+    include?: object[],
+  ): Promise<T[]> {
+    return this.model.findAll({ where, transaction, include });
   }
 
   async findAndCountAll(
