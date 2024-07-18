@@ -1,3 +1,4 @@
+import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { ApiProperty } from '@nestjs/swagger';
 import {
@@ -54,9 +55,21 @@ export class CreateUserDto {
   @ApiProperty({
     example: EUserAssignment.DEPARTMENT,
     description: 'user assignment',
+    enum: EUserAssignment,
     required: true,
   })
   @IsNotEmpty()
   @IsEnum(EUserAssignment)
   assignment: EUserAssignment;
+
+  @ApiProperty({
+    example: [ERole.SYSTEM_ADMINISTRATOR],
+    description: 'user role',
+    isArray: true,
+    enum: ERole,
+    required: true,
+  })
+  @IsNotEmpty()
+  @IsEnum(ERole, { each: true })
+  roles: ERole[];
 }

@@ -1,7 +1,9 @@
+import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
 import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
+import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { HttpStatus } from '@nestjs/common';
 
@@ -58,6 +60,15 @@ export const userBaseResponse: Partial<User> = {
   email: 'test@gmail.com',
   employeeId: 'string',
   assignment: EUserAssignment.DEPARTMENT,
+  roles: [
+    {
+      id: 1,
+      userId: 1,
+      role: ERole.DEPARTMENT_ADMINISTRATOR,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as unknown as UserRole,
+  ],
   createdAt: new Date(),
   updatedAt: new Date(),
 };

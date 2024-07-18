@@ -1,5 +1,6 @@
 import { User } from '@common/database/models/user.model';
 import { PaginationDto } from '@common/validation/common.dto';
+import { UserRoleService } from '@modules/user-role/user-role.service';
 import {
   BadRequestException,
   Injectable,
@@ -18,12 +19,27 @@ import { Transaction } from 'sequelize';
 
 @Injectable()
 export class UserService {
-  constructor(private readonly userRepository: UserRepository) {}
+  constructor(
+    private readonly userRepository: UserRepository,
+    private readonly userRoleService: UserRoleService,
+  ) {}
 
   async create(
     createUserDto: ICreateUserRequest | ICreateUserRequest[],
   ): Promise<User> {
-    return this.userRepository.create(createUserDto);
+    if (Array.isArray(createUserDto)) {
+      return 'array' as any;
+    } else {
+      const roles = createUserDto.roles;
+      delete createUserDto.roles;
+
+      const user = await this.userRepository.create(createUserDto);
+      const userRoles = roles.map((role) => ({ userId: user.id, role }));
+      const userObject = user.toJSON();
+      userObject.roles = await this.userRoleService.addRolesToUser(userRoles);
+
+      return userObject;
+    }
   }
 
   async findAll(data: PaginationDto) {
