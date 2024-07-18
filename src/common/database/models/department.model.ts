@@ -1,0 +1,52 @@
+import {
+  BelongsTo,
+  BelongsToMany,
+  Column,
+  ForeignKey,
+  Model,
+  Table,
+} from 'sequelize-typescript';
+import { User } from '@common/database/models/user.model';
+import { Cluster } from '@common/database/models/cluster.model';
+import { EDepartmentType } from '@common/enums/department';
+import { Division } from '@common/database/models/division.model';
+import { DepartmentPersonalAssistant } from '@common/database/models/department-personal-assistant.model';
+
+@Table({ tableName: 'department' })
+export class Department extends Model {
+  @Column({ allowNull: false, defaultValue: EDepartmentType.DEPARTMENT })
+  type: EDepartmentType;
+
+  @Column({ allowNull: true })
+  shortName: string;
+
+  @Column({ allowNull: true })
+  fullName: string;
+
+  @ForeignKey(() => Cluster)
+  @Column({ allowNull: true })
+  clusterId: number;
+
+  @ForeignKey(() => Division)
+  @Column({ allowNull: true })
+  divisionId: number;
+
+  @ForeignKey(() => User)
+  @Column({ allowNull: true })
+  headOfDepartmentOrManagementUnitId: number;
+
+  @BelongsTo(() => Cluster)
+  cluster: Cluster;
+
+  @BelongsTo(() => Division)
+  division: Division;
+
+  @BelongsTo(() => User)
+  headOfDepartmentOrManagementUnit: User;
+
+  @BelongsToMany(() => User, () => DepartmentPersonalAssistant)
+  personalAssistant: User[];
+
+  @Column({ allowNull: false, defaultValue: true })
+  hasAnOpPlan: boolean;
+}

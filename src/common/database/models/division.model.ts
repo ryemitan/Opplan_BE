@@ -3,12 +3,14 @@ import {
   BelongsToMany,
   Column,
   ForeignKey,
+  HasMany,
   Model,
   Table,
 } from 'sequelize-typescript';
 import { User } from '@common/database/models/user.model';
 import { Cluster } from '@common/database/models/cluster.model';
 import { DivisionPersonalAssistant } from '@common/database/models/division-personal-assistant.model';
+import { Department } from '@common/database/models/department.model';
 
 @Table({ tableName: 'division' })
 export class Division extends Model {
@@ -37,4 +39,7 @@ export class Division extends Model {
 
   @BelongsToMany(() => User, () => DivisionPersonalAssistant)
   personalAssistant: User[];
+
+  @HasMany(() => Department)
+  departments: Department[];
 }

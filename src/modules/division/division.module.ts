@@ -21,5 +21,6 @@ import { DivisionController } from '@modules/division/division.controller';
     DivisionService,
   ],
   controllers: [DivisionController],
+  exports: [DivisionService],
 })
 export class DivisionModule {}
