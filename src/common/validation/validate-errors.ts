@@ -5,6 +5,8 @@ import { validateUniqueApiErrorCodesAcrossFiles } from '@common/helpers/error-co
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
 import { CLUSTER_ERROR_VOCABULARY } from '@common/error-vocabularies/cluster.error.vocabulary';
+import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
+import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
 
 const errorFiles = [
   COMMON_ERROR_VOCABULARY,
@@ -12,6 +14,8 @@ const errorFiles = [
   CONTENT_ERROR_VOCABULARY,
   USER_ERROR_VOCABULARY,
   CLUSTER_ERROR_VOCABULARY,
+  DIVISION_ERROR_VOCABULARY,
+  DEPARTMENT_ERROR_VOCABULARY,
 ];
 
 export const duplicateErrors = validateUniqueApiErrorCodesAcrossFiles(

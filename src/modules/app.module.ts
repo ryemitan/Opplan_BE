@@ -10,6 +10,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { ClusterModule } from '@modules/cluster/cluster.module';
 import { DivisionModule } from '@modules/division/division.module';
+import { DepartmentModule } from '@modules/department/department.module';
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { DivisionModule } from '@modules/division/division.module';
     UserModule,
     ClusterModule,
     DivisionModule,
+    DepartmentModule,
   ],
 })
 export class AppModule {}

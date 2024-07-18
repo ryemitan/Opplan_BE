@@ -34,8 +34,14 @@ export interface IUserErrorVocabularyInterface {
 
 export interface IClusterErrorVocabularyInterface {
   CLUSTER_NOT_FOUND: ErrorDetail;
+  CLUSTER_CAN_NOT_BE_DELETED: ErrorDetail;
 }
 
 export interface IDivisionErrorVocabularyInterface {
   DIVISION_NOT_FOUND: ErrorDetail;
+  DIVISION_CAN_NOT_BE_DELETED: ErrorDetail;
+}
+
+export interface IDepartmentErrorVocabulary {
+  DEPARTMENT_NOT_FOUND: ErrorDetail;
 }
