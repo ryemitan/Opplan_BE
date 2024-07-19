@@ -13,6 +13,7 @@ import { ClusterDelegatedAuthority } from '@common/database/models/cluster-deleg
 import { ClusterSpecialAssistant } from '@common/database/models/cluster-special-assistant.model';
 import { Department } from '@common/database/models/department.model';
 import { Division } from '@common/database/models/division.model';
+import { ClusterOfficeManager } from '@common/database/models/cluster-office-manager.model';
 
 @Table({ tableName: 'cluster' })
 export class Cluster extends Model {
@@ -37,6 +38,9 @@ export class Cluster extends Model {
 
   @BelongsToMany(() => User, () => ClusterDelegatedAuthority)
   delegatedAuthority: User[];
+
+  @BelongsToMany(() => User, () => ClusterOfficeManager)
+  clusterOfficeManager: User[];
 
   @HasMany(() => Department)
   departments: Department[];

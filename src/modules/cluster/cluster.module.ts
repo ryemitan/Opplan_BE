@@ -11,6 +11,8 @@ import { ClusterService } from '@modules/cluster/cluster.service';
 import { UserModule } from '@modules/user/user.module';
 import { ClusterController } from '@modules/cluster/cluster.controller';
 import { ClusterSpecialAssistant } from '@common/database/models/cluster-special-assistant.model';
+import { ClusterOfficeManager } from '@common/database/models/cluster-office-manager.model';
+import { ClusterOfficeManagerRepository } from '@modules/cluster/repositories/cluster-office-manager.repository';
 
 @Module({
   imports: [
@@ -19,6 +21,7 @@ import { ClusterSpecialAssistant } from '@common/database/models/cluster-special
       ClusterPersonalAssistant,
       ClusterDelegatedAuthority,
       ClusterSpecialAssistant,
+      ClusterOfficeManager,
     ]),
     UserModule,
   ],
@@ -28,6 +31,7 @@ import { ClusterSpecialAssistant } from '@common/database/models/cluster-special
     ClusterDelegatedAuthorityRepository,
     ClusterPersonalAssistantRepository,
     ClusterSpecialAssistantRepository,
+    ClusterOfficeManagerRepository,
   ],
   controllers: [ClusterController],
   exports: [ClusterService],

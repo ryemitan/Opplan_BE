@@ -17,6 +17,7 @@ import {
 } from '@nestjs/common';
 import { CLUSTER_ERROR_VOCABULARY } from '../../common/error-vocabularies/cluster.error.vocabulary';
 import { IManipulateClusterRequest } from './interfaces/cluster.interface';
+import { ClusterOfficeManagerRepository } from './repositories/cluster-office-manager.repository';
 
 const mockClusterRepository = () => ({
   create: jest.fn(),
@@ -37,6 +38,11 @@ const mockClusterDelegatedAuthorityRepository = () => ({
 });
 
 const mockClusterSpecialAssistantRepository = () => ({
+  bulkCreate: jest.fn(),
+  delete: jest.fn(),
+});
+
+const mockClusterOfficeManagerRepository = () => ({
   bulkCreate: jest.fn(),
   delete: jest.fn(),
 });
@@ -82,6 +88,10 @@ describe('ClusterService', () => {
         {
           provide: ClusterSpecialAssistantRepository,
           useFactory: mockClusterSpecialAssistantRepository,
+        },
+        {
+          provide: ClusterOfficeManagerRepository,
+          useFactory: mockClusterOfficeManagerRepository,
         },
         { provide: Sequelize, useFactory: mockSequelize },
       ],

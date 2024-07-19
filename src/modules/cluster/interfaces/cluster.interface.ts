@@ -5,4 +5,5 @@ export interface IManipulateClusterRequest {
   personalAssistant: number[];
   specialAssistant: number[];
   delegatedAuthority: number[];
+  officeManager?: number[];
 }
