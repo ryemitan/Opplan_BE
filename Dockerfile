@@ -11,7 +11,7 @@ RUN npm install -g @nestjs/cli
 RUN npm ci
 
 COPY . .
-
+RUN pwd && ls -l
 EXPOSE 8443 
 
 CMD [ "npm", "run", "start:debug" ]
