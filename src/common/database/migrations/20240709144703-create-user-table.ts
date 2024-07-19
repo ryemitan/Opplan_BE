@@ -16,10 +16,12 @@ module.exports = {
       email: {
         type: Sequelize.TEXT,
         allowNull: false,
+        unique: true,
       },
       employeeId: {
         type: Sequelize.UUID,
         allowNull: false,
+        unique: true,
       },
       assignment: {
         type: Sequelize.ENUM(['department', 'division', 'cluster']),

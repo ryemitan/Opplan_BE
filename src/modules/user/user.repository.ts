@@ -35,4 +35,10 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       where: { email },
     });
   }
+
+  async findOneByEmployeeId(employeeId: string) {
+    return this.userModel.findOne({
+      where: { employeeId },
+    });
+  }
 }

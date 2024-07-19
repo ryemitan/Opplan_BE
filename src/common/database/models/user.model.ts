@@ -20,10 +20,10 @@ export class User extends Model {
   @Column({ allowNull: false })
   lastName: string;
 
-  @Column({ allowNull: false })
+  @Column({ allowNull: false, unique: true })
   email: string;
 
-  @Column({ allowNull: false })
+  @Column({ allowNull: false, unique: true })
   employeeId: string;
 
   @Column({ allowNull: false })

@@ -91,3 +91,25 @@ export const createUserResponse: IBaseResponseSample = {
     example: userBaseResponse,
   },
 };
+
+export const userEmailExists: IBaseResponseSample = {
+  status: 400,
+  description: 'User with such an email already exists',
+  schema: {
+    example: {
+      error_code: USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS.error_code,
+      message: USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS.message,
+    },
+  },
+};
+
+export const userEmployeeIdExists: IBaseResponseSample = {
+  status: 400,
+  description: 'User with such an employee ID already exists',
+  schema: {
+    example: {
+      error_code: USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS.error_code,
+      message: USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS.message,
+    },
+  },
+};

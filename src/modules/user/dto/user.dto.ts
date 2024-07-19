@@ -1,6 +1,7 @@
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { ApiProperty } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsEnum,
@@ -40,6 +41,7 @@ export class CreateUserDto {
     required: true,
   })
   @IsNotEmpty()
+  @Transform(({ value }) => value.toLowerCase())
   @IsEmail()
   email: string;
 

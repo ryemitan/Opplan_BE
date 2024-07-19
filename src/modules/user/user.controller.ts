@@ -31,6 +31,8 @@ import {
   getUsersResponse,
   invalidFileTypeResponse,
   uploadUsersFromCSVResponse,
+  userEmailExists,
+  userEmployeeIdExists,
 } from '@common/response-samples/user.response';
 
 @ApiTags('User')
@@ -42,6 +44,8 @@ export class UserController {
   @ApiResponse(createUserResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(userEmailExists)
+  @ApiResponse(userEmployeeIdExists)
   create(@Body() createUserDto: CreateUserDto) {
     return this.usersService.create(createUserDto);
   }

@@ -1,3 +1,4 @@
+import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
 import { PaginationDto } from '@common/validation/common.dto';
 import { UserRoleService } from '@modules/user-role/user-role.service';
@@ -30,6 +31,24 @@ export class UserService {
     if (Array.isArray(createUserDto)) {
       return 'array' as any;
     } else {
+      const emailExists = await this.userRepository.findOneByEmail(
+        createUserDto.email,
+      );
+      if (emailExists) {
+        throw new BadRequestException(
+          USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS,
+        );
+      }
+
+      const employeeIdExists = await this.userRepository.findOneByEmployeeId(
+        createUserDto.employeeId,
+      );
+      if (employeeIdExists) {
+        throw new BadRequestException(
+          USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS,
+        );
+      }
+
       const roles = createUserDto.roles;
       delete createUserDto.roles;
 
@@ -47,6 +66,13 @@ export class UserService {
       page: data.page,
       limit: data.limit,
       order: [['firstName', 'ASC']],
+      include: [
+        {
+          model: UserRole,
+          as: 'roles',
+          required: true,
+        },
+      ],
     });
   }
 
