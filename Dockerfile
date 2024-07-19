@@ -4,7 +4,7 @@ WORKDIR /app
 
 COPY package*.json ./
 
-COPY config.local.json ./
+COPY config.local.json .
 
 RUN npm install -g @nestjs/cli
 
