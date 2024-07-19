@@ -10,8 +10,10 @@
     "serverUrl": "http://localhost:5341"
   },
   "mongoDatabase": {
-    "name": "operation_plan_db",
-    "host": "localhost",
+    "name": "opplandb",
+    "username": "admin",
+    "password": "Qwerty123",
+    "host": "develop-opplandb.cluster-cea74fxm0dkc.eu-west-1.docdb.amazonaws.com",
     "port": 27017
   },
   "postgresDatabase": {
@@ -19,7 +21,7 @@
     "username": "user",
     "password": "password",
     "host": "localhost",
-    "port": 6432,
+    "port": 5432,
     "logging": false
   },
   "okta": {
