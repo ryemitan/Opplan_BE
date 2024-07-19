@@ -2,6 +2,7 @@ import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
 import { PaginationDto } from '@common/validation/common.dto';
 import { UserRoleService } from '@modules/user-role/user-role.service';
+import { UpdateUserDto } from '@modules/user/dto/update-user.dto';
 import {
   BadRequestException,
   Injectable,
@@ -74,6 +75,30 @@ export class UserService {
         },
       ],
     });
+  }
+
+  async update(id: number, data: UpdateUserDto) {
+    if (data.email) {
+      const emailExists = await this.userRepository.findOneByEmail(data.email);
+      if (emailExists) {
+        throw new BadRequestException(
+          USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS,
+        );
+      }
+    }
+
+    if (data.employeeId) {
+      const employeeIdExists = await this.userRepository.findOneByEmployeeId(
+        data.employeeId,
+      );
+      if (employeeIdExists) {
+        throw new BadRequestException(
+          USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS,
+        );
+      }
+    }
+
+    return this.userRepository.update({ ...data }, { where: { id } });
   }
 
   async delete(id: number) {

@@ -1,6 +1,7 @@
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { IdDto, PaginationDto } from '@common/validation/common.dto';
+import { UpdateUserDto } from '@modules/user/dto/update-user.dto';
 import { CreateUserDto } from '@modules/user/dto/user.dto';
 import {
   Body,
@@ -13,6 +14,7 @@ import {
   Query,
   Delete,
   Param,
+  Patch,
 } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -33,6 +35,7 @@ import {
   deleteUserResponse,
   getUsersResponse,
   invalidFileTypeResponse,
+  updateUserResponse,
   uploadUsersFromCSVResponse,
   userEmailExists,
   userEmployeeIdExists,
@@ -59,6 +62,16 @@ export class UserController {
   @ApiResponse(commonValidationErrorResponse)
   async findAllUsers(@Query() data: PaginationDto) {
     return this.usersService.findAll(data);
+  }
+
+  @Patch('/:id')
+  @ApiResponse(updateUserResponse)
+  @ApiResponse(userEmailExists)
+  @ApiResponse(userEmployeeIdExists)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  async update(@Param() query: IdDto, @Body() data: UpdateUserDto) {
+    return this.usersService.update(query.id, data);
   }
 
   @Delete('/:id')

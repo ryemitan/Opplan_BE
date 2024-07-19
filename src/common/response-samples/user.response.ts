@@ -86,7 +86,7 @@ export const getUsersResponse: IBaseResponseSample = {
 
 export const createUserResponse: IBaseResponseSample = {
   status: 201,
-  description: 'Get all users',
+  description: 'Create a users',
   schema: {
     example: userBaseResponse,
   },
@@ -111,6 +111,14 @@ export const userEmployeeIdExists: IBaseResponseSample = {
       error_code: USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS.error_code,
       message: USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS.message,
     },
+  },
+};
+
+export const updateUserResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Update user',
+  schema: {
+    example: userBaseResponse,
   },
 };
 
