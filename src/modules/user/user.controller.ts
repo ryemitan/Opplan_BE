@@ -1,6 +1,6 @@
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
-import { PaginationDto } from '@common/validation/common.dto';
+import { IdDto, PaginationDto } from '@common/validation/common.dto';
 import { CreateUserDto } from '@modules/user/dto/user.dto';
 import {
   Body,
@@ -11,6 +11,8 @@ import {
   UploadedFile,
   BadRequestException,
   Query,
+  Delete,
+  Param,
 } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -28,6 +30,7 @@ import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.err
 import { IAddUsersFromFileResponse } from '@modules/user/interfaces/user.interface';
 import {
   createUserResponse,
+  deleteUserResponse,
   getUsersResponse,
   invalidFileTypeResponse,
   uploadUsersFromCSVResponse,
@@ -46,7 +49,7 @@ export class UserController {
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(userEmailExists)
   @ApiResponse(userEmployeeIdExists)
-  create(@Body() createUserDto: CreateUserDto) {
+  async create(@Body() createUserDto: CreateUserDto) {
     return this.usersService.create(createUserDto);
   }
 
@@ -54,8 +57,16 @@ export class UserController {
   @ApiResponse(getUsersResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  findAllUsers(@Query() data: PaginationDto) {
+  async findAllUsers(@Query() data: PaginationDto) {
     return this.usersService.findAll(data);
+  }
+
+  @Delete('/:id')
+  @ApiResponse(deleteUserResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  async delete(@Param() query: IdDto) {
+    return this.usersService.delete(query.id);
   }
 
   @ApiOperation({ summary: 'Add users from CSV file' })

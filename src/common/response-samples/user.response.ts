@@ -113,3 +113,8 @@ export const userEmployeeIdExists: IBaseResponseSample = {
     },
   },
 };
+
+export const deleteUserResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Delete user',
+};

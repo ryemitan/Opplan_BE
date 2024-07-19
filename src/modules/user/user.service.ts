@@ -76,6 +76,10 @@ export class UserService {
     });
   }
 
+  async delete(id: number) {
+    return this.userRepository.delete({ where: { id } });
+  }
+
   async findAllByEmails(emails: string[]): Promise<User[]> {
     return this.userRepository.findAllByEmails(emails);
   }
