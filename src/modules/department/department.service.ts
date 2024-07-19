@@ -113,12 +113,12 @@ export class DepartmentService {
       ];
     }
 
-    return this.departmentRepository.findAndCountAll(
+    return this.departmentRepository.findAndCountAll({
       page,
       limit,
       where,
-      DEPARTMENT_RELATIONS,
-    );
+      include: DEPARTMENT_RELATIONS,
+    });
   }
 
   async findById(id: number, throwError = false, transaction?: Transaction) {
