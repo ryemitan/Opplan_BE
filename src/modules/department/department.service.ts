@@ -12,6 +12,7 @@ import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
 import { Department } from '@common/database/models/department.model';
 import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
+import { DepartmentOfficeManagerRepository } from '@modules/department/repositories/department-office-manager.repository';
 
 @Injectable()
 export class DepartmentService {
@@ -22,6 +23,7 @@ export class DepartmentService {
     private readonly divisionService: DivisionService,
     private readonly departmentRepository: DepartmentRepository,
     private readonly departmentPersonalAssistantRepository: DepartmentPersonalAssistantRepository,
+    private readonly departmentOfficeManagerRepository: DepartmentOfficeManagerRepository,
   ) {}
 
   prepareRelationsDataToSave(departmentId: number, userIdsArr: number[]) {
@@ -43,6 +45,7 @@ export class DepartmentService {
       divisionId,
       headOfDepartmentOrManagementUnitId,
       type,
+      officeManager,
     } = createClusterReq;
     const transaction = await this.sequelize.transaction();
 
@@ -85,6 +88,19 @@ export class DepartmentService {
 
         await this.departmentPersonalAssistantRepository.bulkCreate(
           personalAssistantToStore,
+          transaction,
+        );
+      }
+
+      if (officeManager && officeManager.length) {
+        await this.userService.checkIfAllUsersExistInDb(officeManager);
+        const officeManagerToStore = this.prepareRelationsDataToSave(
+          department.id,
+          officeManager,
+        );
+
+        await this.departmentOfficeManagerRepository.bulkCreate(
+          officeManagerToStore,
           transaction,
         );
       }
@@ -150,7 +166,8 @@ export class DepartmentService {
     id: number,
     changeDepartmentReq: IManipulateDepartmentRequest,
   ) {
-    const { personalAssistant, ...departmentRest } = changeDepartmentReq;
+    const { personalAssistant, officeManager, ...departmentRest } =
+      changeDepartmentReq;
     await this.findById(id, true);
     const transaction = await this.sequelize.transaction();
 
@@ -186,6 +203,27 @@ export class DepartmentService {
           transaction,
         );
       }
+
+      if (officeManager && officeManager.length) {
+        await this.userService.checkIfAllUsersExistInDb(officeManager);
+        const officeManagerToStore = this.prepareRelationsDataToSave(
+          id,
+          officeManager,
+        );
+
+        await this.departmentOfficeManagerRepository.delete({
+          where: {
+            departmentId: id,
+          },
+          transaction,
+        });
+
+        await this.departmentOfficeManagerRepository.bulkCreate(
+          officeManagerToStore,
+          transaction,
+        );
+      }
+
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();

@@ -13,6 +13,7 @@ import { EDepartmentType } from '../../common/enums/department';
 import { GetAllDepartmentsDto } from './dto/department.dto';
 import { DEPARTMENT_RELATIONS } from './constants/constants';
 import { DEPARTMENT_ERROR_VOCABULARY } from '../../common/error-vocabularies/department.error.vocabulary';
+import { DepartmentOfficeManagerRepository } from './repositories/department-office-manager.repository';
 
 const mockSequelize = () => ({
   transaction: jest.fn().mockReturnValue({
@@ -47,6 +48,11 @@ const mockDepartmentPersonalAssistantRepository = () => ({
   delete: jest.fn(),
 });
 
+const mockDepartmentOfficeManagerRepository = () => ({
+  bulkCreate: jest.fn(),
+  delete: jest.fn(),
+});
+
 describe('DepartmentService', () => {
   let departmentService: DepartmentService;
   let sequelize;
@@ -68,6 +74,10 @@ describe('DepartmentService', () => {
         {
           provide: DepartmentPersonalAssistantRepository,
           useFactory: mockDepartmentPersonalAssistantRepository,
+        },
+        {
+          provide: DepartmentOfficeManagerRepository,
+          useFactory: mockDepartmentOfficeManagerRepository,
         },
       ],
     }).compile();
