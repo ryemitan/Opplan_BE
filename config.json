@@ -17,10 +17,10 @@
     "port": 27017
   },
   "postgresDatabase": {
-    "name": "postgres",
-    "username": "user",
-    "password": "password",
-    "host": "localhost",
+    "name": "opplan",
+    "username": "postgres",
+    "password": "4jValvxNHYumXrJY",
+    "host": "develop-op-plan-api.cea74fxm0dkc.eu-west-1.rds.amazonaws.com",
     "port": 5432,
     "logging": false
   },
