@@ -9,7 +9,7 @@ RUN npm install -g @nestjs/cli
 RUN npm ci
 
 COPY . .
-RUN pwd && ls -l && cat config.develop.json
+RUN pwd && ls -l && cat config.local.json
 EXPOSE 8443 
 
 CMD [ "npm", "run", "start" ]
