@@ -4,7 +4,9 @@ import * as process from 'process';
 import { configValidationSchema } from '@modules/app-config/validation';
 
 export default () => {
+  console.log('process.cwd()', process.cwd());
   const pathToConfig = path.join(process.cwd(), '/config.local.json');
+  console.log('pathToConfig', pathToConfig);
 
   if (!fs.existsSync(pathToConfig)) {
     throw new Error(`${pathToConfig} file was not found`);
