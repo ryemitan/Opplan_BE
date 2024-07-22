@@ -21,7 +21,7 @@ import { DepartmentModule } from '@modules/department/department.module';
     }),
     MongooseModule.forRootAsync({
       useFactory: async (appConfigService: AppConfigService) => ({
-        uri: appConfigService.mongoConnectionUrl,
+        ...appConfigService.mongoConfig,
       }),
       inject: [AppConfigService],
     }),

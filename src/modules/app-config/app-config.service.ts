@@ -1,13 +1,14 @@
 import { IPostgresConfig } from '@common/interfaces/postgres-config.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ENodeEnv } from '@common/enums/node-env.enum';
 
 @Injectable()
 export class AppConfigService {
   constructor(private readonly configService: ConfigService) {}
 
-  get appEnv(): string {
-    return this.configService.get<string>('app.env');
+  get appEnv(): ENodeEnv {
+    return this.configService.get<ENodeEnv>('app.env');
   }
 
   get appName(): string {
@@ -22,14 +23,28 @@ export class AppConfigService {
     return this.configService.get<string>('seqLogger.serverUrl');
   }
 
-  get mongoConnectionUrl(): string {
+  get mongoConfig(): {
+    uri: string;
+    auth?: { password: string; username: string };
+  } {
     const name = this.configService.get<string>('mongoDatabase.name');
-    const userName = this.configService.get<string>('mongoDatabase.username');
-    const password = this.configService.get<string>('mongoDatabase.password');
     const port = this.configService.get<string>('mongoDatabase.port');
     const host = this.configService.get<string>('mongoDatabase.host');
+    const uri = `mongodb://${host}:${port}/${name}`;
 
-    return `mongodb://${userName}:${password}@${host}:${port}/${name}`;
+    if (this.appEnv !== ENodeEnv.LOCAL) {
+      return {
+        uri,
+        auth: {
+          password: this.configService.get<string>('mongoDatabase.password'),
+          username: this.configService.get<string>('mongoDatabase.username'),
+        },
+      };
+    }
+
+    return {
+      uri,
+    };
   }
 
   get postgresConfig(): IPostgresConfig {
