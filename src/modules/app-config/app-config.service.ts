@@ -24,10 +24,12 @@ export class AppConfigService {
 
   get mongoConnectionUrl(): string {
     const name = this.configService.get<string>('mongoDatabase.name');
+    const userName = this.configService.get<string>('mongoDatabase.username');
+    const password = this.configService.get<string>('mongoDatabase.password');
     const port = this.configService.get<string>('mongoDatabase.port');
     const host = this.configService.get<string>('mongoDatabase.host');
 
-    return `mongodb://${host}:${port}/${name}`;
+    return `mongodb://${userName}:${password}@${host}:${port}/${name}`;
   }
 
   get postgresConfig(): IPostgresConfig {
