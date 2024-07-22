@@ -12,8 +12,6 @@ RUN npm ci
 
 RUN npm run build
 
-#RUN pwd && ls -l && cat config.local.json
 EXPOSE 8443 
 
 CMD [ "npm", "run", "start" ]
-#CMD [ "npm", "run", "build" ]
