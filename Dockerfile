@@ -6,7 +6,7 @@ COPY package*.json ./
 
 RUN npm install -g @nestjs/cli
 
-RUN npm ci
+RUN npm run build
 
 COPY . .
 RUN pwd && ls -l && cat config.local.json
