@@ -1,12 +1,8 @@
 import * as fs from 'fs';
-import * as path from 'path';
-import * as process from 'process';
 import { configValidationSchema } from '@modules/app-config/validation';
 
 export default () => {
-  console.log('process.cwd()', process.cwd());
-  const pathToConfig = path.join(process.cwd(), '/config.local.json');
-  console.log('pathToConfig', pathToConfig);
+  const pathToConfig = './config.local.json';
 
   if (!fs.existsSync(pathToConfig)) {
     throw new Error(`${pathToConfig} file was not found`);
