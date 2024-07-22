@@ -12,5 +12,5 @@ COPY . .
 RUN pwd && ls -l && cat config.local.json
 EXPOSE 8443 
 
-CMD [ "npm", "run", "start" ]
-#CMD [ "nest", "start", "--watch" ]
+#CMD [ "npm", "run", "start" ]
+CMD [ "nest", "start", "--watch" ]
