@@ -32,6 +32,7 @@ export const departmentBase: IDepartmentBaseResponse = {
   division: divisionBase,
   createdAt: new Date(),
   updatedAt: new Date(),
+  officeManager: [userBaseResponse],
 };
 
 export const getDepartmentListResponse: IBaseResponseSample & {

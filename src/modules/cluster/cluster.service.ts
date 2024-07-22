@@ -19,6 +19,7 @@ import { CLUSTER_ERROR_VOCABULARY } from '@common/error-vocabularies/cluster.err
 import { CLUSTER_RELATIONS } from '@modules/cluster/constants/constants';
 import { Department } from '@common/database/models/department.model';
 import { Division } from '@common/database/models/division.model';
+import { ClusterOfficeManagerRepository } from '@modules/cluster/repositories/cluster-office-manager.repository';
 
 @Injectable()
 export class ClusterService {
@@ -28,6 +29,7 @@ export class ClusterService {
     private readonly clusterDelegatedAuthorityRepository: ClusterDelegatedAuthorityRepository,
     private readonly clusterPersonalAssistantRepository: ClusterPersonalAssistantRepository,
     private readonly clusterSpecialAssistantRepository: ClusterSpecialAssistantRepository,
+    private readonly clusterOfficeManagerRepository: ClusterOfficeManagerRepository,
     private readonly sequelize: Sequelize,
   ) {}
 
@@ -48,6 +50,7 @@ export class ClusterService {
       specialAssistant,
       shortName,
       fullName,
+      officeManager,
     } = createClusterReq;
     const transaction = await this.sequelize.transaction();
 
@@ -100,6 +103,19 @@ export class ClusterService {
 
         await this.clusterSpecialAssistantRepository.bulkCreate(
           specialAssistantToStore,
+          transaction,
+        );
+      }
+
+      if (officeManager && officeManager.length) {
+        await this.userService.checkIfAllUsersExistInDb(officeManager);
+        const officeManagerToStore = this.prepareRelationsDataToSave(
+          cluster.id,
+          officeManager,
+        );
+
+        await this.clusterOfficeManagerRepository.bulkCreate(
+          officeManagerToStore,
           transaction,
         );
       }
@@ -197,6 +213,7 @@ export class ClusterService {
       specialAssistant,
       shortName,
       fullName,
+      officeManager,
     } = removeEmptyValuesFromObject(
       changeClusterReq,
     ) as IManipulateClusterRequest;
@@ -277,6 +294,26 @@ export class ClusterService {
           transaction,
         );
       }
+
+      if (officeManager && officeManager.length) {
+        await this.userService.checkIfAllUsersExistInDb(officeManager);
+        const officeManagerToStore = this.prepareRelationsDataToSave(
+          id,
+          officeManager,
+        );
+
+        await this.clusterOfficeManagerRepository.delete({
+          where: {
+            clusterId: id,
+          },
+          transaction,
+        });
+        await this.clusterOfficeManagerRepository.bulkCreate(
+          officeManagerToStore,
+          transaction,
+        );
+      }
+
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();

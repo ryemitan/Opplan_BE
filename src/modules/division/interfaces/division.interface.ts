@@ -5,4 +5,5 @@ export interface IManipulateDivisionRequest {
   managingDirectorId?: number;
   personalAssistant?: number[];
   hasAnOpPlan?: boolean;
+  officeManager?: number[];
 }

@@ -11,6 +11,7 @@ import { Cluster } from '@common/database/models/cluster.model';
 import { EDepartmentType } from '@common/enums/department';
 import { Division } from '@common/database/models/division.model';
 import { DepartmentPersonalAssistant } from '@common/database/models/department-personal-assistant.model';
+import { DepartmentOfficeManager } from '@common/database/models/department-office-manager.model';
 
 @Table({ tableName: 'department' })
 export class Department extends Model {
@@ -46,6 +47,9 @@ export class Department extends Model {
 
   @BelongsToMany(() => User, () => DepartmentPersonalAssistant)
   personalAssistant: User[];
+
+  @BelongsToMany(() => User, () => DepartmentOfficeManager)
+  departmentOfficeManager: User[];
 
   @Column({ allowNull: false, defaultValue: true })
   hasAnOpPlan: boolean;

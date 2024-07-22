@@ -85,6 +85,17 @@ export class CreateDepartmentDto {
   @IsOptional()
   @IsBoolean()
   hasAnOpPlan: boolean;
+
+  @ApiProperty({
+    example: [1],
+    description: 'user ids array',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  officeManager: number[];
 }
 
 export class GetAllDepartmentsDto extends GetAllClustersDto {}

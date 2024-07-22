@@ -15,6 +15,7 @@ import { GetAllDivisionsDto } from './dto/division.dto';
 import { DivisionPersonalAssistantRepository } from './repositories/division-personal-assistant.repository';
 import { DivisionRepository } from './repositories/division.repository';
 import { ClusterService } from '../cluster/cluster.service';
+import { DivisionOfficeManagerRepository } from './repositories/division-office-manager.repository';
 
 const mockSequelize = () => ({
   transaction: jest.fn().mockReturnValue({
@@ -45,6 +46,11 @@ const mockDivisionPersonalAssistantRepository = () => ({
   delete: jest.fn(),
 });
 
+const mockDivisionOfficeManagerRepository = () => ({
+  bulkCreate: jest.fn(),
+  delete: jest.fn(),
+});
+
 describe('DivisionService', () => {
   let service: DivisionService;
   let sequelize;
@@ -64,6 +70,10 @@ describe('DivisionService', () => {
         {
           provide: DivisionPersonalAssistantRepository,
           useFactory: mockDivisionPersonalAssistantRepository,
+        },
+        {
+          provide: DivisionOfficeManagerRepository,
+          useFactory: mockDivisionOfficeManagerRepository,
         },
       ],
     }).compile();
