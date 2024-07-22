@@ -11,7 +11,7 @@
   },
   "mongoDatabase": {
     "name": "opplandb",
-    "username": "admin",
+    "username": "dbuser",
     "password": "Qwerty123",
     "host": "develop-opplandb.cluster-cea74fxm0dkc.eu-west-1.docdb.amazonaws.com",
     "port": 27017
