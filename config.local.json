@@ -7,7 +7,7 @@
   },
   "seqLogger": {
     "apiKey": "jrhFFjh3OGTl8Ntn4LJ6",
-    "serverUrl": "http://localhost:53411"
+    "serverUrl": "http://localhost:5341"
   },
   "mongoDatabase": {
     "name": "opplandb",
