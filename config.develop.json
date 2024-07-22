@@ -2,7 +2,7 @@
   "app": {
     "port": 8443,
     "name": "operation-plan-be",
-    "env": "local",
+    "env": "develop",
     "logging": true
   },
   "seqLogger": {
