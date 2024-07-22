@@ -7,12 +7,12 @@ COPY package*.json ./
 RUN npm install -g @nestjs/cli
 
 COPY . .
+
 RUN npm ci
-#RUN npm run build
 
 RUN npm run build
 
-RUN pwd && ls -l && cat config.local.json
+#RUN pwd && ls -l && cat config.local.json
 EXPOSE 8443 
 
 CMD [ "npm", "run", "start" ]
