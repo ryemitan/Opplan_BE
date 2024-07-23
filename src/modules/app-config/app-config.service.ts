@@ -30,14 +30,18 @@ export class AppConfigService {
     const name = this.configService.get<string>('mongoDatabase.name');
     const port = this.configService.get<string>('mongoDatabase.port');
     const host = this.configService.get<string>('mongoDatabase.host');
+    const password =
+      this.configService.get<string>('mongoDatabase.password') || null;
+    const username =
+      this.configService.get<string>('mongoDatabase.username') || null;
     const uri = `mongodb://${host}:${port}/${name}`;
 
-    if (this.appEnv !== ENodeEnv.LOCAL) {
+    if (password && username) {
       return {
         uri,
         auth: {
-          password: this.configService.get<string>('mongoDatabase.password'),
-          username: this.configService.get<string>('mongoDatabase.username'),
+          password,
+          username,
         },
       };
     }
