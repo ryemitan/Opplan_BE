@@ -14,6 +14,8 @@ RUN ls -l
 
 RUN npm run build
 
+RUN npm run migrate:up
+
 EXPOSE 8443 
 
 CMD [ "npm", "run", "start" ]
