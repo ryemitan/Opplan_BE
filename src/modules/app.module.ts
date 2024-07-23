@@ -7,7 +7,7 @@ import { ConfigModule } from '@nestjs/config';
 import configurationLoader from '@modules/app-config/configuration-loader';
 import { AppConfigModule } from '@modules/app-config/app-config.module';
 import { AppLoggerModule } from '@modules/app-logger/app-logger.module';
-import { MongooseModule } from '@nestjs/mongoose';
+// import { MongooseModule } from '@nestjs/mongoose';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { ClusterModule } from '@modules/cluster/cluster.module';
 import { DivisionModule } from '@modules/division/division.module';
@@ -19,13 +19,13 @@ import { DepartmentModule } from '@modules/department/department.module';
       isGlobal: true,
       load: [configurationLoader],
     }),
-    MongooseModule.forRootAsync({
-      useFactory: async (appConfigService: AppConfigService) => ({
-        uri: appConfigService.mongoConfig,
-        serverSelectionTimeoutMS: 5000, // 5 seconds
-      }),
-      inject: [AppConfigService],
-    }),
+    // MongooseModule.forRootAsync({
+    //   useFactory: async (appConfigService: AppConfigService) => ({
+    //     uri: appConfigService.mongoConfig,
+    //     serverSelectionTimeoutMS: 5000, // 5 seconds
+    //   }),
+    //   inject: [AppConfigService],
+    // }),
     SequelizeModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: (appConfigService: AppConfigService) => ({
