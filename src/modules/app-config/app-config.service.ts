@@ -27,14 +27,15 @@ export class AppConfigService {
     uri: string;
     auth?: { password: string; username: string };
   } {
-    const name = this.configService.get<string>('mongoDatabase.name');
+    // const name = this.configService.get<string>('mongoDatabase.name');
     const port = this.configService.get<string>('mongoDatabase.port');
     const host = this.configService.get<string>('mongoDatabase.host');
     const password =
       this.configService.get<string>('mongoDatabase.password') || null;
     const username =
       this.configService.get<string>('mongoDatabase.username') || null;
-    const uri = `mongodb://${host}:${port}/${name}`;
+    // const uri = `mongodb://${host}:${port}/${name}`;
+    const uri = `mongodb://${host}:${port}`;
 
     if (password && username) {
       return {
