@@ -6,7 +6,7 @@ COPY package*.json ./
 
 RUN npm install -g @nestjs/cli
 
-ADD https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+ADD https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem .
 
 COPY . .
 
