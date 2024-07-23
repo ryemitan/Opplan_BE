@@ -12,6 +12,8 @@ COPY . .
 
 RUN npm ci
 
+RUN ls -l 
+
 RUN npm run build
 
 EXPOSE 8443 
