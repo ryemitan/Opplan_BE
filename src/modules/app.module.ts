@@ -37,6 +37,8 @@ import { DepartmentModule } from '@modules/department/department.module';
         database: appConfigService.postgresConfig.database,
         logging: appConfigService.postgresConfig.logging,
         models: databaseModels,
+        ssl: true,
+        rejectUnauthorized: false,
       }),
       inject: [AppConfigService],
     }),
