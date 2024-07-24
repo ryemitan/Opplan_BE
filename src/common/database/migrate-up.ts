@@ -18,11 +18,13 @@ async function spawnCommand(command: string, args: string[]) {
 
 (async () => {
   const configPath = path.resolve(process.cwd(), 'config.local.json');
+  const caCertPath = path.resolve(process.cwd(), 'global-bundle.pem');
+
   const file = fs.readFileSync(configPath, 'utf-8');
   const config = JSON.parse(file);
 
   await spawnCommand(
-    `sequelize db:migrate --url "postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}"`,
+    `sequelize db:migrate --url "postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}?sslmode=require&sslrootcert=${caCertPath}"`,
     [],
   );
 })();
