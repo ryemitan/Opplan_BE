@@ -18,6 +18,8 @@ services:
       - POSTGRES_DB=postgres
     ports:
       - '6432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
 
   api:
     container_name: "operation_plan_api"
@@ -35,7 +37,8 @@ services:
       - mongo_db
       - postgres_db
     environment:
-      MONGO_URI: mongodb://db:27017/operation_plan
+      MONGO_URI: mongodb://mongo_db:27017/operation_plan_db
 
 volumes:
   mongo-data:
+  pgdata:
