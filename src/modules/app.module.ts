@@ -32,6 +32,7 @@ import { ENodeEnv } from '@common/enums/node-env.enum';
       imports: [ConfigModule],
       useFactory: async (appConfigService: AppConfigService) => {
         const caCertPath = '../../global-bundle.pem';
+        console.log('fs.existsSync(caCertPath)', fs.existsSync(caCertPath));
 
         return {
           dialect: 'postgres',
