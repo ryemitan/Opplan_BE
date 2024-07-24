@@ -12,6 +12,8 @@ import { SequelizeModule } from '@nestjs/sequelize';
 import { ClusterModule } from '@modules/cluster/cluster.module';
 import { DivisionModule } from '@modules/division/division.module';
 import { DepartmentModule } from '@modules/department/department.module';
+import * as fs from 'fs';
+import { ENodeEnv } from '@common/enums/node-env.enum';
 
 @Module({
   imports: [
@@ -28,18 +30,31 @@ import { DepartmentModule } from '@modules/department/department.module';
     // }),
     SequelizeModule.forRootAsync({
       imports: [ConfigModule],
-      useFactory: (appConfigService: AppConfigService) => ({
-        dialect: 'postgres',
-        host: appConfigService.postgresConfig.host,
-        port: appConfigService.postgresConfig.port,
-        username: appConfigService.postgresConfig.username,
-        password: appConfigService.postgresConfig.password,
-        database: appConfigService.postgresConfig.database,
-        logging: appConfigService.postgresConfig.logging,
-        models: databaseModels,
-        ssl: true,
-        rejectUnauthorized: false,
-      }),
+      useFactory: async (appConfigService: AppConfigService) => {
+        return {
+          dialect: 'postgres',
+          host: appConfigService.postgresConfig.host,
+          port: appConfigService.postgresConfig.port,
+          username: appConfigService.postgresConfig.username,
+          password: appConfigService.postgresConfig.password,
+          database: appConfigService.postgresConfig.database,
+          logging: appConfigService.postgresConfig.logging,
+          models: databaseModels,
+          dialectOptions: [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP].includes(
+            appConfigService.appEnv,
+          )
+            ? {
+                ssl: {
+                  require: true,
+                  rejectUnauthorized: false,
+                  ca: fs.existsSync('../global-bundle.pem')
+                    ? fs.readFileSync('../global-bundle.pem').toString()
+                    : null,
+                },
+              }
+            : null,
+        };
+      },
       inject: [AppConfigService],
     }),
     AppConfigModule,
