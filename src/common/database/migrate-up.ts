@@ -23,6 +23,8 @@ async function spawnCommand(command: string, args: string[]) {
   const file = fs.readFileSync(configPath, 'utf-8');
   const config = JSON.parse(file);
 
+  console.log('CertExists', fs.existsSync(caCertPath));
+
   await spawnCommand(
     `sequelize db:migrate --url "postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}?sslmode=verify-full&sslrootcert=${caCertPath}"`,
     [],
