@@ -14,7 +14,6 @@ import { DivisionModule } from '@modules/division/division.module';
 import { DepartmentModule } from '@modules/department/department.module';
 import * as fs from 'fs';
 import { ENodeEnv } from '@common/enums/node-env.enum';
-import * as path from 'path';
 
 @Module({
   imports: [
@@ -32,7 +31,7 @@ import * as path from 'path';
     SequelizeModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: async (appConfigService: AppConfigService) => {
-        const caCertPath = path.resolve(__dirname, '../global-bundle.pem');
+        const caCertPath = '../../global-bundle.pem';
 
         return {
           dialect: 'postgres',
