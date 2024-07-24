@@ -26,7 +26,7 @@ async function spawnCommand(command: string, args: string[]) {
   console.log('CertExists', fs.existsSync(caCertPath));
 
   await spawnCommand(
-    `sequelize db:migrate --url "postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}?sslrootcert=${caCertPath}"`,
+    `sequelize db:migrate --url "postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}?sslmode=require&sslrootcert=${caCertPath}"`,
     [],
   );
 })();
