@@ -3,7 +3,8 @@
     "port": 8443,
     "name": "operation-plan-be",
     "env": "local",
-    "logging": true
+    "logging": true,
+    "apiUrl": "https://api-op-plan.develop.inpd.afreximbank.net"
   },
   "seqLogger": {
     "apiKey": "jrhFFjh3OGTl8Ntn4LJ6",

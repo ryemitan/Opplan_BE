@@ -5,6 +5,7 @@ export const configValidationSchema = Joi.object({
   app: Joi.object({
     port: Joi.number().required(),
     name: Joi.string().required(),
+    apiUrl: Joi.string().required(),
     env: Joi.string()
       .valid(...Object.values(ENodeEnv))
       .required(),

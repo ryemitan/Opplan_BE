@@ -1,0 +1,31 @@
+{
+  "app": {
+    "port": 3000,
+    "name": "operation-plan-be",
+    "env": "local",
+    "logging": true,
+    "apiUrl": "http://localhost"
+  },
+  "seqLogger": {
+    "apiKey": "your_api_key",
+    "serverUrl": "http://localhost:5341"
+  },
+  "mongoDatabase": {
+    "name": "operation_plan_db",
+    "host": "mongo_db",
+    "port": 27017
+  },
+  "postgresDatabase": {
+    "name": "postgres",
+    "username": "user",
+    "password": "password",
+    "host": "postgres_db",
+    "port": 6432,
+    "logging": false
+  },
+  "okta": {
+    "issuer": "https://okta-domain-here/oauth2/default",
+    "clientId": "0oagm83td5GzSxgY6976",
+    "audience": "api://default"
+  }
+}
