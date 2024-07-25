@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { VersionService } from '@modules/varsion/version.service';
-import { VersionController } from '@modules/varsion/version.controller';
+import { VersionService } from '@modules/version/version.service';
+import { VersionController } from '@modules/version/version.controller';
 
 @Module({
   imports: [],

@@ -14,7 +14,7 @@ import { DepartmentModule } from '@modules/department/department.module';
 import { loadConfig } from '@modules/app-config/configuration-loader';
 import * as fs from 'fs';
 import { ENodeEnv } from '@common/enums/node-env.enum';
-import { VersionModule } from '@modules/varsion/version.module';
+import { VersionModule } from '@modules/version/version.module';
 
 @Module({
   imports: [
