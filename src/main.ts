@@ -16,14 +16,13 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
 (async () => {
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
-    httpsOptions: {
-      key: fs.existsSync(API_SERVER_KEY)
-        ? fs.readFileSync('./certs/api-server-key.pem')
+    httpsOptions:
+      fs.existsSync(API_SERVER_KEY) && fs.existsSync(API_SERVER_CERT)
+        ? {
+            key: fs.readFileSync(API_SERVER_KEY),
+            cert: fs.readFileSync(API_SERVER_CERT),
+          }
         : null,
-      cert: fs.existsSync(API_SERVER_CERT)
-        ? fs.readFileSync('./certs/api-server-cert.pem')
-        : null,
-    },
   });
 
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
@@ -38,11 +37,11 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
 
   const configService = app.get(ConfigService);
   const logger = configService.get('app.logging') ? app.get(AppLogger) : false;
-  // const port = configService.get('app.port');
-  const apiEnv = configService.get('app.env');
+  const port = configService.get('app.port');
+  const apiEnv = configService.get('app.env') || ENodeEnv.LOCAL;
   const apiUrl = configService.get('app.apiUrl');
-  // const swaggerApiUrl =
-  //   apiEnv === ENodeEnv.LOCAL ? `${apiUrl}:${port}` : apiUrl; // TODO activate after integration with secret manager
+  const swaggerApiUrl =
+    apiEnv === ENodeEnv.LOCAL ? `${apiUrl}:${port}` : apiUrl;
 
   if (apiEnv !== ENodeEnv.PRODUCTION) {
     const options = new DocumentBuilder()
@@ -57,7 +56,7 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
         description: 'Enter JWT token',
         in: 'header',
       })
-      .addServer(`${apiUrl}`)
+      .addServer(swaggerApiUrl)
       .build();
     const document = SwaggerModule.createDocument(app, options);
     SwaggerModule.setup('/docs', app, document);
