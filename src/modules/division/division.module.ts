@@ -8,10 +8,16 @@ import { DivisionPersonalAssistant } from '@common/database/models/division-pers
 import { DivisionService } from '@modules/division/division.service';
 import { ClusterModule } from '@modules/cluster/cluster.module';
 import { DivisionController } from '@modules/division/division.controller';
+import { DivisionOfficeManager } from '@common/database/models/division-office-manager.model';
+import { DivisionOfficeManagerRepository } from '@modules/division/repositories/division-office-manager.repository';
 
 @Module({
   imports: [
-    SequelizeModule.forFeature([Division, DivisionPersonalAssistant]),
+    SequelizeModule.forFeature([
+      Division,
+      DivisionPersonalAssistant,
+      DivisionOfficeManager,
+    ]),
     UserModule,
     ClusterModule,
   ],
@@ -19,6 +25,7 @@ import { DivisionController } from '@modules/division/division.controller';
     DivisionRepository,
     DivisionPersonalAssistantRepository,
     DivisionService,
+    DivisionOfficeManagerRepository,
   ],
   controllers: [DivisionController],
   exports: [DivisionService],

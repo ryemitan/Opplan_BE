@@ -9,4 +9,5 @@ export interface IManipulateDepartmentRequest {
   headOfDepartmentOrManagementUnitId?: number;
   personalAssistant?: number[];
   hasAnOpPlan?: boolean;
+  officeManager?: number[];
 }

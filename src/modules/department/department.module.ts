@@ -9,10 +9,16 @@ import { DepartmentService } from '@modules/department/department.service';
 import { DepartmentController } from '@modules/department/department.controller';
 import { DivisionModule } from '@modules/division/division.module';
 import { ClusterModule } from '@modules/cluster/cluster.module';
+import { DepartmentOfficeManager } from '@common/database/models/department-office-manager.model';
+import { DepartmentOfficeManagerRepository } from '@modules/department/repositories/department-office-manager.repository';
 
 @Module({
   imports: [
-    SequelizeModule.forFeature([Department, DepartmentPersonalAssistant]),
+    SequelizeModule.forFeature([
+      Department,
+      DepartmentPersonalAssistant,
+      DepartmentOfficeManager,
+    ]),
     UserModule,
     DivisionModule,
     ClusterModule,
@@ -21,7 +27,9 @@ import { ClusterModule } from '@modules/cluster/cluster.module';
     DepartmentService,
     DepartmentRepository,
     DepartmentPersonalAssistantRepository,
+    DepartmentOfficeManagerRepository,
   ],
   controllers: [DepartmentController],
+  exports: [DepartmentService],
 })
 export class DepartmentModule {}

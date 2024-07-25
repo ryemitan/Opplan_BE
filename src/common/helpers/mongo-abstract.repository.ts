@@ -10,12 +10,12 @@ export class MongoAbstractRepository<T> implements IMongoAbstractRepository<T> {
     return newItem.save();
   }
 
-  async findAll(): Promise<T[]> {
-    return this.model.find().exec();
+  async findAll(): Promise<any[]> {
+    return this.model.find().lean().exec();
   }
 
-  async findOne(id: string): Promise<T> {
-    return this.model.findById(id).exec();
+  async findOne(id: string): Promise<any> {
+    return this.model.findById(id).lean().exec();
   }
 
   async update(id: string, item: T): Promise<T> {

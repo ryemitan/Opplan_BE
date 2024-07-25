@@ -15,6 +15,7 @@ import { loadConfig } from '@modules/app-config/configuration-loader';
 import * as fs from 'fs';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { VersionModule } from '@modules/version/version.module';
+import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
 
 @Module({
   imports: [
@@ -68,6 +69,7 @@ import { VersionModule } from '@modules/version/version.module';
     DivisionModule,
     DepartmentModule,
     JobTitleModule,
+    OperationPlanModule,
     VersionModule,
   ],
 })

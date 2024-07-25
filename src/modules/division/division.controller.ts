@@ -15,7 +15,7 @@ import {
 } from '@modules/division/dto/division.dto';
 import { DivisionService } from '@modules/division/division.service';
 import { Division } from '@common/database/models/division.model';
-import { IdDto } from '@common/validation/common.dto';
+import { IdDtoPG } from '@common/validation/common.dto';
 import {
   createDivisionResponse,
   deleteDivisionResponse,
@@ -53,7 +53,7 @@ export class DivisionController {
   @Get(':id')
   @ApiResponse(getDivisionResponse)
   @ApiResponse(divisionNotFoundResponse)
-  findById(@Param() idDto: IdDto): Promise<Division> {
+  findById(@Param() idDto: IdDtoPG): Promise<Division> {
     return this.divisionService.findById(idDto.id);
   }
 
@@ -61,7 +61,7 @@ export class DivisionController {
   @ApiResponse(divisionNotFoundResponse)
   @ApiResponse(updateDivisionResponse)
   update(
-    @Param() idDto: IdDto,
+    @Param() idDto: IdDtoPG,
     @Body() changeDivisionReq: CreateDivisionDto,
   ): Promise<void> {
     return this.divisionService.updateById(idDto.id, changeDivisionReq);
@@ -70,7 +70,7 @@ export class DivisionController {
   @Delete(':id')
   @ApiResponse(divisionNotFoundResponse)
   @ApiResponse(deleteDivisionResponse)
-  deleteById(@Param() idDto: IdDto): Promise<number> {
+  deleteById(@Param() idDto: IdDtoPG): Promise<number> {
     return this.divisionService.deleteById(idDto.id);
   }
 }

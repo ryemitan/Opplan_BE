@@ -9,7 +9,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
-import { IdDto } from '@common/validation/common.dto';
+import { IdDtoPG } from '@common/validation/common.dto';
 import { DepartmentService } from '@modules/department/department.service';
 import {
   CreateDepartmentDto,
@@ -53,7 +53,7 @@ export class DepartmentController {
   @Get(':id')
   @ApiResponse(getDepartmentResponse)
   @ApiResponse(departmentNotFoundResponse)
-  findById(@Param() idDto: IdDto): Promise<Department> {
+  findById(@Param() idDto: IdDtoPG): Promise<Department> {
     return this.departmentService.findById(idDto.id);
   }
 
@@ -61,7 +61,7 @@ export class DepartmentController {
   @ApiResponse(departmentNotFoundResponse)
   @ApiResponse(updateDepartmentResponse)
   update(
-    @Param() idDto: IdDto,
+    @Param() idDto: IdDtoPG,
     @Body() changeDepartmentReq: CreateDepartmentDto,
   ): Promise<void> {
     return this.departmentService.updateById(idDto.id, changeDepartmentReq);
@@ -70,7 +70,7 @@ export class DepartmentController {
   @Delete(':id')
   @ApiResponse(departmentNotFoundResponse)
   @ApiResponse(deleteDepartmentResponse)
-  deleteById(@Param() idDto: IdDto): Promise<number> {
+  deleteById(@Param() idDto: IdDtoPG): Promise<number> {
     return this.departmentService.deleteById(idDto.id);
   }
 }

@@ -13,7 +13,7 @@ import { EDepartmentType } from '@common/enums/department';
 
 export class CreateDepartmentDto {
   @ApiProperty({
-    example: 'test',
+    example: EDepartmentType.MANAGEMENT_UNIT,
     description: 'short name',
     required: false,
   })
@@ -85,6 +85,17 @@ export class CreateDepartmentDto {
   @IsOptional()
   @IsBoolean()
   hasAnOpPlan: boolean;
+
+  @ApiProperty({
+    example: [1],
+    description: 'user ids array',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  officeManager: number[];
 }
 
 export class GetAllDepartmentsDto extends GetAllClustersDto {}

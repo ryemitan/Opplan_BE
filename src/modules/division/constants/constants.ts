@@ -23,4 +23,9 @@ export const DIVISION_RELATIONS = [
     as: 'departments',
     required: false,
   },
+  {
+    model: User,
+    as: 'divisionOfficeManager',
+    required: false,
+  },
 ];

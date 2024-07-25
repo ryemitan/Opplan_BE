@@ -7,8 +7,10 @@ import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.voc
 import { CLUSTER_ERROR_VOCABULARY } from '@common/error-vocabularies/cluster.error.vocabulary';
 import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
 import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
+import { JOB_TITLE_ERROR_VOCABULARY } from '@common/error-vocabularies/job-title.error.vocabulary';
+import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 
-const errorFiles = [
+const errorVocabularies = [
   COMMON_ERROR_VOCABULARY,
   SYSTEM_ERROR_VOCABULARY,
   CONTENT_ERROR_VOCABULARY,
@@ -16,8 +18,10 @@ const errorFiles = [
   CLUSTER_ERROR_VOCABULARY,
   DIVISION_ERROR_VOCABULARY,
   DEPARTMENT_ERROR_VOCABULARY,
+  JOB_TITLE_ERROR_VOCABULARY,
+  OPERATION_PLAN_ERROR_VOCABULARY,
 ];
 
 export const duplicateErrors = validateUniqueApiErrorCodesAcrossFiles(
-  errorFiles as unknown as ICommonError[],
+  errorVocabularies as unknown as ICommonError[],
 );

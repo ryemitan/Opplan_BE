@@ -16,6 +16,7 @@ export interface IDepartmentBaseResponse {
   cluster: IClusterBaseResponse;
   division: IDivisionBaseResponse;
   personalAssistant?: Partial<User>[];
+  officeManager?: Partial<User>[];
   createdAt: Date;
   updatedAt: Date;
 }

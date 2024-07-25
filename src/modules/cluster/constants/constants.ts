@@ -21,4 +21,9 @@ export const CLUSTER_RELATIONS = [
     as: 'delegatedAuthority',
     required: false,
   },
+  {
+    model: User,
+    as: 'clusterOfficeManager',
+    required: false,
+  },
 ];
