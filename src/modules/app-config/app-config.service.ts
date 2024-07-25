@@ -1,3 +1,4 @@
+import * as path from 'path';
 import { IPostgresConfig } from '@common/interfaces/postgres-config.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -33,7 +34,7 @@ export class AppConfigService {
       this.configService.get<string>('mongoDatabase.username') || null;
 
     if (password && username) {
-      const caCertPath = '../../../global-bundle.pem';
+      const caCertPath = path.resolve(__dirname, '../../../global-bundle.pem');
       return `mongodb://${username}:${password}@${host}:27017/?tls=true&tlsCAFile=${caCertPath}&readPreference=secondaryPreferred&retryWrites=false`;
     }
 
