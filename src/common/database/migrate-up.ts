@@ -20,8 +20,6 @@ async function spawnCommand(command: string, args: string[]) {
   const caCertPath = path.resolve(process.cwd(), 'global-bundle.pem');
   const config = await loadConfig();
 
-  console.log('config', config);
-
   await spawnCommand(
     `sequelize db:migrate --url "postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}?sslmode=require&sslrootcert=${caCertPath}"`,
     [],
