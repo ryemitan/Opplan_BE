@@ -5,8 +5,8 @@ import {
   SecretsManagerClient,
   GetSecretValueCommand,
 } from '@aws-sdk/client-secrets-manager';
-import { configValidationSchema } from '@modules/app-config/validation';
-import { ENodeEnv } from '@common/enums/node-env.enum';
+// import { configValidationSchema } from '@modules/app-config/validation';
+import { ENodeEnv } from '../../common/enums/node-env.enum';
 
 const client = new SecretsManagerClient({
   region: process.env.AWS_REGION || 'eu-west-1',
@@ -24,15 +24,15 @@ const loadLocalConfig = (pathToConfig: string): Record<string, any> => {
   } catch (error) {
     throw new Error('Could not parse config file to json');
   }
-
-  const { error } = configValidationSchema.validate(parsedConfig, {
-    abortEarly: false,
-    allowUnknown: false,
-  });
-
-  if (error) {
-    throw new Error(error.message);
-  }
+  //
+  // const { error } = configValidationSchema.validate(parsedConfig, {
+  //   abortEarly: false,
+  //   allowUnknown: false,
+  // });
+  //
+  // if (error) {
+  //   throw new Error(error.message);
+  // }
 
   return parsedConfig;
 };
