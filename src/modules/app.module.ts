@@ -16,8 +16,6 @@ import * as fs from 'fs';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { VersionModule } from '@modules/version/version.module';
 
-const caCertPath = '../../global-bundle.pem';
-
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -28,17 +26,14 @@ const caCertPath = '../../global-bundle.pem';
       useFactory: async (appConfigService: AppConfigService) => ({
         uri: appConfigService.mongoConfig,
         serverSelectionTimeoutMS: 5000, // 5 seconds
-        useNewUrlParser: true,
-        useUnifiedTopology: true,
-        ssl: true,
-        sslValidate: false,
-        sslCA: fs.readFileSync(caCertPath, 'utf-8'),
       }),
       inject: [AppConfigService],
     }),
     SequelizeModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: async (appConfigService: AppConfigService) => {
+        const caCertPath = '../../global-bundle.pem';
+
         return {
           dialect: 'postgres',
           host: appConfigService.postgresConfig.host,
