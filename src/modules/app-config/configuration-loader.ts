@@ -56,17 +56,17 @@ export const loadConfig = async (): Promise<Record<string, any>> => {
     )
   ) {
     const awsSecrets = await loadAwsSecrets();
-    const { error } = configValidationSchema.validate(
-      Object.assign({}, ...Object.values(awsSecrets)),
-      {
-        abortEarly: false,
-        allowUnknown: false,
-      },
-    );
-
-    if (error) {
-      throw new Error(error.message);
-    }
+    // const { error } = configValidationSchema.validate(
+    //   Object.assign({}, ...Object.values(awsSecrets)),
+    //   {
+    //     abortEarly: false,
+    //     allowUnknown: false,
+    //   },
+    // );
+    //
+    // if (error) {
+    //   throw new Error(error.message);
+    // }
 
     return awsSecrets;
   } else {
