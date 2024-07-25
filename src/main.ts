@@ -26,7 +26,7 @@ import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error
 
   const configService = app.get(ConfigService);
   const logger = configService.get('app.logging') ? app.get(AppLogger) : false;
-  const port = configService.get('app.port');
+  // const port = configService.get('app.port');
   const apiEnv = configService.get('app.env');
   const apiUrl = configService.get('app.apiUrl');
   // const swaggerApiUrl =

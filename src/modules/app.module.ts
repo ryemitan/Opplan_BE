@@ -4,7 +4,6 @@ import { JobTitleModule } from '@modules/job-title/job-title.module';
 import { Module } from '@nestjs/common';
 import { UserModule } from '@modules/user/user.module';
 import { ConfigModule } from '@nestjs/config';
-import configurationLoader from '@modules/app-config/configuration-loader';
 import { AppConfigModule } from '@modules/app-config/app-config.module';
 import { AppLoggerModule } from '@modules/app-logger/app-logger.module';
 // import { MongooseModule } from '@nestjs/mongoose';
@@ -12,6 +11,7 @@ import { SequelizeModule } from '@nestjs/sequelize';
 import { ClusterModule } from '@modules/cluster/cluster.module';
 import { DivisionModule } from '@modules/division/division.module';
 import { DepartmentModule } from '@modules/department/department.module';
+import { loadConfig } from '@modules/app-config/configuration-loader';
 import * as fs from 'fs';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 
@@ -19,7 +19,7 @@ import { ENodeEnv } from '@common/enums/node-env.enum';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [configurationLoader],
+      load: [() => loadConfig()],
     }),
     // MongooseModule.forRootAsync({
     //   useFactory: async (appConfigService: AppConfigService) => ({

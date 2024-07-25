@@ -1,7 +1,7 @@
-import * as fs from 'fs';
 import * as path from 'path';
 import * as process from 'process';
 import * as childProcess from 'child_process';
+import { loadConfig } from '@modules/app-config/configuration-loader';
 
 async function spawnCommand(command: string, args: string[]) {
   await new Promise((resolve, reject) => {
@@ -17,12 +17,11 @@ async function spawnCommand(command: string, args: string[]) {
 }
 
 (async () => {
-  const configPath = path.resolve(process.cwd(), 'config.local.json');
-  const file = fs.readFileSync(configPath, 'utf-8');
-  const config = JSON.parse(file);
+  const caCertPath = path.resolve(process.cwd(), 'global-bundle.pem');
+  const config = await loadConfig();
 
   await spawnCommand(
-    `sequelize db:migrate:undo --url "postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}"`,
+    `sequelize db:migrate:undo --url "postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}?sslmode=require&sslrootcert=${caCertPath}"`,
     [],
   );
 })();

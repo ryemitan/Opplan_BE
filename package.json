@@ -22,6 +22,8 @@
     "prepush": "concurrently --kill-others-on-fail \"npm run lint\" \"npm run format\" \"npm run compile-check\""
   },
   "dependencies": {
+    "@aws-sdk/client-secrets-manager": "3.616.0",
+    "@aws-sdk/credential-provider-node": "3.616.0",
     "@casl/ability": "6.7.1",
     "@datalust/winston-seq": "2.0.0",
     "@nestjs/common": "10.3.10",
