@@ -10,12 +10,19 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { duplicateErrors } from '@common/validation/validate-errors';
 import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error.vocabulary';
 
+const API_SERVER_KEY = './certs/api-server-key.pem';
+const API_SERVER_CERT = './certs/api-server-cert.pem';
+
 (async () => {
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
     httpsOptions: {
-      key: fs.readFileSync('../certs/api-server-key.pem'),
-      cert: fs.readFileSync('../certs/api-server-cert.pem'),
+      key: fs.existsSync(API_SERVER_KEY)
+        ? fs.readFileSync('./certs/api-server-key.pem')
+        : null,
+      cert: fs.existsSync(API_SERVER_CERT)
+        ? fs.readFileSync('./certs/api-server-cert.pem')
+        : null,
     },
   });
 
