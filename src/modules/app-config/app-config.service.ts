@@ -1,13 +1,15 @@
+import * as path from 'path';
 import { IPostgresConfig } from '@common/interfaces/postgres-config.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ENodeEnv } from '@common/enums/node-env.enum';
 
 @Injectable()
 export class AppConfigService {
   constructor(private readonly configService: ConfigService) {}
 
-  get appEnv(): string {
-    return this.configService.get<string>('app.env');
+  get appEnv(): ENodeEnv {
+    return this.configService.get<ENodeEnv>('app.env');
   }
 
   get appName(): string {
@@ -22,10 +24,19 @@ export class AppConfigService {
     return this.configService.get<string>('seqLogger.serverUrl');
   }
 
-  get mongoConnectionUrl(): string {
+  get mongoConfig(): string {
     const name = this.configService.get<string>('mongoDatabase.name');
     const port = this.configService.get<string>('mongoDatabase.port');
     const host = this.configService.get<string>('mongoDatabase.host');
+    const password =
+      this.configService.get<string>('mongoDatabase.password') || null;
+    const username =
+      this.configService.get<string>('mongoDatabase.username') || null;
+
+    if (password && username) {
+      const caCertPath = path.resolve(__dirname, '../../../global-bundle.pem');
+      return `mongodb://${username}:${password}@${host}:27017/?tls=true&tlsCAFile=${caCertPath}&readPreference=secondaryPreferred&retryWrites=false`;
+    }
 
     return `mongodb://${host}:${port}/${name}`;
   }
