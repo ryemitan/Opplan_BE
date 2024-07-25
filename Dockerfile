@@ -11,6 +11,7 @@ COPY . .
 RUN npm ci
 
 RUN ls -l 
+RUN ls -l certs
 
 RUN npm run build
 
