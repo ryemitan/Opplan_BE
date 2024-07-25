@@ -25,7 +25,6 @@ import { VersionModule } from '@modules/version/version.module';
     MongooseModule.forRootAsync({
       useFactory: async (appConfigService: AppConfigService) => ({
         uri: appConfigService.mongoConfig,
-        serverSelectionTimeoutMS: 5000, // 5 seconds
       }),
       inject: [AppConfigService],
     }),
