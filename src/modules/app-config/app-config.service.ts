@@ -34,8 +34,7 @@ export class AppConfigService {
       this.configService.get<string>('mongoDatabase.username') || null;
 
     if (password && username) {
-      const caCertPath = path.resolve(__dirname, '../../../global-bundle.pem');
-      return `mongodb://${username}:${password}@${host}:27017/?tls=true&tlsCAFile=${caCertPath}&readPreference=secondaryPreferred&retryWrites=false`;
+      return `mongodb://${username}:${password}@${host}:27017`;
     }
 
     return `mongodb://${host}:${port}/${name}`;
