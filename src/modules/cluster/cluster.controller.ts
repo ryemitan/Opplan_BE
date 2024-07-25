@@ -15,7 +15,7 @@ import {
 } from '@modules/cluster/dto/cluster.dto';
 import { Cluster } from '@common/database/models/cluster.model';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
-import { IdDto } from '@common/validation/common.dto';
+import { IdDtoPG } from '@common/validation/common.dto';
 import {
   clusterNotFoundResponse,
   createClusterResponse,
@@ -53,7 +53,7 @@ export class ClusterController {
   @Get(':id')
   @ApiResponse(getClusterResponse)
   @ApiResponse(clusterNotFoundResponse)
-  findClustersById(@Param() idDto: IdDto): Promise<Cluster> {
+  findClustersById(@Param() idDto: IdDtoPG): Promise<Cluster> {
     return this.clusterService.findById(idDto.id);
   }
 
@@ -61,7 +61,7 @@ export class ClusterController {
   @ApiResponse(clusterNotFoundResponse)
   @ApiResponse(updateClusterResponse)
   updateCluster(
-    @Param() idDto: IdDto,
+    @Param() idDto: IdDtoPG,
     @Body() changeClusterReq: CreateClusterDto,
   ): Promise<void> {
     return this.clusterService.updateById(idDto.id, changeClusterReq);
@@ -70,7 +70,7 @@ export class ClusterController {
   @Delete(':id')
   @ApiResponse(clusterNotFoundResponse)
   @ApiResponse(deleteClusterResponse)
-  deleteClusterById(@Param() idDto: IdDto): Promise<number> {
+  deleteClusterById(@Param() idDto: IdDtoPG): Promise<number> {
     return this.clusterService.deleteById(idDto.id);
   }
 }

@@ -1,4 +1,11 @@
-import { IsInt, Min, IsOptional } from 'class-validator';
+import {
+  IsInt,
+  Min,
+  IsOptional,
+  IsUUID,
+  IsNotEmpty,
+  IsMongoId,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -26,7 +33,7 @@ export class PaginationDto {
   readonly limit?: number = 10;
 }
 
-export class IdDto {
+export class IdDtoPG {
   @ApiProperty({
     example: 1,
     description: 'record id',
@@ -36,4 +43,15 @@ export class IdDto {
   @IsInt()
   @Min(1)
   readonly id: number;
+}
+
+export class IdDtoMongo {
+  @ApiProperty({
+    example: '66a1e8c74d373f766447957c',
+    description: 'record id',
+    required: false,
+  })
+  @IsMongoId({ message: 'Invalid MongoDB ObjectId' })
+  @IsNotEmpty()
+  readonly id: string;
 }

@@ -12,6 +12,7 @@ import { SequelizeModule } from '@nestjs/sequelize';
 import { ClusterModule } from '@modules/cluster/cluster.module';
 import { DivisionModule } from '@modules/division/division.module';
 import { DepartmentModule } from '@modules/department/department.module';
+import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { DepartmentModule } from '@modules/department/department.module';
     DivisionModule,
     DepartmentModule,
     JobTitleModule,
+    OperationPlanModule,
   ],
 })
 export class AppModule {}

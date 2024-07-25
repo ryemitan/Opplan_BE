@@ -6,7 +6,7 @@ export const CLUSTER_ERROR_VOCABULARY: IClusterErrorVocabulary = Object.freeze({
     message: 'Cluster not found',
   },
   CLUSTER_CAN_NOT_BE_DELETED: {
-    error_code: 13,
+    error_code: 15,
     message: 'Cluster with associations can not be deleted',
   },
 });
