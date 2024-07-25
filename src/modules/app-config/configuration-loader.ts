@@ -8,7 +8,9 @@ import {
 import { configValidationSchema } from '@modules/app-config/validation';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 
-const client = new SecretsManagerClient({ region: process.env.AWS_REGION });
+const client = new SecretsManagerClient({
+  region: process.env.AWS_REGION || 'eu-west-1',
+});
 
 const loadLocalConfig = (pathToConfig: string): Record<string, any> => {
   if (!fs.existsSync(pathToConfig)) {
