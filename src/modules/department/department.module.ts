@@ -30,5 +30,6 @@ import { DepartmentOfficeManagerRepository } from '@modules/department/repositor
     DepartmentOfficeManagerRepository,
   ],
   controllers: [DepartmentController],
+  exports: [DepartmentService],
 })
 export class DepartmentModule {}

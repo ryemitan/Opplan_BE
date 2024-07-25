@@ -13,7 +13,7 @@ import { EDepartmentType } from '@common/enums/department';
 
 export class CreateDepartmentDto {
   @ApiProperty({
-    example: 'test',
+    example: EDepartmentType.MANAGEMENT_UNIT,
     description: 'short name',
     required: false,
   })
