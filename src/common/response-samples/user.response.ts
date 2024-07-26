@@ -53,13 +53,19 @@ export const userNotFoundResponse = {
   },
 };
 
-export const userBaseResponse: Partial<User> = {
+export const userBaseWithoutJoins = {
   id: 1,
   firstName: 'test',
   lastName: 'test',
   email: 'test@gmail.com',
   employeeId: 'string',
   assignment: EUserAssignment.DEPARTMENT,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+
+export const userBaseResponse: Partial<User> = {
+  ...userBaseWithoutJoins,
   roles: [
     {
       id: 1,
@@ -69,8 +75,6 @@ export const userBaseResponse: Partial<User> = {
       updatedAt: new Date(),
     } as unknown as UserRole,
   ],
-  createdAt: new Date(),
-  updatedAt: new Date(),
 };
 
 export const getUsersResponse: IBaseResponseSample = {

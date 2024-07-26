@@ -1,8 +1,12 @@
 import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
-import { userBaseResponse } from '@common/response-samples/user.response';
+import { userBaseWithoutJoins } from '@common/response-samples/user.response';
 import { HttpStatus } from '@nestjs/common';
 import { CLUSTER_ERROR_VOCABULARY } from '@common/error-vocabularies/cluster.error.vocabulary';
-import { IClusterBaseResponse } from '@common/interfaces/cluster.interface';
+import {
+  IClusterBaseResponse,
+  IClusterWithoutJoins,
+} from '@common/interfaces/cluster.interface';
+import { divisionWithoutJoins } from '@common/response-samples/division.response';
 
 export const createClusterResponse: IBaseResponseSample = {
   status: 201,
@@ -14,18 +18,23 @@ export const updateClusterResponse: IBaseResponseSample = {
   description: 'Update cluster',
 };
 
-export const clusterBase = {
+export const clusterWithoutJoins: IClusterWithoutJoins = {
   id: 1,
   shortName: 'test',
   fullName: 'test',
   executiveId: 1,
   createdAt: new Date(),
   updatedAt: new Date(),
-  personalAssistant: [userBaseResponse],
-  delegatedAuthority: [userBaseResponse],
-  officeManager: [userBaseResponse],
-  specialAssistant: [userBaseResponse],
-  executive: userBaseResponse,
+};
+
+export const clusterBase: IClusterBaseResponse = {
+  ...clusterWithoutJoins,
+  personalAssistant: [userBaseWithoutJoins],
+  delegatedAuthority: [userBaseWithoutJoins],
+  officeManager: [userBaseWithoutJoins],
+  specialAssistant: [userBaseWithoutJoins],
+  executive: userBaseWithoutJoins,
+  divisions: divisionWithoutJoins,
 };
 
 export const getClustersListResponse: IBaseResponseSample & {

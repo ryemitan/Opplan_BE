@@ -1,6 +1,6 @@
 import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
 import { HttpStatus } from '@nestjs/common';
-import { divisionBase } from '@common/response-samples/division.response';
+import { divisionWithoutJoins } from '@common/response-samples/division.response';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 import { IOperationPlanBaseResponse } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
@@ -19,7 +19,7 @@ export const operationPlanBase: IOperationPlanBaseResponse = {
   image: 'url',
   year: new Date().getFullYear() + 1,
   subsection: 'test',
-  division: divisionBase,
+  division: divisionWithoutJoins,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
