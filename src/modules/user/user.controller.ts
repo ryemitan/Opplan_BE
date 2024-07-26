@@ -1,6 +1,6 @@
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
-import { IdDtoPG, PaginationDto } from '@common/validation/common.dto';
+import { IdDtoPG } from '@common/validation/common.dto';
 import { UpdateUserDto } from '@modules/user/dto/update-user.dto';
 import { CreateUserDto } from '@modules/user/dto/user.dto';
 import {
@@ -40,6 +40,7 @@ import {
   userEmailExists,
   userEmployeeIdExists,
 } from '@common/response-samples/user.response';
+import { GetUserDto } from '@modules/user/dto/get-user.dto';
 
 @ApiTags('User')
 @Controller('user')
@@ -60,7 +61,7 @@ export class UserController {
   @ApiResponse(getUsersResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  async findAllUsers(@Query() data: PaginationDto) {
+  async findAllUsers(@Query() data: GetUserDto) {
     return this.usersService.findAll(data);
   }
 

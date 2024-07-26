@@ -1,6 +1,5 @@
 import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
-import { PaginationDto } from '@common/validation/common.dto';
 import { UserRoleService } from '@modules/user-role/user-role.service';
 import { UpdateUserDto } from '@modules/user/dto/update-user.dto';
 import {
@@ -17,7 +16,8 @@ import { UserRepository } from '@modules/user/user.repository';
 import { hasDuplicateEmails } from '@common/helpers/csv-validation';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
-import { Transaction } from 'sequelize';
+import { Op, literal, Transaction } from 'sequelize';
+import { GetUserDto } from '@modules/user/dto/get-user.dto';
 
 @Injectable()
 export class UserService {
@@ -62,8 +62,21 @@ export class UserService {
     }
   }
 
-  async findAll(data: PaginationDto) {
+  async findAll(data: GetUserDto) {
+    const { search } = data;
+    let where = {};
+
+    if (search) {
+      where = {
+        [Op.or]: [
+          { [Op.like]: literal(`LOWER("firstName") LIKE '%${search}%'`) },
+          { [Op.like]: literal(`LOWER("lastName") LIKE '%${search}%'`) },
+        ],
+      };
+    }
+
     return this.userRepository.findAndCountAll({
+      where,
       page: data.page,
       limit: data.limit,
       order: [['firstName', 'ASC']],
