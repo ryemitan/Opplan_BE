@@ -12,6 +12,6 @@ export class GetUserDto extends PaginationDto {
   @IsOptional()
   @IsNotEmpty()
   @Transform(({ value }) => value.toLowerCase())
-  @MinLength(3)
+  @MinLength(1)
   search?: string;
 }
