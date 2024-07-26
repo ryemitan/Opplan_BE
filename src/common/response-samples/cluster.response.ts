@@ -23,6 +23,7 @@ export const clusterBase = {
   updatedAt: new Date(),
   personalAssistant: [userBaseResponse],
   delegatedAuthority: [userBaseResponse],
+  officeManager: [userBaseResponse],
   specialAssistant: [userBaseResponse],
   executive: userBaseResponse,
 };

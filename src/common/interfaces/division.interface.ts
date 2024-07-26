@@ -13,6 +13,7 @@ export interface IDivisionBaseResponse {
   departments: IDepartmentBaseResponse[];
   managingDirector: Partial<User>;
   personalAssistant?: Partial<User>[];
+  officeManager?: Partial<User>[];
   createdAt: Date;
   updatedAt: Date;
 }

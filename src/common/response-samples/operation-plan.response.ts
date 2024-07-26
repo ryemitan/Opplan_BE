@@ -1,0 +1,49 @@
+import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
+import { HttpStatus } from '@nestjs/common';
+import { divisionBase } from '@common/response-samples/division.response';
+import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
+import { IOperationPlanBaseResponse } from '@common/interfaces/operation-plan.interface';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+
+export const createOperationPlanResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Create operation plan',
+};
+
+export const operationPlanBase: IOperationPlanBaseResponse = {
+  id: '66a1e8c74d373f766447957c',
+  entityType: EOperationPlanEntityType.Division,
+  opPlanHTML: 'test',
+  entityId: 1,
+  description: 'test',
+  image: 'url',
+  year: new Date().getFullYear() + 1,
+  subsection: 'test',
+  division: divisionBase,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+
+export const getOperationPlanResponse: IBaseResponseSample & {
+  schema: {
+    example: IOperationPlanBaseResponse;
+  };
+} = {
+  status: 200,
+  description: 'Get operation plan',
+  schema: {
+    example: operationPlanBase,
+  },
+};
+
+export const operationPLanNotFoundResponse = {
+  status: HttpStatus.NOT_FOUND,
+  description: OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND.message,
+  schema: {
+    example: {
+      statusCode: HttpStatus.NOT_FOUND,
+      message: OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND.message,
+      error: 'NotFound',
+    },
+  },
+};

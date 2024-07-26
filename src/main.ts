@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import '@common/helpers/setup-aliases';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '@modules/app.module';
@@ -9,14 +10,22 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { duplicateErrors } from '@common/validation/validate-errors';
 import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error.vocabulary';
 
+const API_SERVER_KEY = './certs/api-server-key.pem';
+const API_SERVER_CERT = './certs/api-server-cert.pem';
+
 (async () => {
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
+    httpsOptions:
+      fs.existsSync(API_SERVER_KEY) && fs.existsSync(API_SERVER_CERT)
+        ? {
+            key: fs.readFileSync(API_SERVER_KEY),
+            cert: fs.readFileSync(API_SERVER_CERT),
+          }
+        : null,
   });
 
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
-
-  app.enableCors();
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -29,7 +38,10 @@ import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error
   const configService = app.get(ConfigService);
   const logger = configService.get('app.logging') ? app.get(AppLogger) : false;
   const port = configService.get('app.port');
-  const apiEnv = configService.get('app.env');
+  const apiEnv = configService.get('app.env') || ENodeEnv.LOCAL;
+  const apiUrl = configService.get('app.apiUrl');
+  const swaggerApiUrl =
+    apiEnv === ENodeEnv.LOCAL ? `${apiUrl}:${port}` : apiUrl;
 
   if (apiEnv !== ENodeEnv.PRODUCTION) {
     const options = new DocumentBuilder()
@@ -44,7 +56,7 @@ import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error
         description: 'Enter JWT token',
         in: 'header',
       })
-      .addServer(`http://localhost:${port}`)
+      .addServer(swaggerApiUrl)
       .build();
     const document = SwaggerModule.createDocument(app, options);
     SwaggerModule.setup('/docs', app, document);
@@ -57,6 +69,8 @@ import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error
       `${SYSTEM_ERROR_VOCABULARY.DUPLICATE_ERROR_CODE.message} ${JSON.stringify(duplicateErrors)}`,
     );
   }
+
+  app.enableCors();
 
   await app.listen(configService.get('app.port'));
 })();

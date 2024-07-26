@@ -6,10 +6,14 @@ COPY package*.json ./
 
 RUN npm install -g @nestjs/cli
 
-RUN npm ci
-
 COPY . .
 
-EXPOSE $API_PORT
+RUN npm ci
 
-CMD [ "npm", "run", "start:debug" ]
+RUN ls -l 
+
+RUN npm run build
+
+EXPOSE 8443 
+
+CMD [ "npm", "run", "start" ]

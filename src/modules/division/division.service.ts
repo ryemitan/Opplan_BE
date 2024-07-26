@@ -17,6 +17,7 @@ import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
 import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { Department } from '@common/database/models/department.model';
+import { DivisionOfficeManagerRepository } from '@modules/division/repositories/division-office-manager.repository';
 
 @Injectable()
 export class DivisionService {
@@ -25,6 +26,7 @@ export class DivisionService {
     private readonly clusterService: ClusterService,
     private readonly divisionRepository: DivisionRepository,
     private readonly divisionPersonalAssistantRepository: DivisionPersonalAssistantRepository,
+    private readonly divisionOfficeManagerRepository: DivisionOfficeManagerRepository,
     private readonly sequelize: Sequelize,
   ) {}
 
@@ -45,6 +47,7 @@ export class DivisionService {
       personalAssistant,
       shortName,
       fullName,
+      officeManager,
     } = createClusterReq;
     const transaction = await this.sequelize.transaction();
 
@@ -77,6 +80,19 @@ export class DivisionService {
 
         await this.divisionPersonalAssistantRepository.bulkCreate(
           personalAssistantToStore,
+          transaction,
+        );
+      }
+
+      if (officeManager && officeManager.length) {
+        await this.userService.checkIfAllUsersExistInDb(officeManager);
+        const officeManagerToStore = this.prepareRelationsDataToSave(
+          division.id,
+          officeManager,
+        );
+
+        await this.divisionOfficeManagerRepository.bulkCreate(
+          officeManagerToStore,
           transaction,
         );
       }
@@ -161,7 +177,8 @@ export class DivisionService {
   }
 
   async updateById(id: number, changeDivisionReq: IManipulateDivisionRequest) {
-    const { personalAssistant, ...divisionRest } = changeDivisionReq;
+    const { personalAssistant, officeManager, ...divisionRest } =
+      changeDivisionReq;
     await this.findById(id, true);
     const transaction = await this.sequelize.transaction();
 
@@ -197,6 +214,27 @@ export class DivisionService {
           transaction,
         );
       }
+
+      if (officeManager && officeManager.length) {
+        await this.userService.checkIfAllUsersExistInDb(officeManager);
+        const officeManagerToStore = this.prepareRelationsDataToSave(
+          id,
+          officeManager,
+        );
+
+        await this.divisionOfficeManagerRepository.delete({
+          where: {
+            divisionId: id,
+          },
+          transaction,
+        });
+
+        await this.divisionOfficeManagerRepository.bulkCreate(
+          officeManagerToStore,
+          transaction,
+        );
+      }
+
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();

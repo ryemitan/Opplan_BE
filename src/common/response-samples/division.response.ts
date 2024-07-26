@@ -27,6 +27,7 @@ export const divisionBase = {
   managingDirector: userBaseResponse,
   personalAssistant: [userBaseResponse],
   departments: [departmentBase],
+  officeManager: [userBaseResponse],
   createdAt: new Date(),
   updatedAt: new Date(),
 };

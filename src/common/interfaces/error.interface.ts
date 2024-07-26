@@ -52,3 +52,8 @@ export interface IJobTitleErrorVocabulary {
   JOB_TITLE_WITH_SUCH_SHORT_NAME_ALREADY_EXISTS: ErrorDetail;
   JOB_TITLE_WITH_SUCH_FULL_NAME_ALREADY_EXISTS: ErrorDetail;
 }
+
+export interface IOperationPlanErrorVocabulary {
+  WRONG_OPERATION_PLAN_ENTITY_TYPE: ErrorDetail;
+  OPERATION_PLAN_NOT_FOUND: ErrorDetail;
+}

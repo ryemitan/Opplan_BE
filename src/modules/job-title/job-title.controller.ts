@@ -8,7 +8,7 @@ import {
   jobTitleShortNameExists,
   updateJobTitlesResponse,
 } from '@common/response-samples/job-title.response';
-import { IdDto, PaginationDto } from '@common/validation/common.dto';
+import { IdDtoPG, PaginationDto } from '@common/validation/common.dto';
 import { CreateJobTitleDto } from '@modules/job-title/dto/create-job-title.dto';
 import { UpdateJobTitleDto } from '@modules/job-title/dto/update-job-title.dto';
 import { JobTitleService } from '@modules/job-title/job-title.service';
@@ -53,7 +53,7 @@ export class JobTitleController {
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(jobTitleShortNameExists)
   @ApiResponse(jobTitleFullNameExists)
-  async update(@Param() query: IdDto, @Body() data: UpdateJobTitleDto) {
+  async update(@Param() query: IdDtoPG, @Body() data: UpdateJobTitleDto) {
     return this.jobTitleService.update(query.id, data);
   }
 
@@ -61,7 +61,7 @@ export class JobTitleController {
   @ApiResponse(deleteJobTitlesResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  async delete(@Param() query: IdDto) {
+  async delete(@Param() query: IdDtoPG) {
     return this.jobTitleService.delete(query.id);
   }
 }

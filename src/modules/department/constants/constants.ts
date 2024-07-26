@@ -23,4 +23,9 @@ export const DEPARTMENT_RELATIONS = [
     as: 'personalAssistant',
     required: false,
   },
+  {
+    model: User,
+    as: 'departmentOfficeManager',
+    required: false,
+  },
 ];

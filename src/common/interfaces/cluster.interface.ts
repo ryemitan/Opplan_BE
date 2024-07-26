@@ -9,5 +9,6 @@ export interface IClusterBaseResponse {
   personalAssistant?: Partial<User>[];
   specialAssistant?: Partial<User>[];
   delegatedAuthority?: Partial<User>[];
+  officeManager?: Partial<User>[];
   executive?: Partial<User>;
 }

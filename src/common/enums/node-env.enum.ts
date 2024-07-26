@@ -1,5 +1,5 @@
 export enum ENodeEnv {
   LOCAL = 'local',
-  DEVELOPMENT = 'development',
+  DEVELOP = 'develop',
   PRODUCTION = 'production',
 }

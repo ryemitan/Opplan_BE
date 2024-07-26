@@ -63,6 +63,17 @@ export class CreateClusterDto {
   @Type(() => Number)
   @IsInt({ each: true })
   delegatedAuthority: number[];
+
+  @ApiProperty({
+    example: [1],
+    description: 'user ids array',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  officeManager: number[];
 }
 
 export class GetAllClustersDto extends PaginationDto {
