@@ -5,4 +5,12 @@ export const USER_ERROR_VOCABULARY: IUserErrorVocabulary = Object.freeze({
     error_code: 8,
     message: 'User not found',
   },
+  EMAIL_ALREADY_EXISTS: {
+    error_code: 21,
+    message: 'User with such email already exists',
+  },
+  EMPLOYEE_ID_ALREADY_EXISTS: {
+    error_code: 20,
+    message: 'User with such employee ID already exists',
+  },
 });

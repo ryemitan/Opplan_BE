@@ -16,11 +16,16 @@ module.exports = {
       email: {
         type: Sequelize.TEXT,
         allowNull: false,
+        unique: true,
       },
-      isActive: {
-        type: Sequelize.BOOLEAN,
+      employeeId: {
+        type: Sequelize.UUID,
         allowNull: false,
-        defaultValue: false,
+        unique: true,
+      },
+      assignment: {
+        type: Sequelize.ENUM(['department', 'division', 'cluster']),
+        allowNull: false,
       },
       createdAt: {
         type: Sequelize.DATE,

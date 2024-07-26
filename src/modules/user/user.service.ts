@@ -1,4 +1,7 @@
+import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
+import { UserRoleService } from '@modules/user-role/user-role.service';
+import { UpdateUserDto } from '@modules/user/dto/update-user.dto';
 import {
   BadRequestException,
   Injectable,
@@ -10,34 +13,109 @@ import {
   ICreateUserRequest,
 } from '@modules/user/interfaces/user.interface';
 import { UserRepository } from '@modules/user/user.repository';
-import { AppConfigService } from '@modules/app-config/app-config.service';
-import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { hasDuplicateEmails } from '@common/helpers/csv-validation';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
-import { Transaction } from 'sequelize';
+import { Op, literal, Transaction } from 'sequelize';
+import { GetUserDto } from '@modules/user/dto/get-user.dto';
 
 @Injectable()
 export class UserService {
   constructor(
     private readonly userRepository: UserRepository,
-    private readonly config: AppConfigService,
-    private readonly logger: AppLogger,
+    private readonly userRoleService: UserRoleService,
   ) {}
-
-  hello(): string {
-    this.logger.error('NEW_LOG', { data: 'Hello' });
-    return `Hello World! port: ${this.config.appEnv}`;
-  }
 
   async create(
     createUserDto: ICreateUserRequest | ICreateUserRequest[],
   ): Promise<User> {
-    return this.userRepository.create(createUserDto);
+    if (Array.isArray(createUserDto)) {
+      return 'array' as any;
+    } else {
+      const emailExists = await this.userRepository.findOneByEmail(
+        createUserDto.email,
+      );
+      if (emailExists) {
+        throw new BadRequestException(
+          USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS,
+        );
+      }
+
+      const employeeIdExists = await this.userRepository.findOneByEmployeeId(
+        createUserDto.employeeId,
+      );
+      if (employeeIdExists) {
+        throw new BadRequestException(
+          USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS,
+        );
+      }
+
+      const roles = createUserDto.roles;
+      delete createUserDto.roles;
+
+      const user = await this.userRepository.create(createUserDto);
+      const userRoles = roles.map((role) => ({ userId: user.id, role }));
+      const userObject = user.toJSON();
+      userObject.roles = await this.userRoleService.addRolesToUser(userRoles);
+
+      return userObject;
+    }
   }
 
-  async findAll(): Promise<User[]> {
-    return this.userRepository.findAll();
+  async findAll(data: GetUserDto) {
+    const { search } = data;
+    let where = {};
+
+    if (search) {
+      where = {
+        [Op.or]: [
+          { [Op.like]: literal(`LOWER("firstName") LIKE '%${search}%'`) },
+          { [Op.like]: literal(`LOWER("lastName") LIKE '%${search}%'`) },
+        ],
+      };
+    }
+
+    return this.userRepository.findAndCountAll({
+      where,
+      page: data.page,
+      limit: data.limit,
+      order: [['firstName', 'ASC']],
+      include: [
+        {
+          model: UserRole,
+          as: 'roles',
+          required: true,
+        },
+      ],
+    });
+  }
+
+  async update(id: number, data: UpdateUserDto) {
+    if (data.email) {
+      const emailExists = await this.userRepository.findOneByEmail(data.email);
+      if (emailExists) {
+        throw new BadRequestException(
+          USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS,
+        );
+      }
+    }
+
+    if (data.employeeId) {
+      const employeeIdExists = await this.userRepository.findOneByEmployeeId(
+        data.employeeId,
+      );
+      if (employeeIdExists) {
+        throw new BadRequestException(
+          USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS,
+        );
+      }
+    }
+
+    return this.userRepository.update({ ...data }, { where: { id } });
+  }
+
+  async delete(id: number) {
+    return this.userRepository.delete({ where: { id } });
   }
 
   async findAllByEmails(emails: string[]): Promise<User[]> {

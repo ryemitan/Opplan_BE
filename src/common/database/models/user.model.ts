@@ -1,4 +1,12 @@
-import { BelongsToMany, Column, Model, Table } from 'sequelize-typescript';
+import { UserRole } from '@common/database/models/user-role.model';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import {
+  BelongsToMany,
+  Column,
+  HasMany,
+  Model,
+  Table,
+} from 'sequelize-typescript';
 import { Cluster } from '@common/database/models/cluster.model';
 import { ClusterPersonalAssistant } from '@common/database/models/cluster-personal-assistant.model';
 import { ClusterSpecialAssistant } from '@common/database/models/cluster-special-assistant.model';
@@ -6,17 +14,23 @@ import { ClusterDelegatedAuthority } from '@common/database/models/cluster-deleg
 
 @Table({ tableName: 'user' })
 export class User extends Model {
-  @Column
+  @Column({ allowNull: false })
   firstName: string;
 
-  @Column
+  @Column({ allowNull: false })
   lastName: string;
 
-  @Column({ allowNull: false })
+  @Column({ allowNull: false, unique: true })
   email: string;
 
-  @Column({ defaultValue: true })
-  isActive: boolean;
+  @Column({ allowNull: false, unique: true })
+  employeeId: string;
+
+  @Column({ allowNull: false })
+  assignment: EUserAssignment;
+
+  @HasMany(() => UserRole)
+  roles: UserRole[];
 
   @BelongsToMany(() => Cluster, () => ClusterPersonalAssistant)
   personalAssistantForClusters: Cluster[];

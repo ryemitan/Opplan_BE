@@ -30,6 +30,8 @@ export interface IContentErrorVocabulary {
 
 export interface IUserErrorVocabulary {
   USER_NOT_FOUND: ErrorDetail;
+  EMAIL_ALREADY_EXISTS: ErrorDetail;
+  EMPLOYEE_ID_ALREADY_EXISTS: ErrorDetail;
 }
 
 export interface IClusterErrorVocabulary {

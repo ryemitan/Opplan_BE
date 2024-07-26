@@ -1,12 +1,8 @@
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { ApiProperty } from '@nestjs/swagger';
-import {
-  IsBoolean,
-  IsEmail,
-  IsNotEmpty,
-  IsString,
-  MaxLength,
-  MinLength,
-} from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsEmail, IsEnum, IsNotEmpty, IsString, IsUUID } from 'class-validator';
 
 export class CreateUserDto {
   @ApiProperty({
@@ -16,8 +12,6 @@ export class CreateUserDto {
   })
   @IsNotEmpty()
   @IsString()
-  @MinLength(3)
-  @MaxLength(10)
   firstName: string;
 
   @ApiProperty({
@@ -27,8 +21,6 @@ export class CreateUserDto {
   })
   @IsNotEmpty()
   @IsString()
-  @MinLength(3)
-  @MaxLength(10)
   lastName: string;
 
   @ApiProperty({
@@ -37,15 +29,37 @@ export class CreateUserDto {
     required: true,
   })
   @IsNotEmpty()
+  @Transform(({ value }) => value.toLowerCase())
   @IsEmail()
   email: string;
 
   @ApiProperty({
-    example: true,
-    description: 'user status',
+    example: 'b391cb9f-7cf1-4761-a185-7eb205f1b1f2',
+    description: 'employee ID',
     required: true,
   })
   @IsNotEmpty()
-  @IsBoolean()
-  isActive: boolean;
+  @IsUUID()
+  employeeId: string;
+
+  @ApiProperty({
+    example: EUserAssignment.DEPARTMENT,
+    description: 'user assignment',
+    enum: EUserAssignment,
+    required: true,
+  })
+  @IsNotEmpty()
+  @IsEnum(EUserAssignment)
+  assignment: EUserAssignment;
+
+  @ApiProperty({
+    example: [ERole.SYSTEM_ADMINISTRATOR],
+    description: 'user role',
+    isArray: true,
+    enum: ERole,
+    required: true,
+  })
+  @IsNotEmpty()
+  @IsEnum(ERole, { each: true })
+  roles: ERole[];
 }

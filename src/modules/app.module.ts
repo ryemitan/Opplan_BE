@@ -1,6 +1,7 @@
 import { databaseModels } from '@common/database/models';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { JobTitleModule } from '@modules/job-title/job-title.module';
+import { UserRoleModule } from '@modules/user-role/user-role.module';
 import { Module } from '@nestjs/common';
 import { UserModule } from '@modules/user/user.module';
 import { ConfigModule } from '@nestjs/config';
@@ -43,11 +44,9 @@ import { OperationPlanModule } from '@modules/operation-plan/operation-plan.modu
           database: appConfigService.postgresConfig.database,
           logging: appConfigService.postgresConfig.logging,
           models: databaseModels,
-          dialectOptions: [
-            ENodeEnv.PRODUCTION,
-            ENodeEnv.DEVELOP,
-            ENodeEnv.LOCAL,
-          ].includes(appConfigService.appEnv)
+          dialectOptions: [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP].includes(
+            appConfigService.appEnv,
+          )
             ? {
                 ssl: {
                   require: true,
@@ -71,6 +70,7 @@ import { OperationPlanModule } from '@modules/operation-plan/operation-plan.modu
     JobTitleModule,
     OperationPlanModule,
     VersionModule,
+    UserRoleModule,
   ],
 })
 export class AppModule {}

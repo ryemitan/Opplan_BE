@@ -1,4 +1,7 @@
-import { User } from '@common/database/models/user.model';
+import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
+import { commonValidationErrorResponse } from '@common/response-samples/common.response';
+import { IdDtoPG } from '@common/validation/common.dto';
+import { UpdateUserDto } from '@modules/user/dto/update-user.dto';
 import { CreateUserDto } from '@modules/user/dto/user.dto';
 import {
   Body,
@@ -8,6 +11,10 @@ import {
   UseInterceptors,
   UploadedFile,
   BadRequestException,
+  Query,
+  Delete,
+  Param,
+  Patch,
 } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -24,28 +31,56 @@ import { TEN_MEGA_BYTES_IN_BYTES } from '@common/constanst/constants';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { IAddUsersFromFileResponse } from '@modules/user/interfaces/user.interface';
 import {
+  createUserResponse,
+  deleteUserResponse,
+  getUsersResponse,
   invalidFileTypeResponse,
+  updateUserResponse,
   uploadUsersFromCSVResponse,
+  userEmailExists,
+  userEmployeeIdExists,
 } from '@common/response-samples/user.response';
+import { GetUserDto } from '@modules/user/dto/get-user.dto';
 
 @ApiTags('User')
 @Controller('user')
 export class UserController {
   constructor(protected readonly usersService: UserService) {}
 
-  @Get('/hello')
-  hello(): string {
-    return this.usersService.hello();
-  }
-
   @Post()
-  create(@Body() createUserDto: CreateUserDto) {
+  @ApiResponse(createUserResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(userEmailExists)
+  @ApiResponse(userEmployeeIdExists)
+  async create(@Body() createUserDto: CreateUserDto) {
     return this.usersService.create(createUserDto);
   }
 
-  @Get('/')
-  findAllUsers(): Promise<User[]> {
-    return this.usersService.findAll();
+  @Get()
+  @ApiResponse(getUsersResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  async findAllUsers(@Query() data: GetUserDto) {
+    return this.usersService.findAll(data);
+  }
+
+  @Patch('/:id')
+  @ApiResponse(updateUserResponse)
+  @ApiResponse(userEmailExists)
+  @ApiResponse(userEmployeeIdExists)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  async update(@Param() query: IdDtoPG, @Body() data: UpdateUserDto) {
+    return this.usersService.update(query.id, data);
+  }
+
+  @Delete('/:id')
+  @ApiResponse(deleteUserResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  async delete(@Param() query: IdDtoPG) {
+    return this.usersService.delete(query.id);
   }
 
   @ApiOperation({ summary: 'Add users from CSV file' })
@@ -63,7 +98,7 @@ export class UserController {
     FileInterceptor('file', {
       storage: memoryStorage(),
       limits: { files: 1, fileSize: TEN_MEGA_BYTES_IN_BYTES },
-      fileFilter: (req, file, cb) => {
+      fileFilter: (_req, file, cb) => {
         const allowedMimeTypes = ['text/csv'];
         if (!allowedMimeTypes.includes(file.mimetype)) {
           cb(

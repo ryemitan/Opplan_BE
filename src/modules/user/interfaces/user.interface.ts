@@ -1,8 +1,13 @@
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+
 export interface ICreateUserRequest {
   firstName: string;
   lastName: string;
   email: string;
-  isActive: boolean;
+  employeeId: string;
+  assignment: EUserAssignment;
+  roles: ERole[];
 }
 
 export interface IAddUsersFromFileResponse {

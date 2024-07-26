@@ -1,4 +1,5 @@
 import { JobTitle } from '@common/database/models/job-title.model';
+import { UserRole } from '@common/database/models/user-role.model';
 import { User } from './user.model';
 import { Cluster } from './cluster.model';
 import { ClusterPersonalAssistant } from './cluster-personal-assistant.model';
@@ -26,4 +27,5 @@ export const databaseModels = [
   ClusterOfficeManager,
   DepartmentOfficeManager,
   DivisionOfficeManager,
+  UserRole,
 ];

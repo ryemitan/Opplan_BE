@@ -1,7 +1,11 @@
-import { HttpStatus } from '@nestjs/common';
+import { UserRole } from '@common/database/models/user-role.model';
+import { User } from '@common/database/models/user.model';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
-import { User } from '@common/database/models/user.model';
+import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { HttpStatus } from '@nestjs/common';
 
 export const uploadUsersFromCSVResponse: {
   status: number;
@@ -54,7 +58,71 @@ export const userBaseResponse: Partial<User> = {
   firstName: 'test',
   lastName: 'test',
   email: 'test@gmail.com',
-  isActive: true,
+  employeeId: 'string',
+  assignment: EUserAssignment.DEPARTMENT,
+  roles: [
+    {
+      id: 1,
+      userId: 1,
+      role: ERole.DEPARTMENT_ADMINISTRATOR,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as unknown as UserRole,
+  ],
   createdAt: new Date(),
   updatedAt: new Date(),
+};
+
+export const getUsersResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Get all users',
+  schema: {
+    example: {
+      count: 1,
+      rows: [userBaseResponse],
+    },
+  },
+};
+
+export const createUserResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Create a users',
+  schema: {
+    example: userBaseResponse,
+  },
+};
+
+export const userEmailExists: IBaseResponseSample = {
+  status: 400,
+  description: 'User with such an email already exists',
+  schema: {
+    example: {
+      error_code: USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS.error_code,
+      message: USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS.message,
+    },
+  },
+};
+
+export const userEmployeeIdExists: IBaseResponseSample = {
+  status: 400,
+  description: 'User with such an employee ID already exists',
+  schema: {
+    example: {
+      error_code: USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS.error_code,
+      message: USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS.message,
+    },
+  },
+};
+
+export const updateUserResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Update user',
+  schema: {
+    example: userBaseResponse,
+  },
+};
+
+export const deleteUserResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Delete user',
 };
