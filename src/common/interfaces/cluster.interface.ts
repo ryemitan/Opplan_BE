@@ -1,5 +1,6 @@
 import { IDivisionWithoutJoins } from '@common/interfaces/division.interface';
 import { IUserWithoutJoinsResponse } from '@common/interfaces/user.interface';
+import { IDepartmentBaseResponseWithoutJoins } from '@common/interfaces/department.interface';
 
 export interface IClusterWithoutJoins {
   id: number;
@@ -17,4 +18,5 @@ export interface IClusterBaseResponse extends IClusterWithoutJoins {
   officeManager?: IUserWithoutJoinsResponse[];
   executive?: IUserWithoutJoinsResponse;
   divisions?: IDivisionWithoutJoins;
+  departments?: IDepartmentBaseResponseWithoutJoins;
 }
