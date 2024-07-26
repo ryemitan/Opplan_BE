@@ -1,9 +1,9 @@
 import { IClusterBaseResponse } from '@common/interfaces/cluster.interface';
-import { User } from '@common/database/models/user.model';
 import { EDepartmentType } from '@common/enums/department';
-import { IDivisionBaseResponse } from '@common/interfaces/division.interface';
+import { IDivisionWithoutJoins } from '@common/interfaces/division.interface';
+import { IUserWithoutJoinsResponse } from '@common/interfaces/user.interface';
 
-export interface IDepartmentBaseResponse {
+export interface IDepartmentBaseResponseWithoutJoins {
   id: number;
   type?: EDepartmentType;
   shortName?: string;
@@ -11,12 +11,16 @@ export interface IDepartmentBaseResponse {
   clusterId?: number;
   divisionId?: number;
   headOfDepartmentOrManagementUnitId?: number;
-  headOfDepartmentOrManagementUnit: Partial<User>;
   hasAnOpPlan?: boolean;
-  cluster: IClusterBaseResponse;
-  division: IDivisionBaseResponse;
-  personalAssistant?: Partial<User>[];
-  officeManager?: Partial<User>[];
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface IDepartmentBaseResponse
+  extends IDepartmentBaseResponseWithoutJoins {
+  headOfDepartmentOrManagementUnit: IUserWithoutJoinsResponse;
+  cluster: IClusterBaseResponse;
+  division: IDivisionWithoutJoins;
+  personalAssistant?: IUserWithoutJoinsResponse[];
+  officeManager?: IUserWithoutJoinsResponse[];
 }

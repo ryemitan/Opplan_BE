@@ -1,6 +1,6 @@
-import { IDivisionBaseResponse } from '@common/interfaces/division.interface';
+import { IDivisionWithoutJoins } from '@common/interfaces/division.interface';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
-import { IDepartmentBaseResponse } from '@common/interfaces/department.interface';
+import { IDepartmentBaseResponseWithoutJoins } from '@common/interfaces/department.interface';
 
 export interface IOperationPlanBaseResponse {
   id: string;
@@ -11,8 +11,8 @@ export interface IOperationPlanBaseResponse {
   description: string;
   image: string;
   opPlanHTML: string;
-  division?: IDivisionBaseResponse;
-  department?: IDepartmentBaseResponse;
+  division?: IDivisionWithoutJoins;
+  department?: IDepartmentBaseResponseWithoutJoins;
   createdAt: Date;
   updatedAt: Date;
 }

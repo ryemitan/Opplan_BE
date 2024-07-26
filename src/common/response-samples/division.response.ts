@@ -1,10 +1,13 @@
 import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
-import { userBaseResponse } from '@common/response-samples/user.response';
-import { clusterBase } from '@common/response-samples/cluster.response';
-import { IDivisionBaseResponse } from '@common/interfaces/division.interface';
+import { userBaseWithoutJoins } from '@common/response-samples/user.response';
+import { clusterWithoutJoins } from '@common/response-samples/cluster.response';
+import {
+  IDivisionBaseResponse,
+  IDivisionWithoutJoins,
+} from '@common/interfaces/division.interface';
 import { HttpStatus } from '@nestjs/common';
 import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
-import { departmentBase } from '@common/response-samples/department.response';
+import { departmentBaseWithoutJoins } from '@common/response-samples/department.response';
 
 export const createDivisionResponse: IBaseResponseSample = {
   status: 201,
@@ -16,20 +19,24 @@ export const updateDivisionResponse: IBaseResponseSample = {
   description: 'Update division',
 };
 
-export const divisionBase = {
+export const divisionWithoutJoins: IDivisionWithoutJoins = {
   id: 1,
   shortName: 'test',
   fullName: 'test',
   clusterId: 1,
   managingDirectorId: 1,
   hasAnOpPlan: true,
-  cluster: clusterBase,
-  managingDirector: userBaseResponse,
-  personalAssistant: [userBaseResponse],
-  departments: [departmentBase],
-  officeManager: [userBaseResponse],
   createdAt: new Date(),
   updatedAt: new Date(),
+};
+
+export const divisionBase: IDivisionBaseResponse = {
+  ...divisionWithoutJoins,
+  cluster: clusterWithoutJoins,
+  managingDirector: userBaseWithoutJoins,
+  personalAssistant: [userBaseWithoutJoins],
+  departments: [departmentBaseWithoutJoins],
+  officeManager: [userBaseWithoutJoins],
 };
 
 export const getDivisionsListResponse: IBaseResponseSample & {
