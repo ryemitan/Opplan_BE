@@ -1,6 +1,6 @@
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
-import { IdDto, PaginationDto } from '@common/validation/common.dto';
+import { IdDtoPG, PaginationDto } from '@common/validation/common.dto';
 import { UpdateUserDto } from '@modules/user/dto/update-user.dto';
 import { CreateUserDto } from '@modules/user/dto/user.dto';
 import {
@@ -70,7 +70,7 @@ export class UserController {
   @ApiResponse(userEmployeeIdExists)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  async update(@Param() query: IdDto, @Body() data: UpdateUserDto) {
+  async update(@Param() query: IdDtoPG, @Body() data: UpdateUserDto) {
     return this.usersService.update(query.id, data);
   }
 
@@ -78,7 +78,7 @@ export class UserController {
   @ApiResponse(deleteUserResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  async delete(@Param() query: IdDto) {
+  async delete(@Param() query: IdDtoPG) {
     return this.usersService.delete(query.id);
   }
 
