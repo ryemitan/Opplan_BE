@@ -7,6 +7,7 @@ import {
   IClusterWithoutJoins,
 } from '@common/interfaces/cluster.interface';
 import { divisionWithoutJoins } from '@common/response-samples/division.response';
+import { departmentBaseWithoutJoins } from '@common/response-samples/department.response';
 
 export const createClusterResponse: IBaseResponseSample = {
   status: 201,
@@ -35,6 +36,7 @@ export const clusterBase: IClusterBaseResponse = {
   specialAssistant: [userBaseWithoutJoins],
   executive: userBaseWithoutJoins,
   divisions: divisionWithoutJoins,
+  departments: departmentBaseWithoutJoins,
 };
 
 export const getClustersListResponse: IBaseResponseSample & {

@@ -1,5 +1,6 @@
 import { User } from '@common/database/models/user.model';
 import { Division } from '@common/database/models/division.model';
+import { Department } from '@common/database/models/department.model';
 
 export const CLUSTER_RELATIONS = [
   {
@@ -30,6 +31,11 @@ export const CLUSTER_RELATIONS = [
   {
     model: Division,
     as: 'divisions',
+    required: false,
+  },
+  {
+    model: Department,
+    as: 'departments',
     required: false,
   },
 ];
