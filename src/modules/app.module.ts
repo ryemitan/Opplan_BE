@@ -44,11 +44,9 @@ import { OperationPlanModule } from '@modules/operation-plan/operation-plan.modu
           database: appConfigService.postgresConfig.database,
           logging: appConfigService.postgresConfig.logging,
           models: databaseModels,
-          dialectOptions: [
-            ENodeEnv.PRODUCTION,
-            ENodeEnv.DEVELOP,
-            ENodeEnv.LOCAL,
-          ].includes(appConfigService.appEnv)
+          dialectOptions: [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP].includes(
+            appConfigService.appEnv,
+          )
             ? {
                 ssl: {
                   require: true,
