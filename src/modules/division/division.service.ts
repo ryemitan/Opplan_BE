@@ -126,6 +126,7 @@ export class DivisionService {
       limit,
       where,
       include: DIVISION_RELATIONS,
+      order: [['createdAt', 'DESC']],
     });
   }
 

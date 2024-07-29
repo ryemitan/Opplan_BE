@@ -149,6 +149,7 @@ export class ClusterService {
       limit,
       where,
       include: CLUSTER_RELATIONS,
+      order: [['createdAt', 'DESC']],
     });
   }
 

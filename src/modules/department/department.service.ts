@@ -134,6 +134,7 @@ export class DepartmentService {
       limit,
       where,
       include: DEPARTMENT_RELATIONS,
+      order: [['createdAt', 'DESC']],
     });
   }
 
