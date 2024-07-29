@@ -1,9 +1,11 @@
+import { User } from '@common/database/models/user.model';
 import { JOB_TITLE_ERROR_VOCABULARY } from '@common/error-vocabularies/job-title.error.vocabulary';
-import { PaginationDto } from '@common/validation/common.dto';
 import { CreateJobTitleDto } from '@modules/job-title/dto/create-job-title.dto';
+import { GetAllJobTitlesDto } from '@modules/job-title/dto/get-all-job-titles.dto';
 import { UpdateJobTitleDto } from '@modules/job-title/dto/update-job-title.dto';
 import { JobTitleRepository } from '@modules/job-title/job-title.repository';
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { Op } from 'sequelize';
 
 @Injectable()
 export class JobTitleService {
@@ -31,12 +33,39 @@ export class JobTitleService {
     return this.jobTitleRepository.create(data);
   }
 
-  async findAll(data: PaginationDto) {
-    return this.jobTitleRepository.findAndCountAll({
-      page: data.page,
-      limit: data.limit,
+  async findAll(data: GetAllJobTitlesDto) {
+    const { search, page, limit } = data;
+
+    const where: {
+      shortName?: string;
+      fullName?: string;
+    } = {};
+
+    if (search) {
+      where[Op.or] = [
+        { shortName: { [Op.iLike]: `%${search}%` } },
+        { fullName: { [Op.iLike]: `%${search}%` } },
+      ];
+    }
+
+    const jobTitles = await this.jobTitleRepository.findAndCountAll({
+      page,
+      limit,
+      where,
       order: [['fullName', 'ASC']],
+      include: [User],
     });
+
+    return {
+      count: jobTitles.count,
+      rows: jobTitles.rows.map((jobTitle) => {
+        const jobTitleObject = jobTitle.toJSON();
+        const hasAssignedUsers = !!jobTitleObject.users.length;
+        delete jobTitleObject.users;
+
+        return { ...jobTitleObject, hasAssignedUsers };
+      }),
+    };
   }
 
   async update(id: number, data: UpdateJobTitleDto) {

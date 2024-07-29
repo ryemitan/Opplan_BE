@@ -8,8 +8,9 @@ import {
   jobTitleShortNameExists,
   updateJobTitlesResponse,
 } from '@common/response-samples/job-title.response';
-import { IdDtoPG, PaginationDto } from '@common/validation/common.dto';
+import { IdDtoPG } from '@common/validation/common.dto';
 import { CreateJobTitleDto } from '@modules/job-title/dto/create-job-title.dto';
+import { GetAllJobTitlesDto } from '@modules/job-title/dto/get-all-job-titles.dto';
 import { UpdateJobTitleDto } from '@modules/job-title/dto/update-job-title.dto';
 import { JobTitleService } from '@modules/job-title/job-title.service';
 import {
@@ -43,7 +44,7 @@ export class JobTitleController {
   @ApiResponse(getJobTitlesResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  async findAll(@Query() data: PaginationDto) {
+  async findAll(@Query() data: GetAllJobTitlesDto) {
     return this.jobTitleService.findAll(data);
   }
 

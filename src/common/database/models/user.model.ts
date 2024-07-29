@@ -1,8 +1,11 @@
+import { JobTitle } from '@common/database/models/job-title.model';
 import { UserRole } from '@common/database/models/user-role.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import {
+  BelongsTo,
   BelongsToMany,
   Column,
+  ForeignKey,
   HasMany,
   Model,
   Table,
@@ -32,6 +35,10 @@ export class User extends Model {
   @HasMany(() => UserRole)
   roles: UserRole[];
 
+  @ForeignKey(() => JobTitle)
+  @Column({ allowNull: false })
+  jobTitleId: number;
+
   @BelongsToMany(() => Cluster, () => ClusterPersonalAssistant)
   personalAssistantForClusters: Cluster[];
 
@@ -40,4 +47,7 @@ export class User extends Model {
 
   @BelongsToMany(() => Cluster, () => ClusterDelegatedAuthority)
   delegatedAuthorityForCluster: Cluster[];
+
+  @BelongsTo(() => JobTitle)
+  jobTitle: JobTitle;
 }
