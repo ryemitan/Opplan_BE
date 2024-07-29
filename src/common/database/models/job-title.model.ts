@@ -1,4 +1,5 @@
-import { Column, Model, Table } from 'sequelize-typescript';
+import { User } from '@common/database/models/user.model';
+import { Column, HasMany, Model, Table } from 'sequelize-typescript';
 
 @Table({ tableName: 'job_title' })
 export class JobTitle extends Model {
@@ -7,4 +8,7 @@ export class JobTitle extends Model {
 
   @Column({ unique: true })
   fullName: string;
+
+  @HasMany(() => User)
+  users: User[];
 }

@@ -8,6 +8,7 @@ export interface ICreateUserRequest {
   employeeId: string;
   assignment: EUserAssignment;
   roles: ERole[];
+  jobTitleId: number;
 }
 
 export interface IAddUsersFromFileResponse {
