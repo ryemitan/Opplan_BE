@@ -1,6 +1,5 @@
 import { JobTitle } from '@common/database/models/job-title.model';
 import { UserRole } from '@common/database/models/user-role.model';
-import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import {
   BelongsTo,
   BelongsToMany,
@@ -28,9 +27,6 @@ export class User extends Model {
 
   @Column({ allowNull: false, unique: true })
   employeeId: string;
-
-  @Column({ allowNull: false })
-  assignment: EUserAssignment;
 
   @HasMany(() => UserRole)
   roles: UserRole[];

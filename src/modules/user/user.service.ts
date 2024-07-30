@@ -53,8 +53,6 @@ export class UserService {
     const transaction = await this.sequelize.transaction();
     try {
       const roles = [ERole.STANDARD_USER, ...createUserDto.roles];
-      delete createUserDto.roles;
-
       const user = await this.userRepository.create(createUserDto, transaction);
       const userRoles = roles.map((role) => ({
         userId: user.id,
