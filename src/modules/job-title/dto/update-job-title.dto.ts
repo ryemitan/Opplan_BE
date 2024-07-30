@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsString } from 'class-validator';
+import { IsNotEmpty, IsString } from 'class-validator';
 
 export class UpdateJobTitleDto {
   @ApiProperty({
@@ -7,7 +7,7 @@ export class UpdateJobTitleDto {
     description: 'short name',
     required: true,
   })
-  @IsOptional()
+  @IsNotEmpty()
   @IsString()
   shortName?: string;
 
@@ -16,7 +16,7 @@ export class UpdateJobTitleDto {
     description: 'full name',
     required: true,
   })
-  @IsOptional()
+  @IsNotEmpty()
   @IsString()
   fullName?: string;
 }

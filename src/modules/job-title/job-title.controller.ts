@@ -19,8 +19,8 @@ import {
   Delete,
   Get,
   Param,
-  Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -48,7 +48,7 @@ export class JobTitleController {
     return this.jobTitleService.findAll(data);
   }
 
-  @Patch('/:id')
+  @Put('/:id')
   @ApiResponse(updateJobTitlesResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
