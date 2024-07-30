@@ -7,7 +7,8 @@ import { MongoAbstractRepository } from '@common/helpers/mongo-abstract.reposito
 @Injectable()
 export class OperationPlanRepository extends MongoAbstractRepository<OperationPlan> {
   constructor(
-    @InjectModel(OperationPlan.name) operationPlanModel: Model<OperationPlan>,
+    @InjectModel(OperationPlan.name)
+    readonly operationPlanModel: Model<OperationPlan>,
   ) {
     super(operationPlanModel);
   }

@@ -1,23 +1,18 @@
 import { ApiProperty } from '@nestjs/swagger';
-import {
-  IsEnum,
-  IsInt,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-} from 'class-validator';
+import { IsEnum, IsInt, IsNotEmpty, IsString } from 'class-validator';
 import { IsNextYear } from '@common/validation/custom-validation-functions';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { EDepartmentType } from '@common/enums/department';
 import { Type } from 'class-transformer';
+import { SectionDto } from '@modules/operation-plan/dto/section.dto';
+import { IsDynamicObject } from '@common/validation/dynamic-field-validator';
 
-export class CreateOperationPlanDto {
+export class ManipulateOperationPlanDto {
   @ApiProperty({
     example: EOperationPlanEntityType.DEPARTMENT,
     description: `entity type(${Object.values(EOperationPlanEntityType).join()})`,
-    required: false,
+    required: true,
   })
-  @IsOptional()
   @IsEnum(EDepartmentType)
   entityType: EOperationPlanEntityType;
 
@@ -43,20 +38,29 @@ export class CreateOperationPlanDto {
   year: number;
 
   @ApiProperty({
-    example: 'test',
-    description: 'according to the prebuilt OP template',
+    example: {
+      section1: {
+        title: 'test title',
+        content: {
+          subsection1: 'test',
+          subsection2: 'test',
+          description1: 'test',
+          description2: 'test',
+        },
+      },
+      section2: {
+        title: 'test',
+        content: {
+          subsection1: 'test',
+          description1: 'test',
+        },
+      },
+    },
+    description: 'OP plan sections',
     required: false,
   })
-  @IsString()
-  subsection: string;
-
-  @ApiProperty({
-    example: 'test',
-    description: 'operation plan description',
-    required: false,
-  })
-  @IsString()
-  description: string;
+  @IsDynamicObject({ message: 'Sections must be a valid dynamic object' })
+  sections: { [key: string]: SectionDto };
 
   @ApiProperty({
     example: 'html',
@@ -66,8 +70,4 @@ export class CreateOperationPlanDto {
   @IsString()
   @IsNotEmpty()
   opPlanHTML: string;
-
-  @ApiProperty({ type: 'string', format: 'binary', required: false })
-  @IsOptional()
-  image?: string;
 }
