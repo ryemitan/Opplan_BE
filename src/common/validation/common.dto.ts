@@ -1,11 +1,4 @@
-import {
-  IsInt,
-  Min,
-  IsOptional,
-  IsUUID,
-  IsNotEmpty,
-  IsMongoId,
-} from 'class-validator';
+import { IsInt, Min, IsOptional, IsNotEmpty, IsMongoId } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 
