@@ -8,7 +8,6 @@ import {
 
 @ValidatorConstraint({ async: false })
 class DynamicObjectValidator implements ValidatorConstraintInterface {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   validate(value: any, args: ValidationArguments) {
     if (typeof value !== 'object' || Array.isArray(value)) {
       return false;
@@ -45,7 +44,6 @@ class DynamicObjectValidator implements ValidatorConstraintInterface {
     return true;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   defaultMessage(args: ValidationArguments) {
     return 'Each value in nested property sections must be a valid section object';
   }

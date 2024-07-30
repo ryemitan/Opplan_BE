@@ -29,7 +29,6 @@ export class OperationPlanController {
   // @UseInterceptors(FileInterceptor('image'))
   async create(
     @Body() createOperationPlanDto: ManipulateOperationPlanDto,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     // @UploadedFile() file: Express.Multer.File,
   ) {
     // const imageUrl = await this.imageUploadService.uploadImage(file); // TODO will be implemented in the next story
