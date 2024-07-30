@@ -4,14 +4,15 @@ import {
   Delete,
   Get,
   Param,
-  Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ClusterService } from '@modules/cluster/cluster.service';
 import {
   CreateClusterDto,
   GetAllClustersDto,
+  UpdateClusterDto,
 } from '@modules/cluster/dto/cluster.dto';
 import { Cluster } from '@common/database/models/cluster.model';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -57,12 +58,12 @@ export class ClusterController {
     return this.clusterService.findById(idDto.id);
   }
 
-  @Patch(':id')
+  @Put(':id')
   @ApiResponse(clusterNotFoundResponse)
   @ApiResponse(updateClusterResponse)
   updateCluster(
     @Param() idDto: IdDtoPG,
-    @Body() changeClusterReq: CreateClusterDto,
+    @Body() changeClusterReq: UpdateClusterDto,
   ): Promise<void> {
     return this.clusterService.updateById(idDto.id, changeClusterReq);
   }
