@@ -1,23 +1,17 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  Post,
-  UploadedFile,
-  UseInterceptors,
-} from '@nestjs/common';
-import { ApiBody, ApiConsumes, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
-import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
 import { departmentNotFoundResponse } from '@common/response-samples/department.response';
-import { IdDtoMongo } from '@common/validation/common.dto';
+import { IdDtoMongo, PaginationDto } from '@common/validation/common.dto';
 import {
   createOperationPlanResponse,
   getOperationPlanResponse,
+  getOpPlanListResponse,
   operationPLanNotFoundResponse,
+  updateOperationPlanResponse,
 } from '@common/response-samples/operation-plan.response';
+import { Department } from '@common/database/models/department.model';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -27,19 +21,19 @@ export class OperationPlanController {
   @Post()
   @ApiResponse(createOperationPlanResponse)
   @ApiResponse(departmentNotFoundResponse)
-  @ApiConsumes('multipart/form-data')
+  // @ApiConsumes('multipart/form-data')
   @ApiBody({
-    description: 'Upload image',
-    type: CreateOperationPlanDto,
+    description: 'Create OP plan',
+    type: ManipulateOperationPlanDto,
   })
-  @UseInterceptors(FileInterceptor('image'))
+  // @UseInterceptors(FileInterceptor('image'))
   async create(
-    @Body() createOperationPlanDto: CreateOperationPlanDto,
+    @Body() createOperationPlanDto: ManipulateOperationPlanDto,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    @UploadedFile() file: Express.Multer.File,
+    // @UploadedFile() file: Express.Multer.File,
   ) {
     // const imageUrl = await this.imageUploadService.uploadImage(file); // TODO will be implemented in the next story
-    return this.operationPlanService.create(createOperationPlanDto, 'imageUrl');
+    return this.operationPlanService.create(createOperationPlanDto);
   }
 
   @Get(':id')
@@ -47,5 +41,30 @@ export class OperationPlanController {
   @ApiResponse(operationPLanNotFoundResponse)
   findById(@Param() idDto: IdDtoMongo) {
     return this.operationPlanService.findOne(idDto.id);
+  }
+
+  @Get('/')
+  @ApiResponse(getOpPlanListResponse)
+  findAll(
+    @Query() paginationDto: PaginationDto,
+  ): Promise<{ rows: Department[]; count: number }> {
+    return this.operationPlanService.findAll(paginationDto);
+  }
+
+  @Put(':id')
+  @ApiResponse(updateOperationPlanResponse)
+  @ApiResponse(departmentNotFoundResponse)
+  @ApiBody({
+    description: 'Update OP plan',
+    type: ManipulateOperationPlanDto,
+  })
+  async update(
+    @Param() idDto: IdDtoMongo,
+    @Body() updateOperationPlanDto: ManipulateOperationPlanDto,
+  ) {
+    return this.operationPlanService.updateOpPlan(
+      idDto.id,
+      updateOperationPlanDto,
+    );
   }
 }
