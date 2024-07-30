@@ -39,7 +39,7 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
 
     return this.model.findAndCountAll({
       where: where ? where : {},
-      order: order ? order : [],
+      order: order ? order : [['createdAt', 'DESC']],
       distinct: true,
       limit,
       offset,
