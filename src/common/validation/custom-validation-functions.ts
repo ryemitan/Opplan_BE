@@ -13,13 +13,11 @@ export function IsNextYear(validationOptions?: ValidationOptions) {
       propertyName: propertyName,
       options: validationOptions,
       validator: {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         validate(value: any, args: ValidationArguments) {
           if (typeof value !== 'number') return false;
           const currentYear = new Date().getFullYear();
           return value === currentYear + 1;
         },
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         defaultMessage(args: ValidationArguments) {
           const currentYear = new Date().getFullYear();
           return `Year must be the next year (${currentYear + 1}).`;
@@ -37,7 +35,6 @@ export function IsValidImageFormat(validationOptions?: ValidationOptions) {
       propertyName: propertyName,
       options: validationOptions,
       validator: {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         validate(value: any, args: ValidationArguments) {
           const allowedFormats = [
             'image/png',
@@ -50,7 +47,6 @@ export function IsValidImageFormat(validationOptions?: ValidationOptions) {
           const format = value.split(';')[0];
           return allowedFormats.includes(format);
         },
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         defaultMessage(args: ValidationArguments) {
           return `Invalid image format. Allowed formats are: png, jpg, jpeg, svg, jfif.`;
         },
@@ -70,7 +66,6 @@ export function IsValidImageSize(
       propertyName: propertyName,
       options: validationOptions,
       validator: {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         validate(value: any, args: ValidationArguments) {
           const maxSizeBytes = maxSizeMB * 1024 * 1024;
           if (typeof value !== 'string') return false;
@@ -79,7 +74,6 @@ export function IsValidImageSize(
           const byteLength = Buffer.from(base64String, 'base64').length;
           return byteLength <= maxSizeBytes;
         },
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         defaultMessage(args: ValidationArguments) {
           return `Image size should not exceed ${maxSizeMB} MB.`;
         },
@@ -96,7 +90,6 @@ export function IsMongoId(validationOptions?: ValidationOptions) {
       propertyName: propertyName,
       options: validationOptions,
       validator: {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         validate(value: any, args: ValidationArguments) {
           return Types.ObjectId.isValid(value);
         },
