@@ -1,3 +1,5 @@
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import {
   BelongsTo,
   BelongsToMany,
@@ -47,4 +49,13 @@ export class Cluster extends Model {
 
   @HasMany(() => Division)
   divisions: Division[];
+
+  @HasMany(() => RoleAssignment, {
+    foreignKey: 'entityId',
+    constraints: false,
+    scope: {
+      entityType: EUserAssignment.CLUSTER,
+    },
+  })
+  roleAssignments: RoleAssignment[];
 }

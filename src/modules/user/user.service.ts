@@ -1,9 +1,12 @@
 import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
 import { UserRoleService } from '@modules/user-role/user-role.service';
 import { UpdateUserDto } from '@modules/user/dto/update-user.dto';
+import { ICreateUserResponse } from '@modules/user/interfaces/create-user-response.interface';
 import {
   BadRequestException,
+  HttpException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -18,47 +21,59 @@ import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.err
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
 import { Op, literal, Transaction } from 'sequelize';
 import { GetUserDto } from '@modules/user/dto/get-user.dto';
+import { Sequelize } from 'sequelize-typescript';
 
 @Injectable()
 export class UserService {
   constructor(
     private readonly userRepository: UserRepository,
     private readonly userRoleService: UserRoleService,
+    private readonly sequelize: Sequelize,
   ) {}
 
   async create(
-    createUserDto: ICreateUserRequest | ICreateUserRequest[],
-  ): Promise<User> {
-    if (Array.isArray(createUserDto)) {
-      return 'array' as any;
-    } else {
-      const emailExists = await this.userRepository.findOneByEmail(
-        createUserDto.email,
-      );
-      if (emailExists) {
-        throw new BadRequestException(
-          USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS,
-        );
-      }
+    createUserDto: ICreateUserRequest,
+  ): Promise<ICreateUserResponse> {
+    const emailExists = await this.userRepository.findOneByEmail(
+      createUserDto.email,
+    );
+    if (emailExists) {
+      throw new BadRequestException(USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS);
+    }
 
-      const employeeIdExists = await this.userRepository.findOneByEmployeeId(
-        createUserDto.employeeId,
+    const employeeIdExists = await this.userRepository.findOneByEmployeeId(
+      createUserDto.employeeId,
+    );
+    if (employeeIdExists) {
+      throw new BadRequestException(
+        USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS,
       );
-      if (employeeIdExists) {
-        throw new BadRequestException(
-          USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS,
-        );
-      }
+    }
 
-      const roles = createUserDto.roles;
+    const transaction = await this.sequelize.transaction();
+    try {
+      const roles = [ERole.STANDARD_USER, ...createUserDto.roles];
       delete createUserDto.roles;
 
-      const user = await this.userRepository.create(createUserDto);
-      const userRoles = roles.map((role) => ({ userId: user.id, role }));
+      const user = await this.userRepository.create(createUserDto, transaction);
+      const userRoles = roles.map((role) => ({
+        userId: user.id,
+        role,
+      }));
       const userObject = user.toJSON();
-      userObject.roles = await this.userRoleService.addRolesToUser(userRoles);
+      userObject.roles = await this.userRoleService.addRolesToUser(
+        userRoles,
+        createUserDto.assignment,
+        createUserDto.assignmentId,
+        transaction,
+      );
+
+      await transaction.commit();
 
       return userObject;
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(error?.response, error?.status || 500);
     }
   }
 

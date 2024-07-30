@@ -1,6 +1,7 @@
 import { databaseModels } from '@common/database/models';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { JobTitleModule } from '@modules/job-title/job-title.module';
+import { RoleAssignmentModule } from '@modules/role-assignment/role-assignment.module';
 import { UserRoleModule } from '@modules/user-role/user-role.module';
 import { Module } from '@nestjs/common';
 import { UserModule } from '@modules/user/user.module';
@@ -71,6 +72,7 @@ import { OperationPlanModule } from '@modules/operation-plan/operation-plan.modu
     OperationPlanModule,
     VersionModule,
     UserRoleModule,
+    RoleAssignmentModule,
   ],
 })
 export class AppModule {}

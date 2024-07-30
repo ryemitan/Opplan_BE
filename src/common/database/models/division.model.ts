@@ -1,3 +1,5 @@
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import {
   BelongsTo,
   BelongsToMany,
@@ -46,4 +48,13 @@ export class Division extends Model {
 
   @HasMany(() => Department)
   departments: Department[];
+
+  @HasMany(() => RoleAssignment, {
+    foreignKey: 'entityId',
+    constraints: false,
+    scope: {
+      entityType: EUserAssignment.DIVISION,
+    },
+  })
+  roleAssignments: RoleAssignment[];
 }

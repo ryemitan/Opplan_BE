@@ -7,6 +7,7 @@ export interface ICreateUserRequest {
   email: string;
   employeeId: string;
   assignment: EUserAssignment;
+  assignmentId: number;
   roles: ERole[];
   jobTitleId: number;
 }

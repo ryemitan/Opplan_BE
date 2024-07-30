@@ -1,8 +1,11 @@
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import {
   BelongsTo,
   BelongsToMany,
   Column,
   ForeignKey,
+  HasMany,
   Model,
   Table,
 } from 'sequelize-typescript';
@@ -53,4 +56,13 @@ export class Department extends Model {
 
   @Column({ allowNull: false, defaultValue: true })
   hasAnOpPlan: boolean;
+
+  @HasMany(() => RoleAssignment, {
+    foreignKey: 'entityId',
+    constraints: false,
+    scope: {
+      entityType: EUserAssignment.DEPARTMENT,
+    },
+  })
+  roleAssignments: RoleAssignment[];
 }
