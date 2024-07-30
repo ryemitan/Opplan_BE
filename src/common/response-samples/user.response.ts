@@ -60,6 +60,7 @@ export const userBaseWithoutJoins = {
   email: 'test@gmail.com',
   employeeId: 'string',
   assignment: EUserAssignment.DEPARTMENT,
+  jobTitleId: 1,
   createdAt: new Date(),
   updatedAt: new Date(),
 };

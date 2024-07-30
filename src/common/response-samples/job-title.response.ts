@@ -56,6 +56,7 @@ export const getJobTitlesResponse: IBaseResponseSample = {
           id: 1,
           shortName: 'CEO',
           fullName: 'Chef Ecexutive Officer',
+          hasAssignedUsers: true,
           createdAt: '2024-07-17T11:29:33.294Z',
           updatedAt: '2024-07-17T11:29:33.294Z',
         },
