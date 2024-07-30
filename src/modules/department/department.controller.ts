@@ -4,8 +4,8 @@ import {
   Delete,
   Get,
   Param,
-  Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -14,6 +14,7 @@ import { DepartmentService } from '@modules/department/department.service';
 import {
   CreateDepartmentDto,
   GetAllDepartmentsDto,
+  UpdateDepartmentDto,
 } from '@modules/department/dto/department.dto';
 import { Department } from '@common/database/models/department.model';
 import {
@@ -57,12 +58,12 @@ export class DepartmentController {
     return this.departmentService.findById(idDto.id);
   }
 
-  @Patch(':id')
+  @Put(':id')
   @ApiResponse(departmentNotFoundResponse)
   @ApiResponse(updateDepartmentResponse)
   update(
     @Param() idDto: IdDtoPG,
-    @Body() changeDepartmentReq: CreateDepartmentDto,
+    @Body() changeDepartmentReq: UpdateDepartmentDto,
   ): Promise<void> {
     return this.departmentService.updateById(idDto.id, changeDepartmentReq);
   }

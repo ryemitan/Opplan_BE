@@ -6,6 +6,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  ValidateIf,
 } from 'class-validator';
 import { GetAllClustersDto } from '@modules/cluster/dto/cluster.dto';
 
@@ -79,3 +80,79 @@ export class CreateDivisionDto {
 }
 
 export class GetAllDivisionsDto extends GetAllClustersDto {}
+
+export class UpdateDivisionDto {
+  @ApiProperty({
+    example: 'test',
+    description: 'short name',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsOptional()
+  @IsString()
+  shortName: string;
+
+  @ApiProperty({
+    example: 'test',
+    description: 'full name',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsOptional()
+  @IsString()
+  fullName: string;
+
+  @ApiProperty({
+    example: 1,
+    description: 'cluster id',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsOptional()
+  @IsInt()
+  clusterId: number;
+
+  @ApiProperty({
+    example: 1,
+    description: 'Managing director id',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsOptional()
+  @IsInt()
+  managingDirectorId: number;
+
+  @ApiProperty({
+    example: [1, 2, 3],
+    description: 'user ids array',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  personalAssistant: number[];
+
+  @ApiProperty({
+    example: true,
+    description: 'Has an OP Plan ?',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsOptional()
+  @IsBoolean()
+  hasAnOpPlan: boolean;
+
+  @ApiProperty({
+    example: [1],
+    description: 'user ids array',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  officeManager: number[];
+}

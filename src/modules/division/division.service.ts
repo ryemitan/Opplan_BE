@@ -15,7 +15,6 @@ import { Division } from '@common/database/models/division.model';
 import { Op, Transaction } from 'sequelize';
 import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
 import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
-import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { Department } from '@common/database/models/department.model';
 import { DivisionOfficeManagerRepository } from '@modules/division/repositories/division-office-manager.repository';
 
@@ -185,18 +184,22 @@ export class DivisionService {
 
     try {
       if (Object.keys(divisionRest).length) {
-        await this.divisionRepository.update(
-          removeEmptyValuesFromObject(divisionRest),
-          {
-            where: {
-              id,
-            },
-            transaction,
+        await this.divisionRepository.update(divisionRest, {
+          where: {
+            id,
           },
-        );
+          transaction,
+        });
       }
 
-      if (personalAssistant && personalAssistant.length) {
+      if (personalAssistant === null) {
+        await this.divisionPersonalAssistantRepository.delete({
+          where: {
+            divisionId: id,
+          },
+          transaction,
+        });
+      } else if (personalAssistant && personalAssistant.length) {
         await this.userService.checkIfAllUsersExistInDb(personalAssistant);
         const personalAssistantToStore = this.prepareRelationsDataToSave(
           id,
@@ -216,7 +219,14 @@ export class DivisionService {
         );
       }
 
-      if (officeManager && officeManager.length) {
+      if (officeManager === null) {
+        await this.divisionOfficeManagerRepository.delete({
+          where: {
+            divisionId: id,
+          },
+          transaction,
+        });
+      } else if (officeManager && officeManager.length) {
         await this.userService.checkIfAllUsersExistInDb(officeManager);
         const officeManagerToStore = this.prepareRelationsDataToSave(
           id,
