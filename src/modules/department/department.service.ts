@@ -3,7 +3,6 @@ import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { ClusterService } from '@modules/cluster/cluster.service';
 import { Op, Transaction } from 'sequelize';
-import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { DepartmentRepository } from '@modules/department/repositories/department.repository';
 import { DepartmentPersonalAssistantRepository } from '@modules/department/repositories/department-personal-assistant.repository';
 import { IManipulateDepartmentRequest } from '@modules/department/interfaces/department.interface';
@@ -134,6 +133,7 @@ export class DepartmentService {
       limit,
       where,
       include: DEPARTMENT_RELATIONS,
+      order: [['createdAt', 'DESC']],
     });
   }
 
@@ -173,18 +173,22 @@ export class DepartmentService {
 
     try {
       if (Object.keys(departmentRest).length) {
-        await this.departmentRepository.update(
-          removeEmptyValuesFromObject(departmentRest),
-          {
-            where: {
-              id,
-            },
-            transaction,
+        await this.departmentRepository.update(departmentRest, {
+          where: {
+            id,
           },
-        );
+          transaction,
+        });
       }
 
-      if (personalAssistant && personalAssistant.length) {
+      if (personalAssistant === null) {
+        await this.departmentPersonalAssistantRepository.delete({
+          where: {
+            departmentId: id,
+          },
+          transaction,
+        });
+      } else if (personalAssistant && personalAssistant.length) {
         await this.userService.checkIfAllUsersExistInDb(personalAssistant);
         const personalAssistantToStore = this.prepareRelationsDataToSave(
           id,
@@ -204,7 +208,14 @@ export class DepartmentService {
         );
       }
 
-      if (officeManager && officeManager.length) {
+      if (officeManager === null) {
+        await this.departmentOfficeManagerRepository.delete({
+          where: {
+            departmentId: id,
+          },
+          transaction,
+        });
+      } else if (officeManager && officeManager.length) {
         await this.userService.checkIfAllUsersExistInDb(officeManager);
         const officeManagerToStore = this.prepareRelationsDataToSave(
           id,

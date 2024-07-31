@@ -14,7 +14,10 @@ import { ClusterSpecialAssistantRepository } from '@modules/cluster/repositories
 import { UserService } from '@modules/user/user.service';
 import { Cluster } from '@common/database/models/cluster.model';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
-import { GetAllClustersDto } from '@modules/cluster/dto/cluster.dto';
+import {
+  GetAllClustersDto,
+  UpdateClusterDto,
+} from '@modules/cluster/dto/cluster.dto';
 import { CLUSTER_ERROR_VOCABULARY } from '@common/error-vocabularies/cluster.error.vocabulary';
 import { CLUSTER_RELATIONS } from '@modules/cluster/constants/constants';
 import { Department } from '@common/database/models/department.model';
@@ -149,6 +152,7 @@ export class ClusterService {
       limit,
       where,
       include: CLUSTER_RELATIONS,
+      order: [['createdAt', 'DESC']],
     });
   }
 
@@ -205,7 +209,7 @@ export class ClusterService {
     });
   }
 
-  async updateById(id: number, changeClusterReq: IManipulateClusterRequest) {
+  async updateById(id: number, changeClusterReq: UpdateClusterDto) {
     const {
       executive,
       delegatedAuthority,
@@ -214,9 +218,7 @@ export class ClusterService {
       shortName,
       fullName,
       officeManager,
-    } = removeEmptyValuesFromObject(
-      changeClusterReq,
-    ) as IManipulateClusterRequest;
+    } = changeClusterReq;
 
     await this.findById(id, true);
     const transaction = await this.sequelize.transaction();
@@ -238,7 +240,14 @@ export class ClusterService {
         );
       }
 
-      if (delegatedAuthority && delegatedAuthority.length) {
+      if (delegatedAuthority === null) {
+        await this.clusterDelegatedAuthorityRepository.delete({
+          where: {
+            clusterId: id,
+          },
+          transaction,
+        });
+      } else if (delegatedAuthority && delegatedAuthority.length) {
         await this.userService.checkIfAllUsersExistInDb(delegatedAuthority);
         const delegatedAuthorityToStore = this.prepareRelationsDataToSave(
           id,
@@ -257,7 +266,14 @@ export class ClusterService {
         );
       }
 
-      if (personalAssistant && personalAssistant.length) {
+      if (personalAssistant === null) {
+        await this.clusterPersonalAssistantRepository.delete({
+          where: {
+            clusterId: id,
+          },
+          transaction,
+        });
+      } else if (personalAssistant && personalAssistant.length) {
         await this.userService.checkIfAllUsersExistInDb(personalAssistant);
         const personalAssistantToStore = this.prepareRelationsDataToSave(
           id,
@@ -276,7 +292,14 @@ export class ClusterService {
         );
       }
 
-      if (specialAssistant && specialAssistant.length) {
+      if (specialAssistant === null) {
+        await this.clusterSpecialAssistantRepository.delete({
+          where: {
+            clusterId: id,
+          },
+          transaction,
+        });
+      } else if (specialAssistant && specialAssistant.length) {
         await this.userService.checkIfAllUsersExistInDb(specialAssistant);
         const specialAssistantToStore = this.prepareRelationsDataToSave(
           id,
@@ -295,7 +318,14 @@ export class ClusterService {
         );
       }
 
-      if (officeManager && officeManager.length) {
+      if (officeManager === null) {
+        await this.clusterOfficeManagerRepository.delete({
+          where: {
+            clusterId: id,
+          },
+          transaction,
+        });
+      } else if (officeManager && officeManager.length) {
         await this.userService.checkIfAllUsersExistInDb(officeManager);
         const officeManagerToStore = this.prepareRelationsDataToSave(
           id,

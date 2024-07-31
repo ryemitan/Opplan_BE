@@ -4,13 +4,15 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { OperationPlanRepository } from '@modules/operation-plan/operation-plan.repository';
-import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
+import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
 import { DepartmentService } from '@modules/department/department.service';
 import { DivisionService } from '@modules/division/division.service';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 import { Department } from '@common/database/models/department.model';
 import { Division } from '@common/database/models/division.model';
+import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
+import { PaginationDto } from '@common/validation/common.dto';
 
 @Injectable()
 export class OperationPlanService {
@@ -36,11 +38,11 @@ export class OperationPlanService {
     }
   }
 
-  async create(data: CreateOperationPlanDto, imageUrl: string) {
+  async create(data: ManipulateOperationPlanDto) {
     const { entityType, entityId } = data;
     await this.getOpPlanEntity(entityType, entityId);
 
-    return this.operationPlanRepository.create({ ...data, image: imageUrl });
+    return this.operationPlanRepository.create(data);
   }
 
   async findOne(id: string) {
@@ -59,7 +61,53 @@ export class OperationPlanService {
 
     return {
       ...operationPlan,
-      [operationPlan.entityType]: operationPlanEntity,
+      [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
     };
+  }
+
+  async findAll(paginationDto: PaginationDto) {
+    const { limit, page } = paginationDto;
+    const operationPlan = await this.operationPlanRepository.findAndCountAll(
+      null,
+      {
+        page,
+        limit,
+        sort: { createdAt: -1 },
+      },
+    );
+
+    if (!operationPlan.count) {
+      return operationPlan;
+    }
+
+    const opPlanWithRelations = [];
+
+    for (const opPlan of operationPlan.rows) {
+      const operationPlanEntity = await this.getOpPlanEntity(
+        opPlan.entityType,
+        opPlan.entityId,
+      );
+
+      opPlanWithRelations.push({
+        ...opPlan,
+        id: opPlan._id,
+        [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
+      });
+    }
+
+    return {
+      rows: opPlanWithRelations,
+      count: operationPlan.count,
+    };
+  }
+
+  async updateOpPlan(id: string, data: ManipulateOperationPlanDto) {
+    const { entityType, entityId } = data;
+    await this.getOpPlanEntity(entityType, entityId);
+
+    await this.findOne(id);
+
+    const operationPlanFields = data as unknown as OperationPlan;
+    return this.operationPlanRepository.update(id, operationPlanFields);
   }
 }

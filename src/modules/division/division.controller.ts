@@ -4,14 +4,15 @@ import {
   Delete,
   Get,
   Param,
-  Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   CreateDivisionDto,
   GetAllDivisionsDto,
+  UpdateDivisionDto,
 } from '@modules/division/dto/division.dto';
 import { DivisionService } from '@modules/division/division.service';
 import { Division } from '@common/database/models/division.model';
@@ -57,12 +58,12 @@ export class DivisionController {
     return this.divisionService.findById(idDto.id);
   }
 
-  @Patch(':id')
+  @Put(':id')
   @ApiResponse(divisionNotFoundResponse)
   @ApiResponse(updateDivisionResponse)
   update(
     @Param() idDto: IdDtoPG,
-    @Body() changeDivisionReq: CreateDivisionDto,
+    @Body() changeDivisionReq: UpdateDivisionDto,
   ): Promise<void> {
     return this.divisionService.updateById(idDto.id, changeDivisionReq);
   }

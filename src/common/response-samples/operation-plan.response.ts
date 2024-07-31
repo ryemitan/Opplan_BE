@@ -47,3 +47,29 @@ export const operationPLanNotFoundResponse = {
     },
   },
 };
+
+export const updateOperationPlanResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Update operation plan',
+  schema: {
+    example: operationPlanBase,
+  },
+};
+
+export const getOpPlanListResponse: IBaseResponseSample & {
+  schema: {
+    example: {
+      count: number;
+      rows: IOperationPlanBaseResponse[];
+    };
+  };
+} = {
+  status: 200,
+  description: 'Get operation plan list',
+  schema: {
+    example: {
+      count: 1,
+      rows: [operationPlanBase],
+    },
+  },
+};
