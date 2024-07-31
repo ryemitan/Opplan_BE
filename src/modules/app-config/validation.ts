@@ -35,4 +35,7 @@ export const configValidationSchema = Joi.object({
     clientId: Joi.string().required(),
     audience: Joi.string().required(),
   }).required(),
+  aws: Joi.object({
+    opPlanBucketName: Joi.string().required(),
+  }).required(),
 });

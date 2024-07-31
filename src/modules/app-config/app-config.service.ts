@@ -63,4 +63,8 @@ export class AppConfigService {
   get oktaAudience(): string {
     return this.configService.get<string>('okta.audience');
   }
+
+  get awsS3BucketNameOpPlan(): string {
+    return this.configService.get<string>('aws.opPlanBucketName');
+  }
 }
