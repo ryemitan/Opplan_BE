@@ -1,0 +1,160 @@
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/sequelize';
+import { Activity } from '@common/database/models/activity.model';
+import { ICreateActivityDbInput } from '@modules/activity/interfaces/create-activity-db-input.interface';
+import { Sequelize } from 'sequelize-typescript';
+import { Op, Transaction } from 'sequelize';
+import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
+import { ActivityToDivision } from '@common/database/models/activities-to-divisions.model';
+import { ActivityToDepartment } from '@common/database/models/activities-to-departments.model';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { GetActivitiesFilterDto } from '@modules/activity/dto/get-activities-filter.dto';
+import { Department } from '@common/database/models/department.model';
+import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
+import { Division } from '@common/database/models/division.model';
+import { IFullDbActivity } from '@modules/activity/interfaces/full-db-activity.interface';
+
+@Injectable()
+export class ActivityRepository {
+  constructor(
+    @InjectModel(Activity)
+    private activityModel: typeof Activity,
+    @InjectModel(ActivityToDivision)
+    private activityToDivisionModel: typeof ActivityToDivision,
+    @InjectModel(ActivityToDepartment)
+    private activityToDepartmentModel: typeof ActivityToDepartment,
+    private sequelize: Sequelize,
+    private logger: AppLogger,
+  ) {}
+
+  async create(data: ICreateActivityDbInput): Promise<void> {
+    const transaction = await this.sequelize.transaction({
+      isolationLevel: ISOLATION_LEVELS.READ_COMMITTED,
+    });
+
+    try {
+      const { name, type, parentId, departmentIds, divisionIds } = data;
+
+      const createdActivity = await this.activityModel.create(
+        { name, type, parentId },
+        { transaction },
+      );
+      await this.activityToDepartmentModel.bulkCreate(
+        departmentIds.map((departmentId) => ({
+          departmentId,
+          activityId: createdActivity.id,
+        })),
+        { transaction },
+      );
+      await this.activityToDivisionModel.bulkCreate(
+        divisionIds.map((divisionId) => ({
+          divisionId,
+          activityId: createdActivity.id,
+        })),
+        { transaction },
+      );
+
+      await transaction.commit();
+    } catch (err) {
+      this.logger.error('Failed to create activity', err);
+      await transaction.rollback();
+
+      throw new InternalServerErrorException('Failed to create activity', {
+        cause: err,
+      });
+    }
+  }
+
+  async getFullActivityById(id: number): Promise<IFullDbActivity | null> {
+    return (await Activity.findOne({
+      attributes: [
+        'id',
+        'name',
+        'type',
+        'createdAt',
+        'updatedAt',
+      ] satisfies (keyof Activity)[],
+      include: [
+        {
+          model: Department,
+          as: 'responsibleDepartments',
+          required: false,
+          attributes: ['id', 'shortName'] satisfies (keyof Department)[],
+          through: {
+            attributes: [],
+          },
+        },
+        {
+          model: Division,
+          as: 'responsibleDivisions',
+          required: false,
+          attributes: ['id', 'shortName'] satisfies (keyof Division)[],
+          through: {
+            attributes: [],
+          },
+        },
+        {
+          model: Activity,
+          as: 'parent',
+          required: false,
+        },
+      ],
+      where: { id },
+    })) as IFullDbActivity | null;
+  }
+
+  async getFullActivities(
+    filter: GetActivitiesFilterDto,
+  ): Promise<IPaginationOutput<IFullDbActivity>> {
+    const { search, type, page, limit } = filter;
+
+    const whereCondition: Record<keyof Activity, any> | Record<string, any> =
+      {};
+
+    if (search) {
+      whereCondition.name = { [Op.iLike]: `%${search}%` };
+    }
+    if (type) {
+      whereCondition.type = type;
+    }
+
+    return (await Activity.findAndCountAll({
+      attributes: [
+        'id',
+        'name',
+        'type',
+        'createdAt',
+        'updatedAt',
+      ] satisfies (keyof Activity)[],
+      include: [
+        {
+          model: Department,
+          as: 'responsibleDepartments',
+          required: false,
+          attributes: ['id', 'shortName'] satisfies (keyof Department)[],
+          through: {
+            attributes: [],
+          },
+        },
+        {
+          model: Division,
+          as: 'responsibleDivisions',
+          required: false,
+          attributes: ['id', 'shortName'] satisfies (keyof Division)[],
+          through: {
+            attributes: [],
+          },
+        },
+        {
+          model: Activity,
+          as: 'parent',
+          required: false,
+        },
+      ],
+      where: whereCondition,
+      offset: (page - 1) * limit,
+      limit,
+      order: [['createdAt', 'DESC']],
+    })) as IPaginationOutput<IFullDbActivity>;
+  }
+}
