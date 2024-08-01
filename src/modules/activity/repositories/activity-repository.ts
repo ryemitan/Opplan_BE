@@ -65,6 +65,15 @@ export class ActivityRepository {
     }
   }
 
+  async checkIfExistsByNameCaseInsensitive(name: string): Promise<boolean> {
+    const activity = await Activity.findOne({
+      attributes: ['id'],
+      where: { name: { [Op.iLike]: `%${name}%` } },
+    });
+
+    return !!activity;
+  }
+
   async getFullActivityById(id: number): Promise<IFullDbActivity | null> {
     return (await Activity.findOne({
       attributes: [

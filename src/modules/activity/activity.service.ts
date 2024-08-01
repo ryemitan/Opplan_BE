@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -10,6 +11,7 @@ import { EActivityType } from '@common/enums/activity-type.enum';
 import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { GetActivitiesFilterDto } from '@modules/activity/dto/get-activities-filter.dto';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
+import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.error.vocabulary';
 
 @Injectable()
 export class ActivityService {
@@ -17,6 +19,15 @@ export class ActivityService {
 
   async create(dto: CreateActivityDto) {
     const { name, type, parentId } = dto;
+
+    const isExistWithSameName =
+      await this.activityRepository.checkIfExistsByNameCaseInsensitive(name);
+
+    if (isExistWithSameName) {
+      throw new ConflictException(
+        ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
+      );
+    }
 
     if (parentId) {
       await this.validateActivityParent(parentId, type);
@@ -73,7 +84,9 @@ export class ActivityService {
       await this.activityRepository.getFullActivityById(parentActivityId);
 
     if (!parentActivity) {
-      throw new NotFoundException('Parent activity is not found');
+      throw new NotFoundException(
+        ACTIVITY_ERROR_VOCABULARY.PARENT_ACTIVITY_NOT_FOUND.message,
+      );
     }
 
     if (activityType === EActivityType.ACTIVITY) {
@@ -81,19 +94,23 @@ export class ActivityService {
         parentActivity.type !== EActivityType.PROGRAMME &&
         parentActivity.type !== EActivityType.INITIATIVE
       ) {
-        throw new BadRequestException('Wrong parent activity type');
+        throw new BadRequestException(
+          ACTIVITY_ERROR_VOCABULARY.WRONG_PARENT_ACTIVITY_TYPE.message,
+        );
       }
     }
 
     if (activityType === EActivityType.PROGRAMME) {
       if (parentActivity.type !== EActivityType.INITIATIVE) {
-        throw new BadRequestException('Wrong parent activity type');
+        throw new BadRequestException(
+          ACTIVITY_ERROR_VOCABULARY.WRONG_PARENT_ACTIVITY_TYPE.message,
+        );
       }
     }
 
     if (activityType === EActivityType.INITIATIVE) {
       throw new BadRequestException(
-        `Activity with type ${EActivityType.INITIATIVE} should not have parents`,
+        ACTIVITY_ERROR_VOCABULARY.INITIATIVE_ACTIVITY_SHOULD_NOT_HAVE_PARENTS.message,
       );
     }
   }

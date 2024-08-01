@@ -1,19 +1,24 @@
-import { Controller, Get, Post, Body, Param, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Param,
+  Query,
+  BadRequestException,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import { ActivityService } from './activity.service';
 import { CreateActivityDto } from './dto/create-activity.dto';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
-import { commonValidationErrorResponse } from '@common/response-samples/common.response';
-import {
-  createActivityResponse,
-  parentActivityNotFound,
-  parentShouldNotBePresent,
-  parentWrongType,
-} from '@common/response-samples/activity.response';
 import { GetActivitiesFilterDto } from '@modules/activity/dto/get-activities-filter.dto';
 import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { ApiPagePaginatedRes } from '@common/open-api/decorators/api-page-pagineted-res.decorator';
+import { ApiHttpExceptionRes } from '@common/open-api/decorators/api-http-exception-response.decorator';
+import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.error.vocabulary';
 
 @ApiTags('Activity')
 @Controller('activity')
@@ -21,12 +26,21 @@ export class ActivityController {
   constructor(private readonly activityService: ActivityService) {}
 
   @Post()
-  @ApiResponse(createActivityResponse)
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    ACTIVITY_ERROR_VOCABULARY.PARENT_ACTIVITY_NOT_FOUND.message,
+  )
+  @ApiHttpExceptionRes(
+    ConflictException,
+    ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
+  )
+  @ApiHttpExceptionRes(
+    BadRequestException,
+    ACTIVITY_ERROR_VOCABULARY.WRONG_PARENT_ACTIVITY_TYPE.message,
+    ACTIVITY_ERROR_VOCABULARY.INITIATIVE_ACTIVITY_SHOULD_NOT_HAVE_PARENTS
+      .message,
+  )
   @ApiResponse(unauthorizedExceptionResponse)
-  @ApiResponse(commonValidationErrorResponse)
-  @ApiResponse(parentActivityNotFound)
-  @ApiResponse(parentWrongType)
-  @ApiResponse(parentShouldNotBePresent)
   async create(@Body() createActivityDto: CreateActivityDto): Promise<void> {
     return void (await this.activityService.create(createActivityDto));
   }
