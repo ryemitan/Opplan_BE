@@ -73,7 +73,20 @@ export class ActivityService {
     const activityFromDb =
       await this.activityRepository.getFullActivityById(id);
 
+    if (!activityFromDb) {
+      throw new NotFoundException(
+        ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
+      );
+    }
+
     return ActivityEntity.fromFullDbActivity(activityFromDb);
+  }
+
+  async delete(id: number): Promise<void> {
+    // Check if exist
+    await this.findOne(id);
+
+    return await this.activityRepository.delete(id);
   }
 
   private async validateActivityParent(

@@ -166,4 +166,8 @@ export class ActivityRepository {
       order: [['createdAt', 'DESC']],
     })) as IPaginationOutput<IFullDbActivity>;
   }
+
+  async delete(id: number): Promise<void> {
+    await this.activityModel.destroy({ where: { id } });
+  }
 }

@@ -18,4 +18,8 @@ export const ACTIVITY_ERROR_VOCABULARY: Readonly<IActivityErrorVocabulary> = {
     error_code: 25,
     message: `Activity with type ${EActivityType.INITIATIVE} should not have parents`,
   },
+  ACTIVITY_NOT_FOUND: {
+    error_code: 26,
+    message: 'Activity not found',
+  },
 };

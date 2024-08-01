@@ -8,6 +8,7 @@ import {
   BadRequestException,
   NotFoundException,
   ConflictException,
+  Delete,
 } from '@nestjs/common';
 import { ActivityService } from './activity.service';
 import { CreateActivityDto } from './dto/create-activity.dto';
@@ -54,7 +55,20 @@ export class ActivityController {
   }
 
   @Get(':id')
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
+  )
   async findOne(@Param('id') id: number): Promise<ActivityEntity> {
     return await this.activityService.findOne(id);
+  }
+
+  @Delete(':id')
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
+  )
+  async delete(@Param('id') id: number): Promise<void> {
+    return await this.activityService.delete(id);
   }
 }
