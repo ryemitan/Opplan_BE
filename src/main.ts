@@ -9,6 +9,7 @@ import { ENodeEnv } from '@common/enums/node-env.enum';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { duplicateErrors } from '@common/validation/validate-errors';
 import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error.vocabulary';
+import { AllExceptionsFilter } from '@common/exception-filters/app.exception-filter';
 
 const API_SERVER_KEY = './certs/api-server-key.pem';
 const API_SERVER_CERT = './certs/api-server-cert.pem';
@@ -26,7 +27,6 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
   });
 
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
-
   app.useGlobalPipes(
     new ValidationPipe({
       transform: true,
@@ -34,6 +34,7 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
       forbidNonWhitelisted: true,
     }),
   );
+  app.useGlobalFilters(new AllExceptionsFilter());
 
   const configService = app.get(ConfigService);
   const logger = configService.get('app.logging') ? app.get(AppLogger) : false;
