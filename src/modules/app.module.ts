@@ -17,6 +17,7 @@ import * as fs from 'fs';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { VersionModule } from '@modules/version/version.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
+import { ActivityModule } from './activity/activity.module';
 
 @Module({
   imports: [
@@ -71,6 +72,7 @@ import { OperationPlanModule } from '@modules/operation-plan/operation-plan.modu
     OperationPlanModule,
     VersionModule,
     UserRoleModule,
+    ActivityModule,
   ],
 })
 export class AppModule {}

@@ -12,6 +12,7 @@ import { DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
 import { Department } from '@common/database/models/department.model';
 import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
 import { DepartmentOfficeManagerRepository } from '@modules/department/repositories/department-office-manager.repository';
+import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 
 @Injectable()
 export class DepartmentService {
@@ -113,7 +114,7 @@ export class DepartmentService {
 
   async findAll(
     paginationDto: GetAllDepartmentsDto,
-  ): Promise<{ rows: Department[]; count: number }> {
+  ): Promise<IPaginationOutput<Department>> {
     const { search, page, limit } = paginationDto;
 
     const where: {

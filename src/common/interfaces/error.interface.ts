@@ -28,6 +28,14 @@ export interface IContentErrorVocabulary {
   DUPLICATE_EMAIL_IN_USERS_CSV: ErrorDetail;
 }
 
+export interface IActivityErrorVocabulary {
+  PARENT_ACTIVITY_NOT_FOUND: ErrorDetail;
+  NOT_UNIQUE_NAME: ErrorDetail;
+  WRONG_PARENT_ACTIVITY_TYPE: ErrorDetail;
+  INITIATIVE_ACTIVITY_SHOULD_NOT_HAVE_PARENTS: ErrorDetail;
+  ACTIVITY_NOT_FOUND: ErrorDetail;
+}
+
 export interface IUserErrorVocabulary {
   USER_NOT_FOUND: ErrorDetail;
   EMAIL_ALREADY_EXISTS: ErrorDetail;
