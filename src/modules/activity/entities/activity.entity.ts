@@ -12,8 +12,10 @@ export class ActivityEntity {
 
   static fromFullDbActivity(fullDbActivity: IFullDbActivity): ActivityEntity {
     const responsibleList: ActivityResponsibleEntity[] = [];
+    const { parent, responsibleDivisions, responsibleDepartments } =
+      fullDbActivity;
 
-    for (const responsibleDepartment of fullDbActivity.responsibleDepartments) {
+    for (const responsibleDepartment of responsibleDepartments) {
       responsibleList.push(
         plainToInstance(ActivityResponsibleEntity, {
           id: responsibleDepartment.id,
@@ -22,7 +24,7 @@ export class ActivityEntity {
         } satisfies ActivityResponsibleEntity),
       );
     }
-    for (const responsibleDivision of fullDbActivity.responsibleDivisions) {
+    for (const responsibleDivision of responsibleDivisions) {
       responsibleList.push(
         plainToInstance(ActivityResponsibleEntity, {
           id: responsibleDivision.id,
@@ -36,8 +38,14 @@ export class ActivityEntity {
       id: fullDbActivity.id,
       name: fullDbActivity.name,
       type: fullDbActivity.type,
-      parent: fullDbActivity.parent
-        ? plainToInstance(ActivityEntity, fullDbActivity.parent)
+      parent: parent
+        ? plainToInstance(ActivityEntity, {
+            id: parent.id,
+            name: parent.name,
+            type: parent.type,
+            parent: null,
+            responsibleList: [],
+          } satisfies ActivityEntity)
         : null,
       responsibleList,
     } satisfies ActivityEntity);
