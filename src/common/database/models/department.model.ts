@@ -1,8 +1,11 @@
+import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import {
   BelongsTo,
   BelongsToMany,
   Column,
   ForeignKey,
+  HasMany,
   Model,
   Table,
 } from 'sequelize-typescript';
@@ -53,4 +56,13 @@ export class Department extends Model {
 
   @Column({ allowNull: false, defaultValue: true })
   hasAnOpPlan: boolean;
+
+  @HasMany(() => OperationalPlanReview, {
+    foreignKey: 'entityId',
+    constraints: false,
+    scope: {
+      entityType: EOperationPlanEntityType.DEPARTMENT,
+    },
+  })
+  operationalPlanReviews: OperationalPlanReview[];
 }

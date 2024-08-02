@@ -1,0 +1,51 @@
+import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
+import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
+
+export const createOperationPlanResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Request operational plan review',
+  schema: {
+    example: {
+      isFinalReview: false,
+      isClosed: false,
+      status: 'pending',
+      id: 3,
+      documentId: '66ac84ae7b7c70f7631f6e36',
+      requesterId: 2,
+      linkedReviewId: null,
+      entityType: 'Department',
+      entityId: 1,
+      updatedAt: new Date(),
+      createdAt: new Date(),
+    },
+  },
+};
+
+export const operationalPlanNotFound: IBaseResponseSample = {
+  status: 400,
+  description: 'Operational plan document not found',
+  schema: {
+    example: {
+      error_code:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY
+          .OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND.error_code,
+      message:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY
+          .OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND.message,
+    },
+  },
+};
+
+export const activeReviewIsOpened: IBaseResponseSample = {
+  status: 400,
+  description: 'Active operational plan review is opened',
+  schema: {
+    example: {
+      error_code:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ACTIVE_REVIEW_IS_OPENED
+          .error_code,
+      message:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ACTIVE_REVIEW_IS_OPENED.message,
+    },
+  },
+};
