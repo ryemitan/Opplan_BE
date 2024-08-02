@@ -13,6 +13,7 @@ import { Department } from '@common/database/models/department.model';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { Division } from '@common/database/models/division.model';
 import { IFullDbActivity } from '@modules/activity/interfaces/full-db-activity.interface';
+import { IUpdateActivityDbInput } from '@modules/activity/interfaces/update-activity-db-input.interface';
 
 @Injectable()
 export class ActivityRepository {
@@ -65,6 +66,58 @@ export class ActivityRepository {
     }
   }
 
+  async update(id: number, data: IUpdateActivityDbInput): Promise<void> {
+    const transaction = await this.sequelize.transaction({
+      isolationLevel: ISOLATION_LEVELS.READ_COMMITTED,
+    });
+
+    try {
+      const { name, type, parentId, departmentIds, divisionIds } = data;
+
+      await this.activityModel.update(
+        { name, type, parentId },
+        { where: { id }, transaction },
+      );
+
+      // Delete connections
+      await this.activityToDepartmentModel.destroy({
+        where: { activityId: id },
+        transaction,
+      });
+      // Add connections
+      await this.activityToDepartmentModel.bulkCreate(
+        departmentIds.map((departmentId) => ({
+          departmentId,
+          activityId: id,
+        })),
+        { transaction },
+      );
+
+      // Delete connections
+      await this.activityToDivisionModel.destroy({
+        where: { activityId: id },
+        transaction,
+      });
+      // Add connections
+      await this.activityToDivisionModel.bulkCreate(
+        divisionIds.map((divisionId) => ({
+          divisionId,
+          activityId: id,
+        })),
+        { transaction },
+      );
+
+      await transaction.commit();
+    } catch (err) {
+      this.logger.error('Failed to create activity', err);
+      await transaction.rollback();
+
+      throw new InternalServerErrorException('Failed to create activity', {
+        cause: err,
+      });
+    }
+  }
+
   async checkIfExistsByNameCaseInsensitive(name: string): Promise<boolean> {
     const activity = await Activity.findOne({
       attributes: ['id'],
@@ -72,6 +125,17 @@ export class ActivityRepository {
     });
 
     return !!activity;
+  }
+
+  async getActivityIdByNameCaseInsensitive(
+    name: string,
+  ): Promise<number | null> {
+    const activity = await Activity.findOne({
+      attributes: ['id'],
+      where: { name: { [Op.iLike]: `%${name}%` } },
+    });
+
+    return activity?.id ?? null;
   }
 
   async getFullActivityById(id: number): Promise<IFullDbActivity | null> {
