@@ -13,6 +13,9 @@ import { DepartmentPersonalAssistant } from '@common/database/models/department-
 import { ClusterOfficeManager } from '@common/database/models/cluster-office-manager.model';
 import { DepartmentOfficeManager } from '@common/database/models/department-office-manager.model';
 import { DivisionOfficeManager } from '@common/database/models/division-office-manager.model';
+import { Activity } from '@common/database/models/activity.model';
+import { ActivityToDepartment } from '@common/database/models/activities-to-departments.model';
+import { ActivityToDivision } from '@common/database/models/activities-to-divisions.model';
 
 export const databaseModels = [
   User,
@@ -29,5 +32,8 @@ export const databaseModels = [
   DepartmentOfficeManager,
   DivisionOfficeManager,
   UserRole,
+  Activity,
+  ActivityToDepartment,
+  ActivityToDivision,
   OperationalPlanReview,
 ];

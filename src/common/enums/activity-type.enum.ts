@@ -1,0 +1,5 @@
+export enum EActivityType {
+  ACTIVITY = 'ACTIVITY',
+  PROGRAMME = 'PROGRAMME',
+  INITIATIVE = 'INITIATIVE',
+}

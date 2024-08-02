@@ -1,0 +1,130 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { CreateActivityDto } from './dto/create-activity.dto';
+import { ActivityRepository } from '@modules/activity/repositories/activity-repository';
+import { EActivityResponsibleType } from '@modules/activity/enums/activity-responsible-type.enum';
+import { EActivityType } from '@common/enums/activity-type.enum';
+import { ActivityEntity } from '@modules/activity/entities/activity.entity';
+import { GetActivitiesFilterDto } from '@modules/activity/dto/get-activities-filter.dto';
+import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
+import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.error.vocabulary';
+
+@Injectable()
+export class ActivityService {
+  constructor(private activityRepository: ActivityRepository) {}
+
+  async create(dto: CreateActivityDto) {
+    const { name, type, parentId } = dto;
+
+    const isExistWithSameName =
+      await this.activityRepository.checkIfExistsByNameCaseInsensitive(name);
+
+    if (isExistWithSameName) {
+      throw new ConflictException(
+        ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
+      );
+    }
+
+    if (parentId) {
+      await this.validateActivityParent(parentId, type);
+    }
+
+    const departmentIds: number[] = [];
+    const divisionIds: number[] = [];
+
+    for (const responsible of dto.responsibleList) {
+      if (responsible.type === EActivityResponsibleType.DEPARTMENT) {
+        departmentIds.push(responsible.id);
+        continue;
+      }
+      if (responsible.type === EActivityResponsibleType.DIVISION) {
+        divisionIds.push(responsible.id);
+      }
+    }
+
+    await this.activityRepository.create({
+      name,
+      type: type,
+      parentId,
+      departmentIds,
+      divisionIds,
+    });
+  }
+
+  async findMany(
+    filter: GetActivitiesFilterDto,
+  ): Promise<IPaginationOutput<ActivityEntity>> {
+    const { rows, count } =
+      await this.activityRepository.getFullActivities(filter);
+
+    return {
+      count,
+      rows: rows.map((activityFromDb) =>
+        ActivityEntity.fromFullDbActivity(activityFromDb),
+      ),
+    };
+  }
+
+  async findOne(id: number): Promise<ActivityEntity> {
+    const activityFromDb =
+      await this.activityRepository.getFullActivityById(id);
+
+    if (!activityFromDb) {
+      throw new NotFoundException(
+        ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
+      );
+    }
+
+    return ActivityEntity.fromFullDbActivity(activityFromDb);
+  }
+
+  async delete(id: number): Promise<void> {
+    // Check if exist
+    await this.findOne(id);
+
+    return await this.activityRepository.delete(id);
+  }
+
+  private async validateActivityParent(
+    parentActivityId: number,
+    activityType: EActivityType,
+  ): Promise<void> {
+    const parentActivity =
+      await this.activityRepository.getFullActivityById(parentActivityId);
+
+    if (!parentActivity) {
+      throw new NotFoundException(
+        ACTIVITY_ERROR_VOCABULARY.PARENT_ACTIVITY_NOT_FOUND.message,
+      );
+    }
+
+    if (activityType === EActivityType.ACTIVITY) {
+      if (
+        parentActivity.type !== EActivityType.PROGRAMME &&
+        parentActivity.type !== EActivityType.INITIATIVE
+      ) {
+        throw new BadRequestException(
+          ACTIVITY_ERROR_VOCABULARY.WRONG_PARENT_ACTIVITY_TYPE.message,
+        );
+      }
+    }
+
+    if (activityType === EActivityType.PROGRAMME) {
+      if (parentActivity.type !== EActivityType.INITIATIVE) {
+        throw new BadRequestException(
+          ACTIVITY_ERROR_VOCABULARY.WRONG_PARENT_ACTIVITY_TYPE.message,
+        );
+      }
+    }
+
+    if (activityType === EActivityType.INITIATIVE) {
+      throw new BadRequestException(
+        ACTIVITY_ERROR_VOCABULARY.INITIATIVE_ACTIVITY_SHOULD_NOT_HAVE_PARENTS.message,
+      );
+    }
+  }
+}
