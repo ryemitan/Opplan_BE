@@ -11,9 +11,7 @@ import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
 
 @Module({
   imports: [
-    SequelizeModule.forFeature([
-      Department,
-    ]),
+    SequelizeModule.forFeature([Department]),
     UserModule,
     DivisionModule,
     ClusterModule,
