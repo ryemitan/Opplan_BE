@@ -1,0 +1,19 @@
+import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
+import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
+import { OperationalPlanReviewController } from '@modules/operational-plan-review/operational-plan-review.controller';
+import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
+import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
+import { UserModule } from '@modules/user/user.module';
+import { Module } from '@nestjs/common';
+import { SequelizeModule } from '@nestjs/sequelize';
+
+@Module({
+  imports: [
+    SequelizeModule.forFeature([OperationalPlanReview]),
+    UserModule,
+    OperationPlanModule,
+  ],
+  providers: [OperationalPlanReviewService, OperationalPlanReviewRepository],
+  controllers: [OperationalPlanReviewController],
+})
+export class OperationalPlanReviewModule {}

@@ -1,3 +1,5 @@
+import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import {
   BelongsTo,
   BelongsToMany,
@@ -46,4 +48,13 @@ export class Division extends Model {
 
   @HasMany(() => Department)
   departments: Department[];
+
+  @HasMany(() => OperationalPlanReview, {
+    foreignKey: 'entityId',
+    constraints: false,
+    scope: {
+      entityType: EOperationPlanEntityType.DIVISION,
+    },
+  })
+  operationalPlanReviews: OperationalPlanReview[];
 }

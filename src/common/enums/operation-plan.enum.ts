@@ -1,4 +1,4 @@
 export enum EOperationPlanEntityType {
   DEPARTMENT = 'Department',
-  Division = 'Division',
+  DIVISION = 'Division',
 }

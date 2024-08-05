@@ -12,7 +12,7 @@ export const createOperationPlanResponse: IBaseResponseSample = {
 
 export const operationPlanBase: IOperationPlanBaseResponse = {
   id: '66a1e8c74d373f766447957c',
-  entityType: EOperationPlanEntityType.Division,
+  entityType: EOperationPlanEntityType.DIVISION,
   opPlanHTML: 'test',
   entityId: 1,
   description: 'test',

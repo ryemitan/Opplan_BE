@@ -20,5 +20,6 @@ import { DivisionModule } from '@modules/division/division.module';
   ],
   providers: [OperationPlanRepository, OperationPlanService],
   controllers: [OperationPlanController],
+  exports: [OperationPlanRepository],
 })
 export class OperationPlanModule {}

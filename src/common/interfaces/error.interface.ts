@@ -65,3 +65,8 @@ export interface IOperationPlanErrorVocabulary {
   WRONG_OPERATION_PLAN_ENTITY_TYPE: ErrorDetail;
   OPERATION_PLAN_NOT_FOUND: ErrorDetail;
 }
+
+export interface IOperationPlanReviewErrorVocabulary {
+  OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND: ErrorDetail;
+  ACTIVE_REVIEW_IS_OPENED: ErrorDetail;
+}
