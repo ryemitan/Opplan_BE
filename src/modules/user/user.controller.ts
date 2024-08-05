@@ -1,3 +1,6 @@
+import { User } from '@common/database/models/user.model';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { IdDtoPG } from '@common/validation/common.dto';
@@ -15,6 +18,7 @@ import {
   Delete,
   Param,
   Patch,
+  UseGuards,
 } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -55,6 +59,13 @@ export class UserController {
   @ApiResponse(userEmployeeIdExists)
   async create(@Body() createUserDto: CreateUserDto) {
     return this.usersService.create(createUserDto);
+  }
+
+  @Get('/me')
+  @UseGuards(OktaAuthGuard)
+  @ApiResponse(unauthorizedExceptionResponse)
+  async getMe(@GetUser() user: User) {
+    return user;
   }
 
   @Get()
