@@ -45,6 +45,7 @@ import {
   uploadUsersFromCSVResponse,
   userEmailExists,
   userEmployeeIdExists,
+  userGetMeResponse,
 } from '@common/response-samples/user.response';
 import { GetUserDto } from '@modules/user/dto/get-user.dto';
 
@@ -66,6 +67,7 @@ export class UserController {
 
   @Get('/me')
   @UseGuards(OktaAuthGuard)
+  @ApiResponse(userGetMeResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   async getMe(@GetUser() user: User) {
     return user;
