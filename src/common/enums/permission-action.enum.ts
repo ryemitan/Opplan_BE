@@ -3,4 +3,5 @@ export enum EPermissionAction {
   READ = 'READ',
   UPDATE = 'UPDATE',
   DELETE = 'DELETE',
+  REQUEST_DOCUMENT_REVIEW = 'REQUEST_DOCUMENT_REVIEW',
 }

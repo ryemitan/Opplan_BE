@@ -3,11 +3,13 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   ValidateIf,
 } from 'class-validator';
 import { PaginationDto } from '@common/validation/common.dto';
+import { IsUniqueArray } from '@common/validation/custom-validation-functions';
 
 export class CreateClusterDto {
   @ApiProperty({
@@ -15,7 +17,7 @@ export class CreateClusterDto {
     description: 'short name',
     required: false,
   })
-  @IsOptional()
+  @IsNotEmpty()
   @IsString()
   shortName: string;
 
@@ -24,7 +26,7 @@ export class CreateClusterDto {
     description: 'full name',
     required: false,
   })
-  @IsOptional()
+  @IsNotEmpty()
   @IsString()
   fullName: string;
 
@@ -46,6 +48,7 @@ export class CreateClusterDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt({ each: true })
+  @IsUniqueArray({ message: 'userIds must contain unique values' })
   personalAssistant: number[];
 
   @ApiProperty({
@@ -57,6 +60,7 @@ export class CreateClusterDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt({ each: true })
+  @IsUniqueArray({ message: 'userIds must contain unique values' })
   specialAssistant: number[];
 
   @ApiProperty({
@@ -68,6 +72,7 @@ export class CreateClusterDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt({ each: true })
+  @IsUniqueArray({ message: 'userIds must contain unique values' })
   delegatedAuthority: number[];
 
   @ApiProperty({
@@ -79,6 +84,7 @@ export class CreateClusterDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt({ each: true })
+  @IsUniqueArray({ message: 'userIds must contain unique values' })
   officeManager: number[];
 }
 
@@ -115,11 +121,10 @@ export class UpdateClusterDto {
   fullName: string;
 
   @ApiProperty({
-    example: [1, 2, 3],
-    description: 'user ids array',
+    example: 1,
+    description: 'user id',
     required: false,
   })
-  @ValidateIf((_object, value) => value !== null)
   @IsOptional()
   @IsInt({ each: true })
   executive: number;
@@ -134,6 +139,7 @@ export class UpdateClusterDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt({ each: true })
+  @IsUniqueArray({ message: 'userIds must contain unique values' })
   personalAssistant: number[];
 
   @ApiProperty({
@@ -146,6 +152,7 @@ export class UpdateClusterDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt({ each: true })
+  @IsUniqueArray({ message: 'userIds must contain unique values' })
   specialAssistant: number[];
 
   @ApiProperty({
@@ -158,6 +165,7 @@ export class UpdateClusterDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt({ each: true })
+  @IsUniqueArray({ message: 'userIds must contain unique values' })
   delegatedAuthority: number[];
 
   @ApiProperty({
@@ -170,5 +178,6 @@ export class UpdateClusterDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt({ each: true })
+  @IsUniqueArray({ message: 'userIds must contain unique values' })
   officeManager: number[];
 }

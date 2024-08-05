@@ -15,7 +15,6 @@ import {
   UpdateDivisionDto,
 } from '@modules/division/dto/division.dto';
 import { DivisionService } from '@modules/division/division.service';
-import { Division } from '@common/database/models/division.model';
 import { IdDtoPG } from '@common/validation/common.dto';
 import {
   createDivisionResponse,
@@ -28,6 +27,7 @@ import {
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { userNotFoundResponse } from '@common/response-samples/user.response';
+import { TDivisionResponse } from '@common/types/division.types';
 
 @ApiTags('Division')
 @Controller('division')
@@ -47,14 +47,14 @@ export class DivisionController {
   @ApiResponse(getDivisionsListResponse)
   findAll(
     @Query() paginationDto: GetAllDivisionsDto,
-  ): Promise<{ rows: Division[]; count: number }> {
+  ): Promise<{ rows: TDivisionResponse[]; count: number }> {
     return this.divisionService.findAll(paginationDto);
   }
 
   @Get(':id')
   @ApiResponse(getDivisionResponse)
   @ApiResponse(divisionNotFoundResponse)
-  findById(@Param() idDto: IdDtoPG): Promise<Division> {
+  findById(@Param() idDto: IdDtoPG): Promise<TDivisionResponse> {
     return this.divisionService.findById(idDto.id);
   }
 

@@ -4,6 +4,7 @@ import {
   IsArray,
   IsBoolean,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   ValidateIf,
@@ -16,7 +17,7 @@ export class CreateDivisionDto {
     description: 'short name',
     required: false,
   })
-  @IsOptional()
+  @IsNotEmpty()
   @IsString()
   shortName: string;
 
@@ -25,7 +26,7 @@ export class CreateDivisionDto {
     description: 'full name',
     required: false,
   })
-  @IsOptional()
+  @IsNotEmpty()
   @IsString()
   fullName: string;
 
@@ -34,7 +35,7 @@ export class CreateDivisionDto {
     description: 'cluster id',
     required: false,
   })
-  @IsOptional()
+  @IsNotEmpty()
   @IsInt()
   clusterId: number;
 
@@ -63,7 +64,7 @@ export class CreateDivisionDto {
     description: 'Has an OP Plan ?',
     required: false,
   })
-  @IsOptional()
+  @IsNotEmpty()
   @IsBoolean()
   hasAnOpPlan: boolean;
 

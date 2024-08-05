@@ -15,6 +15,7 @@ export interface IDuplicateErrorDetail {
 export interface ICommonErrorVocabulary {
   ENTITY_NOT_FOUND: ErrorDetail;
   FORBIDDEN: ErrorDetail;
+  DUPLICATE_SHORT_NAME: ErrorDetail;
 }
 
 export interface ISystemErrorVocabulary {
@@ -28,10 +29,21 @@ export interface IContentErrorVocabulary {
   DUPLICATE_EMAIL_IN_USERS_CSV: ErrorDetail;
 }
 
+export interface IActivityErrorVocabulary {
+  PARENT_ACTIVITY_NOT_FOUND: ErrorDetail;
+  NOT_UNIQUE_NAME: ErrorDetail;
+  WRONG_PARENT_ACTIVITY_TYPE: ErrorDetail;
+  INITIATIVE_ACTIVITY_SHOULD_NOT_HAVE_PARENTS: ErrorDetail;
+  ACTIVITY_NOT_FOUND: ErrorDetail;
+}
+
 export interface IUserErrorVocabulary {
   USER_NOT_FOUND: ErrorDetail;
   EMAIL_ALREADY_EXISTS: ErrorDetail;
   EMPLOYEE_ID_ALREADY_EXISTS: ErrorDetail;
+  ASSIGMENT_CLUSTER_CAN_HAVE_ONLY_SPECIFIED_ROLES: ErrorDetail;
+  ASSIGMENT_DEPARTMENT_CAN_HAVE_ONLY_SPECIFIED_ROLES: ErrorDetail;
+  ASSIGMENT_DIVISION_CAN_HAVE_ONLY_SPECIFIED_ROLES: ErrorDetail;
 }
 
 export interface IClusterErrorVocabulary {
@@ -56,4 +68,9 @@ export interface IJobTitleErrorVocabulary {
 export interface IOperationPlanErrorVocabulary {
   WRONG_OPERATION_PLAN_ENTITY_TYPE: ErrorDetail;
   OPERATION_PLAN_NOT_FOUND: ErrorDetail;
+}
+
+export interface IOperationPlanReviewErrorVocabulary {
+  OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND: ErrorDetail;
+  ACTIVE_REVIEW_IS_OPENED: ErrorDetail;
 }

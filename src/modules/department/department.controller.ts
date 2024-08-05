@@ -16,7 +16,6 @@ import {
   GetAllDepartmentsDto,
   UpdateDepartmentDto,
 } from '@modules/department/dto/department.dto';
-import { Department } from '@common/database/models/department.model';
 import {
   createDepartmentResponse,
   deleteDepartmentResponse,
@@ -28,6 +27,7 @@ import {
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { userNotFoundResponse } from '@common/response-samples/user.response';
+import { TDepartmentResponse } from '@common/types/department.types';
 
 @ApiTags('Department')
 @Controller('department')
@@ -47,14 +47,14 @@ export class DepartmentController {
   @ApiResponse(getDepartmentListResponse)
   findAll(
     @Query() paginationDto: GetAllDepartmentsDto,
-  ): Promise<{ rows: Department[]; count: number }> {
+  ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
     return this.departmentService.findAll(paginationDto);
   }
 
   @Get(':id')
   @ApiResponse(getDepartmentResponse)
   @ApiResponse(departmentNotFoundResponse)
-  findById(@Param() idDto: IdDtoPG): Promise<Department> {
+  findById(@Param() idDto: IdDtoPG): Promise<TDepartmentResponse> {
     return this.departmentService.findById(idDto.id);
   }
 

@@ -47,6 +47,6 @@ export class AppLogger implements LoggerService {
   }
 
   warn(msg: string, data: unknown = {}) {
-    this.winston.log('warning', msg, { meta: this.formatObject(data) });
+    this.winston.log('warn', msg, { meta: this.formatObject(data) });
   }
 }

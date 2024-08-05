@@ -24,3 +24,9 @@ export interface IDepartmentBaseResponse
   personalAssistant?: IUserWithoutJoinsResponse[];
   officeManager?: IUserWithoutJoinsResponse[];
 }
+
+export interface IChangeDepartmentRoleAssignment {
+  headOfDepartmentOrManagementUnitId?: number;
+  personalAssistant?: number[];
+  officeManager?: number[];
+}
