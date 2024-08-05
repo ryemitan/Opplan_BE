@@ -17,7 +17,6 @@ import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { TDivisionResponse } from '@common/types/division.types';
 import { divisionMapper } from '@common/mappers/division.mapper';
-import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error.vocabulary';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { IManipulateDivisionRequest } from '@common/interfaces/division.interface';
 import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
