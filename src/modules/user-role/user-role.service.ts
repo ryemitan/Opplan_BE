@@ -6,7 +6,8 @@ import { UserRoleRepository } from '@modules/user-role/user-role.repository';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { ICreatedUserRoleResponse } from '@modules/user/interfaces/create-user-response.interface';
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Transaction } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
 
 @Injectable()
 export class UserRoleService {
@@ -57,26 +58,160 @@ export class UserRoleService {
     }
   }
 
+  async getExistingUserRoles(
+    userRoles: IAddRoleToUser[],
+    transaction?: Transaction,
+  ) {
+    return this.userRoleRepository.findAll(transaction, {
+      userId: userRoles.map((userRole) => userRole.userId),
+    });
+  }
+
   async addRolesToUser(
     data: IAddRoleToUser[],
     assignment: EUserAssignment,
     assignmentId: number,
     transaction?: Transaction,
   ): Promise<ICreatedUserRoleResponse[]> {
-    const result = await this.userRoleRepository.bulkCreate(data, transaction);
-    const roleAssignmentToCreate = result.map((userRole) => ({
-      roleId: userRole.id,
-      entityType: assignment,
-      entityId: assignmentId,
-    }));
-    await this.roleAssigmentRepository.bulkCreate(
-      roleAssignmentToCreate,
-      transaction,
+    const existingRoles = await this.getExistingUserRoles(data);
+    const existingUserRoleSet = new Set(
+      existingRoles.map((ur) => `${ur.userId}-${ur.role}`),
     );
-    return result.map((item) => ({
+
+    const uniqueUserRoles = data.filter(
+      (ur) => !existingUserRoleSet.has(`${ur.userId}-${ur.role}`),
+    );
+
+    let createdRoles = [];
+    if (uniqueUserRoles.length > 0) {
+      createdRoles = await this.userRoleRepository.bulkCreate(
+        uniqueUserRoles,
+        transaction,
+      );
+    }
+
+    const allUserRolesFromData = [...createdRoles, ...existingRoles].filter(
+      (role) =>
+        data.some((ur) => ur.userId === role.userId && ur.role === role.role),
+    );
+    const existingRoleAssignments = await this.roleAssigmentRepository.findAll(
+      transaction,
+      {
+        entityType: assignment,
+        entityId: assignmentId,
+        roleId: allUserRolesFromData.map((userRole) => userRole.id),
+      },
+    );
+
+    const existingRoleAssignmentSet = new Set(
+      existingRoleAssignments.map(
+        (ra) => `${ra.roleId}-${ra.entityType}-${ra.entityId}`,
+      ),
+    );
+
+    const roleAssignmentToCreate = allUserRolesFromData
+      .filter(
+        (userRole) =>
+          !existingRoleAssignmentSet.has(
+            `${userRole.id}-${assignment}-${assignmentId}`,
+          ),
+      )
+      .map((userRole) => ({
+        roleId: userRole.id,
+        entityType: assignment,
+        entityId: assignmentId,
+      }));
+
+    if (roleAssignmentToCreate.length > 0) {
+      await this.roleAssigmentRepository.bulkCreate(
+        roleAssignmentToCreate,
+        transaction,
+      );
+    }
+
+    return createdRoles.map((item) => ({
       assignment,
       assignmentId,
       role: item.role,
     }));
+  }
+
+  async removeRoleAssignment(
+    entityId: number,
+    entityType: EUserAssignment,
+    role: ERole,
+    transaction?: Transaction,
+  ) {
+    const userRole = await this.userRoleRepository.findAll(
+      transaction,
+      {
+        role,
+      },
+      [
+        {
+          model: RoleAssignment,
+          as: 'roleAssignments',
+          where: {
+            entityId,
+            entityType,
+          },
+          required: true,
+        },
+      ],
+    );
+
+    const userIds = userRole.map((user) => user.userId);
+    const userRoles = await this.userRoleRepository.findAll(
+      transaction,
+      {
+        role,
+        userId: {
+          [Op.in]: userIds,
+        },
+      },
+      [
+        {
+          model: RoleAssignment,
+          as: 'roleAssignments',
+        },
+      ],
+    );
+
+    const roleAssignmentToDelete: number[] = [];
+    const userRolesToDelete: number[] = [];
+
+    userRoles.forEach((role) => {
+      const { roleAssignments, id } = role;
+
+      if (roleAssignments && roleAssignments.length > 1) {
+        roleAssignmentToDelete.push(
+          roleAssignments.find((role) => role.entityId === entityId).id,
+        );
+      } else {
+        userRolesToDelete.push(id);
+      }
+    });
+
+    if (roleAssignmentToDelete.length) {
+      await this.roleAssigmentRepository.delete({
+        where: {
+          id: {
+            [Op.in]: roleAssignmentToDelete,
+          },
+        },
+        transaction,
+      });
+    }
+
+    if (userRolesToDelete.length) {
+      await this.userRoleRepository.delete({
+        where: {
+          id: {
+            [Op.in]: userRolesToDelete,
+          },
+        },
+        transaction,
+      });
+    }
   }
 }

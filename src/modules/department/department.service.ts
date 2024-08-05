@@ -3,15 +3,18 @@ import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { ClusterService } from '@modules/cluster/cluster.service';
 import { Op, Transaction } from 'sequelize';
-import { DepartmentRepository } from '@modules/department/repositories/department.repository';
-import { DepartmentPersonalAssistantRepository } from '@modules/department/repositories/department-personal-assistant.repository';
+import { DepartmentRepository } from '@modules/department/department.repository';
 import { IManipulateDepartmentRequest } from '@modules/department/interfaces/department.interface';
 import { DivisionService } from '@modules/division/division.service';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
-import { Department } from '@common/database/models/department.model';
 import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
-import { DepartmentOfficeManagerRepository } from '@modules/department/repositories/department-office-manager.repository';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { departmentMapper } from '@common/mappers/department.mapper';
+import { TDepartmentResponse } from '@common/types/department.types';
+import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
+import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
 
 @Injectable()
 export class DepartmentService {
@@ -21,18 +24,8 @@ export class DepartmentService {
     private readonly clusterService: ClusterService,
     private readonly divisionService: DivisionService,
     private readonly departmentRepository: DepartmentRepository,
-    private readonly departmentPersonalAssistantRepository: DepartmentPersonalAssistantRepository,
-    private readonly departmentOfficeManagerRepository: DepartmentOfficeManagerRepository,
+    private readonly managementUnitHelper: ManagementUnitHelper,
   ) {}
-
-  prepareRelationsDataToSave(departmentId: number, userIdsArr: number[]) {
-    return userIdsArr.map((userId) => {
-      return {
-        departmentId,
-        userId,
-      };
-    });
-  }
 
   async create(createClusterReq: IManipulateDepartmentRequest): Promise<void> {
     const {
@@ -46,17 +39,13 @@ export class DepartmentService {
       type,
       officeManager,
     } = createClusterReq;
+    await this.managementUnitHelper.checkIfShortNameAlreadyUsed(
+      shortName,
+      this.departmentRepository,
+    );
     const transaction = await this.sequelize.transaction();
 
     try {
-      if (headOfDepartmentOrManagementUnitId) {
-        await this.userService.findById(
-          headOfDepartmentOrManagementUnitId,
-          true,
-          transaction,
-        );
-      }
-
       if (clusterId) {
         await this.clusterService.findById(clusterId, true, transaction);
       }
@@ -72,37 +61,34 @@ export class DepartmentService {
           fullName,
           clusterId,
           divisionId,
-          headOfDepartmentOrManagementUnitId,
           hasAnOpPlan,
         },
         transaction,
       );
 
-      if (personalAssistant && personalAssistant.length) {
-        await this.userService.checkIfAllUsersExistInDb(personalAssistant);
-        const personalAssistantToStore = this.prepareRelationsDataToSave(
-          department.id,
-          personalAssistant,
-        );
+      await this.userService.addRolesAndAssignment(
+        [headOfDepartmentOrManagementUnitId],
+        ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        EUserAssignment.DEPARTMENT,
+        department.id,
+        transaction,
+      );
 
-        await this.departmentPersonalAssistantRepository.bulkCreate(
-          personalAssistantToStore,
-          transaction,
-        );
-      }
+      await this.userService.addRolesAndAssignment(
+        personalAssistant,
+        ERole.PERSONAL_ASSISTANT,
+        EUserAssignment.DEPARTMENT,
+        department.id,
+        transaction,
+      );
 
-      if (officeManager && officeManager.length) {
-        await this.userService.checkIfAllUsersExistInDb(officeManager);
-        const officeManagerToStore = this.prepareRelationsDataToSave(
-          department.id,
-          officeManager,
-        );
-
-        await this.departmentOfficeManagerRepository.bulkCreate(
-          officeManagerToStore,
-          transaction,
-        );
-      }
+      await this.userService.addRolesAndAssignment(
+        officeManager,
+        ERole.OFFICE_MANAGER,
+        EUserAssignment.DEPARTMENT,
+        department.id,
+        transaction,
+      );
 
       await transaction.commit();
     } catch (error) {
@@ -113,7 +99,7 @@ export class DepartmentService {
 
   async findAll(
     paginationDto: GetAllDepartmentsDto,
-  ): Promise<{ rows: Department[]; count: number }> {
+  ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
     const { search, page, limit } = paginationDto;
 
     const where: {
@@ -128,13 +114,18 @@ export class DepartmentService {
       ];
     }
 
-    return this.departmentRepository.findAndCountAll({
+    const result = await this.departmentRepository.findAndCountAll({
       page,
       limit,
       where,
       include: DEPARTMENT_RELATIONS,
       order: [['createdAt', 'DESC']],
     });
+
+    return {
+      rows: departmentMapper(result.rows),
+      count: result.count,
+    };
   }
 
   async findById(id: number, throwError = false, transaction?: Transaction) {
@@ -150,7 +141,9 @@ export class DepartmentService {
       );
     }
 
-    return department;
+    const [mappedDepartment] = departmentMapper([department]);
+
+    return mappedDepartment;
   }
 
   async deleteById(id: number): Promise<number> {
@@ -166,74 +159,60 @@ export class DepartmentService {
     id: number,
     changeDepartmentReq: IManipulateDepartmentRequest,
   ) {
-    const { personalAssistant, officeManager, ...departmentRest } =
-      changeDepartmentReq;
-    await this.findById(id, true);
+    const {
+      personalAssistant,
+      officeManager,
+      headOfDepartmentOrManagementUnitId,
+      ...departmentRest
+    } = changeDepartmentReq;
+    const department = await this.findById(id, true);
     const transaction = await this.sequelize.transaction();
 
     try {
+      const { divisionId, clusterId } = changeDepartmentReq;
       if (Object.keys(departmentRest).length) {
-        await this.departmentRepository.update(departmentRest, {
-          where: {
+        if (changeDepartmentReq.shortName) {
+          await this.managementUnitHelper.checkIfShortNameAlreadyUsed(
+            changeDepartmentReq.shortName,
+            this.departmentRepository,
             id,
-          },
-          transaction,
-        });
-      }
+            transaction,
+          );
+        }
 
-      if (personalAssistant === null) {
-        await this.departmentPersonalAssistantRepository.delete({
-          where: {
-            departmentId: id,
-          },
-          transaction,
-        });
-      } else if (personalAssistant && personalAssistant.length) {
-        await this.userService.checkIfAllUsersExistInDb(personalAssistant);
-        const personalAssistantToStore = this.prepareRelationsDataToSave(
-          id,
-          personalAssistant,
-        );
+        if (clusterId && clusterId !== department.clusterId) {
+          await this.clusterService.findById(clusterId, true, transaction);
+        }
 
-        await this.departmentPersonalAssistantRepository.delete({
-          where: {
-            departmentId: id,
-          },
-          transaction,
-        });
+        if (divisionId && divisionId !== department.divisionId) {
+          await this.divisionService.findById(divisionId, true, transaction);
+        }
 
-        await this.departmentPersonalAssistantRepository.bulkCreate(
-          personalAssistantToStore,
-          transaction,
+        await this.departmentRepository.update(
+          removeEmptyValuesFromObject(departmentRest),
+          {
+            where: {
+              id,
+            },
+            transaction,
+          },
         );
       }
 
-      if (officeManager === null) {
-        await this.departmentOfficeManagerRepository.delete({
-          where: {
-            departmentId: id,
+      await this.userService.changeRolesAssignment({
+        roles: {
+          [EUserAssignment.DIVISION]: {},
+          [EUserAssignment.DEPARTMENT]: {
+            officeManager,
+            personalAssistant,
+            headOfDepartmentOrManagementUnitId,
           },
-          transaction,
-        });
-      } else if (officeManager && officeManager.length) {
-        await this.userService.checkIfAllUsersExistInDb(officeManager);
-        const officeManagerToStore = this.prepareRelationsDataToSave(
-          id,
-          officeManager,
-        );
-
-        await this.departmentOfficeManagerRepository.delete({
-          where: {
-            departmentId: id,
-          },
-          transaction,
-        });
-
-        await this.departmentOfficeManagerRepository.bulkCreate(
-          officeManagerToStore,
-          transaction,
-        );
-      }
+          [EUserAssignment.CLUSTER]: {},
+        },
+        entity: department,
+        entityType: EUserAssignment.DEPARTMENT,
+        transaction,
+      });
 
       await transaction.commit();
     } catch (error) {

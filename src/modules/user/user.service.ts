@@ -19,9 +19,15 @@ import { UserRepository } from '@modules/user/user.repository';
 import { hasDuplicateEmails } from '@common/helpers/csv-validation';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
-import { Op, literal, Transaction } from 'sequelize';
+import { literal, Op, Transaction } from 'sequelize';
 import { GetUserDto } from '@modules/user/dto/get-user.dto';
 import { Sequelize } from 'sequelize-typescript';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { IAddRoleToUser } from '@modules/user-role/interfaces/add-role-to-user.interface';
+import { TClusterResponse } from '@common/types/cluster.types';
+import { TChangeRoleAssignmentRequest } from '@common/types/common.types';
+import { TDivisionResponse } from '@common/types/division.types';
+import { TDepartmentResponse } from '@common/types/department.types';
 
 @Injectable()
 export class UserService {
@@ -200,6 +206,266 @@ export class UserService {
     const users = await this.findAllByIds(ids);
     if (ids.length > users.length) {
       throw new NotFoundException(USER_ERROR_VOCABULARY.USER_NOT_FOUND);
+    }
+  }
+
+  async addRolesAndAssignment(
+    userIdsArray: number[],
+    role: ERole,
+    assignment: EUserAssignment,
+    assignmentId: number,
+    transaction?: Transaction,
+  ) {
+    if (!userIdsArray || !userIdsArray.length) {
+      return;
+    }
+
+    const userRoles: IAddRoleToUser[] = userIdsArray.map((id) => {
+      return {
+        userId: id,
+        role,
+      };
+    });
+
+    await this.checkIfAllUsersExistInDb(userIdsArray);
+    await this.userRoleService.addRolesToUser(
+      userRoles,
+      assignment,
+      assignmentId,
+      transaction,
+    );
+  }
+
+  async removeOrAddRole(
+    userIdsToAssign: number[],
+    assignedUsers: User[],
+    role: ERole,
+    entityType: EUserAssignment,
+    entityId: number,
+    transaction?: Transaction,
+  ) {
+    const hasUsers = assignedUsers && assignedUsers.length > 0;
+
+    if (userIdsToAssign && userIdsToAssign.length) {
+      const allIdsExist = userIdsToAssign.every((userId) =>
+        assignedUsers.some((user: User) => user.id === userId),
+      );
+
+      if (!allIdsExist) {
+        if (hasUsers) {
+          await this.userRoleService.removeRoleAssignment(
+            entityId,
+            entityType,
+            role,
+            transaction,
+          );
+        }
+
+        await this.addRolesAndAssignment(
+          userIdsToAssign,
+          role,
+          entityType,
+          entityId,
+          transaction,
+        );
+      }
+    }
+
+    if (!userIdsToAssign || !userIdsToAssign.length) {
+      if (hasUsers) {
+        await this.userRoleService.removeRoleAssignment(
+          entityId,
+          entityType,
+          role,
+          transaction,
+        );
+      }
+    }
+  }
+
+  async changeRolesAssignment({
+    roles,
+    entity,
+    entityType,
+    transaction,
+  }: TChangeRoleAssignmentRequest) {
+    switch (entityType) {
+      case EUserAssignment.CLUSTER:
+        const {
+          executive,
+          delegatedAuthority,
+          officeManager,
+          specialAssistant,
+          personalAssistant,
+        } = roles[entityType];
+
+        const userIds = Array.from(
+          new Set(
+            [
+              ...(delegatedAuthority ?? []),
+              ...(specialAssistant ?? []),
+              ...(officeManager ?? []),
+              ...(personalAssistant ?? []),
+              ...(executive !== null ? [executive] : []),
+            ].filter((id) => id),
+          ),
+        );
+
+        if (userIds.length) {
+          await this.checkIfAllUsersExistInDb(userIds);
+        }
+        const clusterBeforeUpdate = entity as TClusterResponse;
+
+        await this.removeOrAddRole(
+          executive ? [executive] : [],
+          [clusterBeforeUpdate.executive],
+          ERole.EXECUTIVE,
+          entityType,
+          clusterBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          delegatedAuthority,
+          clusterBeforeUpdate.delegatedAuthority,
+          ERole.DELEGATED_AUTHORITY,
+          entityType,
+          clusterBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          specialAssistant,
+          clusterBeforeUpdate.specialAssistant,
+          ERole.SPECIAL_ASSISTANT,
+          entityType,
+          clusterBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          personalAssistant,
+          clusterBeforeUpdate.personalAssistant,
+          ERole.PERSONAL_ASSISTANT,
+          entityType,
+          clusterBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          officeManager,
+          clusterBeforeUpdate.officeManager,
+          ERole.OFFICE_MANAGER,
+          entityType,
+          clusterBeforeUpdate.id,
+          transaction,
+        );
+
+        break;
+      case EUserAssignment.DIVISION:
+        const divisionPersonalAssistant = roles.division.personalAssistant;
+        const divisionOfficeManager = roles.division.officeManager;
+        const managingDirectorId = roles.division.managingDirectorId;
+
+        const divisionUserIds = Array.from(
+          new Set(
+            [
+              ...(divisionPersonalAssistant ?? []),
+              ...(divisionOfficeManager ?? []),
+              ...(managingDirectorId !== null ? [managingDirectorId] : []),
+            ].filter((id) => id),
+          ),
+        );
+
+        if (divisionUserIds.length) {
+          await this.checkIfAllUsersExistInDb(divisionUserIds);
+        }
+        const divisionBeforeUpdate = entity as TDivisionResponse;
+
+        await this.removeOrAddRole(
+          managingDirectorId ? [managingDirectorId] : [],
+          [divisionBeforeUpdate.managingDirector],
+          ERole.MANAGING_DIRECTOR,
+          entityType,
+          divisionBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          divisionPersonalAssistant,
+          divisionBeforeUpdate.personalAssistant,
+          ERole.PERSONAL_ASSISTANT,
+          entityType,
+          divisionBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          divisionOfficeManager,
+          divisionBeforeUpdate.officeManager,
+          ERole.OFFICE_MANAGER,
+          entityType,
+          divisionBeforeUpdate.id,
+          transaction,
+        );
+
+        break;
+      case EUserAssignment.DEPARTMENT:
+        const {
+          personalAssistant: departmentPersonalAssistant,
+          officeManager: departmentOfficeManager,
+          headOfDepartmentOrManagementUnitId,
+        } = roles[entityType];
+
+        const departmentUserIds = Array.from(
+          new Set(
+            [
+              ...(departmentPersonalAssistant ?? []),
+              ...(departmentOfficeManager ?? []),
+              ...(headOfDepartmentOrManagementUnitId !== null
+                ? [headOfDepartmentOrManagementUnitId]
+                : []),
+            ].filter((id) => id),
+          ),
+        );
+
+        if (departmentUserIds.length) {
+          await this.checkIfAllUsersExistInDb(departmentUserIds);
+        }
+        const departmentBeforeUpdate = entity as TDepartmentResponse;
+
+        await this.removeOrAddRole(
+          headOfDepartmentOrManagementUnitId
+            ? [headOfDepartmentOrManagementUnitId]
+            : [],
+          [departmentBeforeUpdate.headOfDepartmentOrManagementUnit],
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          entityType,
+          departmentBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          departmentPersonalAssistant,
+          departmentBeforeUpdate.personalAssistant,
+          ERole.PERSONAL_ASSISTANT,
+          entityType,
+          departmentBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          departmentOfficeManager,
+          departmentBeforeUpdate.officeManager,
+          ERole.OFFICE_MANAGER,
+          entityType,
+          departmentBeforeUpdate.id,
+          transaction,
+        );
+
+        break;
+      default:
+        break;
     }
   }
 }

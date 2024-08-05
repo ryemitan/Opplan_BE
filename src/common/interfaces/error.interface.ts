@@ -15,6 +15,7 @@ export interface IDuplicateErrorDetail {
 export interface ICommonErrorVocabulary {
   ENTITY_NOT_FOUND: ErrorDetail;
   FORBIDDEN: ErrorDetail;
+  DUPLICATE_SHORT_NAME: ErrorDetail;
 }
 
 export interface ISystemErrorVocabulary {

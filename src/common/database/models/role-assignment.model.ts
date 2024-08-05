@@ -1,6 +1,12 @@
 import { UserRole } from '@common/database/models/user-role.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
-import { Column, ForeignKey, Model, Table } from 'sequelize-typescript';
+import {
+  BelongsTo,
+  Column,
+  ForeignKey,
+  Model,
+  Table,
+} from 'sequelize-typescript';
 
 @Table({ tableName: 'role_assignment' })
 export class RoleAssignment extends Model {
@@ -9,8 +15,11 @@ export class RoleAssignment extends Model {
   roleId: number;
 
   @Column({ allowNull: false })
-  entityId: string;
+  entityId: number;
 
   @Column({ allowNull: false })
   entityType: EUserAssignment;
+
+  @BelongsTo(() => UserRole, { foreignKey: 'roleId' })
+  userRole: UserRole;
 }
