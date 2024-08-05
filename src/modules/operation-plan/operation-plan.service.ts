@@ -110,4 +110,10 @@ export class OperationPlanService {
     const operationPlanFields = data as unknown as OperationPlan;
     return this.operationPlanRepository.update(id, operationPlanFields);
   }
+
+  getOpSettings() {
+    return {
+      validEntityTypes: Object.values(EOperationPlanEntityType),
+    };
+  }
 }
