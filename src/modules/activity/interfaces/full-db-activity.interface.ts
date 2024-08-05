@@ -6,8 +6,8 @@ export interface IFullDbActivity {
   type: EActivityType;
   createdAt: Date;
   updatedAt: Date;
-  responsibleDepartments: IActivityDepartment[];
-  responsibleDivisions: IActivityDivision[];
+  responsibleDepartments?: IActivityDepartment[];
+  responsibleDivisions?: IActivityDivision[];
   parent: IFullDbActivity | null;
 }
 

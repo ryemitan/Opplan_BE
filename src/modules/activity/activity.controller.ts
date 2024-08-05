@@ -9,6 +9,7 @@ import {
   NotFoundException,
   ConflictException,
   Delete,
+  Put,
 } from '@nestjs/common';
 import { ActivityService } from './activity.service';
 import { CreateActivityDto } from './dto/create-activity.dto';
@@ -20,6 +21,7 @@ import { IPaginationOutput } from '@common/interfaces/pagination-output.interfac
 import { ApiPagePaginatedRes } from '@common/open-api/decorators/api-page-pagineted-res.decorator';
 import { ApiHttpExceptionRes } from '@common/open-api/decorators/api-http-exception-response.decorator';
 import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.error.vocabulary';
+import { UpdateActivityDto } from '@modules/activity/dto/update-activity.dto';
 
 @ApiTags('Activity')
 @Controller('activity')
@@ -42,8 +44,8 @@ export class ActivityController {
       .message,
   )
   @ApiResponse(unauthorizedExceptionResponse)
-  async create(@Body() createActivityDto: CreateActivityDto): Promise<void> {
-    return void (await this.activityService.create(createActivityDto));
+  async create(@Body() dto: CreateActivityDto): Promise<void> {
+    await this.activityService.create(dto);
   }
 
   @Get()
@@ -61,6 +63,29 @@ export class ActivityController {
   )
   async findOne(@Param('id') id: number): Promise<ActivityEntity> {
     return await this.activityService.findOne(id);
+  }
+
+  @Put(':id')
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
+    ACTIVITY_ERROR_VOCABULARY.PARENT_ACTIVITY_NOT_FOUND.message,
+  )
+  @ApiHttpExceptionRes(
+    ConflictException,
+    ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
+  )
+  @ApiHttpExceptionRes(
+    BadRequestException,
+    ACTIVITY_ERROR_VOCABULARY.WRONG_PARENT_ACTIVITY_TYPE.message,
+    ACTIVITY_ERROR_VOCABULARY.INITIATIVE_ACTIVITY_SHOULD_NOT_HAVE_PARENTS
+      .message,
+  )
+  async update(
+    @Param('id') id: number,
+    @Body() dto: UpdateActivityDto,
+  ): Promise<void> {
+    return await this.activityService.update(id, dto);
   }
 
   @Delete(':id')
