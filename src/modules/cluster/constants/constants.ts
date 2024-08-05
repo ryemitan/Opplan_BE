@@ -1,32 +1,30 @@
-import { User } from '@common/database/models/user.model';
 import { Division } from '@common/database/models/division.model';
 import { Department } from '@common/database/models/department.model';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { UserRole } from '@common/database/models/user-role.model';
+import { User } from '@common/database/models/user.model';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 
 export const CLUSTER_RELATIONS = [
   {
-    model: User,
-    as: 'personalAssistant',
+    model: RoleAssignment,
+    as: 'roleAssignments',
     required: false,
-  },
-  {
-    model: User,
-    as: 'executive',
-    required: false,
-  },
-  {
-    model: User,
-    as: 'specialAssistant',
-    required: false,
-  },
-  {
-    model: User,
-    as: 'delegatedAuthority',
-    required: false,
-  },
-  {
-    model: User,
-    as: 'clusterOfficeManager',
-    required: false,
+    where: { entityType: EUserAssignment.CLUSTER },
+    include: [
+      {
+        model: UserRole,
+        as: 'userRole',
+        required: true,
+        include: [
+          {
+            model: User,
+            as: 'user',
+            required: false,
+          },
+        ],
+      },
+    ],
   },
   {
     model: Division,

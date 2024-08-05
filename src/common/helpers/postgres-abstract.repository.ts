@@ -70,7 +70,18 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
     return null;
   }
 
-  async delete(options: DestroyOptions<T>): Promise<number> {
-    return this.model.destroy(options);
+  async delete(
+    options: DestroyOptions<T>,
+    transaction?: Transaction,
+  ): Promise<number> {
+    return this.model.destroy({ ...options, transaction });
+  }
+
+  async findOneWithConditions(
+    transaction?: Transaction,
+    where?: WhereOptions<Attributes<T>>,
+    include?: object[],
+  ): Promise<T> {
+    return this.model.findOne({ where, transaction, include });
   }
 }

@@ -1,0 +1,52 @@
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { User } from '@common/database/models/user.model';
+import { Division } from '@common/database/models/division.model';
+import { TDivisionResponse } from '@common/types/division.types';
+
+export const divisionMapper = (divisions: Division[]): TDivisionResponse[] => {
+  if (!divisions.length) {
+    return [];
+  }
+
+  return divisions.map((division) => {
+    const { roleAssignments, ...divisionRest } = division.get({ plain: true });
+
+    const personalAssistant: User[] = [];
+    const officeManager: User[] = [];
+    const managingDirector = {};
+
+    if (!roleAssignments.length) {
+      return {
+        ...divisionRest,
+        personalAssistant,
+        officeManager,
+        managingDirector: {},
+      };
+    }
+
+    roleAssignments.forEach((roleAssignment) => {
+      const { user } = roleAssignment.userRole;
+
+      switch (roleAssignment.userRole.role) {
+        case ERole.PERSONAL_ASSISTANT:
+          personalAssistant.push(user);
+          break;
+        case ERole.OFFICE_MANAGER:
+          officeManager.push(user);
+          break;
+        case ERole.MANAGING_DIRECTOR:
+          Object.assign(managingDirector, user);
+          break;
+        default:
+          break;
+      }
+    });
+
+    return {
+      ...divisionRest,
+      personalAssistant,
+      officeManager,
+      managingDirector,
+    };
+  }) as TDivisionResponse[];
+};

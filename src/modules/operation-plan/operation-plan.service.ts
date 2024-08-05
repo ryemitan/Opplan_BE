@@ -9,10 +9,10 @@ import { DepartmentService } from '@modules/department/department.service';
 import { DivisionService } from '@modules/division/division.service';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
-import { Department } from '@common/database/models/department.model';
-import { Division } from '@common/database/models/division.model';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { PaginationDto } from '@common/validation/common.dto';
+import { TDepartmentResponse } from '@common/types/department.types';
+import { TDivisionResponse } from '@common/types/division.types';
 
 @Injectable()
 export class OperationPlanService {
@@ -25,7 +25,7 @@ export class OperationPlanService {
   async getOpPlanEntity(
     entityType: EOperationPlanEntityType,
     entityId: number,
-  ): Promise<Department | Division> {
+  ): Promise<TDepartmentResponse | TDivisionResponse> {
     switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
         return this.departmentService.findById(entityId, true);

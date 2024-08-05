@@ -14,7 +14,6 @@ import {
   GetAllClustersDto,
   UpdateClusterDto,
 } from '@modules/cluster/dto/cluster.dto';
-import { Cluster } from '@common/database/models/cluster.model';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { IdDtoPG } from '@common/validation/common.dto';
 import {
@@ -28,6 +27,7 @@ import {
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { userNotFoundResponse } from '@common/response-samples/user.response';
+import { TClusterResponse } from '@common/types/cluster.types';
 
 @ApiTags('Cluster')
 @Controller('cluster')
@@ -47,14 +47,14 @@ export class ClusterController {
   @ApiResponse(getClustersListResponse)
   findAllClusters(
     @Query() paginationDto: GetAllClustersDto,
-  ): Promise<{ rows: Cluster[]; count: number }> {
+  ): Promise<{ rows: TClusterResponse[]; count: number }> {
     return this.clusterService.findAll(paginationDto);
   }
 
   @Get(':id')
   @ApiResponse(getClusterResponse)
   @ApiResponse(clusterNotFoundResponse)
-  findClustersById(@Param() idDto: IdDtoPG): Promise<Cluster> {
+  findClustersById(@Param() idDto: IdDtoPG): Promise<TClusterResponse> {
     return this.clusterService.findById(idDto.id);
   }
 
