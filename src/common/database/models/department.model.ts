@@ -1,5 +1,7 @@
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import {
   BelongsTo,
   Column,
@@ -52,6 +54,15 @@ export class Department extends Model {
 
   @Column({ allowNull: false, defaultValue: true })
   hasAnOpPlan: boolean;
+
+  @HasMany(() => OperationalPlanReview, {
+    foreignKey: 'entityId',
+    constraints: false,
+    scope: {
+      entityType: EOperationPlanEntityType.DEPARTMENT,
+    },
+  })
+  operationalPlanReviews: OperationalPlanReview[];
 
   @HasMany(() => RoleAssignment, {
     foreignKey: 'entityId',

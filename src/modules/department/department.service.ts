@@ -15,6 +15,8 @@ import { departmentMapper } from '@common/mappers/department.mapper';
 import { TDepartmentResponse } from '@common/types/department.types';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
+import { DepartmentOfficeManagerRepository } from '@modules/department/repositories/department-office-manager.repository';
+import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 
 @Injectable()
 export class DepartmentService {
@@ -99,7 +101,7 @@ export class DepartmentService {
 
   async findAll(
     paginationDto: GetAllDepartmentsDto,
-  ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
+  ): Promise<{ IPaginationOutput<TDepartmentResponse>}> {
     const { search, page, limit } = paginationDto;
 
     const where: {

@@ -1,0 +1,74 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Param,
+  Query,
+  BadRequestException,
+  NotFoundException,
+  ConflictException,
+  Delete,
+} from '@nestjs/common';
+import { ActivityService } from './activity.service';
+import { CreateActivityDto } from './dto/create-activity.dto';
+import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
+import { GetActivitiesFilterDto } from '@modules/activity/dto/get-activities-filter.dto';
+import { ActivityEntity } from '@modules/activity/entities/activity.entity';
+import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
+import { ApiPagePaginatedRes } from '@common/open-api/decorators/api-page-pagineted-res.decorator';
+import { ApiHttpExceptionRes } from '@common/open-api/decorators/api-http-exception-response.decorator';
+import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.error.vocabulary';
+
+@ApiTags('Activity')
+@Controller('activity')
+export class ActivityController {
+  constructor(private readonly activityService: ActivityService) {}
+
+  @Post()
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    ACTIVITY_ERROR_VOCABULARY.PARENT_ACTIVITY_NOT_FOUND.message,
+  )
+  @ApiHttpExceptionRes(
+    ConflictException,
+    ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
+  )
+  @ApiHttpExceptionRes(
+    BadRequestException,
+    ACTIVITY_ERROR_VOCABULARY.WRONG_PARENT_ACTIVITY_TYPE.message,
+    ACTIVITY_ERROR_VOCABULARY.INITIATIVE_ACTIVITY_SHOULD_NOT_HAVE_PARENTS
+      .message,
+  )
+  @ApiResponse(unauthorizedExceptionResponse)
+  async create(@Body() createActivityDto: CreateActivityDto): Promise<void> {
+    return void (await this.activityService.create(createActivityDto));
+  }
+
+  @Get()
+  @ApiPagePaginatedRes(ActivityEntity)
+  async findMany(
+    @Query() filter: GetActivitiesFilterDto,
+  ): Promise<IPaginationOutput<ActivityEntity>> {
+    return await this.activityService.findMany(filter);
+  }
+
+  @Get(':id')
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
+  )
+  async findOne(@Param('id') id: number): Promise<ActivityEntity> {
+    return await this.activityService.findOne(id);
+  }
+
+  @Delete(':id')
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
+  )
+  async delete(@Param('id') id: number): Promise<void> {
+    return await this.activityService.delete(id);
+  }
+}
