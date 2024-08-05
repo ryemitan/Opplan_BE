@@ -51,7 +51,7 @@ const loadAwsSecrets = async (): Promise<Record<string, any>> => {
 
 export const loadConfig = async (): Promise<Record<string, any>> => {
   if (
-    [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP].includes(
+    [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP, ENodeEnv.STAGING].includes(
       process.env.NODE_ENV as ENodeEnv,
     )
   ) {
