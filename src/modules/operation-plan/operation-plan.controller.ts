@@ -8,6 +8,7 @@ import {
   createOperationPlanResponse,
   getOperationPlanResponse,
   getOpPlanListResponse,
+  getOpPlanSettingResponse,
   operationPLanNotFoundResponse,
   updateOperationPlanResponse,
 } from '@common/response-samples/operation-plan.response';
@@ -65,5 +66,11 @@ export class OperationPlanController {
       idDto.id,
       updateOperationPlanDto,
     );
+  }
+
+  @Get('/settings')
+  @ApiResponse(getOpPlanSettingResponse)
+  getOperationPlanEntityTypes() {
+    return this.operationPlanService.getOpSettings();
   }
 }

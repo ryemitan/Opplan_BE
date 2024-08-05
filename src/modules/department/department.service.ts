@@ -67,7 +67,9 @@ export class DepartmentService {
       );
 
       await this.userService.addRolesAndAssignment(
-        [headOfDepartmentOrManagementUnitId],
+        headOfDepartmentOrManagementUnitId
+          ? [headOfDepartmentOrManagementUnitId]
+          : [],
         ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
         EUserAssignment.DEPARTMENT,
         department.id,
@@ -189,7 +191,10 @@ export class DepartmentService {
         }
 
         await this.departmentRepository.update(
-          removeEmptyValuesFromObject(departmentRest),
+          {
+            ...removeEmptyValuesFromObject(departmentRest),
+            divisionId: divisionId ?? null,
+          },
           {
             where: {
               id,
