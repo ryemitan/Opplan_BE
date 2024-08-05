@@ -12,12 +12,14 @@ export const defineAbility = (user: User) => {
   can(EPermissionAction.UPDATE, 'Document');
   if (user) can(EPermissionAction.DELETE, 'Document');
 
-  //Job Title
+  // User
   if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
-    can(EPermissionAction.CREATE_JOB_TILE, 'JobTitle');
-    can(EPermissionAction.GET_JOB_TILES, 'JobTitle');
-    can(EPermissionAction.UPDATE_JOB_TILE, 'JobTitle');
-    can(EPermissionAction.DELETE_JOB_TILE, 'JobTitle');
+    can(EPermissionAction.MANIPULATE_USER, 'User');
+  }
+
+  // Job Title
+  if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+    can(EPermissionAction.MANIPULATE_JOB_TILE, 'JobTitle');
   }
 
   // Operational plan review

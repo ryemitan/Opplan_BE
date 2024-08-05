@@ -38,7 +38,7 @@ export class JobTitleController {
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(jobTitleShortNameExists)
   @ApiResponse(jobTitleFullNameExists)
-  @checkPermission(EPermissionAction.CREATE_JOB_TILE, 'JobTitle')
+  @checkPermission(EPermissionAction.MANIPULATE_JOB_TILE, 'JobTitle')
   async create(@Body() data: CreateJobTitleDto) {
     return this.jobTitleService.create(data);
   }
@@ -47,7 +47,7 @@ export class JobTitleController {
   @ApiResponse(getJobTitlesResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  @checkPermission(EPermissionAction.GET_JOB_TILES, 'JobTitle')
+  @checkPermission(EPermissionAction.MANIPULATE_JOB_TILE, 'JobTitle')
   async findAll(@Query() data: GetAllJobTitlesDto) {
     return this.jobTitleService.findAll(data);
   }
@@ -58,7 +58,7 @@ export class JobTitleController {
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(jobTitleShortNameExists)
   @ApiResponse(jobTitleFullNameExists)
-  @checkPermission(EPermissionAction.UPDATE_JOB_TILE, 'JobTitle')
+  @checkPermission(EPermissionAction.MANIPULATE_JOB_TILE, 'JobTitle')
   async update(@Param() query: IdDtoPG, @Body() data: UpdateJobTitleDto) {
     return this.jobTitleService.update(query.id, data);
   }
@@ -67,7 +67,7 @@ export class JobTitleController {
   @ApiResponse(deleteJobTitlesResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  @checkPermission(EPermissionAction.DELETE_JOB_TILE, 'JobTitle')
+  @checkPermission(EPermissionAction.MANIPULATE_JOB_TILE, 'JobTitle')
   async delete(@Param() query: IdDtoPG) {
     return this.jobTitleService.delete(query.id);
   }

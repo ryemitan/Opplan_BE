@@ -1,5 +1,7 @@
 import { User } from '@common/database/models/user.model';
 import { GetUser } from '@common/decorators/get-user.decorator';
+import { checkPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
@@ -57,6 +59,7 @@ export class UserController {
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(userEmailExists)
   @ApiResponse(userEmployeeIdExists)
+  @checkPermission(EPermissionAction.MANIPULATE_USER, 'User')
   async create(@Body() createUserDto: CreateUserDto) {
     return this.usersService.create(createUserDto);
   }
@@ -72,6 +75,7 @@ export class UserController {
   @ApiResponse(getUsersResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
+  @checkPermission(EPermissionAction.MANIPULATE_USER, 'User')
   async findAllUsers(@Query() data: GetUserDto) {
     return this.usersService.findAll(data);
   }
@@ -82,6 +86,7 @@ export class UserController {
   @ApiResponse(userEmployeeIdExists)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
+  @checkPermission(EPermissionAction.MANIPULATE_USER, 'User')
   async update(@Param() query: IdDtoPG, @Body() data: UpdateUserDto) {
     return this.usersService.update(query.id, data);
   }
@@ -90,6 +95,7 @@ export class UserController {
   @ApiResponse(deleteUserResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
+  @checkPermission(EPermissionAction.MANIPULATE_USER, 'User')
   async delete(@Param() query: IdDtoPG) {
     return this.usersService.delete(query.id);
   }
@@ -128,6 +134,7 @@ export class UserController {
       },
     }),
   )
+  @checkPermission(EPermissionAction.MANIPULATE_USER, 'User')
   async uploadCsvFile(
     @UploadedFile() file: Express.Multer.File,
   ): Promise<IAddUsersFromFileResponse> {
