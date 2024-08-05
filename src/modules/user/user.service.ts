@@ -40,9 +40,9 @@ export class UserService {
   async create(
     createUserDto: ICreateUserRequest,
   ): Promise<ICreateUserResponse> {
-    const emailExists = await this.userRepository.findOneByEmail(
-      createUserDto.email,
-    );
+    const emailExists = await this.userRepository.findOneByEmail({
+      email: createUserDto.email,
+    });
     if (emailExists) {
       throw new BadRequestException(USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS);
     }
@@ -112,7 +112,9 @@ export class UserService {
 
   async update(id: number, data: UpdateUserDto) {
     if (data.email) {
-      const emailExists = await this.userRepository.findOneByEmail(data.email);
+      const emailExists = await this.userRepository.findOneByEmail({
+        email: data.email,
+      });
       if (emailExists) {
         throw new BadRequestException(
           USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS,

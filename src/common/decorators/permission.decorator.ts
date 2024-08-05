@@ -26,7 +26,7 @@ class CheckPermissionGuard implements CanActivate {
   }
 }
 
-export function checkPermission(action: EPermissionAction, entity: unknown) {
+export function CheckPermission(action: EPermissionAction, entity: unknown) {
   return applyDecorators(
     UseGuards(OktaAuthGuard),
     UseGuards(new CheckPermissionGuard(action, entity)),

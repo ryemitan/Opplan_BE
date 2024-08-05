@@ -128,3 +128,39 @@ export const deleteUserResponse: IBaseResponseSample = {
   status: 201,
   description: 'Delete user',
 };
+
+export const userGetMeResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Get all users',
+  schema: {
+    example: {
+      id: 4,
+      firstName: 'John',
+      lastName: 'Wick',
+      email: 'johnwick@example.com',
+      employeeId: 'b391cb9f-7cf1-4761-a185-7eb205f1b1f9',
+      jobTitleId: 1,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      roles: [
+        {
+          id: 1,
+          userId: 4,
+          role: ERole.STANDARD_USER,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          roleAssignments: [
+            {
+              id: 1,
+              roleId: 1,
+              entityId: 5,
+              entityType: EUserAssignment.CLUSTER,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            },
+          ],
+        },
+      ],
+    },
+  },
+};

@@ -1,6 +1,6 @@
 import { User } from '@common/database/models/user.model';
 import { GetUser } from '@common/decorators/get-user.decorator';
-import { checkPermission } from '@common/decorators/permission.decorator';
+import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
@@ -27,7 +27,7 @@ export class OperationalPlanReviewController {
   @ApiResponse(createOperationPlanResponse)
   @ApiResponse(operationalPlanNotFound)
   @ApiResponse(activeReviewIsOpened)
-  @checkPermission(
+  @CheckPermission(
     EPermissionAction.REQUEST_DOCUMENT_REVIEW,
     'OperationalPlanReview',
   )
