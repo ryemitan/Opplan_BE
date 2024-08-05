@@ -47,7 +47,7 @@ import { ActivityModule } from './activity/activity.module';
           database: appConfigService.postgresConfig.database,
           logging: appConfigService.postgresConfig.logging,
           models: databaseModels,
-          dialectOptions: [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP].includes(
+          dialectOptions: [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP, ENodeEnv.STAGING].includes(
             appConfigService.appEnv,
           )
             ? {
