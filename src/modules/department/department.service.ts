@@ -193,7 +193,7 @@ export class DepartmentService {
         await this.departmentRepository.update(
           {
             ...removeEmptyValuesFromObject(departmentRest),
-            divisionId: divisionId ? divisionId : null,
+            divisionId: divisionId ?? null,
           },
           {
             where: {
