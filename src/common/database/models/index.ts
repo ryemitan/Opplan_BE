@@ -6,8 +6,6 @@ import { User } from './user.model';
 import { Cluster } from './cluster.model';
 import { Division } from '@common/database/models/division.model';
 import { Department } from '@common/database/models/department.model';
-import { DepartmentPersonalAssistant } from '@common/database/models/department-personal-assistant.model';
-import { DepartmentOfficeManager } from '@common/database/models/department-office-manager.model';
 import { Activity } from '@common/database/models/activity.model';
 import { ActivityToDepartment } from '@common/database/models/activities-to-departments.model';
 import { ActivityToDivision } from '@common/database/models/activities-to-divisions.model';
@@ -18,8 +16,6 @@ export const databaseModels = [
   Division,
   JobTitle,
   Department,
-  DepartmentPersonalAssistant,
-  DepartmentOfficeManager,
   UserRole,
   RoleAssignment,
   Activity,

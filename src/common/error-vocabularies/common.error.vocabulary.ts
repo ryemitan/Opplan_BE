@@ -10,7 +10,7 @@ export const COMMON_ERROR_VOCABULARY: ICommonErrorVocabulary = Object.freeze({
     message: 'Not enough rights to perform this action',
   },
   DUPLICATE_SHORT_NAME: {
-    error_code: 30,
+    error_code: 32,
     message:
       'Duplicate short name; must be unique in all organizational functions.',
   },

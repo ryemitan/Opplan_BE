@@ -15,15 +15,15 @@ export const USER_ERROR_VOCABULARY: IUserErrorVocabulary = Object.freeze({
     message: 'User with such employee ID already exists',
   },
   ASSIGMENT_CLUSTER_CAN_HAVE_ONLY_SPECIFIED_ROLES: {
-    error_code: 22,
+    error_code: 29,
     message: `Assigment cluster can have only ${ERole.PLATFORM_ADMINISTRATOR} role`,
   },
   ASSIGMENT_DEPARTMENT_CAN_HAVE_ONLY_SPECIFIED_ROLES: {
-    error_code: 23,
+    error_code: 30,
     message: `Assigment department can have only ${ERole.PLATFORM_ADMINISTRATOR}, ${ERole.DEPARTMENT_ADMINISTRATOR} roles`,
   },
   ASSIGMENT_DIVISION_CAN_HAVE_ONLY_SPECIFIED_ROLES: {
-    error_code: 24,
+    error_code: 31,
     message: `Assigment division can have only ${ERole.PLATFORM_ADMINISTRATOR}, ${ERole.DIVISION_ADMINISTRATOR} roles`,
   },
 });

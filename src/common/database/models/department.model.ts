@@ -33,24 +33,11 @@ export class Department extends Model {
   @Column({ allowNull: true })
   divisionId: number;
 
-  // @ForeignKey(() => User)
-  // @Column({ allowNull: true })
-  // headOfDepartmentOrManagementUnitId: number;
-
   @BelongsTo(() => Cluster)
   cluster: Cluster;
 
   @BelongsTo(() => Division)
   division: Division;
-
-  // @BelongsTo(() => User)
-  // headOfDepartmentOrManagementUnit: User;
-
-  // @BelongsToMany(() => User, () => DepartmentPersonalAssistant)
-  // personalAssistant: User[];
-
-  // @BelongsToMany(() => User, () => DepartmentOfficeManager)
-  // departmentOfficeManager: User[];
 
   @Column({ allowNull: false, defaultValue: true })
   hasAnOpPlan: boolean;
