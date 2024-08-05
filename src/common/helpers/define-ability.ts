@@ -11,5 +11,8 @@ export const defineAbility = (user: User) => {
   can(EPermissionAction.UPDATE, 'Document');
   if (user) can(EPermissionAction.DELETE, 'Document');
 
+  // Operational plan review
+  can(EPermissionAction.REQUEST_DOCUMENT_REVIEW, 'OperationalPlanReview');
+
   return build();
 };

@@ -29,7 +29,7 @@ export class OperationPlanService {
     switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
         return this.departmentService.findById(entityId, true);
-      case EOperationPlanEntityType.Division:
+      case EOperationPlanEntityType.DIVISION:
         return this.divisionService.findById(entityId, true);
       default:
         throw new BadRequestException(
