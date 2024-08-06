@@ -2,6 +2,16 @@ import { IDivisionWithoutJoins } from '@common/interfaces/division.interface';
 import { IUserWithoutJoinsResponse } from '@common/interfaces/user.interface';
 import { IDepartmentBaseResponseWithoutJoins } from '@common/interfaces/department.interface';
 
+export interface IManipulateClusterRequest {
+  shortName: string;
+  fullName: string;
+  executive: number;
+  personalAssistant: number[];
+  specialAssistant: number[];
+  delegatedAuthority: number[];
+  officeManager?: number[];
+}
+
 export interface IClusterWithoutJoins {
   id: number;
   executiveId: number;
@@ -19,4 +29,12 @@ export interface IClusterBaseResponse extends IClusterWithoutJoins {
   executive?: IUserWithoutJoinsResponse;
   divisions?: IDivisionWithoutJoins;
   departments?: IDepartmentBaseResponseWithoutJoins;
+}
+
+export interface IChangeClusterRoleAssignment {
+  executive?: number;
+  delegatedAuthority?: number[];
+  personalAssistant?: number[];
+  specialAssistant?: number[];
+  officeManager?: number[];
 }

@@ -15,6 +15,7 @@ export interface IDuplicateErrorDetail {
 export interface ICommonErrorVocabulary {
   ENTITY_NOT_FOUND: ErrorDetail;
   FORBIDDEN: ErrorDetail;
+  DUPLICATE_SHORT_NAME: ErrorDetail;
 }
 
 export interface ISystemErrorVocabulary {
@@ -40,6 +41,9 @@ export interface IUserErrorVocabulary {
   USER_NOT_FOUND: ErrorDetail;
   EMAIL_ALREADY_EXISTS: ErrorDetail;
   EMPLOYEE_ID_ALREADY_EXISTS: ErrorDetail;
+  ASSIGMENT_CLUSTER_CAN_HAVE_ONLY_SPECIFIED_ROLES: ErrorDetail;
+  ASSIGMENT_DEPARTMENT_CAN_HAVE_ONLY_SPECIFIED_ROLES: ErrorDetail;
+  ASSIGMENT_DIVISION_CAN_HAVE_ONLY_SPECIFIED_ROLES: ErrorDetail;
 }
 
 export interface IClusterErrorVocabulary {

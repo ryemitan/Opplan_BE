@@ -60,7 +60,17 @@ export class CreateUserDto {
   assignment: EUserAssignment;
 
   @ApiProperty({
-    example: [ERole.SYSTEM_ADMINISTRATOR],
+    example: 1,
+    description:
+      'user assignment ID (cluster ID or department ID or division ID)',
+    required: true,
+  })
+  @IsNotEmpty()
+  @IsNumber()
+  assignmentId: number;
+
+  @ApiProperty({
+    example: [ERole.PLATFORM_ADMINISTRATOR],
     description: 'user role',
     isArray: true,
     enum: ERole,

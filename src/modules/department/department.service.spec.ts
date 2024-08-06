@@ -5,7 +5,7 @@ import { HttpException, NotFoundException } from '@nestjs/common';
 import { DepartmentService } from './department.service';
 import { ClusterService } from '../cluster/cluster.service';
 import { DivisionService } from '../division/division.service';
-import { DepartmentRepository } from './repositories/department.repository';
+import { DepartmentRepository } from './department.repository';
 import { Division } from '../../common/database/models/division.model';
 import { DepartmentPersonalAssistantRepository } from './repositories/department-personal-assistant.repository';
 import { IManipulateDepartmentRequest } from './interfaces/department.interface';

@@ -69,7 +69,9 @@ export class JobTitleService {
   }
 
   async update(id: number, data: UpdateJobTitleDto) {
-    if (data.shortName) {
+    const jobTitle = await this.jobTitleRepository.findOne(id);
+
+    if (data.shortName && data.shortName !== jobTitle.shortName) {
       const shortNameExists = await this.jobTitleRepository.findByShortName(
         data.shortName,
       );
@@ -80,7 +82,7 @@ export class JobTitleService {
       }
     }
 
-    if (data.fullName) {
+    if (data.fullName && data.fullName !== jobTitle.fullName) {
       const fullNameExists = await this.jobTitleRepository.findByFullName(
         data.fullName,
       );

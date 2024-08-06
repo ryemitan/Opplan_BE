@@ -4,7 +4,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CreateActivityDto } from './dto/create-activity.dto';
+import {
+  CreateActivityDto,
+  SetActivitiResponsibleDto,
+} from './dto/create-activity.dto';
 import { ActivityRepository } from '@modules/activity/repositories/activity-repository';
 import { EActivityResponsibleType } from '@modules/activity/enums/activity-responsible-type.enum';
 import { EActivityType } from '@common/enums/activity-type.enum';
@@ -12,13 +15,14 @@ import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { GetActivitiesFilterDto } from '@modules/activity/dto/get-activities-filter.dto';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.error.vocabulary';
+import { UpdateActivityDto } from '@modules/activity/dto/update-activity.dto';
 
 @Injectable()
 export class ActivityService {
   constructor(private activityRepository: ActivityRepository) {}
 
   async create(dto: CreateActivityDto) {
-    const { name, type, parentId } = dto;
+    const { name, type, parentId, responsibleList } = dto;
 
     const isExistWithSameName =
       await this.activityRepository.checkIfExistsByNameCaseInsensitive(name);
@@ -33,18 +37,8 @@ export class ActivityService {
       await this.validateActivityParent(parentId, type);
     }
 
-    const departmentIds: number[] = [];
-    const divisionIds: number[] = [];
-
-    for (const responsible of dto.responsibleList) {
-      if (responsible.type === EActivityResponsibleType.DEPARTMENT) {
-        departmentIds.push(responsible.id);
-        continue;
-      }
-      if (responsible.type === EActivityResponsibleType.DIVISION) {
-        divisionIds.push(responsible.id);
-      }
-    }
+    const { departmentIds, divisionIds } =
+      this.mapResponsibleListToDepartmentDivisionIds(responsibleList);
 
     await this.activityRepository.create({
       name,
@@ -82,11 +76,60 @@ export class ActivityService {
     return ActivityEntity.fromFullDbActivity(activityFromDb);
   }
 
+  async update(id: number, dto: UpdateActivityDto): Promise<void> {
+    // Check if exist
+    await this.findOne(id);
+    const { name, type, parentId, responsibleList } = dto;
+
+    const foundActivityId =
+      await this.activityRepository.getActivityIdByNameCaseInsensitive(name);
+
+    // Check if we found not the same Activity
+    if (foundActivityId !== id) {
+      throw new ConflictException(
+        ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
+      );
+    }
+
+    if (parentId) {
+      await this.validateActivityParent(parentId, type);
+    }
+    const { departmentIds, divisionIds } =
+      this.mapResponsibleListToDepartmentDivisionIds(responsibleList);
+
+    await this.activityRepository.update(id, {
+      name,
+      type: type,
+      parentId,
+      departmentIds,
+      divisionIds,
+    });
+  }
+
   async delete(id: number): Promise<void> {
     // Check if exist
     await this.findOne(id);
 
     return await this.activityRepository.delete(id);
+  }
+
+  private mapResponsibleListToDepartmentDivisionIds(
+    responsibleList: SetActivitiResponsibleDto[],
+  ) {
+    const departmentIds: number[] = [];
+    const divisionIds: number[] = [];
+
+    for (const responsible of responsibleList) {
+      if (responsible.type === EActivityResponsibleType.DEPARTMENT) {
+        departmentIds.push(responsible.id);
+        continue;
+      }
+      if (responsible.type === EActivityResponsibleType.DIVISION) {
+        divisionIds.push(responsible.id);
+      }
+    }
+
+    return { departmentIds, divisionIds };
   }
 
   private async validateActivityParent(

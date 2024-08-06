@@ -1,3 +1,5 @@
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { UserRole } from '@common/database/models/user-role.model';
 import { TExtendedRequest } from '@common/types/extended-request.type';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { UserRepository } from '@modules/user/user.repository';
@@ -25,13 +27,26 @@ export class OktaAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<TExtendedRequest>();
-    const token = request.headers['authorization'].replace('Bearer ', '');
+    const authHeader = request.headers['authorization'];
+    if (!authHeader) {
+      throw new UnauthorizedException();
+    }
 
+    const token = authHeader.replace('Bearer ', '');
     const payload = await this.oktaVerifier.verifyAccessToken(
       token,
       this.config.oktaAudience,
     );
-    const user = await this.userRepository.findOneByEmail(payload.claims.sub);
+    const user = await this.userRepository.findOneByEmail({
+      email: payload.claims.sub,
+      include: [
+        {
+          model: UserRole,
+          required: true,
+          include: [RoleAssignment],
+        },
+      ],
+    });
 
     if (!user) {
       throw new UnauthorizedException();

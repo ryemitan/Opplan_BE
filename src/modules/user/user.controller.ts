@@ -1,3 +1,8 @@
+import { User } from '@common/database/models/user.model';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { CheckPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { IdDtoPG } from '@common/validation/common.dto';
@@ -15,6 +20,7 @@ import {
   Delete,
   Param,
   Patch,
+  UseGuards,
 } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -39,6 +45,7 @@ import {
   uploadUsersFromCSVResponse,
   userEmailExists,
   userEmployeeIdExists,
+  userGetMeResponse,
 } from '@common/response-samples/user.response';
 import { GetUserDto } from '@modules/user/dto/get-user.dto';
 
@@ -53,14 +60,24 @@ export class UserController {
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(userEmailExists)
   @ApiResponse(userEmployeeIdExists)
+  @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
   async create(@Body() createUserDto: CreateUserDto) {
     return this.usersService.create(createUserDto);
+  }
+
+  @Get('/me')
+  @UseGuards(OktaAuthGuard)
+  @ApiResponse(userGetMeResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  async getMe(@GetUser() user: User) {
+    return user;
   }
 
   @Get()
   @ApiResponse(getUsersResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
   async findAllUsers(@Query() data: GetUserDto) {
     return this.usersService.findAll(data);
   }
@@ -71,6 +88,7 @@ export class UserController {
   @ApiResponse(userEmployeeIdExists)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
   async update(@Param() query: IdDtoPG, @Body() data: UpdateUserDto) {
     return this.usersService.update(query.id, data);
   }
@@ -79,6 +97,7 @@ export class UserController {
   @ApiResponse(deleteUserResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
   async delete(@Param() query: IdDtoPG) {
     return this.usersService.delete(query.id);
   }
@@ -117,6 +136,7 @@ export class UserController {
       },
     }),
   )
+  @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
   async uploadCsvFile(
     @UploadedFile() file: Express.Multer.File,
   ): Promise<IAddUsersFromFileResponse> {
