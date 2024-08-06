@@ -18,6 +18,7 @@ import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { removeDuplicatesFromObjectArrays } from '@common/helpers/object.helper';
+import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
 
 @Injectable()
 export class OperationPlanService {
@@ -43,11 +44,99 @@ export class OperationPlanService {
     }
   }
 
-  async create(data: ManipulateOperationPlanDto) {
-    const { entityType, entityId } = data;
-    await this.getOpPlanEntity(entityType, entityId);
+  getOpPlanPreFilledFields(
+    opPlanEntity: TDepartmentResponse | TDivisionResponse,
+    nextYear: number,
+    entityType: EOperationPlanEntityType,
+  ) {
+    let title: string;
+    let sectionOneTitle: string;
+    let sectionTwoTitle: string;
+    let sectionThreeTitle: string;
+    let sectionFourTitle: string;
+    let sectionFiveTitle: string;
 
-    return this.operationPlanRepository.create(data);
+    switch (entityType) {
+      case EOperationPlanEntityType.DEPARTMENT:
+        const { shortName, fullName } = opPlanEntity as TDepartmentResponse;
+        title = `${fullName} Department ${shortName} ${nextYear} Operation Plan`;
+
+        sectionOneTitle = `Overview of the ${shortName} Department`;
+        sectionTwoTitle = 'Departmental Goal';
+        sectionThreeTitle = `${shortName} Collaboration and Synergies across the Bank`;
+        sectionFourTitle = `${shortName}'s Operational Plan for ${nextYear}`;
+        sectionFiveTitle = `Resources needed to support ${shortName}'s ${nextYear} Operational Plan`;
+        break;
+      case EOperationPlanEntityType.DIVISION:
+        const { shortName: divisionShortName, fullName: divisionFullName } =
+          opPlanEntity as TDivisionResponse;
+        title = `${divisionFullName} Division ${divisionShortName} ${nextYear} Operation Plan`;
+
+        sectionOneTitle = `Overview of the ${divisionShortName} Division`;
+        sectionTwoTitle = 'Division Goal';
+        sectionThreeTitle = `${divisionShortName} Collaboration and Synergies across the Bank`;
+        sectionFourTitle = `${divisionShortName}'s Operational Plan for ${nextYear}`;
+        sectionFiveTitle = `Resources needed to support ${divisionShortName}'s ${nextYear} Operational Plan`;
+        break;
+      default:
+        break;
+    }
+
+    return {
+      title,
+      sections: {
+        section1: {
+          title: sectionOneTitle,
+        },
+        section2: {
+          title: sectionTwoTitle,
+        },
+        section3: {
+          title: sectionThreeTitle,
+        },
+        section4: {
+          title: sectionFourTitle,
+        },
+        section5: {
+          title: sectionFiveTitle,
+        },
+        section6: {
+          title: 'Risks and mitigants',
+        },
+      },
+    };
+  }
+
+  async create(data: CreateOperationPlanDto) {
+    const { entityType, entityId } = data;
+
+    const opPlanEntity = await this.getOpPlanEntity(entityType, entityId);
+    const operationPlan = await this.operationPlanRepository.findOneByEntityId(
+      entityId,
+      entityType,
+    );
+
+    if (operationPlan) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ALREADY_EXISTS,
+      );
+    }
+
+    const currentYear = new Date().getFullYear();
+    const nextYear = currentYear + 1;
+
+    const opPlanPreFieldData = this.getOpPlanPreFilledFields(
+      opPlanEntity,
+      nextYear,
+      entityType,
+    );
+
+    return this.operationPlanRepository.create({
+      entityType,
+      entityId,
+      year: nextYear,
+      ...opPlanPreFieldData,
+    });
   }
 
   async findOne(id: string) {

@@ -25,6 +25,7 @@ import { Department } from '@common/database/models/department.model';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
+import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -34,17 +35,7 @@ export class OperationPlanController {
   @Post()
   @ApiResponse(createOperationPlanResponse)
   @ApiResponse(departmentNotFoundResponse)
-  // @ApiConsumes('multipart/form-data')
-  @ApiBody({
-    description: 'Create OP plan',
-    type: ManipulateOperationPlanDto,
-  })
-  // @UseInterceptors(FileInterceptor('image'))
-  async create(
-    @Body() createOperationPlanDto: ManipulateOperationPlanDto,
-    // @UploadedFile() file: Express.Multer.File,
-  ) {
-    // const imageUrl = await this.imageUploadService.uploadImage(file); // TODO will be implemented in the next story
+  async create(@Body() createOperationPlanDto: CreateOperationPlanDto) {
     return this.operationPlanService.create(createOperationPlanDto);
   }
 
