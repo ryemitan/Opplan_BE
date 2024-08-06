@@ -10,4 +10,8 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY: IOperationPlanReviewErrorVo
       error_code: 28,
       message: 'Active review is opened',
     },
+    CANNOT_FIND_REVIEW: {
+      error_code: 33,
+      message: 'Cannot find a review',
+    },
   });

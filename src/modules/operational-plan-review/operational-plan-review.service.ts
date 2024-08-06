@@ -1,13 +1,18 @@
+import { Department } from '@common/database/models/department.model';
+import { User } from '@common/database/models/user.model';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 import { OperationPlanRepository } from '@modules/operation-plan/operation-plan.repository';
 import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
 import { Op } from 'sequelize';
+import { Sequelize } from 'sequelize-typescript';
 
 @Injectable()
 export class OperationalPlanReviewService {
   constructor(
+    private readonly sequelize: Sequelize,
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
   ) {}
@@ -27,6 +32,8 @@ export class OperationalPlanReviewService {
     const existedReview = await this.operationalPlanReviewRepository.findAll(
       null,
       {
+        entityType: document.entityType,
+        entityId: document.entityId,
         isClosed: false,
         status: {
           [Op.ne]: EOperationalPlanReviewStatus.REJECTED,
@@ -46,5 +53,118 @@ export class OperationalPlanReviewService {
       entityType: document.entityType,
       entityId: document.entityId,
     });
+  }
+
+  async approveOpReview(documentId: string, user: User) {
+    const transaction = await this.sequelize.transaction();
+    const document = await this.operationPlanRepository.findOne(documentId);
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+      );
+    }
+
+    try {
+      const review = await this.operationalPlanReviewRepository.findReview({
+        where: {
+          documentId,
+          status: EOperationalPlanReviewStatus.PENDING,
+          isClosed: false,
+        },
+        include: [Department],
+        throwError: true,
+        transaction,
+      });
+
+      if (review.isFinalReview) {
+        // Check user permission
+        // Update document status
+
+        await review.update(
+          {
+            status: EOperationalPlanReviewStatus.APPROVED,
+          },
+          { transaction },
+        );
+        await transaction.commit();
+
+        return review;
+      }
+
+      if (review.entityType === EOperationPlanEntityType.DEPARTMENT) {
+        // check user permission
+
+        await review.update(
+          {
+            status: EOperationalPlanReviewStatus.APPROVED,
+          },
+          { transaction },
+        );
+
+        if (!review.department.divisionId) {
+          const result = await this.operationalPlanReviewRepository.create(
+            {
+              documentId: review.documentId,
+              requesterId: user.id,
+              linkedReviewId: review.id,
+              entityType: review.entityType,
+              entityId: review.entityId,
+              isFinalReview: true,
+            },
+            transaction,
+          );
+
+          await transaction.commit();
+          return result;
+        }
+
+        const result = await this.operationalPlanReviewRepository.create(
+          {
+            documentId: review.documentId,
+            requesterId: user.id,
+            linkedReviewId: review.id,
+            entityType: EOperationPlanEntityType.DIVISION,
+            entityId: review.department.divisionId,
+          },
+          transaction,
+        );
+
+        await transaction.commit();
+        return result;
+      }
+
+      if (review.entityType === EOperationPlanEntityType.DIVISION) {
+        // check user permission
+        await review.update(
+          {
+            status: EOperationalPlanReviewStatus.APPROVED,
+          },
+          { transaction },
+        );
+
+        const result = await this.operationalPlanReviewRepository.create(
+          {
+            documentId: review.documentId,
+            requesterId: user.id,
+            linkedReviewId: review.id,
+            entityType: review.entityType,
+            entityId: review.entityId,
+            isFinalReview: true,
+          },
+          transaction,
+        );
+
+        await transaction.commit();
+        return result;
+      }
+
+      return review;
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response || error?.message,
+        error?.status || 500,
+      );
+    }
   }
 }
