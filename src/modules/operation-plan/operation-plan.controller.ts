@@ -13,6 +13,8 @@ import {
   updateOperationPlanResponse,
 } from '@common/response-samples/operation-plan.response';
 import { Department } from '@common/database/models/department.model';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -68,9 +70,9 @@ export class OperationPlanController {
     );
   }
 
-  @Get('/settings')
+  @Get('permissions/list')
   @ApiResponse(getOpPlanSettingResponse)
-  getOperationPlanEntityTypes() {
-    return this.operationPlanService.getOpSettings();
+  getOperationPermissions(@GetUser() user: User) {
+    return this.operationPlanService.getOpPermissions(user);
   }
 }
