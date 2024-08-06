@@ -59,7 +59,7 @@ export class ClusterService {
       );
 
       await this.userService.addRolesAndAssignment(
-        [executive],
+        executive ? [executive] : [],
         ERole.EXECUTIVE,
         EUserAssignment.CLUSTER,
         cluster.id,

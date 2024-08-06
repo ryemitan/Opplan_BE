@@ -61,7 +61,7 @@ export class DivisionService {
       );
 
       await this.userService.addRolesAndAssignment(
-        [managingDirectorId],
+        managingDirectorId ? [managingDirectorId] : [],
         ERole.MANAGING_DIRECTOR,
         EUserAssignment.DIVISION,
         division.id,
