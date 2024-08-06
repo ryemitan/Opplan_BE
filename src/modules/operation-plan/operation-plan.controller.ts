@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
@@ -15,6 +15,7 @@ import {
 import { Department } from '@common/database/models/department.model';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
+import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -70,6 +71,7 @@ export class OperationPlanController {
     );
   }
 
+  @UseGuards(OktaAuthGuard)
   @Get('permissions/list')
   @ApiResponse(getOpPlanSettingResponse)
   getOperationPermissions(@GetUser() user: User) {
