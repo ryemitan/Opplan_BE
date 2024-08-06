@@ -74,18 +74,17 @@ export const getOpPlanListResponse: IBaseResponseSample & {
   },
 };
 
-export const getOpPlanSettingResponse: IBaseResponseSample & {
-  schema: {
-    example: {
-      validEntityTypes: string[];
-    };
-  };
-} = {
+export const getOpPlanSettingResponse = {
   status: 200,
-  description: 'Get operation plan settings',
+  description: 'Get operation plan permissions',
   schema: {
     example: {
-      validEntityTypes: Object.values(EOperationPlanEntityType),
+      Department: {
+        CREATE: [1],
+      },
+      Division: {
+        CREATE: [2],
+      },
     },
   },
 };

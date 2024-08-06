@@ -13,6 +13,11 @@ import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { PaginationDto } from '@common/validation/common.dto';
 import { TDepartmentResponse } from '@common/types/department.types';
 import { TDivisionResponse } from '@common/types/division.types';
+import { User } from '@common/database/models/user.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { removeDuplicatesFromObjectArrays } from '@common/helpers/object.helper';
 
 @Injectable()
 export class OperationPlanService {
@@ -111,9 +116,61 @@ export class OperationPlanService {
     return this.operationPlanRepository.update(id, operationPlanFields);
   }
 
-  getOpSettings() {
-    return {
-      validEntityTypes: Object.values(EOperationPlanEntityType),
+  async getOpPermissions(sessionUser: User) {
+    const opPlanPermissions: {
+      [key in EOperationPlanEntityType]: {
+        [key in EPermissionAction]?: number[];
+      };
+    } = {
+      [EOperationPlanEntityType.DEPARTMENT]: {
+        [EPermissionAction.CREATE]: [],
+      },
+      [EOperationPlanEntityType.DIVISION]: {
+        [EPermissionAction.CREATE]: [],
+      },
     };
+
+    if (!sessionUser.roles.length) {
+      return opPlanPermissions;
+    }
+
+    sessionUser.roles.forEach((userRole) => {
+      const { role, roleAssignments } = userRole;
+      switch (role) {
+        case ERole.STANDARD_USER:
+        case ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT:
+        case ERole.DEPARTMENT_ADMINISTRATOR:
+        case ERole.MANAGING_DIRECTOR:
+        case ERole.DIVISION_ADMINISTRATOR:
+        case ERole.PLATFORM_ADMINISTRATOR:
+          if (roleAssignments.length) {
+            roleAssignments.forEach((roleAssignment) => {
+              const { entityType, entityId } = roleAssignment;
+              switch (entityType) {
+                case EUserAssignment.DEPARTMENT:
+                  opPlanPermissions[EOperationPlanEntityType.DEPARTMENT][
+                    EPermissionAction.CREATE
+                  ].push(entityId);
+                  break;
+
+                case EUserAssignment.DIVISION:
+                  opPlanPermissions[EOperationPlanEntityType.DIVISION][
+                    EPermissionAction.CREATE
+                  ].push(entityId);
+                  break;
+                default:
+                  break;
+              }
+            });
+          }
+          break;
+        case ERole.EXECUTIVE:
+          break;
+        default:
+          break;
+      }
+    });
+
+    return removeDuplicatesFromObjectArrays(opPlanPermissions);
   }
 }

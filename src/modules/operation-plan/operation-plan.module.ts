@@ -9,6 +9,7 @@ import {
 import { DepartmentModule } from '@modules/department/department.module';
 import { OperationPlanRepository } from '@modules/operation-plan/operation-plan.repository';
 import { DivisionModule } from '@modules/division/division.module';
+import { UserModule } from '@modules/user/user.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { DivisionModule } from '@modules/division/division.module';
     ]),
     DepartmentModule,
     DivisionModule,
+    UserModule,
   ],
   providers: [OperationPlanRepository, OperationPlanService],
   controllers: [OperationPlanController],
