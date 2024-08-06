@@ -222,7 +222,10 @@ export class DepartmentService {
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
-      throw new HttpException(error?.response, error?.status || 500);
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
     }
   }
 }
