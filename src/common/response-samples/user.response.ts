@@ -5,7 +5,7 @@ import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { ICreateUserResponse } from '@modules/user/interfaces/create-user-response.interface';
 import { HttpStatus } from '@nestjs/common';
-import { divisionWithoutJoins } from '@common/response-samples/division.response';
+import { divisionWithDepartments } from '@common/response-samples/division.response';
 import { departmentBaseWithoutJoins } from '@common/response-samples/department.response';
 
 export const uploadUsersFromCSVResponse: {
@@ -167,7 +167,7 @@ export const userGetMeResponse: IBaseResponseSample = {
               entityType: EUserAssignment.DIVISION,
               createdAt: new Date(),
               updatedAt: new Date(),
-              division: divisionWithoutJoins,
+              division: divisionWithDepartments,
             },
             {
               id: 3,

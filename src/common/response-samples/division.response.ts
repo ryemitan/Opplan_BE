@@ -30,6 +30,11 @@ export const divisionWithoutJoins: IDivisionWithoutJoins = {
   updatedAt: new Date(),
 };
 
+export const divisionWithDepartments = {
+  ...divisionWithoutJoins,
+  departments: [departmentBaseWithoutJoins],
+};
+
 export const divisionBase: IDivisionBaseResponse = {
   ...divisionWithoutJoins,
   cluster: clusterWithoutJoins,
