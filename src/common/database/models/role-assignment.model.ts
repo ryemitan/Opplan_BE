@@ -7,6 +7,8 @@ import {
   Model,
   Table,
 } from 'sequelize-typescript';
+import { Division } from '@common/database/models/division.model';
+import { Department } from '@common/database/models/department.model';
 
 @Table({ tableName: 'role_assignment' })
 export class RoleAssignment extends Model {
@@ -22,4 +24,10 @@ export class RoleAssignment extends Model {
 
   @BelongsTo(() => UserRole, { foreignKey: 'roleId' })
   userRole: UserRole;
+
+  @BelongsTo(() => Division, { foreignKey: 'entityId', constraints: false })
+  division: Division;
+
+  @BelongsTo(() => Department, { foreignKey: 'entityId', constraints: false })
+  department: Department;
 }
