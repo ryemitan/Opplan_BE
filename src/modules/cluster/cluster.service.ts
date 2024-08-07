@@ -59,7 +59,7 @@ export class ClusterService {
       );
 
       await this.userService.addRolesAndAssignment(
-        [executive],
+        executive ? [executive] : [],
         ERole.EXECUTIVE,
         EUserAssignment.CLUSTER,
         cluster.id,
@@ -252,7 +252,10 @@ export class ClusterService {
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
-      throw new HttpException(error?.message, error?.status || 500);
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
     }
   }
 }
