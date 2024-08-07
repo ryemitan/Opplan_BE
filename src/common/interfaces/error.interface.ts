@@ -74,4 +74,8 @@ export interface IOperationPlanErrorVocabulary {
 export interface IOperationPlanReviewErrorVocabulary {
   OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND: ErrorDetail;
   ACTIVE_REVIEW_IS_OPENED: ErrorDetail;
+  CANNOT_FIND_REVIEW: ErrorDetail;
+  ONLY_PLATFORM_ADMIN_CAN_APPROVE: ErrorDetail;
+  ONLY_MANAGING_DIRECTOR_CAN_APPROVE: ErrorDetail;
+  ONLY_HEAD_OF_DEPARTMENT_CAN_APPROVE: ErrorDetail;
 }

@@ -6,12 +6,16 @@ import { unauthorizedExceptionResponse } from '@common/response-samples/auth.res
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import {
   activeReviewIsOpened,
-  createOperationPlanResponse,
+  baseOperationPlanResponse,
+  cannotFindReviewResponse,
+  onlyHeadOfDepartmentCanApproveResponse,
+  onlyManagingDirectorCanApproveResponse,
+  onlyPlatformAdminCanApproveResponse,
   operationalPlanNotFound,
 } from '@common/response-samples/operation-plan-review.response';
-import { CreateReviewRequestDto } from '@modules/operational-plan-review/dto/create-review-request.dto';
+import { OpReviewDto } from '@modules/operational-plan-review/dto/create-review-request.dto';
 import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
-import { Body, Controller, Post } from '@nestjs/common';
+import { Controller, Param, Post } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 
 @ApiTags('OperationalPlanReview')
@@ -21,23 +25,40 @@ export class OperationalPlanReviewController {
     protected readonly operationalPlanReviewService: OperationalPlanReviewService,
   ) {}
 
-  @Post()
+  @Post('/request/:documentId')
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  @ApiResponse(createOperationPlanResponse)
+  @ApiResponse(baseOperationPlanResponse)
   @ApiResponse(operationalPlanNotFound)
   @ApiResponse(activeReviewIsOpened)
   @CheckPermission(
     EPermissionAction.REQUEST_DOCUMENT_REVIEW,
     'OperationalPlanReview',
   )
-  async createRequest(
-    @Body() data: CreateReviewRequestDto,
-    @GetUser() user: User,
-  ) {
+  async createRequest(@Param() data: OpReviewDto, @GetUser() user: User) {
     return this.operationalPlanReviewService.createOpReviewRequest(
       data.documentId,
       user.id,
+    );
+  }
+
+  @Post('/approve/:documentId')
+  @CheckPermission(
+    EPermissionAction.CAN_APPROVE_DOCUMENT_REVIEW,
+    'OperationalPlanReview',
+  )
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(operationalPlanNotFound)
+  @ApiResponse(cannotFindReviewResponse)
+  @ApiResponse(baseOperationPlanResponse)
+  @ApiResponse(onlyPlatformAdminCanApproveResponse)
+  @ApiResponse(onlyManagingDirectorCanApproveResponse)
+  @ApiResponse(onlyHeadOfDepartmentCanApproveResponse)
+  async approve(@GetUser() user: User, @Param() data: OpReviewDto) {
+    return this.operationalPlanReviewService.approveOpReview(
+      data.documentId,
+      user,
     );
   }
 }

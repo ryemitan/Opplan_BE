@@ -1,7 +1,9 @@
 import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
+import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
+import { Attributes, Transaction, WhereOptions } from 'sequelize';
 
 @Injectable()
 export class OperationalPlanReviewRepository extends PostgresAbstractRepository<OperationalPlanReview> {
@@ -10,6 +12,24 @@ export class OperationalPlanReviewRepository extends PostgresAbstractRepository<
     private readonly operationalPlanReviewModel: typeof OperationalPlanReview,
   ) {
     super(operationalPlanReviewModel);
+  }
+
+  async findReview(data: {
+    include?: object[];
+    where?: WhereOptions<Attributes<OperationalPlanReview>>;
+    transaction?: Transaction;
+    throwError?: boolean;
+  }): Promise<OperationalPlanReview> {
+    return this.operationalPlanReviewModel.findOne({
+      transaction: data.transaction,
+      where: data.where ? data.where : {},
+      include: data.include ? data.include : [],
+      rejectOnEmpty: data.throwError
+        ? new BadRequestException(
+            OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_FIND_REVIEW,
+          )
+        : false,
+    });
   }
 
   async findByDocumentId(documentId: string): Promise<OperationalPlanReview> {
