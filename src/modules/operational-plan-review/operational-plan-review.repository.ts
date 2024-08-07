@@ -11,4 +11,12 @@ export class OperationalPlanReviewRepository extends PostgresAbstractRepository<
   ) {
     super(operationalPlanReviewModel);
   }
+
+  async findByDocumentId(documentId: string): Promise<OperationalPlanReview> {
+    return this.operationalPlanReviewModel.findOne({
+      where: {
+        documentId,
+      },
+    });
+  }
 }

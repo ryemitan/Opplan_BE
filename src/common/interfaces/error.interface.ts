@@ -68,6 +68,7 @@ export interface IJobTitleErrorVocabulary {
 export interface IOperationPlanErrorVocabulary {
   WRONG_OPERATION_PLAN_ENTITY_TYPE: ErrorDetail;
   OPERATION_PLAN_NOT_FOUND: ErrorDetail;
+  OPERATION_PLAN_ALREADY_EXISTS: ErrorDetail;
 }
 
 export interface IOperationPlanReviewErrorVocabulary {

@@ -8,7 +8,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
 import { departmentNotFoundResponse } from '@common/response-samples/department.response';
@@ -25,6 +25,7 @@ import { Department } from '@common/database/models/department.model';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
+import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -32,20 +33,15 @@ export class OperationPlanController {
   constructor(protected readonly operationPlanService: OperationPlanService) {}
 
   @Post()
+  @UseGuards(OktaAuthGuard)
+  @ApiBearerAuth()
   @ApiResponse(createOperationPlanResponse)
   @ApiResponse(departmentNotFoundResponse)
-  // @ApiConsumes('multipart/form-data')
-  @ApiBody({
-    description: 'Create OP plan',
-    type: ManipulateOperationPlanDto,
-  })
-  // @UseInterceptors(FileInterceptor('image'))
   async create(
-    @Body() createOperationPlanDto: ManipulateOperationPlanDto,
-    // @UploadedFile() file: Express.Multer.File,
+    @GetUser() user: User,
+    @Body() createOperationPlanDto: CreateOperationPlanDto,
   ) {
-    // const imageUrl = await this.imageUploadService.uploadImage(file); // TODO will be implemented in the next story
-    return this.operationPlanService.create(createOperationPlanDto);
+    return this.operationPlanService.create(createOperationPlanDto, user.id);
   }
 
   @Get(':id')
@@ -64,6 +60,8 @@ export class OperationPlanController {
   }
 
   @Put(':id')
+  @UseGuards(OktaAuthGuard)
+  @ApiBearerAuth()
   @ApiResponse(updateOperationPlanResponse)
   @ApiResponse(departmentNotFoundResponse)
   @ApiBody({
@@ -71,12 +69,14 @@ export class OperationPlanController {
     type: ManipulateOperationPlanDto,
   })
   async update(
+    @GetUser() user: User,
     @Param() idDto: IdDtoMongo,
     @Body() updateOperationPlanDto: ManipulateOperationPlanDto,
   ) {
     return this.operationPlanService.updateOpPlan(
       idDto.id,
       updateOperationPlanDto,
+      user.id,
     );
   }
 

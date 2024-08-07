@@ -17,11 +17,17 @@ export class OperationPlan extends Document {
   @Prop({ required: true })
   year: number;
 
-  @Prop({ required: true })
+  @Prop({ required: false })
   opPlanHTML: string;
+
+  @Prop({ required: true })
+  title: string;
 
   @Prop({ type: Map, of: SectionSchema, required: true })
   sections: Map<string, Section>;
+
+  @Prop({ required: true })
+  changedByUser: number;
 
   createdAt?: Date;
   updatedAt?: Date;
