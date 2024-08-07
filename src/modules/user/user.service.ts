@@ -89,15 +89,17 @@ export class UserService {
 
   async findAll(data: GetUserDto) {
     const { search } = data;
-    let where = {};
+    let where = { isActive: true };
 
     if (search) {
-      where = {
+      const searchObject = {
         [Op.or]: [
           { [Op.like]: literal(`LOWER("firstName") LIKE '%${search}%'`) },
           { [Op.like]: literal(`LOWER("lastName") LIKE '%${search}%'`) },
         ],
       };
+
+      where = { ...where, ...searchObject };
     }
 
     const result = await this.userRepository.findAndCountAll({
@@ -172,8 +174,8 @@ export class UserService {
     return this.userRepository.update({ ...data }, { where: { id } });
   }
 
-  async delete(id: number) {
-    return this.userRepository.delete({ where: { id } });
+  async deactivate(id: number) {
+    return this.userRepository.update({ isActive: false }, { where: { id } });
   }
 
   async findAllByEmails(emails: string[]): Promise<User[]> {
