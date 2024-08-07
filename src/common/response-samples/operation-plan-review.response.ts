@@ -62,3 +62,48 @@ export const cannotFindReviewResponse: IBaseResponseSample = {
     },
   },
 };
+
+export const onlyPlatformAdminCanApproveResponse: IBaseResponseSample = {
+  status: 400,
+  description: 'Active operational plan review is opened',
+  schema: {
+    example: {
+      error_code:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_PLATFORM_ADMIN_CAN_APPROVE
+          .error_code,
+      message:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_PLATFORM_ADMIN_CAN_APPROVE
+          .message,
+    },
+  },
+};
+
+export const onlyManagingDirectorCanApproveResponse: IBaseResponseSample = {
+  status: 400,
+  description: 'Active operational plan review is opened',
+  schema: {
+    example: {
+      error_code:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY
+          .ONLY_MANAGING_DIRECTOR_CAN_APPROVE.error_code,
+      message:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY
+          .ONLY_MANAGING_DIRECTOR_CAN_APPROVE.message,
+    },
+  },
+};
+
+export const onlyHeadOfDepartmentCanApproveResponse: IBaseResponseSample = {
+  status: 400,
+  description: 'Active operational plan review is opened',
+  schema: {
+    example: {
+      error_code:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY
+          .ONLY_HEAD_OF_DEPARTMENT_CAN_APPROVE.error_code,
+      message:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY
+          .ONLY_HEAD_OF_DEPARTMENT_CAN_APPROVE.message,
+    },
+  },
+};

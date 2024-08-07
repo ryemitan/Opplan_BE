@@ -23,8 +23,17 @@ export const defineAbility = (user: User) => {
   }
 
   // Operational plan review
+  if (
+    user.roles.some(
+      (el) =>
+        el.role === ERole.PLATFORM_ADMINISTRATOR ||
+        el.role === ERole.MANAGING_DIRECTOR ||
+        el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+    )
+  ) {
+    can(EPermissionAction.CAN_APPROVE_DOCUMENT_REVIEW, 'OperationalPlanReview');
+  }
   can(EPermissionAction.REQUEST_DOCUMENT_REVIEW, 'OperationalPlanReview');
-  can(EPermissionAction.CAN_APPROVE_DOCUMENT_REVIEW, 'OperationalPlanReview');
 
   return build();
 };

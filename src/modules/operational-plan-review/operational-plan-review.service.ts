@@ -5,6 +5,7 @@ import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabulari
 import { OperationPlanRepository } from '@modules/operation-plan/operation-plan.repository';
 import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
+import { ERole } from '@modules/user-role/enums/role.enum';
 import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
 import { Op } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
@@ -77,8 +78,15 @@ export class OperationalPlanReviewService {
       });
 
       if (review.isFinalReview) {
-        // Check user permission
-        // Update document status
+        const userHasAccess = user.roles.some(
+          (el) => el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        );
+
+        if (!userHasAccess) {
+          throw new BadRequestException(
+            OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_PLATFORM_ADMIN_CAN_APPROVE,
+          );
+        }
 
         await review.update(
           {
@@ -92,7 +100,25 @@ export class OperationalPlanReviewService {
       }
 
       if (review.entityType === EOperationPlanEntityType.DEPARTMENT) {
-        // check user permission
+        const userHasAccess = user.roles.some((el) => {
+          const fitRole =
+            el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT;
+          const fitAssignment = el.roleAssignments.some((assigment) => {
+            return (
+              assigment.entityId === review.entityId &&
+              assigment.entityType.toLowerCase() ===
+                review.entityType.toLowerCase()
+            );
+          });
+
+          return fitRole && fitAssignment;
+        });
+
+        if (!userHasAccess) {
+          throw new BadRequestException(
+            OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_HEAD_OF_DEPARTMENT_CAN_APPROVE,
+          );
+        }
 
         await review.update(
           {
@@ -134,7 +160,25 @@ export class OperationalPlanReviewService {
       }
 
       if (review.entityType === EOperationPlanEntityType.DIVISION) {
-        // check user permission
+        const userHasAccess = user.roles.some((el) => {
+          const fitRole = el.role === ERole.MANAGING_DIRECTOR;
+          const fitAssignment = el.roleAssignments.some((assigment) => {
+            return (
+              assigment.entityId === review.entityId &&
+              assigment.entityType.toLowerCase() ===
+                review.entityType.toLowerCase()
+            );
+          });
+
+          return fitRole && fitAssignment;
+        });
+
+        if (!userHasAccess) {
+          throw new BadRequestException(
+            OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_MANAGING_DIRECTOR_CAN_APPROVE,
+          );
+        }
+
         await review.update(
           {
             status: EOperationalPlanReviewStatus.APPROVED,
