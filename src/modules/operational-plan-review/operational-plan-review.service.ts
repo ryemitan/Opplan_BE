@@ -211,4 +211,8 @@ export class OperationalPlanReviewService {
       );
     }
   }
+
+  async getByOpPlanId(documentId: string) {
+    return this.operationalPlanReviewRepository.findByDocumentId(documentId);
+  }
 }

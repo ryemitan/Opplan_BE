@@ -20,7 +20,7 @@ export const divisionMapper = (divisions: Division[]): TDivisionResponse[] => {
         ...divisionRest,
         personalAssistant,
         officeManager,
-        managingDirector: {},
+        managingDirector: null,
       };
     }
 
@@ -46,7 +46,9 @@ export const divisionMapper = (divisions: Division[]): TDivisionResponse[] => {
       ...divisionRest,
       personalAssistant,
       officeManager,
-      managingDirector,
+      managingDirector: Object.keys(managingDirector).length
+        ? managingDirector
+        : null,
     };
   }) as TDivisionResponse[];
 };

@@ -31,4 +31,12 @@ export class OperationalPlanReviewRepository extends PostgresAbstractRepository<
         : false,
     });
   }
+
+  async findByDocumentId(documentId: string): Promise<OperationalPlanReview> {
+    return this.operationalPlanReviewModel.findOne({
+      where: {
+        documentId,
+      },
+    });
+  }
 }

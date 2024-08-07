@@ -10,4 +10,8 @@ export const OPERATION_PLAN_ERROR_VOCABULARY: IOperationPlanErrorVocabulary =
       error_code: 17,
       message: 'Operation plan not found',
     },
+    OPERATION_PLAN_ALREADY_EXISTS: {
+      error_code: 33,
+      message: 'Operation plan already exists',
+    },
   });
