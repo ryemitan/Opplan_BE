@@ -470,4 +470,8 @@ export class UserService {
         break;
     }
   }
+
+  async getUserWithNestedAssignments(userId: number): Promise<User[]> {
+    return this.userRepository.getUserWithAssignedRoles(userId);
+  }
 }

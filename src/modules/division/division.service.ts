@@ -61,7 +61,7 @@ export class DivisionService {
       );
 
       await this.userService.addRolesAndAssignment(
-        [managingDirectorId],
+        managingDirectorId ? [managingDirectorId] : [],
         ERole.MANAGING_DIRECTOR,
         EUserAssignment.DIVISION,
         division.id,
@@ -233,7 +233,10 @@ export class DivisionService {
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
-      throw new HttpException(error?.response, error?.status || 500);
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
     }
   }
 }

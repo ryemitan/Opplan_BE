@@ -24,7 +24,7 @@ export const departmentMapper = (
         ...departmentRest,
         personalAssistant,
         officeManager,
-        headOfDepartmentOrManagementUnit: {},
+        headOfDepartmentOrManagementUnit: null,
       };
     }
 
@@ -50,7 +50,11 @@ export const departmentMapper = (
       ...departmentRest,
       personalAssistant,
       officeManager,
-      headOfDepartmentOrManagementUnit,
+      headOfDepartmentOrManagementUnit: Object.keys(
+        headOfDepartmentOrManagementUnit,
+      ).length
+        ? headOfDepartmentOrManagementUnit
+        : null,
     };
   }) as TDepartmentResponse[];
 };
