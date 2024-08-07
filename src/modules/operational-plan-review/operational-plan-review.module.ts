@@ -15,5 +15,6 @@ import { SequelizeModule } from '@nestjs/sequelize';
   ],
   providers: [OperationalPlanReviewService, OperationalPlanReviewRepository],
   controllers: [OperationalPlanReviewController],
+  exports: [OperationalPlanReviewService],
 })
 export class OperationalPlanReviewModule {}

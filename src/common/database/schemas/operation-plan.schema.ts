@@ -26,6 +26,9 @@ export class OperationPlan extends Document {
   @Prop({ type: Map, of: SectionSchema, required: true })
   sections: Map<string, Section>;
 
+  @Prop({ required: true })
+  changedByUser: number;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

@@ -47,4 +47,8 @@ export class OperationalPlanReviewService {
       entityId: document.entityId,
     });
   }
+
+  async getByOpPlanId(documentId: string) {
+    return this.operationalPlanReviewRepository.findByDocumentId(documentId);
+  }
 }

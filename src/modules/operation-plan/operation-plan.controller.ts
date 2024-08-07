@@ -8,7 +8,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
 import { departmentNotFoundResponse } from '@common/response-samples/department.response';
@@ -33,10 +33,15 @@ export class OperationPlanController {
   constructor(protected readonly operationPlanService: OperationPlanService) {}
 
   @Post()
+  @UseGuards(OktaAuthGuard)
+  @ApiBearerAuth()
   @ApiResponse(createOperationPlanResponse)
   @ApiResponse(departmentNotFoundResponse)
-  async create(@Body() createOperationPlanDto: CreateOperationPlanDto) {
-    return this.operationPlanService.create(createOperationPlanDto);
+  async create(
+    @GetUser() user: User,
+    @Body() createOperationPlanDto: CreateOperationPlanDto,
+  ) {
+    return this.operationPlanService.create(createOperationPlanDto, user.id);
   }
 
   @Get(':id')
@@ -55,6 +60,8 @@ export class OperationPlanController {
   }
 
   @Put(':id')
+  @UseGuards(OktaAuthGuard)
+  @ApiBearerAuth()
   @ApiResponse(updateOperationPlanResponse)
   @ApiResponse(departmentNotFoundResponse)
   @ApiBody({
@@ -62,12 +69,14 @@ export class OperationPlanController {
     type: ManipulateOperationPlanDto,
   })
   async update(
+    @GetUser() user: User,
     @Param() idDto: IdDtoMongo,
     @Body() updateOperationPlanDto: ManipulateOperationPlanDto,
   ) {
     return this.operationPlanService.updateOpPlan(
       idDto.id,
       updateOperationPlanDto,
+      user.id,
     );
   }
 
