@@ -5,6 +5,8 @@ import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { ICreateUserResponse } from '@modules/user/interfaces/create-user-response.interface';
 import { HttpStatus } from '@nestjs/common';
+import { divisionWithoutJoins } from '@common/response-samples/division.response';
+import { departmentBaseWithoutJoins } from '@common/response-samples/department.response';
 
 export const uploadUsersFromCSVResponse: {
   status: number;
@@ -157,6 +159,24 @@ export const userGetMeResponse: IBaseResponseSample = {
               entityType: EUserAssignment.CLUSTER,
               createdAt: new Date(),
               updatedAt: new Date(),
+            },
+            {
+              id: 2,
+              roleId: 2,
+              entityId: 3,
+              entityType: EUserAssignment.DIVISION,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+              division: divisionWithoutJoins,
+            },
+            {
+              id: 3,
+              roleId: 3,
+              entityId: 4,
+              entityType: EUserAssignment.DEPARTMENT,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+              department: departmentBaseWithoutJoins,
             },
           ],
         },

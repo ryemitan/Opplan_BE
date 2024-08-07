@@ -3,6 +3,12 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Op } from 'sequelize';
+import { UserRole } from '@common/database/models/user-role.model';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { Division } from '@common/database/models/division.model';
+import { Sequelize } from 'sequelize-typescript';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { Department } from '@common/database/models/department.model';
 
 @Injectable()
 export class UserRepository extends PostgresAbstractRepository<User> {
@@ -40,6 +46,43 @@ export class UserRepository extends PostgresAbstractRepository<User> {
   async findOneByEmployeeId(employeeId: string) {
     return this.userModel.findOne({
       where: { employeeId },
+    });
+  }
+
+  async getUserWithAssignedRoles(id: number) {
+    return this.userModel.findAll({
+      where: { id },
+      include: [
+        {
+          model: UserRole,
+          as: 'roles',
+          include: [
+            {
+              model: RoleAssignment,
+              as: 'roleAssignments',
+              required: true,
+              include: [
+                {
+                  model: Division,
+                  as: 'division',
+                  required: false,
+                  where: Sequelize.literal(
+                    `"roles->roleAssignments"."entityType" = '${EUserAssignment.DIVISION}'`,
+                  ),
+                },
+                {
+                  model: Department,
+                  as: 'department',
+                  required: false,
+                  where: Sequelize.literal(
+                    `"roles->roleAssignments"."entityType" = '${EUserAssignment.DEPARTMENT}'`,
+                  ),
+                },
+              ],
+            },
+          ],
+        },
+      ],
     });
   }
 }

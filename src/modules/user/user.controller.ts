@@ -70,7 +70,7 @@ export class UserController {
   @ApiResponse(userGetMeResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   async getMe(@GetUser() user: User) {
-    return user;
+    return this.usersService.getUserWithNestedAssignments(user.id);
   }
 
   @Get()
