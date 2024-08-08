@@ -38,3 +38,8 @@ export interface IChangeClusterRoleAssignment {
   specialAssistant?: number[];
   officeManager?: number[];
 }
+
+export interface IClusterByShortName {
+  id: number;
+  shortName: string;
+}

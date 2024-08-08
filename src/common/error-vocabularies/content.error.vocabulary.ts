@@ -18,4 +18,12 @@ export const CONTENT_ERROR_VOCABULARY: IContentErrorVocabulary = Object.freeze({
     error_code: 7,
     message: 'Duplicate email address in users csv',
   },
+  DUPLICATE_EMPLOYEE_ID_IN_USERS_CSV: {
+    error_code: 38,
+    message: 'Duplicate employee id in users csv',
+  },
+  NO_FILE_PROVIDED: {
+    error_code: 43,
+    message: 'No file provided',
+  },
 });

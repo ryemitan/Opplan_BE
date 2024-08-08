@@ -11,19 +11,19 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY: IOperationPlanReviewErrorVo
       message: 'Active review is opened',
     },
     CANNOT_FIND_REVIEW: {
-      error_code: 33,
+      error_code: 34,
       message: 'Cannot find a review',
     },
     ONLY_PLATFORM_ADMIN_CAN_APPROVE: {
-      error_code: 34,
+      error_code: 35,
       message: 'Only platform administrator can approve review',
     },
     ONLY_HEAD_OF_DEPARTMENT_CAN_APPROVE: {
-      error_code: 35,
+      error_code: 36,
       message: 'Only head of department can approve review',
     },
     ONLY_MANAGING_DIRECTOR_CAN_APPROVE: {
-      error_code: 36,
+      error_code: 37,
       message: 'Only managing director can approve review',
     },
     ONLY_PLATFORM_ADMIN_CAN_REJECT: {
