@@ -1,7 +1,9 @@
 import { JobTitle } from '@common/database/models/job-title.model';
 import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
 import { UserRole } from '@common/database/models/user-role.model';
+import { FindOptions } from 'sequelize';
 import {
+  BeforeFind,
   BelongsTo,
   Column,
   ForeignKey,
@@ -21,6 +23,9 @@ export class User extends Model {
   @Column({ allowNull: false, unique: true })
   email: string;
 
+  @Column({ allowNull: false, defaultValue: true })
+  isActive: boolean;
+
   @Column({ allowNull: false, unique: true })
   employeeId: string;
 
@@ -36,4 +41,12 @@ export class User extends Model {
 
   @HasMany(() => OperationalPlanReview, 'requesterId')
   requestedReviews: OperationalPlanReview[];
+
+  @BeforeFind
+  static addIsActiveTrue(options: FindOptions) {
+    options.where = {
+      ...options.where,
+      isActive: true,
+    };
+  }
 }

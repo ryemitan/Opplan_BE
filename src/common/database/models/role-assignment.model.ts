@@ -1,3 +1,4 @@
+import { Cluster } from '@common/database/models/cluster.model';
 import { UserRole } from '@common/database/models/user-role.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import {
@@ -22,6 +23,9 @@ export class RoleAssignment extends Model {
   @Column({ allowNull: false })
   entityType: EUserAssignment;
 
+  @Column({ allowNull: false, defaultValue: false })
+  isMainAssignment: boolean;
+
   @BelongsTo(() => UserRole, { foreignKey: 'roleId' })
   userRole: UserRole;
 
@@ -30,4 +34,7 @@ export class RoleAssignment extends Model {
 
   @BelongsTo(() => Department, { foreignKey: 'entityId', constraints: false })
   department: Department;
+
+  @BelongsTo(() => Cluster, { foreignKey: 'entityId', constraints: false })
+  cluster: Cluster;
 }

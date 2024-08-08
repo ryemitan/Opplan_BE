@@ -98,8 +98,8 @@ export class UserController {
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
-  async delete(@Param() query: IdDtoPG) {
-    return this.usersService.delete(query.id);
+  async deactivate(@Param() query: IdDtoPG) {
+    return this.usersService.deactivate(query.id);
   }
 
   @ApiOperation({ summary: 'Add users from CSV file' })

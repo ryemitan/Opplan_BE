@@ -83,7 +83,7 @@ export const getUsersResponse: IBaseResponseSample = {
   schema: {
     example: {
       count: 1,
-      rows: [userBaseResponse],
+      rows: [{ designation: 'ceo-mac', ...userBaseResponse }],
     },
   },
 };
@@ -129,6 +129,9 @@ export const updateUserResponse: IBaseResponseSample = {
 export const deleteUserResponse: IBaseResponseSample = {
   status: 201,
   description: 'Delete user',
+  schema: {
+    example: userBaseWithoutJoins,
+  },
 };
 
 export const userGetMeResponse: IBaseResponseSample = {

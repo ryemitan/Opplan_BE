@@ -1,3 +1,8 @@
+import { Cluster } from '@common/database/models/cluster.model';
+import { Department } from '@common/database/models/department.model';
+import { Division } from '@common/database/models/division.model';
+import { JobTitle } from '@common/database/models/job-title.model';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
@@ -84,18 +89,20 @@ export class UserService {
 
   async findAll(data: GetUserDto) {
     const { search } = data;
-    let where = {};
+    let where = { isActive: true };
 
     if (search) {
-      where = {
+      const searchObject = {
         [Op.or]: [
           { [Op.like]: literal(`LOWER("firstName") LIKE '%${search}%'`) },
           { [Op.like]: literal(`LOWER("lastName") LIKE '%${search}%'`) },
         ],
       };
+
+      where = { ...where, ...searchObject };
     }
 
-    return this.userRepository.findAndCountAll({
+    const result = await this.userRepository.findAndCountAll({
       where,
       page: data.page,
       limit: data.limit,
@@ -105,9 +112,40 @@ export class UserService {
           model: UserRole,
           as: 'roles',
           required: true,
+          include: {
+            model: RoleAssignment,
+            required: true,
+            include: [Department, Division, Cluster],
+          },
+        },
+        {
+          model: JobTitle,
+          as: 'jobTitle',
+          required: true,
         },
       ],
     });
+
+    return {
+      count: result.count,
+      rows: result.rows.map((user) => {
+        const userObject = user.toJSON() as User;
+        const roles = user.roles.map((role) => {
+          const roleObject = role.toJSON() as UserRole;
+          const { roleAssignments, ...rest } = roleObject;
+          return rest;
+        });
+
+        delete userObject.roles;
+        delete userObject.jobTitle;
+
+        return {
+          ...userObject,
+          designation: this.getDesignationField(user),
+          roles,
+        };
+      }),
+    };
   }
 
   async update(id: number, data: UpdateUserDto) {
@@ -136,8 +174,8 @@ export class UserService {
     return this.userRepository.update({ ...data }, { where: { id } });
   }
 
-  async delete(id: number) {
-    return this.userRepository.delete({ where: { id } });
+  async deactivate(id: number) {
+    return this.userRepository.update({ isActive: false }, { where: { id } });
   }
 
   async findAllByEmails(emails: string[]): Promise<User[]> {
@@ -473,5 +511,25 @@ export class UserService {
 
   async getUserWithNestedAssignments(userId: number): Promise<User[]> {
     return this.userRepository.getUserWithAssignedRoles(userId);
+  }
+
+  private getDesignationField(user: User) {
+    let mainAssigment: RoleAssignment;
+    user.roles.forEach((role) => {
+      role.roleAssignments.forEach((roleAssignment) => {
+        if (roleAssignment.isMainAssignment) {
+          mainAssigment = roleAssignment;
+        }
+      });
+    });
+
+    switch (mainAssigment.entityType) {
+      case EUserAssignment.CLUSTER:
+        return `${user.jobTitle.shortName}-${mainAssigment.cluster.shortName}`;
+      case EUserAssignment.DIVISION:
+        return `${user.jobTitle.shortName}-${mainAssigment.division.shortName}`;
+      case EUserAssignment.DEPARTMENT:
+        return `${user.jobTitle.shortName}-${mainAssigment.department.shortName}`;
+    }
   }
 }
