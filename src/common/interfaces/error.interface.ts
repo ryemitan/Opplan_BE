@@ -37,6 +37,10 @@ export interface IActivityErrorVocabulary {
   ACTIVITY_NOT_FOUND: ErrorDetail;
 }
 
+export interface IUnitErrorVocabulary {
+  UNIT_NOT_FOUND: ErrorDetail;
+}
+
 export interface IUserErrorVocabulary {
   USER_NOT_FOUND: ErrorDetail;
   EMAIL_ALREADY_EXISTS: ErrorDetail;

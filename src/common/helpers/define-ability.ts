@@ -22,6 +22,11 @@ export const defineAbility = (user: User) => {
     can(EPermissionAction.MANIPULATE_JOB_TILE, 'JobTitle');
   }
 
+  // Unit
+  if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+    can(EPermissionAction.MANIPULATE_UNIT, 'Unit');
+  }
+
   // Operational plan review
   if (
     user.roles.some(

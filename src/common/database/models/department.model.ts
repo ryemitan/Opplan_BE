@@ -13,6 +13,7 @@ import {
 import { Cluster } from '@common/database/models/cluster.model';
 import { EDepartmentType } from '@common/enums/department';
 import { Division } from '@common/database/models/division.model';
+import { Unit } from '@common/database/models/unit.model';
 
 @Table({ tableName: 'department' })
 export class Department extends Model {
@@ -59,4 +60,7 @@ export class Department extends Model {
     },
   })
   roleAssignments: RoleAssignment[];
+
+  @HasMany(() => Unit)
+  units: Unit[];
 }

@@ -12,6 +12,7 @@ import {
 } from 'sequelize-typescript';
 import { Cluster } from '@common/database/models/cluster.model';
 import { Department } from '@common/database/models/department.model';
+import { Unit } from '@common/database/models/unit.model';
 
 @Table({ tableName: 'division' })
 export class Division extends Model {
@@ -51,4 +52,7 @@ export class Division extends Model {
     },
   })
   operationalPlanReviews: OperationalPlanReview[];
+
+  @HasMany(() => Unit)
+  units: Unit[];
 }

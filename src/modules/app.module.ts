@@ -20,6 +20,7 @@ import { ENodeEnv } from '@common/enums/node-env.enum';
 import { VersionModule } from '@modules/version/version.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
 import { ActivityModule } from './activity/activity.module';
+import { UnitModule } from './unit/unit.module';
 
 @Module({
   imports: [
@@ -79,6 +80,7 @@ import { ActivityModule } from './activity/activity.module';
     ActivityModule,
     OperationalPlanReviewModule,
     RoleAssignmentModule,
+    UnitModule,
   ],
 })
 export class AppModule {}

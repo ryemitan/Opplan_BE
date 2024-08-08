@@ -9,6 +9,7 @@ import { Department } from '@common/database/models/department.model';
 import { Activity } from '@common/database/models/activity.model';
 import { ActivityToDepartment } from '@common/database/models/activities-to-departments.model';
 import { ActivityToDivision } from '@common/database/models/activities-to-divisions.model';
+import { Unit } from '@common/database/models/unit.model';
 
 export const databaseModels = [
   User,
@@ -22,4 +23,5 @@ export const databaseModels = [
   ActivityToDepartment,
   ActivityToDivision,
   OperationalPlanReview,
+  Unit,
 ];
