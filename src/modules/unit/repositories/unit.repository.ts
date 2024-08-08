@@ -1,0 +1,119 @@
+import { Injectable } from '@nestjs/common';
+import { Unit } from '@common/database/models/unit.model';
+import { InjectModel } from '@nestjs/sequelize';
+import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
+import { Division } from '@common/database/models/division.model';
+import { Department } from '@common/database/models/department.model';
+import { User } from '@common/database/models/user.model';
+import { ICreateDbUnitInput } from '@modules/unit/interfaces/create-db-unit-input.interface';
+import { IUpdateDbUnitInput } from '@modules/unit/interfaces/update-db-unit-input.interface';
+import { PaginationDto } from '@common/validation/common.dto';
+import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
+
+@Injectable()
+export class UnitRepository {
+  constructor(
+    @InjectModel(Unit)
+    private unitModel: typeof Unit,
+  ) {}
+
+  async create(dto: ICreateDbUnitInput): Promise<void> {
+    await this.unitModel.create(dto);
+  }
+
+  async update(id: number, dto: IUpdateDbUnitInput): Promise<void> {
+    await this.unitModel.update(dto, { where: { id } });
+  }
+
+  async findMany(
+    pagination: PaginationDto,
+  ): Promise<IPaginationOutput<IDbUnit>> {
+    const { page, limit } = pagination;
+
+    return (await this.unitModel.findAndCountAll({
+      attributes: [
+        'id',
+        'shortName',
+        'fullName',
+        'createdAt',
+        'updatedAt',
+      ] satisfies (keyof Unit)[],
+      include: [
+        {
+          model: Division,
+          as: 'division',
+          required: false,
+          attributes: [
+            'id',
+            'shortName',
+            'fullName',
+          ] satisfies (keyof Division)[],
+        },
+        {
+          model: Department,
+          as: 'department',
+          required: false,
+          attributes: [
+            'id',
+            'shortName',
+            'fullName',
+          ] satisfies (keyof Department)[],
+        },
+        {
+          model: User,
+          as: 'headOfUnit',
+          required: false,
+          attributes: ['id', 'firstName', 'lastName'] satisfies (keyof User)[],
+        },
+      ],
+      offset: (page - 1) * limit,
+      limit,
+      order: [['createdAt', 'DESC']],
+    })) as IPaginationOutput<IDbUnit>;
+  }
+
+  async findOne(id: number): Promise<IDbUnit | null> {
+    return (await this.unitModel.findOne({
+      attributes: [
+        'id',
+        'shortName',
+        'fullName',
+        'createdAt',
+        'updatedAt',
+      ] satisfies (keyof Unit)[],
+      include: [
+        {
+          model: Division,
+          as: 'division',
+          required: false,
+          attributes: [
+            'id',
+            'shortName',
+            'fullName',
+          ] satisfies (keyof Division)[],
+        },
+        {
+          model: Department,
+          as: 'department',
+          required: false,
+          attributes: [
+            'id',
+            'shortName',
+            'fullName',
+          ] satisfies (keyof Department)[],
+        },
+        {
+          model: User,
+          as: 'headOfUnit',
+          required: false,
+          attributes: ['id', 'firstName', 'lastName'] satisfies (keyof User)[],
+        },
+      ],
+      where: { id },
+    })) as IDbUnit | null;
+  }
+
+  async delete(id: number): Promise<void> {
+    await this.unitModel.destroy({ where: { id } });
+  }
+}

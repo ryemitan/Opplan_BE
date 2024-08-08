@@ -1,0 +1,89 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Param,
+  Delete,
+  NotFoundException,
+  Query,
+  Put,
+} from '@nestjs/common';
+import { UnitService } from './unit.service';
+import { CreateUnitDto } from './dto/create-unit.dto';
+import { ApiTags } from '@nestjs/swagger';
+import { ApiHttpExceptionRes } from '@common/open-api/decorators/api-http-exception-response.decorator';
+import { UnitEntity } from '@modules/unit/entities/unit.entity';
+import { IdDtoPG, PaginationDto } from '@common/validation/common.dto';
+import { ApiPagePaginatedRes } from '@common/open-api/decorators/api-page-pagineted-res.decorator';
+import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
+import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
+import { UpdateUnitDto } from '@modules/unit/dto/update-unit.dto';
+import { UNIT_ERROR_VOCABULARY } from '@common/error-vocabularies/unit.error.vocabulary';
+import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
+import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
+import { CheckPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
+
+@ApiTags('Unit')
+@Controller('unit')
+export class UnitController {
+  constructor(private readonly unitService: UnitService) {}
+
+  @Post()
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    USER_ERROR_VOCABULARY.USER_NOT_FOUND.message,
+    DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND.message,
+    DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_NOT_FOUND.message,
+  )
+  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, 'Unit')
+  public async create(@Body() body: CreateUnitDto): Promise<void> {
+    await this.unitService.create(body);
+  }
+
+  @Get(':id')
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    UNIT_ERROR_VOCABULARY.UNIT_NOT_FOUND.message,
+  )
+  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, 'Unit')
+  public async findOne(@Param() idDto: IdDtoPG): Promise<UnitEntity> {
+    return await this.unitService.findOne(idDto.id);
+  }
+
+  @Put(':id')
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    UNIT_ERROR_VOCABULARY.UNIT_NOT_FOUND.message,
+    USER_ERROR_VOCABULARY.USER_NOT_FOUND.message,
+    DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND.message,
+    DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_NOT_FOUND.message,
+  )
+  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, 'Unit')
+  public async update(
+    @Param() idDto: IdDtoPG,
+    @Body() body: UpdateUnitDto,
+  ): Promise<void> {
+    await this.unitService.update(idDto.id, body);
+  }
+
+  @Get()
+  @ApiPagePaginatedRes(UnitEntity)
+  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, 'Unit')
+  public async findMany(
+    @Query() pagination: PaginationDto,
+  ): Promise<PaginationOutputEntity<UnitEntity>> {
+    return await this.unitService.findMany(pagination);
+  }
+
+  @Delete(':id')
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    UNIT_ERROR_VOCABULARY.UNIT_NOT_FOUND.message,
+  )
+  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, 'Unit')
+  public async delete(@Param() idDto: IdDtoPG): Promise<void> {
+    return await this.unitService.delete(idDto.id);
+  }
+}

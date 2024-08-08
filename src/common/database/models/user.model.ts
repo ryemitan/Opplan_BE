@@ -11,6 +11,7 @@ import {
   Model,
   Table,
 } from 'sequelize-typescript';
+import { Unit } from '@common/database/models/unit.model';
 
 @Table({ tableName: 'user' })
 export class User extends Model {
@@ -41,6 +42,9 @@ export class User extends Model {
 
   @HasMany(() => OperationalPlanReview, 'requesterId')
   requestedReviews: OperationalPlanReview[];
+
+  @HasMany(() => Unit)
+  headedUnits: Unit[];
 
   @BeforeFind
   static addIsActiveTrue(options: FindOptions) {
