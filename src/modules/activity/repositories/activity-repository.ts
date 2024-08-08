@@ -152,7 +152,11 @@ export class ActivityRepository {
           model: Department,
           as: 'responsibleDepartments',
           required: false,
-          attributes: ['id', 'shortName'] satisfies (keyof Department)[],
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Department)[],
           through: {
             attributes: [],
           },
@@ -161,7 +165,11 @@ export class ActivityRepository {
           model: Division,
           as: 'responsibleDivisions',
           required: false,
-          attributes: ['id', 'shortName'] satisfies (keyof Division)[],
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Division)[],
           through: {
             attributes: [],
           },
@@ -204,7 +212,11 @@ export class ActivityRepository {
           model: Department,
           as: 'responsibleDepartments',
           required: false,
-          attributes: ['id', 'shortName'] satisfies (keyof Department)[],
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Department)[],
           through: {
             attributes: [],
           },
@@ -213,7 +225,11 @@ export class ActivityRepository {
           model: Division,
           as: 'responsibleDivisions',
           required: false,
-          attributes: ['id', 'shortName'] satisfies (keyof Division)[],
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Division)[],
           through: {
             attributes: [],
           },

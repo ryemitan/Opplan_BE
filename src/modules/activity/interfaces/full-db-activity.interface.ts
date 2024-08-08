@@ -14,9 +14,11 @@ export interface IFullDbActivity {
 export interface IActivityDepartment {
   id: number;
   shortName: string;
+  hasAnOpPlan: boolean;
 }
 
 export interface IActivityDivision {
   id: number;
   shortName: string;
+  hasAnOpPlan: boolean;
 }
