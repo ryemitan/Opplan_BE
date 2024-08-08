@@ -61,4 +61,21 @@ export class OperationalPlanReviewController {
       user,
     );
   }
+
+  @Post('/reject/:documentId')
+  @CheckPermission(
+    EPermissionAction.CAN_REJECT_DOCUMENT_REVIEW,
+    'OperationalPlanReview',
+  )
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(operationalPlanNotFound)
+  @ApiResponse(cannotFindReviewResponse)
+  @ApiResponse(baseOperationPlanResponse)
+  async reject(@GetUser() user: User, @Param() data: OpReviewDto) {
+    return this.operationalPlanReviewService.rejectOpReview(
+      data.documentId,
+      user,
+    );
+  }
 }

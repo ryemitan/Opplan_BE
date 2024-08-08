@@ -37,6 +37,7 @@ export const defineAbility = (user: User) => {
     )
   ) {
     can(EPermissionAction.CAN_APPROVE_DOCUMENT_REVIEW, 'OperationalPlanReview');
+    can(EPermissionAction.CAN_REJECT_DOCUMENT_REVIEW, 'OperationalPlanReview');
   }
   can(EPermissionAction.REQUEST_DOCUMENT_REVIEW, 'OperationalPlanReview');
 
