@@ -1,7 +1,9 @@
 import { Department } from '@common/database/models/department.model';
 import { User } from '@common/database/models/user.model';
+import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
+import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { OperationPlanRepository } from '@modules/operation-plan/operation-plan.repository';
 import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
@@ -45,6 +47,18 @@ export class OperationalPlanReviewService {
       throw new BadRequestException(
         OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ACTIVE_REVIEW_IS_OPENED,
       );
+    }
+
+    if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
+      await this.operationPlanRepository.update(document._id, {
+        status: EOperationPlanStatus.DEPARTMENT_REVIEW,
+      } as unknown as OperationPlan);
+    }
+
+    if (document.entityType === EOperationPlanEntityType.DIVISION) {
+      await this.operationPlanRepository.update(document._id, {
+        status: EOperationPlanStatus.DIVISION_REVIEW,
+      } as unknown as OperationPlan);
     }
 
     return this.operationalPlanReviewRepository.create({
@@ -94,6 +108,11 @@ export class OperationalPlanReviewService {
           },
           { transaction },
         );
+
+        await this.operationPlanRepository.update(document._id, {
+          status: EOperationPlanStatus.APPROVED,
+        } as unknown as OperationPlan);
+
         await transaction.commit();
 
         return review;
@@ -140,6 +159,10 @@ export class OperationalPlanReviewService {
             transaction,
           );
 
+          await this.operationPlanRepository.update(document._id, {
+            status: EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
+          } as unknown as OperationPlan);
+
           await transaction.commit();
           return result;
         }
@@ -154,6 +177,10 @@ export class OperationalPlanReviewService {
           },
           transaction,
         );
+
+        await this.operationPlanRepository.update(document._id, {
+          status: EOperationPlanStatus.DIVISION_REVIEW,
+        } as unknown as OperationPlan);
 
         await transaction.commit();
         return result;
@@ -197,6 +224,10 @@ export class OperationalPlanReviewService {
           },
           transaction,
         );
+
+        await this.operationPlanRepository.update(document._id, {
+          status: EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
+        } as unknown as OperationPlan);
 
         await transaction.commit();
         return result;

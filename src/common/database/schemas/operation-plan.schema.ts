@@ -1,3 +1,4 @@
+import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { Document } from 'mongoose';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
@@ -22,6 +23,9 @@ export class OperationPlan extends Document {
 
   @Prop({ required: true })
   title: string;
+
+  @Prop({ required: true })
+  status: EOperationPlanStatus;
 
   @Prop({ type: Map, of: SectionSchema, required: true })
   sections: Map<string, Section>;
