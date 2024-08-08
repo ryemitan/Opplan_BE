@@ -263,7 +263,7 @@ export class OperationalPlanReviewService {
 
       if (!userHasAccess) {
         throw new BadRequestException(
-          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_PLATFORM_ADMIN_CAN_APPROVE,
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_PLATFORM_ADMIN_CAN_REJECT,
         );
       }
     } else if (review.entityType === EOperationPlanEntityType.DIVISION) {
@@ -282,7 +282,7 @@ export class OperationalPlanReviewService {
 
       if (!userHasAccess) {
         throw new BadRequestException(
-          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_MANAGING_DIRECTOR_CAN_APPROVE,
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_MANAGING_DIRECTOR_CAN_REJECT,
         );
       }
     } else if (review.entityType === EOperationPlanEntityType.DEPARTMENT) {
@@ -301,7 +301,7 @@ export class OperationalPlanReviewService {
 
       if (!userHasAccess) {
         throw new BadRequestException(
-          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_HEAD_OF_DEPARTMENT_CAN_APPROVE,
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_HEAD_OF_DEPARTMENT_CAN_REJECT,
         );
       }
     }
