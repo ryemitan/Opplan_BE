@@ -21,6 +21,7 @@ export const CLUSTER_RELATIONS = [
             model: User,
             as: 'user',
             required: false,
+            where: { isActive: true },
           },
         ],
       },

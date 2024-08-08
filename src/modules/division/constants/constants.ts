@@ -21,6 +21,7 @@ export const DIVISION_RELATIONS = [
             model: User,
             as: 'user',
             required: false,
+            where: { isActive: true },
           },
         ],
       },

@@ -109,6 +109,9 @@ export class UserRoleService {
       ),
     );
 
+    const standardUserRole = createdRoles.find(
+      (el) => el.role === ERole.STANDARD_USER,
+    );
     const roleAssignmentToCreate = allUserRolesFromData
       .filter(
         (userRole) =>
@@ -120,6 +123,7 @@ export class UserRoleService {
         roleId: userRole.id,
         entityType: assignment,
         entityId: assignmentId,
+        isMainAssignment: userRole.id === standardUserRole.id,
       }));
 
     if (roleAssignmentToCreate.length > 0) {
