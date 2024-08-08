@@ -1,3 +1,4 @@
+import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import {
   BadRequestException,
   forwardRef,
@@ -141,6 +142,7 @@ export class OperationPlanService {
       entityType,
       entityId,
       year: nextYear,
+      status: EOperationPlanStatus.DRAFT,
       changedByUser,
       ...opPlanPreFieldData,
     });
