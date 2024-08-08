@@ -65,7 +65,7 @@ export const cannotFindReviewResponse: IBaseResponseSample = {
 
 export const onlyPlatformAdminCanApproveResponse: IBaseResponseSample = {
   status: 400,
-  description: 'Active operational plan review is opened',
+  description: 'Only platform admin can approve',
   schema: {
     example: {
       error_code:
@@ -80,7 +80,7 @@ export const onlyPlatformAdminCanApproveResponse: IBaseResponseSample = {
 
 export const onlyManagingDirectorCanApproveResponse: IBaseResponseSample = {
   status: 400,
-  description: 'Active operational plan review is opened',
+  description: 'Only managing director can approve',
   schema: {
     example: {
       error_code:
@@ -95,7 +95,7 @@ export const onlyManagingDirectorCanApproveResponse: IBaseResponseSample = {
 
 export const onlyHeadOfDepartmentCanApproveResponse: IBaseResponseSample = {
   status: 400,
-  description: 'Active operational plan review is opened',
+  description: 'Only head of department can approve',
   schema: {
     example: {
       error_code:
@@ -104,6 +104,51 @@ export const onlyHeadOfDepartmentCanApproveResponse: IBaseResponseSample = {
       message:
         OPERATION_PLAN_REVIEW_ERROR_VOCABULARY
           .ONLY_HEAD_OF_DEPARTMENT_CAN_APPROVE.message,
+    },
+  },
+};
+
+export const onlyPlatformAdminCanRejectResponse: IBaseResponseSample = {
+  status: 400,
+  description: 'Only platform admin can reject',
+  schema: {
+    example: {
+      error_code:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_PLATFORM_ADMIN_CAN_REJECT
+          .error_code,
+      message:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_PLATFORM_ADMIN_CAN_REJECT
+          .message,
+    },
+  },
+};
+
+export const onlyManagingDirectorCanRejectResponse: IBaseResponseSample = {
+  status: 400,
+  description: 'Only managing director can reject',
+  schema: {
+    example: {
+      error_code:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_MANAGING_DIRECTOR_CAN_REJECT
+          .error_code,
+      message:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_MANAGING_DIRECTOR_CAN_REJECT
+          .message,
+    },
+  },
+};
+
+export const onlyHeadOfDepartmentCanRejectResponse: IBaseResponseSample = {
+  status: 400,
+  description: 'Only head of department can reject',
+  schema: {
+    example: {
+      error_code:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY
+          .ONLY_HEAD_OF_DEPARTMENT_CAN_REJECT.error_code,
+      message:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY
+          .ONLY_HEAD_OF_DEPARTMENT_CAN_REJECT.message,
     },
   },
 };

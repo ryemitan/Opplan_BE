@@ -9,8 +9,11 @@ import {
   baseOperationPlanResponse,
   cannotFindReviewResponse,
   onlyHeadOfDepartmentCanApproveResponse,
+  onlyHeadOfDepartmentCanRejectResponse,
   onlyManagingDirectorCanApproveResponse,
+  onlyManagingDirectorCanRejectResponse,
   onlyPlatformAdminCanApproveResponse,
+  onlyPlatformAdminCanRejectResponse,
   operationalPlanNotFound,
 } from '@common/response-samples/operation-plan-review.response';
 import { OpReviewDto } from '@modules/operational-plan-review/dto/create-review-request.dto';
@@ -57,6 +60,26 @@ export class OperationalPlanReviewController {
   @ApiResponse(onlyHeadOfDepartmentCanApproveResponse)
   async approve(@GetUser() user: User, @Param() data: OpReviewDto) {
     return this.operationalPlanReviewService.approveOpReview(
+      data.documentId,
+      user,
+    );
+  }
+
+  @Post('/reject/:documentId')
+  @CheckPermission(
+    EPermissionAction.CAN_REJECT_DOCUMENT_REVIEW,
+    'OperationalPlanReview',
+  )
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(operationalPlanNotFound)
+  @ApiResponse(cannotFindReviewResponse)
+  @ApiResponse(baseOperationPlanResponse)
+  @ApiResponse(onlyPlatformAdminCanRejectResponse)
+  @ApiResponse(onlyManagingDirectorCanRejectResponse)
+  @ApiResponse(onlyHeadOfDepartmentCanRejectResponse)
+  async reject(@GetUser() user: User, @Param() data: OpReviewDto) {
+    return this.operationalPlanReviewService.rejectOpReview(
       data.documentId,
       user,
     );

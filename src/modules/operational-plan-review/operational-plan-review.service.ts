@@ -20,11 +20,7 @@ export class OperationalPlanReviewService {
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
   ) {}
 
-  async createOpReviewRequest(
-    documentId: string,
-    requesterId: number,
-    linkedReviewId: number = null,
-  ) {
+  async createOpReviewRequest(documentId: string, requesterId: number) {
     const document = await this.operationPlanRepository.findOne(documentId);
     if (!document) {
       throw new BadRequestException(
@@ -64,7 +60,6 @@ export class OperationalPlanReviewService {
     return this.operationalPlanReviewRepository.create({
       documentId,
       requesterId,
-      linkedReviewId,
       entityType: document.entityType,
       entityId: document.entityId,
     });
@@ -233,6 +228,128 @@ export class OperationalPlanReviewService {
         return result;
       }
 
+      return review;
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response || error?.message,
+        error?.status || 500,
+      );
+    }
+  }
+
+  async rejectOpReview(documentId: string, user: User) {
+    const document = await this.operationPlanRepository.findOne(documentId);
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+      );
+    }
+
+    const review = await this.operationalPlanReviewRepository.findReview({
+      where: {
+        documentId,
+        status: EOperationalPlanReviewStatus.PENDING,
+        isClosed: false,
+      },
+      include: [Department],
+      throwError: true,
+    });
+
+    if (review.isFinalReview) {
+      const userHasAccess = user.roles.some(
+        (el) => el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+      );
+
+      if (!userHasAccess) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_PLATFORM_ADMIN_CAN_REJECT,
+        );
+      }
+    } else if (review.entityType === EOperationPlanEntityType.DIVISION) {
+      const userHasAccess = user.roles.some((el) => {
+        const fitAssignment = el.roleAssignments.some((assigment) => {
+          return (
+            assigment.entityId === review.entityId &&
+            assigment.entityType.toLowerCase() ===
+              review.entityType.toLowerCase()
+          );
+        });
+        const fitRole = el.role === ERole.MANAGING_DIRECTOR;
+
+        return fitRole && fitAssignment;
+      });
+
+      if (!userHasAccess) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_MANAGING_DIRECTOR_CAN_REJECT,
+        );
+      }
+    } else if (review.entityType === EOperationPlanEntityType.DEPARTMENT) {
+      const userHasAccess = user.roles.some((el) => {
+        const fitAssignment = el.roleAssignments.some((assigment) => {
+          return (
+            assigment.entityId === review.entityId &&
+            assigment.entityType.toLowerCase() ===
+              review.entityType.toLowerCase()
+          );
+        });
+        const fitRole = el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT;
+
+        return fitRole && fitAssignment;
+      });
+
+      if (!userHasAccess) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_HEAD_OF_DEPARTMENT_CAN_REJECT,
+        );
+      }
+    }
+
+    const transaction = await this.sequelize.transaction();
+    try {
+      await review.update(
+        {
+          status: EOperationalPlanReviewStatus.REJECTED,
+          isClosed: !review.linkedReviewId,
+        },
+        { transaction },
+      );
+
+      if (!review.linkedReviewId) {
+        await this.operationPlanRepository.update(document._id, {
+          status: EOperationPlanStatus.DRAFT,
+        } as unknown as OperationPlan);
+
+        await transaction.commit();
+        return review;
+      }
+
+      const linkedReview =
+        await this.operationalPlanReviewRepository.findReview({
+          where: { id: review.linkedReviewId },
+          transaction,
+        });
+
+      await linkedReview.update(
+        { status: EOperationalPlanReviewStatus.PENDING },
+        { transaction },
+      );
+
+      switch (linkedReview.entityType) {
+        case EOperationPlanEntityType.DEPARTMENT:
+          await this.operationPlanRepository.update(document._id, {
+            status: EOperationPlanStatus.DEPARTMENT_REVIEW,
+          } as unknown as OperationPlan);
+          break;
+        case EOperationPlanEntityType.DIVISION:
+          await this.operationPlanRepository.update(document._id, {
+            status: EOperationPlanStatus.DIVISION_REVIEW,
+          } as unknown as OperationPlan);
+          break;
+      }
+
+      await transaction.commit();
       return review;
     } catch (error) {
       await transaction.rollback();
