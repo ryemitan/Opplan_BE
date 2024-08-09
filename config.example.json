@@ -29,6 +29,18 @@
     "audience": "api://default"
   },
   "aws": {
-    "opPlanBucketName": "test"
+    "opPlanBucketName": "test",
+    "ses": {
+      "senderEmail": "example@test.com"
+    }
+  },
+  "mailing": {
+    "smtp": {
+      "server": "test.smtp.com",
+      "port": 465,
+      "username": "username",
+      "password": "password",
+      "senderEmail": "example@test.com"
+    }
   }
 }

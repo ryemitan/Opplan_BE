@@ -1,0 +1,106 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { TEmailPayload } from '@common/email/types/email-payload.type';
+import { IEmailData } from '@common/email/interfaces/email-data.interface';
+import { EmailTemplateType } from '@common/email/enums/email-template-type.enum';
+import { IEmailSender } from '@common/email/interfaces/email-sender.interface';
+import {
+  EmailServiceToUse,
+  IEmailModuleOptions,
+} from '@common/email/interfaces/email-module-options.interface';
+import { SesEmailSenderService } from '@common/email/services/ses-sender/ses-email-sender.service';
+import { SmtpEmailSenderService } from '@common/email/services/smtp-sender/smtp-email-sender.service';
+import { MODULE_OPTIONS_TOKEN } from '@common/email/config-module/config.module';
+import * as path from 'node:path';
+import * as ejs from 'ejs';
+
+@Injectable()
+export class EmailService {
+  private readonly emailTemplatesDirPath = path.resolve(
+    __dirname,
+    '..',
+    '..',
+    '..',
+    '..',
+    '..',
+    'assets',
+    'email-templates',
+  );
+
+  private readonly logger = new Logger(EmailService.name);
+  private readonly emailSender: IEmailSender;
+
+  constructor(
+    @Inject(MODULE_OPTIONS_TOKEN) moduleOptions: IEmailModuleOptions,
+  ) {
+    const { serviceToUse, ses, smtp } = moduleOptions;
+
+    this.emailSender =
+      serviceToUse === EmailServiceToUse.SES
+        ? new SesEmailSenderService(ses)
+        : new SmtpEmailSenderService(smtp);
+  }
+
+  async sendEmail(
+    receiverEmails: string[],
+    payload: TEmailPayload,
+    customSubject?: string,
+  ): Promise<void> {
+    const { subject, body } = await this.getEmailData(payload);
+
+    await this.emailSender
+      .send(receiverEmails, customSubject ?? subject, body)
+      .catch((err) => {
+        this.logger.error('Failed to send email', err);
+        throw err;
+      });
+  }
+
+  private async getEmailData(payload: TEmailPayload): Promise<IEmailData> {
+    const { type, data } = payload;
+
+    if (type === EmailTemplateType.OP_IS_READY_FOR_REVIEW) {
+      const templatePath = this.getTemplatePath('OPIsReadyForReviewEmail.ejs');
+      const body = await ejs.renderFile(templatePath, {
+        operational_plan_name: data.operationPlanName,
+      });
+
+      return {
+        subject: 'OP Plan is ready for review',
+        body,
+      };
+    }
+    if (type === EmailTemplateType.OP_IS_APPROVED) {
+      const templatePath = this.getTemplatePath('OPIsApprovedEmail.ejs');
+      const body = await ejs.renderFile(templatePath, {
+        operational_plan_name: data.operationPlanName,
+        approver_first_name: data.approverFirstName,
+        approver_last_name: data.approverLastName,
+      });
+
+      return {
+        subject: 'OP Plan is approved',
+        body,
+      };
+    }
+    if (type === EmailTemplateType.OP_IS_REJECTED) {
+      const templatePath = this.getTemplatePath('OPIsRejectedEmail.ejs');
+      const body = await ejs.renderFile(templatePath, {
+        operational_plan_name: data.operationPlanName,
+        approver_first_name: data.approverFirstName,
+        approver_last_name: data.approverLastName,
+        feedback_content: data.feedbackContent,
+      });
+
+      return {
+        subject: 'OP Plan is approved',
+        body,
+      };
+    }
+
+    throw new Error('No such email type');
+  }
+
+  private getTemplatePath(templateFileName: string): string {
+    return path.resolve(this.emailTemplatesDirPath, templateFileName);
+  }
+}

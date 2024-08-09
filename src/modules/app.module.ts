@@ -20,6 +20,8 @@ import { ENodeEnv } from '@common/enums/node-env.enum';
 import { VersionModule } from '@modules/version/version.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
 import { ActivityModule } from './activity/activity.module';
+import { EmailModule } from '@common/email/email.module';
+import { EmailServiceToUse } from '@common/email/interfaces/email-module-options.interface';
 import { UnitModule } from './unit/unit.module';
 import { FileModule } from '@modules/file/file.module';
 
@@ -64,6 +66,25 @@ import { FileModule } from '@modules/file/file.module';
                 },
               }
             : null,
+        };
+      },
+      inject: [AppConfigService],
+    }),
+    EmailModule.forRootAsync({
+      useFactory: (appConfigService: AppConfigService) => {
+        const serviceToUse =
+          appConfigService.appEnv === ENodeEnv.PRODUCTION
+            ? EmailServiceToUse.SES
+            : EmailServiceToUse.SMTP;
+        const region = process.env.AWS_REGION ?? 'eu-west-1';
+
+        return {
+          serviceToUse,
+          ses: {
+            ...appConfigService.sesConfig,
+            region,
+          },
+          smtp: appConfigService.mailingSmtpConfig,
         };
       },
       inject: [AppConfigService],

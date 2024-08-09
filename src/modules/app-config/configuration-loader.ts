@@ -6,13 +6,14 @@ import {
   GetSecretValueCommand,
 } from '@aws-sdk/client-secrets-manager';
 // import { configValidationSchema } from '@modules/app-config/validation';
-import { ENodeEnv } from '../../common/enums/node-env.enum';
+import { ENodeEnv } from '@common/enums/node-env.enum';
+import { Config } from '@modules/app-config/config.interface';
 
 const client = new SecretsManagerClient({
   region: process.env.AWS_REGION || 'eu-west-1',
 });
 
-const loadLocalConfig = (pathToConfig: string): Record<string, any> => {
+const loadLocalConfig = (pathToConfig: string): Config => {
   if (!fs.existsSync(pathToConfig)) {
     throw new Error(`${pathToConfig} file was not found`);
   }
@@ -37,7 +38,7 @@ const loadLocalConfig = (pathToConfig: string): Record<string, any> => {
   return parsedConfig;
 };
 
-const loadAwsSecrets = async (): Promise<Record<string, any>> => {
+const loadAwsSecrets = async (): Promise<Config> => {
   try {
     const command = new GetSecretValueCommand({
       SecretId: process.env.AWS_SECRET_MANAGER_NAME,
@@ -49,7 +50,7 @@ const loadAwsSecrets = async (): Promise<Record<string, any>> => {
   }
 };
 
-export const loadConfig = async (): Promise<Record<string, any>> => {
+export const loadConfig = async (): Promise<Config> => {
   if (
     [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP, ENodeEnv.STAGING].includes(
       process.env.NODE_ENV as ENodeEnv,
