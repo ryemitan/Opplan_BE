@@ -36,8 +36,59 @@ class DynamicObjectValidator implements ValidatorConstraintInterface {
     }
 
     for (const subKey in section.content) {
-      if (typeof section.content[subKey] !== 'string') {
+      const contentValue = section.content[subKey];
+
+      if (typeof contentValue === 'string') {
+        continue;
+      }
+
+      if (typeof contentValue === 'object' && !Array.isArray(contentValue)) {
+        if (!this.isTableValid(contentValue)) {
+          return false;
+        }
+      } else {
         return false;
+      }
+    }
+
+    return true;
+  }
+
+  private isTableValid(table: any) {
+    if (typeof table !== 'object' || Array.isArray(table)) {
+      return false;
+    }
+
+    if (!Array.isArray(table.columns) || !Array.isArray(table.data)) {
+      return false;
+    }
+
+    for (const column of table.columns) {
+      if (typeof column.header !== 'string' || !column.header.trim()) {
+        return false;
+      }
+
+      if (
+        typeof column.accessorKey !== 'string' ||
+        !column.accessorKey.trim()
+      ) {
+        return false;
+      }
+
+      if (column.size && typeof column.size !== 'number') {
+        return false;
+      }
+    }
+
+    for (const row of table.data) {
+      if (typeof row !== 'object' || Array.isArray(row)) {
+        return false;
+      }
+
+      for (const key in row) {
+        if (typeof row[key] !== 'string') {
+          return false;
+        }
       }
     }
 
