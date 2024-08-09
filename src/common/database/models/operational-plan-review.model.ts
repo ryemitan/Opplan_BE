@@ -1,5 +1,6 @@
 import { Department } from '@common/database/models/department.model';
 import { Division } from '@common/database/models/division.model';
+import { ReviewFeedback } from '@common/database/models/review-feedback.model';
 import { User } from '@common/database/models/user.model';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
@@ -8,6 +9,7 @@ import {
   Column,
   ForeignKey,
   HasMany,
+  HasOne,
   Model,
   Table,
 } from 'sequelize-typescript';
@@ -51,6 +53,9 @@ export class OperationalPlanReview extends Model {
 
   @HasMany(() => OperationalPlanReview, 'linkedReviewId')
   childrenReviews: OperationalPlanReview[];
+
+  @HasOne(() => ReviewFeedback)
+  feedback: ReviewFeedback;
 
   @BelongsTo(() => Division, {
     foreignKey: 'entityId',

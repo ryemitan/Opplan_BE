@@ -1,6 +1,7 @@
 import { databaseModels } from '@common/database/models';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { JobTitleModule } from '@modules/job-title/job-title.module';
+import { ReviewFeedbackModule } from '@modules/review-feedback/review-feedback.module';
 import { RoleAssignmentModule } from '@modules/role-assignment/role-assignment.module';
 import { OperationalPlanReviewModule } from '@modules/operational-plan-review/operational-plan-review.module';
 import { UserRoleModule } from '@modules/user-role/user-role.module';
@@ -83,6 +84,7 @@ import { FileModule } from '@modules/file/file.module';
     RoleAssignmentModule,
     FileModule,
     UnitModule,
+    ReviewFeedbackModule,
   ],
 })
 export class AppModule {}

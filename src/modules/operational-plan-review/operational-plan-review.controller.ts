@@ -16,9 +16,12 @@ import {
   onlyPlatformAdminCanRejectResponse,
   operationalPlanNotFound,
 } from '@common/response-samples/operation-plan-review.response';
-import { OpReviewDto } from '@modules/operational-plan-review/dto/create-review-request.dto';
+import {
+  OpReviewDto,
+  ReviewFeedbackDto,
+} from '@modules/operational-plan-review/dto/create-review-request.dto';
 import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
-import { Controller, Param, Post } from '@nestjs/common';
+import { Body, Controller, Param, Post } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 
 @ApiTags('OperationalPlanReview')
@@ -78,10 +81,15 @@ export class OperationalPlanReviewController {
   @ApiResponse(onlyPlatformAdminCanRejectResponse)
   @ApiResponse(onlyManagingDirectorCanRejectResponse)
   @ApiResponse(onlyHeadOfDepartmentCanRejectResponse)
-  async reject(@GetUser() user: User, @Param() data: OpReviewDto) {
+  async reject(
+    @GetUser() user: User,
+    @Param() data: OpReviewDto,
+    @Body() feedbackData: ReviewFeedbackDto,
+  ) {
     return this.operationalPlanReviewService.rejectOpReview(
       data.documentId,
       user,
+      feedbackData.feedback,
     );
   }
 }

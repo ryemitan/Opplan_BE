@@ -3,6 +3,7 @@ import { OperationPlanModule } from '@modules/operation-plan/operation-plan.modu
 import { OperationalPlanReviewController } from '@modules/operational-plan-review/operational-plan-review.controller';
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
 import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
+import { ReviewFeedbackModule } from '@modules/review-feedback/review-feedback.module';
 import { UserModule } from '@modules/user/user.module';
 import { Module } from '@nestjs/common';
 import { SequelizeModule } from '@nestjs/sequelize';
@@ -12,6 +13,7 @@ import { SequelizeModule } from '@nestjs/sequelize';
     SequelizeModule.forFeature([OperationalPlanReview]),
     UserModule,
     OperationPlanModule,
+    ReviewFeedbackModule,
   ],
   providers: [OperationalPlanReviewService, OperationalPlanReviewRepository],
   controllers: [OperationalPlanReviewController],

@@ -1,4 +1,5 @@
 import { JobTitle } from '@common/database/models/job-title.model';
+import { ReviewFeedback } from '@common/database/models/review-feedback.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
 import { UserRole } from '@common/database/models/user-role.model';
@@ -24,4 +25,5 @@ export const databaseModels = [
   ActivityToDivision,
   OperationalPlanReview,
   Unit,
+  ReviewFeedback,
 ];
