@@ -22,6 +22,21 @@ export const defineAbility = (user: User) => {
     can(EPermissionAction.MANIPULATE_JOB_TILE, 'JobTitle');
   }
 
+  // Cluster
+  if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+    can(EPermissionAction.MANIPULATE_CLUSTER, 'Cluster');
+  }
+
+  // Division
+  if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+    can(EPermissionAction.MANIPULATE_DIVISION, 'Division');
+  }
+
+  // Department
+  if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+    can(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department');
+  }
+
   // Unit
   if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
     can(EPermissionAction.MANIPULATE_UNIT, 'Unit');

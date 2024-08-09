@@ -1,21 +1,5 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Param,
-  Post,
-  Put,
-  Query,
-} from '@nestjs/common';
-import { ClusterService } from '@modules/cluster/cluster.service';
-import {
-  CreateClusterDto,
-  GetAllClustersDto,
-  UpdateClusterDto,
-} from '@modules/cluster/dto/cluster.dto';
-import { ApiResponse, ApiTags } from '@nestjs/swagger';
-import { IdDtoPG } from '@common/validation/common.dto';
+import { CheckPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
 import {
   clusterNotFoundResponse,
   createClusterResponse,
@@ -28,6 +12,24 @@ import { unauthorizedExceptionResponse } from '@common/response-samples/auth.res
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { userNotFoundResponse } from '@common/response-samples/user.response';
 import { TClusterResponse } from '@common/types/cluster.types';
+import { IdDtoPG } from '@common/validation/common.dto';
+import { ClusterService } from '@modules/cluster/cluster.service';
+import {
+  CreateClusterDto,
+  GetAllClustersDto,
+  UpdateClusterDto,
+} from '@modules/cluster/dto/cluster.dto';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import { ApiResponse, ApiTags } from '@nestjs/swagger';
 
 @ApiTags('Cluster')
 @Controller('cluster')
@@ -39,12 +41,14 @@ export class ClusterController {
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(userNotFoundResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_CLUSTER, 'Cluster')
   create(@Body() createClusterDto: CreateClusterDto) {
     return this.clusterService.create(createClusterDto);
   }
 
   @Get('/')
   @ApiResponse(getClustersListResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_CLUSTER, 'Cluster')
   findAllClusters(
     @Query() paginationDto: GetAllClustersDto,
   ): Promise<{ rows: TClusterResponse[]; count: number }> {
@@ -54,6 +58,7 @@ export class ClusterController {
   @Get(':id')
   @ApiResponse(getClusterResponse)
   @ApiResponse(clusterNotFoundResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_CLUSTER, 'Cluster')
   findClustersById(@Param() idDto: IdDtoPG): Promise<TClusterResponse> {
     return this.clusterService.findById(idDto.id);
   }
@@ -61,6 +66,7 @@ export class ClusterController {
   @Put(':id')
   @ApiResponse(clusterNotFoundResponse)
   @ApiResponse(updateClusterResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_CLUSTER, 'Cluster')
   updateCluster(
     @Param() idDto: IdDtoPG,
     @Body() changeClusterReq: UpdateClusterDto,
@@ -71,6 +77,7 @@ export class ClusterController {
   @Delete(':id')
   @ApiResponse(clusterNotFoundResponse)
   @ApiResponse(deleteClusterResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_CLUSTER, 'Cluster')
   deleteClusterById(@Param() idDto: IdDtoPG): Promise<number> {
     return this.clusterService.deleteById(idDto.id);
   }
