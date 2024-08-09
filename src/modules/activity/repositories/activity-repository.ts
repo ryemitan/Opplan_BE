@@ -240,6 +240,7 @@ export class ActivityRepository {
           required: false,
         },
       ],
+      distinct: true,
       where: whereCondition,
       offset: (page - 1) * limit,
       limit,
