@@ -15,14 +15,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { parse } from 'csv-parse/sync';
-import {
-  IAddUsersFromFileResponse,
-  ICreateUserRequest,
-} from '@modules/user/interfaces/user.interface';
+import { ICreateUserRequest } from '@modules/user/interfaces/user.interface';
 import { UserRepository } from '@modules/user/user.repository';
-import { hasDuplicateEmails } from '@common/helpers/csv-validation';
-import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
 import { literal, Op, Transaction } from 'sequelize';
 import { GetUserDto } from '@modules/user/dto/get-user.dto';
@@ -33,6 +27,11 @@ import { TClusterResponse } from '@common/types/cluster.types';
 import { TChangeRoleAssignmentRequest } from '@common/types/common.types';
 import { TDivisionResponse } from '@common/types/division.types';
 import { TDepartmentResponse } from '@common/types/department.types';
+import {
+  IUserByEmail,
+  IUserByEmployeeId,
+  IUserToSave,
+} from '@common/interfaces/user.interface';
 
 @Injectable()
 export class UserService {
@@ -178,7 +177,7 @@ export class UserService {
     return this.userRepository.update({ isActive: false }, { where: { id } });
   }
 
-  async findAllByEmails(emails: string[]): Promise<User[]> {
+  async findAllByEmails(emails: string[]): Promise<IUserByEmail[]> {
     return this.userRepository.findAllByEmails(emails);
   }
 
@@ -186,46 +185,10 @@ export class UserService {
     return this.userRepository.findAllByIds(ids);
   }
 
-  async processFile(
-    file: Express.Multer.File,
-  ): Promise<IAddUsersFromFileResponse> {
-    const records = parse(file.buffer, {
-      columns: true,
-      skip_empty_lines: true,
-    });
-
-    const emailsFormFile = records.map(
-      (record: ICreateUserRequest) => record.email,
-    );
-    const duplicatesInCsv = hasDuplicateEmails(emailsFormFile);
-
-    if (duplicatesInCsv) {
-      throw new BadRequestException(
-        CONTENT_ERROR_VOCABULARY.DUPLICATE_EMAIL_IN_USERS_CSV,
-      );
-    }
-
-    const existUsers = await this.findAllByEmails(emailsFormFile);
-
-    if (existUsers.length) {
-      const existUsersEmails = existUsers.map(
-        (existUser: { email: string }) => existUser.email,
-      );
-
-      return {
-        success: false,
-        duplicateEmails: existUsersEmails,
-        usersAdded: 0,
-      };
-    }
-
-    await this.create(records);
-
-    return {
-      success: true,
-      duplicateEmails: [],
-      usersAdded: records.length,
-    };
+  async findAllByEmployeeId(
+    employeeIds: string[],
+  ): Promise<IUserByEmployeeId[]> {
+    return this.userRepository.findAllByEmployeeId(employeeIds);
   }
 
   async findById(
@@ -531,5 +494,9 @@ export class UserService {
       case EUserAssignment.DEPARTMENT:
         return `${user.jobTitle.shortName}-${mainAssigment.department.shortName}`;
     }
+  }
+
+  async addNewUser(user: IUserToSave, transaction?: Transaction) {
+    return this.userRepository.create(user, transaction);
   }
 }

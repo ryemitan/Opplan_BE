@@ -26,4 +26,8 @@ export const USER_ERROR_VOCABULARY: IUserErrorVocabulary = Object.freeze({
     error_code: 31,
     message: `Assigment division can have only ${ERole.PLATFORM_ADMINISTRATOR}, ${ERole.DIVISION_ADMINISTRATOR} roles`,
   },
+  WRONG_ASSIGNMENT_TYPE: {
+    error_code: 40,
+    message: 'Wrong assignment type',
+  },
 });

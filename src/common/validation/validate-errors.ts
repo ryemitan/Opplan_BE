@@ -10,6 +10,7 @@ import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/departme
 import { JOB_TITLE_ERROR_VOCABULARY } from '@common/error-vocabularies/job-title.error.vocabulary';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.error.vocabulary';
+import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 import { UNIT_ERROR_VOCABULARY } from '@common/error-vocabularies/unit.error.vocabulary';
 
 const errorVocabularies = [
@@ -23,6 +24,7 @@ const errorVocabularies = [
   JOB_TITLE_ERROR_VOCABULARY,
   OPERATION_PLAN_ERROR_VOCABULARY,
   ACTIVITY_ERROR_VOCABULARY,
+  OPERATION_PLAN_REVIEW_ERROR_VOCABULARY,
   UNIT_ERROR_VOCABULARY,
 ];
 

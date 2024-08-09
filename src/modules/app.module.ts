@@ -21,6 +21,7 @@ import { VersionModule } from '@modules/version/version.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
 import { ActivityModule } from './activity/activity.module';
 import { UnitModule } from './unit/unit.module';
+import { FileModule } from '@modules/file/file.module';
 
 @Module({
   imports: [
@@ -80,6 +81,7 @@ import { UnitModule } from './unit/unit.module';
     ActivityModule,
     OperationalPlanReviewModule,
     RoleAssignmentModule,
+    FileModule,
     UnitModule,
   ],
 })

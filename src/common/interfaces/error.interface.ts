@@ -27,6 +27,8 @@ export interface IContentErrorVocabulary {
   MAX_FILE_SIZE_REACHED: ErrorDetail;
   INVALID_FILE_TYPE: ErrorDetail;
   DUPLICATE_EMAIL_IN_USERS_CSV: ErrorDetail;
+  DUPLICATE_EMPLOYEE_ID_IN_USERS_CSV: ErrorDetail;
+  NO_FILE_PROVIDED: ErrorDetail;
 }
 
 export interface IActivityErrorVocabulary {
@@ -48,6 +50,7 @@ export interface IUserErrorVocabulary {
   ASSIGMENT_CLUSTER_CAN_HAVE_ONLY_SPECIFIED_ROLES: ErrorDetail;
   ASSIGMENT_DEPARTMENT_CAN_HAVE_ONLY_SPECIFIED_ROLES: ErrorDetail;
   ASSIGMENT_DIVISION_CAN_HAVE_ONLY_SPECIFIED_ROLES: ErrorDetail;
+  WRONG_ASSIGNMENT_TYPE: ErrorDetail;
 }
 
 export interface IClusterErrorVocabulary {
@@ -85,4 +88,9 @@ export interface IOperationPlanReviewErrorVocabulary {
   ONLY_PLATFORM_ADMIN_CAN_REJECT: ErrorDetail;
   ONLY_MANAGING_DIRECTOR_CAN_REJECT: ErrorDetail;
   ONLY_HEAD_OF_DEPARTMENT_CAN_REJECT: ErrorDetail;
+}
+
+export interface IRoleErrorVocabulary {
+  WRONG_ROLE_TITLE: ErrorDetail;
+  WRONG_ROLE_ASSIGNMENT_COMBINATION: ErrorDetail;
 }
