@@ -218,4 +218,26 @@ export class UserRoleService {
       });
     }
   }
+
+  async storeUserRole(
+    userId: number,
+    role: ERole,
+    entityId: number,
+    entityType: EUserAssignment,
+    transaction?: Transaction,
+  ) {
+    const userRole = await this.userRoleRepository.create(
+      { userId, role },
+      transaction,
+    );
+
+    await this.roleAssigmentRepository.create(
+      {
+        roleId: userRole.id,
+        entityId,
+        entityType,
+      },
+      transaction,
+    );
+  }
 }

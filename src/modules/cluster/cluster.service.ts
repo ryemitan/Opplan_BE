@@ -19,7 +19,10 @@ import { Division } from '@common/database/models/division.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { clusterMapper } from '@common/mappers/cluster.mapper';
-import { IManipulateClusterRequest } from '@common/interfaces/cluster.interface';
+import {
+  IClusterByShortName,
+  IManipulateClusterRequest,
+} from '@common/interfaces/cluster.interface';
 import { TClusterResponse } from '@common/types/cluster.types';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
@@ -257,5 +260,15 @@ export class ClusterService {
         error?.status || 500,
       );
     }
+  }
+
+  async findByShortNamesArr(
+    shortNamesArr: string[],
+    transaction?: Transaction,
+  ): Promise<IClusterByShortName[]> {
+    return this.clusterRepository.findAllByShortNames(
+      shortNamesArr,
+      transaction,
+    );
   }
 }

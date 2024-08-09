@@ -9,6 +9,10 @@ import { Division } from '@common/database/models/division.model';
 import { Sequelize } from 'sequelize-typescript';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { Department } from '@common/database/models/department.model';
+import {
+  IUserByEmail,
+  IUserByEmployeeId,
+} from '@common/interfaces/user.interface';
 
 @Injectable()
 export class UserRepository extends PostgresAbstractRepository<User> {
@@ -17,13 +21,14 @@ export class UserRepository extends PostgresAbstractRepository<User> {
   }
 
   async findAllByEmails(emails: string[]) {
-    return this.userModel.findAll({
+    return (await this.userModel.findAll({
       where: {
         email: {
           [Op.in]: emails,
         },
       },
-    });
+      attributes: ['id', 'email'],
+    })) as IUserByEmail[];
   }
 
   async findAllByIds(ids: number[]) {
@@ -91,5 +96,18 @@ export class UserRepository extends PostgresAbstractRepository<User> {
         },
       ],
     });
+  }
+
+  async findAllByEmployeeId(
+    employeeIds: string[],
+  ): Promise<IUserByEmployeeId[]> {
+    return (await this.userModel.findAll({
+      where: {
+        employeeId: {
+          [Op.in]: employeeIds,
+        },
+      },
+      attributes: ['id', 'employeeId'],
+    })) as IUserByEmployeeId[];
   }
 }

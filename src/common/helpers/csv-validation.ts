@@ -4,9 +4,9 @@ import * as csv from 'csv-parse';
 import { BadRequestException } from '@nestjs/common';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 
-export const hasDuplicateEmails = (emailArray: string[]): boolean => {
-  const emailSet = new Set(emailArray);
-  return emailSet.size !== emailArray.length;
+export const hasDuplicateRecords = (recordsArray: string[]): boolean => {
+  const emailSet = new Set(recordsArray);
+  return emailSet.size !== recordsArray.length;
 };
 
 export const validateFileRow = async <T extends object>(
@@ -30,6 +30,10 @@ export const validateCsvData = async <T extends object>(
   file: Express.Multer.File,
   dtoClass: ClassConstructor<T>,
 ): Promise<void> => {
+  if (!file || !file.buffer) {
+    throw new BadRequestException(CONTENT_ERROR_VOCABULARY.NO_FILE_PROVIDED);
+  }
+
   const csvContent = file.buffer;
   const parsedData: T[] = await new Promise((resolve, reject) => {
     csv.parse(
@@ -58,7 +62,9 @@ export const validateCsvData = async <T extends object>(
     const validationErrors = await validateFileRow(rowData, dtoClass);
     if (validationErrors.length) {
       throw new BadRequestException(
-        `File rows validation failed at row: ${index + 1}`,
+        validationErrors[0]
+          ? validationErrors[0]
+          : `File rows validation failed at row: ${index + 1}`,
       );
     }
   }
