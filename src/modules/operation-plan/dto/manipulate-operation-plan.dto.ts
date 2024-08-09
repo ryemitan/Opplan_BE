@@ -22,6 +22,30 @@ export class ManipulateOperationPlanDto extends CreateOperationPlanDto {
           subsection1: 'test',
           description1: 'test',
         },
+        table: {
+          columns: [
+            {
+              size: 50,
+              header: 'Column 1',
+              accessorKey: 'col1',
+            },
+            {
+              size: 50,
+              header: 'Column 2',
+              accessorKey: 'col2',
+            },
+          ],
+          data: [
+            {
+              col1: 'Row 1, Column 1',
+              col2: 'Row 1, Column 2',
+            },
+            {
+              col1: 'Row 2, Column 1',
+              col2: 'Row 2, Column 2',
+            },
+          ],
+        },
       },
     },
     description: 'OP plan sections',
