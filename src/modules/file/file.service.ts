@@ -201,12 +201,10 @@ export class FileService {
           jobTitlesFromDb,
         );
 
-        return {
-          success: false,
+        throw new BadRequestException({
           duplicateEmails: [],
-          usersAdded: 0,
           wrongJobTitles,
-        };
+        });
       }
 
       const existUsersByEmail = await this.userService.findAllByEmails(emails);
@@ -215,12 +213,10 @@ export class FileService {
           (existUser: { email: string }) => existUser.email,
         );
 
-        return {
-          success: false,
+        throw new BadRequestException({
           duplicateEmails: existUsersEmails,
-          usersAdded: 0,
           wrongJobTitles: [],
-        };
+        });
       }
 
       const existUsersByEmployeeId =
@@ -230,12 +226,10 @@ export class FileService {
           (existUser: { employeeId: string }) => existUser.employeeId,
         );
 
-        return {
-          success: false,
+        throw new BadRequestException({
           duplicateEmployeeIds: existUsersEmployeeIds,
-          usersAdded: 0,
           wrongJobTitles: [],
-        };
+        });
       }
 
       if (assignments[EUserAssignment.DEPARTMENT].length) {
