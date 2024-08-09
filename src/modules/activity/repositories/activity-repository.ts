@@ -199,7 +199,11 @@ export class ActivityRepository {
       whereCondition.type = type;
     }
 
-    return (await Activity.findAndCountAll({
+    const transaction = await this.sequelize.transaction({
+      isolationLevel: ISOLATION_LEVELS.REPEATABLE_READ,
+    });
+
+    const rowsPromise = Activity.findAll({
       attributes: [
         'id',
         'name',
@@ -244,7 +248,17 @@ export class ActivityRepository {
       offset: (page - 1) * limit,
       limit,
       order: [['createdAt', 'DESC']],
-    })) as IPaginationOutput<IFullDbActivity>;
+      transaction,
+    });
+    const countPromise = Activity.count({ where: whereCondition, transaction });
+
+    const [rows, count] = await Promise.all([rowsPromise, countPromise]);
+    await transaction.commit();
+
+    return {
+      rows,
+      count,
+    } as IPaginationOutput<IFullDbActivity>;
   }
 
   async delete(id: number): Promise<void> {
