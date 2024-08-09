@@ -10,5 +10,6 @@ import { SequelizeModule } from '@nestjs/sequelize';
   imports: [SequelizeModule.forFeature([JobTitle]), UserModule],
   providers: [JobTitleService, JobTitleRepository],
   controllers: [JobTitleController],
+  exports: [JobTitleService],
 })
 export class JobTitleModule {}

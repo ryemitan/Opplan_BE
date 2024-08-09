@@ -38,3 +38,8 @@ export interface IChangeDivisionRoleAssignment {
   personalAssistant?: number[];
   officeManager?: number[];
 }
+
+export interface IDivisionByShortName {
+  id: number;
+  shortName: string;
+}

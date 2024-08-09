@@ -15,6 +15,7 @@ import { departmentMapper } from '@common/mappers/department.mapper';
 import { TDepartmentResponse } from '@common/types/department.types';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
+import { IDepartmentByShortName } from '@common/interfaces/department.interface';
 
 @Injectable()
 export class DepartmentService {
@@ -227,5 +228,15 @@ export class DepartmentService {
         error?.status || 500,
       );
     }
+  }
+
+  async findByShortNamesArr(
+    shortNamesArr: string[],
+    transaction?: Transaction,
+  ): Promise<IDepartmentByShortName[]> {
+    return this.departmentRepository.findDepartmentByShortNames(
+      shortNamesArr,
+      transaction,
+    );
   }
 }
