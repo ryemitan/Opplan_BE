@@ -13,7 +13,6 @@ import { DivisionService } from '@modules/division/division.service';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
-import { PaginationDto } from '@common/validation/common.dto';
 import { TDepartmentResponse } from '@common/types/department.types';
 import { TDivisionResponse } from '@common/types/division.types';
 import { User } from '@common/database/models/user.model';
