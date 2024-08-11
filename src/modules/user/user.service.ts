@@ -499,4 +499,18 @@ export class UserService {
   async addNewUser(user: IUserToSave, transaction?: Transaction) {
     return this.userRepository.create(user, transaction);
   }
+
+  async getUserNameById(
+    id: number,
+    throwError = false,
+    transaction?: Transaction,
+  ): Promise<User> {
+    const user = await this.userRepository.getUserNameById(id, transaction);
+
+    if (!user && throwError) {
+      throw new NotFoundException(USER_ERROR_VOCABULARY.USER_NOT_FOUND);
+    }
+
+    return user;
+  }
 }

@@ -10,6 +10,12 @@ export const createOperationPlanResponse: IBaseResponseSample = {
   description: 'Create operation plan',
 };
 
+export const OPPlanUser = {
+  id: 3,
+  firstName: 'test',
+  lastName: 'test',
+};
+
 export const operationPlanBase: IOperationPlanBaseResponse = {
   id: '66a1e8c74d373f766447957c',
   entityType: EOperationPlanEntityType.DIVISION,
@@ -19,6 +25,8 @@ export const operationPlanBase: IOperationPlanBaseResponse = {
   image: 'url',
   year: new Date().getFullYear() + 1,
   subsection: 'test',
+  changedByUser: OPPlanUser,
+  approvedByUser: OPPlanUser,
   division: divisionWithoutJoins,
   createdAt: new Date(),
   updatedAt: new Date(),

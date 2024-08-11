@@ -2,7 +2,7 @@ import { User } from '@common/database/models/user.model';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { UserRole } from '@common/database/models/user-role.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { Division } from '@common/database/models/division.model';
@@ -109,5 +109,13 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       },
       attributes: ['id', 'employeeId'],
     })) as IUserByEmployeeId[];
+  }
+
+  async getUserNameById(id: number, transaction?: Transaction) {
+    return this.userModel.findOne({
+      where: { id },
+      attributes: ['firstName', 'lastName', 'id'],
+      transaction,
+    });
   }
 }
