@@ -10,15 +10,23 @@ export const createOperationPlanResponse: IBaseResponseSample = {
   description: 'Create operation plan',
 };
 
+export const OPPlanUser = {
+  id: 3,
+  firstName: 'test',
+  lastName: 'test',
+};
+
 export const operationPlanBase: IOperationPlanBaseResponse = {
   id: '66a1e8c74d373f766447957c',
-  entityType: EOperationPlanEntityType.Division,
+  entityType: EOperationPlanEntityType.DIVISION,
   opPlanHTML: 'test',
   entityId: 1,
   description: 'test',
   image: 'url',
   year: new Date().getFullYear() + 1,
   subsection: 'test',
+  changedByUser: OPPlanUser,
+  approvedByUser: OPPlanUser,
   division: divisionWithoutJoins,
   createdAt: new Date(),
   updatedAt: new Date(),
@@ -70,6 +78,21 @@ export const getOpPlanListResponse: IBaseResponseSample & {
     example: {
       count: 1,
       rows: [operationPlanBase],
+    },
+  },
+};
+
+export const getOpPlanSettingResponse = {
+  status: 200,
+  description: 'Get operation plan permissions',
+  schema: {
+    example: {
+      Department: {
+        CREATE: [1],
+      },
+      Division: {
+        CREATE: [2],
+      },
     },
   },
 };

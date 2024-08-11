@@ -1,81 +1,107 @@
+import { Cluster } from '@common/database/models/cluster.model';
+import { Department } from '@common/database/models/department.model';
+import { Division } from '@common/database/models/division.model';
+import { JobTitle } from '@common/database/models/job-title.model';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
 import { UserRoleService } from '@modules/user-role/user-role.service';
 import { UpdateUserDto } from '@modules/user/dto/update-user.dto';
+import { ICreateUserResponse } from '@modules/user/interfaces/create-user-response.interface';
 import {
   BadRequestException,
+  HttpException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { parse } from 'csv-parse/sync';
-import {
-  IAddUsersFromFileResponse,
-  ICreateUserRequest,
-} from '@modules/user/interfaces/user.interface';
+import { ICreateUserRequest } from '@modules/user/interfaces/user.interface';
 import { UserRepository } from '@modules/user/user.repository';
-import { hasDuplicateEmails } from '@common/helpers/csv-validation';
-import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
-import { Op, literal, Transaction } from 'sequelize';
+import { literal, Op, Transaction } from 'sequelize';
 import { GetUserDto } from '@modules/user/dto/get-user.dto';
+import { Sequelize } from 'sequelize-typescript';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { IAddRoleToUser } from '@modules/user-role/interfaces/add-role-to-user.interface';
+import { TClusterResponse } from '@common/types/cluster.types';
+import { TChangeRoleAssignmentRequest } from '@common/types/common.types';
+import { TDivisionResponse } from '@common/types/division.types';
+import { TDepartmentResponse } from '@common/types/department.types';
+import {
+  IUserByEmail,
+  IUserByEmployeeId,
+  IUserToSave,
+} from '@common/interfaces/user.interface';
 
 @Injectable()
 export class UserService {
   constructor(
     private readonly userRepository: UserRepository,
     private readonly userRoleService: UserRoleService,
+    private readonly sequelize: Sequelize,
   ) {}
 
   async create(
-    createUserDto: ICreateUserRequest | ICreateUserRequest[],
-  ): Promise<User> {
-    if (Array.isArray(createUserDto)) {
-      return 'array' as any;
-    } else {
-      const emailExists = await this.userRepository.findOneByEmail(
-        createUserDto.email,
+    createUserDto: ICreateUserRequest,
+  ): Promise<ICreateUserResponse> {
+    const emailExists = await this.userRepository.findOneByEmail({
+      email: createUserDto.email,
+    });
+    if (emailExists) {
+      throw new BadRequestException(USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS);
+    }
+
+    const employeeIdExists = await this.userRepository.findOneByEmployeeId(
+      createUserDto.employeeId,
+    );
+    if (employeeIdExists) {
+      throw new BadRequestException(
+        USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS,
       );
-      if (emailExists) {
-        throw new BadRequestException(
-          USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS,
-        );
-      }
+    }
 
-      const employeeIdExists = await this.userRepository.findOneByEmployeeId(
-        createUserDto.employeeId,
-      );
-      if (employeeIdExists) {
-        throw new BadRequestException(
-          USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS,
-        );
-      }
-
-      const roles = createUserDto.roles;
-      delete createUserDto.roles;
-
-      const user = await this.userRepository.create(createUserDto);
-      const userRoles = roles.map((role) => ({ userId: user.id, role }));
+    const transaction = await this.sequelize.transaction();
+    try {
+      const roles = [ERole.STANDARD_USER, ...createUserDto.roles];
+      this.userRoleService.validateRoles(roles, createUserDto.assignment);
+      const user = await this.userRepository.create(createUserDto, transaction);
+      const userRoles = roles.map((role) => ({
+        userId: user.id,
+        role,
+      }));
       const userObject = user.toJSON();
-      userObject.roles = await this.userRoleService.addRolesToUser(userRoles);
+      userObject.roles = await this.userRoleService.addRolesToUser(
+        userRoles,
+        createUserDto.assignment,
+        createUserDto.assignmentId,
+        transaction,
+      );
+
+      await transaction.commit();
 
       return userObject;
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(error?.response, error?.status || 500);
     }
   }
 
   async findAll(data: GetUserDto) {
     const { search } = data;
-    let where = {};
+    let where = { isActive: true };
 
     if (search) {
-      where = {
+      const searchObject = {
         [Op.or]: [
           { [Op.like]: literal(`LOWER("firstName") LIKE '%${search}%'`) },
           { [Op.like]: literal(`LOWER("lastName") LIKE '%${search}%'`) },
         ],
       };
+
+      where = { ...where, ...searchObject };
     }
 
-    return this.userRepository.findAndCountAll({
+    const result = await this.userRepository.findAndCountAll({
       where,
       page: data.page,
       limit: data.limit,
@@ -85,14 +111,47 @@ export class UserService {
           model: UserRole,
           as: 'roles',
           required: true,
+          include: {
+            model: RoleAssignment,
+            required: true,
+            include: [Department, Division, Cluster],
+          },
+        },
+        {
+          model: JobTitle,
+          as: 'jobTitle',
+          required: true,
         },
       ],
     });
+
+    return {
+      count: result.count,
+      rows: result.rows.map((user) => {
+        const userObject = user.toJSON() as User;
+        const roles = user.roles.map((role) => {
+          const roleObject = role.toJSON() as UserRole;
+          const { roleAssignments, ...rest } = roleObject;
+          return rest;
+        });
+
+        delete userObject.roles;
+        delete userObject.jobTitle;
+
+        return {
+          ...userObject,
+          designation: this.getDesignationField(user),
+          roles,
+        };
+      }),
+    };
   }
 
   async update(id: number, data: UpdateUserDto) {
     if (data.email) {
-      const emailExists = await this.userRepository.findOneByEmail(data.email);
+      const emailExists = await this.userRepository.findOneByEmail({
+        email: data.email,
+      });
       if (emailExists) {
         throw new BadRequestException(
           USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS,
@@ -114,11 +173,11 @@ export class UserService {
     return this.userRepository.update({ ...data }, { where: { id } });
   }
 
-  async delete(id: number) {
-    return this.userRepository.delete({ where: { id } });
+  async deactivate(id: number) {
+    return this.userRepository.update({ isActive: false }, { where: { id } });
   }
 
-  async findAllByEmails(emails: string[]): Promise<User[]> {
+  async findAllByEmails(emails: string[]): Promise<IUserByEmail[]> {
     return this.userRepository.findAllByEmails(emails);
   }
 
@@ -126,46 +185,10 @@ export class UserService {
     return this.userRepository.findAllByIds(ids);
   }
 
-  async processFile(
-    file: Express.Multer.File,
-  ): Promise<IAddUsersFromFileResponse> {
-    const records = parse(file.buffer, {
-      columns: true,
-      skip_empty_lines: true,
-    });
-
-    const emailsFormFile = records.map(
-      (record: ICreateUserRequest) => record.email,
-    );
-    const duplicatesInCsv = hasDuplicateEmails(emailsFormFile);
-
-    if (duplicatesInCsv) {
-      throw new BadRequestException(
-        CONTENT_ERROR_VOCABULARY.DUPLICATE_EMAIL_IN_USERS_CSV,
-      );
-    }
-
-    const existUsers = await this.findAllByEmails(emailsFormFile);
-
-    if (existUsers.length) {
-      const existUsersEmails = existUsers.map(
-        (existUser: { email: string }) => existUser.email,
-      );
-
-      return {
-        success: false,
-        duplicateEmails: existUsersEmails,
-        usersAdded: 0,
-      };
-    }
-
-    await this.create(records);
-
-    return {
-      success: true,
-      duplicateEmails: [],
-      usersAdded: records.length,
-    };
+  async findAllByEmployeeId(
+    employeeIds: string[],
+  ): Promise<IUserByEmployeeId[]> {
+    return this.userRepository.findAllByEmployeeId(employeeIds);
   }
 
   async findById(
@@ -187,5 +210,307 @@ export class UserService {
     if (ids.length > users.length) {
       throw new NotFoundException(USER_ERROR_VOCABULARY.USER_NOT_FOUND);
     }
+  }
+
+  async addRolesAndAssignment(
+    userIdsArray: number[],
+    role: ERole,
+    assignment: EUserAssignment,
+    assignmentId: number,
+    transaction?: Transaction,
+  ) {
+    if (!userIdsArray || !userIdsArray.length) {
+      return;
+    }
+
+    const userRoles: IAddRoleToUser[] = userIdsArray.map((id) => {
+      return {
+        userId: id,
+        role,
+      };
+    });
+
+    await this.checkIfAllUsersExistInDb(userIdsArray);
+    await this.userRoleService.addRolesToUser(
+      userRoles,
+      assignment,
+      assignmentId,
+      transaction,
+    );
+  }
+
+  async removeOrAddRole(
+    userIdsToAssign: number[],
+    assignedUsers: User[],
+    role: ERole,
+    entityType: EUserAssignment,
+    entityId: number,
+    transaction?: Transaction,
+  ) {
+    const hasUsers = assignedUsers && assignedUsers.length > 0;
+
+    if (userIdsToAssign && userIdsToAssign.length) {
+      const allIdsExist = userIdsToAssign.every((userId) =>
+        assignedUsers.some((user: User) => user.id === userId),
+      );
+
+      if (!allIdsExist) {
+        if (hasUsers) {
+          await this.userRoleService.removeRoleAssignment(
+            entityId,
+            entityType,
+            role,
+            transaction,
+          );
+        }
+
+        await this.addRolesAndAssignment(
+          userIdsToAssign,
+          role,
+          entityType,
+          entityId,
+          transaction,
+        );
+      }
+    }
+
+    if (!userIdsToAssign || !userIdsToAssign.length) {
+      if (hasUsers) {
+        await this.userRoleService.removeRoleAssignment(
+          entityId,
+          entityType,
+          role,
+          transaction,
+        );
+      }
+    }
+  }
+
+  async changeRolesAssignment({
+    roles,
+    entity,
+    entityType,
+    transaction,
+  }: TChangeRoleAssignmentRequest) {
+    switch (entityType) {
+      case EUserAssignment.CLUSTER:
+        const {
+          executive,
+          delegatedAuthority,
+          officeManager,
+          specialAssistant,
+          personalAssistant,
+        } = roles[entityType];
+
+        const userIds = Array.from(
+          new Set(
+            [
+              ...(delegatedAuthority ?? []),
+              ...(specialAssistant ?? []),
+              ...(officeManager ?? []),
+              ...(personalAssistant ?? []),
+              ...(executive !== null ? [executive] : []),
+            ].filter((id) => id),
+          ),
+        );
+
+        if (userIds.length) {
+          await this.checkIfAllUsersExistInDb(userIds);
+        }
+        const clusterBeforeUpdate = entity as TClusterResponse;
+
+        await this.removeOrAddRole(
+          executive ? [executive] : [],
+          [clusterBeforeUpdate.executive],
+          ERole.EXECUTIVE,
+          entityType,
+          clusterBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          delegatedAuthority,
+          clusterBeforeUpdate.delegatedAuthority,
+          ERole.DELEGATED_AUTHORITY,
+          entityType,
+          clusterBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          specialAssistant,
+          clusterBeforeUpdate.specialAssistant,
+          ERole.SPECIAL_ASSISTANT,
+          entityType,
+          clusterBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          personalAssistant,
+          clusterBeforeUpdate.personalAssistant,
+          ERole.PERSONAL_ASSISTANT,
+          entityType,
+          clusterBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          officeManager,
+          clusterBeforeUpdate.officeManager,
+          ERole.OFFICE_MANAGER,
+          entityType,
+          clusterBeforeUpdate.id,
+          transaction,
+        );
+
+        break;
+      case EUserAssignment.DIVISION:
+        const divisionPersonalAssistant = roles.division.personalAssistant;
+        const divisionOfficeManager = roles.division.officeManager;
+        const managingDirectorId = roles.division.managingDirectorId;
+
+        const divisionUserIds = Array.from(
+          new Set(
+            [
+              ...(divisionPersonalAssistant ?? []),
+              ...(divisionOfficeManager ?? []),
+              ...(managingDirectorId !== null ? [managingDirectorId] : []),
+            ].filter((id) => id),
+          ),
+        );
+
+        if (divisionUserIds.length) {
+          await this.checkIfAllUsersExistInDb(divisionUserIds);
+        }
+        const divisionBeforeUpdate = entity as TDivisionResponse;
+
+        await this.removeOrAddRole(
+          managingDirectorId ? [managingDirectorId] : [],
+          [divisionBeforeUpdate.managingDirector],
+          ERole.MANAGING_DIRECTOR,
+          entityType,
+          divisionBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          divisionPersonalAssistant,
+          divisionBeforeUpdate.personalAssistant,
+          ERole.PERSONAL_ASSISTANT,
+          entityType,
+          divisionBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          divisionOfficeManager,
+          divisionBeforeUpdate.officeManager,
+          ERole.OFFICE_MANAGER,
+          entityType,
+          divisionBeforeUpdate.id,
+          transaction,
+        );
+
+        break;
+      case EUserAssignment.DEPARTMENT:
+        const {
+          personalAssistant: departmentPersonalAssistant,
+          officeManager: departmentOfficeManager,
+          headOfDepartmentOrManagementUnitId,
+        } = roles[entityType];
+
+        const departmentUserIds = Array.from(
+          new Set(
+            [
+              ...(departmentPersonalAssistant ?? []),
+              ...(departmentOfficeManager ?? []),
+              ...(headOfDepartmentOrManagementUnitId !== null
+                ? [headOfDepartmentOrManagementUnitId]
+                : []),
+            ].filter((id) => id),
+          ),
+        );
+
+        if (departmentUserIds.length) {
+          await this.checkIfAllUsersExistInDb(departmentUserIds);
+        }
+        const departmentBeforeUpdate = entity as TDepartmentResponse;
+
+        await this.removeOrAddRole(
+          headOfDepartmentOrManagementUnitId
+            ? [headOfDepartmentOrManagementUnitId]
+            : [],
+          [departmentBeforeUpdate.headOfDepartmentOrManagementUnit],
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          entityType,
+          departmentBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          departmentPersonalAssistant,
+          departmentBeforeUpdate.personalAssistant,
+          ERole.PERSONAL_ASSISTANT,
+          entityType,
+          departmentBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          departmentOfficeManager,
+          departmentBeforeUpdate.officeManager,
+          ERole.OFFICE_MANAGER,
+          entityType,
+          departmentBeforeUpdate.id,
+          transaction,
+        );
+
+        break;
+      default:
+        break;
+    }
+  }
+
+  async getUserWithNestedAssignments(userId: number): Promise<User[]> {
+    return this.userRepository.getUserWithAssignedRoles(userId);
+  }
+
+  private getDesignationField(user: User) {
+    let mainAssigment: RoleAssignment;
+    user.roles.forEach((role) => {
+      role.roleAssignments.forEach((roleAssignment) => {
+        if (roleAssignment.isMainAssignment) {
+          mainAssigment = roleAssignment;
+        }
+      });
+    });
+
+    switch (mainAssigment.entityType) {
+      case EUserAssignment.CLUSTER:
+        return `${user.jobTitle.shortName}-${mainAssigment.cluster.shortName}`;
+      case EUserAssignment.DIVISION:
+        return `${user.jobTitle.shortName}-${mainAssigment.division.shortName}`;
+      case EUserAssignment.DEPARTMENT:
+        return `${user.jobTitle.shortName}-${mainAssigment.department.shortName}`;
+    }
+  }
+
+  async addNewUser(user: IUserToSave, transaction?: Transaction) {
+    return this.userRepository.create(user, transaction);
+  }
+
+  async getUserNameById(
+    id: number,
+    throwError = false,
+    transaction?: Transaction,
+  ): Promise<User> {
+    const user = await this.userRepository.getUserNameById(id, transaction);
+
+    if (!user && throwError) {
+      throw new NotFoundException(USER_ERROR_VOCABULARY.USER_NOT_FOUND);
+    }
+
+    return user;
   }
 }

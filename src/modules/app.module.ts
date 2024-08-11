@@ -1,6 +1,8 @@
 import { databaseModels } from '@common/database/models';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { JobTitleModule } from '@modules/job-title/job-title.module';
+import { RoleAssignmentModule } from '@modules/role-assignment/role-assignment.module';
+import { OperationalPlanReviewModule } from '@modules/operational-plan-review/operational-plan-review.module';
 import { UserRoleModule } from '@modules/user-role/user-role.module';
 import { Module } from '@nestjs/common';
 import { UserModule } from '@modules/user/user.module';
@@ -18,6 +20,9 @@ import { ENodeEnv } from '@common/enums/node-env.enum';
 import { VersionModule } from '@modules/version/version.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
 import { UploadModule } from '@modules/upload/upload.module';
+import { ActivityModule } from './activity/activity.module';
+import { UnitModule } from './unit/unit.module';
+import { FileModule } from '@modules/file/file.module';
 
 @Module({
   imports: [
@@ -45,9 +50,11 @@ import { UploadModule } from '@modules/upload/upload.module';
           database: appConfigService.postgresConfig.database,
           logging: appConfigService.postgresConfig.logging,
           models: databaseModels,
-          dialectOptions: [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP].includes(
-            appConfigService.appEnv,
-          )
+          dialectOptions: [
+            ENodeEnv.PRODUCTION,
+            ENodeEnv.DEVELOP,
+            ENodeEnv.STAGING,
+          ].includes(appConfigService.appEnv)
             ? {
                 ssl: {
                   require: true,
@@ -72,6 +79,11 @@ import { UploadModule } from '@modules/upload/upload.module';
     OperationPlanModule,
     VersionModule,
     UserRoleModule,
+    ActivityModule,
+    OperationalPlanReviewModule,
+    RoleAssignmentModule,
+    FileModule,
+    UnitModule,
     UploadModule,
   ],
 })

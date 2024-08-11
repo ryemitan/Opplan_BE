@@ -6,9 +6,14 @@ import { ConfigService } from '@nestjs/config';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { ENodeEnv } from '@common/enums/node-env.enum';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import {
+  DocumentBuilder,
+  SwaggerCustomOptions,
+  SwaggerModule,
+} from '@nestjs/swagger';
 import { duplicateErrors } from '@common/validation/validate-errors';
 import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error.vocabulary';
+import { AllExceptionsFilter } from '@common/exception-filters/app.exception-filter';
 
 const API_SERVER_KEY = './certs/api-server-key.pem';
 const API_SERVER_CERT = './certs/api-server-cert.pem';
@@ -26,7 +31,6 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
   });
 
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
-
   app.useGlobalPipes(
     new ValidationPipe({
       transform: true,
@@ -34,9 +38,10 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
       forbidNonWhitelisted: true,
     }),
   );
+  app.useGlobalFilters(new AllExceptionsFilter());
 
   const configService = app.get(ConfigService);
-  const logger = configService.get('app.logging') ? app.get(AppLogger) : false;
+  const logger = app.get(AppLogger);
   const port = configService.get('app.port');
   const apiEnv = configService.get('app.env') || ENodeEnv.LOCAL;
   const apiUrl = configService.get('app.apiUrl');
@@ -44,6 +49,15 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
     apiEnv === ENodeEnv.LOCAL ? `${apiUrl}:${port}` : apiUrl;
 
   if (apiEnv !== ENodeEnv.PRODUCTION) {
+    const OPEN_API_URL = 'docs';
+    const customOptions: SwaggerCustomOptions = {
+      swaggerOptions: {
+        persistAuthorization: true,
+      },
+      jsonDocumentUrl: `${OPEN_API_URL}/swagger.json`,
+      yamlDocumentUrl: `${OPEN_API_URL}/swagger.yaml`,
+    };
+
     const options = new DocumentBuilder()
       .setTitle('Operation plan API')
       .setDescription('Plan API')
@@ -59,10 +73,12 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
       .addServer(swaggerApiUrl)
       .build();
     const document = SwaggerModule.createDocument(app, options);
-    SwaggerModule.setup('/docs', app, document);
+    SwaggerModule.setup(`/${OPEN_API_URL}`, app, document, customOptions);
   }
 
-  app.useLogger(logger);
+  if (configService.get('app.logging')) {
+    app.useLogger(logger);
+  }
 
   if (duplicateErrors.length > 0) {
     throw new Error(
@@ -72,5 +88,9 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
 
   app.enableCors();
 
-  await app.listen(configService.get('app.port'));
+  await app.listen(port);
+
+  const appUrl = (await app.getUrl()).replace('[::1]', 'localhost');
+
+  logger.log(`The server is running on ${appUrl}`);
 })();

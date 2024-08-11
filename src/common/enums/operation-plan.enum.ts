@@ -1,4 +1,9 @@
 export enum EOperationPlanEntityType {
   DEPARTMENT = 'Department',
-  Division = 'Division',
+  DIVISION = 'Division',
+}
+
+export enum EOperationPlanFilter {
+  ACTIVE = 'active',
+  PREVIOUS = 'previous',
 }

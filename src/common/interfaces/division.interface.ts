@@ -22,3 +22,24 @@ export interface IDivisionBaseResponse extends IDivisionWithoutJoins {
   createdAt: Date;
   updatedAt: Date;
 }
+
+export interface IManipulateDivisionRequest {
+  shortName?: string;
+  fullName?: string;
+  clusterId?: number;
+  managingDirectorId?: number;
+  personalAssistant?: number[];
+  hasAnOpPlan?: boolean;
+  officeManager?: number[];
+}
+
+export interface IChangeDivisionRoleAssignment {
+  managingDirectorId?: number;
+  personalAssistant?: number[];
+  officeManager?: number[];
+}
+
+export interface IDivisionByShortName {
+  id: number;
+  shortName: string;
+}

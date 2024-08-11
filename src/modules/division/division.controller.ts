@@ -1,3 +1,5 @@
+import { CheckPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
 import {
   Body,
   Controller,
@@ -15,7 +17,6 @@ import {
   UpdateDivisionDto,
 } from '@modules/division/dto/division.dto';
 import { DivisionService } from '@modules/division/division.service';
-import { Division } from '@common/database/models/division.model';
 import { IdDtoPG } from '@common/validation/common.dto';
 import {
   createDivisionResponse,
@@ -28,6 +29,7 @@ import {
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { userNotFoundResponse } from '@common/response-samples/user.response';
+import { TDivisionResponse } from '@common/types/division.types';
 
 @ApiTags('Division')
 @Controller('division')
@@ -39,28 +41,32 @@ export class DivisionController {
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(userNotFoundResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
   create(@Body() createDivisionDto: CreateDivisionDto) {
     return this.divisionService.create(createDivisionDto);
   }
 
   @Get('/')
   @ApiResponse(getDivisionsListResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
   findAll(
     @Query() paginationDto: GetAllDivisionsDto,
-  ): Promise<{ rows: Division[]; count: number }> {
+  ): Promise<{ rows: TDivisionResponse[]; count: number }> {
     return this.divisionService.findAll(paginationDto);
   }
 
   @Get(':id')
   @ApiResponse(getDivisionResponse)
   @ApiResponse(divisionNotFoundResponse)
-  findById(@Param() idDto: IdDtoPG): Promise<Division> {
+  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
+  findById(@Param() idDto: IdDtoPG): Promise<TDivisionResponse> {
     return this.divisionService.findById(idDto.id);
   }
 
   @Put(':id')
   @ApiResponse(divisionNotFoundResponse)
   @ApiResponse(updateDivisionResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
   update(
     @Param() idDto: IdDtoPG,
     @Body() changeDivisionReq: UpdateDivisionDto,
@@ -71,6 +77,7 @@ export class DivisionController {
   @Delete(':id')
   @ApiResponse(divisionNotFoundResponse)
   @ApiResponse(deleteDivisionResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
   deleteById(@Param() idDto: IdDtoPG): Promise<number> {
     return this.divisionService.deleteById(idDto.id);
   }

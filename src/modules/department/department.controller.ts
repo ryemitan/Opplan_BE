@@ -1,3 +1,5 @@
+import { CheckPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
 import {
   Body,
   Controller,
@@ -16,7 +18,6 @@ import {
   GetAllDepartmentsDto,
   UpdateDepartmentDto,
 } from '@modules/department/dto/department.dto';
-import { Department } from '@common/database/models/department.model';
 import {
   createDepartmentResponse,
   deleteDepartmentResponse,
@@ -28,6 +29,7 @@ import {
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { userNotFoundResponse } from '@common/response-samples/user.response';
+import { TDepartmentResponse } from '@common/types/department.types';
 
 @ApiTags('Department')
 @Controller('department')
@@ -39,28 +41,32 @@ export class DepartmentController {
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(userNotFoundResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department')
   create(@Body() createDepartmentDto: CreateDepartmentDto) {
     return this.departmentService.create(createDepartmentDto);
   }
 
   @Get('/')
   @ApiResponse(getDepartmentListResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department')
   findAll(
     @Query() paginationDto: GetAllDepartmentsDto,
-  ): Promise<{ rows: Department[]; count: number }> {
+  ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
     return this.departmentService.findAll(paginationDto);
   }
 
   @Get(':id')
   @ApiResponse(getDepartmentResponse)
   @ApiResponse(departmentNotFoundResponse)
-  findById(@Param() idDto: IdDtoPG): Promise<Department> {
+  @CheckPermission(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department')
+  findById(@Param() idDto: IdDtoPG): Promise<TDepartmentResponse> {
     return this.departmentService.findById(idDto.id);
   }
 
   @Put(':id')
   @ApiResponse(departmentNotFoundResponse)
   @ApiResponse(updateDepartmentResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department')
   update(
     @Param() idDto: IdDtoPG,
     @Body() changeDepartmentReq: UpdateDepartmentDto,
@@ -71,6 +77,7 @@ export class DepartmentController {
   @Delete(':id')
   @ApiResponse(departmentNotFoundResponse)
   @ApiResponse(deleteDepartmentResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department')
   deleteById(@Param() idDto: IdDtoPG): Promise<number> {
     return this.departmentService.deleteById(idDto.id);
   }

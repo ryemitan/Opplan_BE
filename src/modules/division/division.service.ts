@@ -6,17 +6,23 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
-import { IManipulateDivisionRequest } from '@modules/division/interfaces/division.interface';
-import { DivisionRepository } from '@modules/division/repositories/division.repository';
-import { DivisionPersonalAssistantRepository } from '@modules/division/repositories/division-personal-assistant.repository';
+import { DivisionRepository } from '@modules/division/division.repository';
 import { ClusterService } from '@modules/cluster/cluster.service';
 import { GetAllDivisionsDto } from '@modules/division/dto/division.dto';
-import { Division } from '@common/database/models/division.model';
 import { Op, Transaction } from 'sequelize';
 import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
 import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
 import { Department } from '@common/database/models/department.model';
-import { DivisionOfficeManagerRepository } from '@modules/division/repositories/division-office-manager.repository';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { TDivisionResponse } from '@common/types/division.types';
+import { divisionMapper } from '@common/mappers/division.mapper';
+import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
+import {
+  IDivisionByShortName,
+  IManipulateDivisionRequest,
+} from '@common/interfaces/division.interface';
+import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
 
 @Injectable()
 export class DivisionService {
@@ -24,19 +30,9 @@ export class DivisionService {
     private readonly userService: UserService,
     private readonly clusterService: ClusterService,
     private readonly divisionRepository: DivisionRepository,
-    private readonly divisionPersonalAssistantRepository: DivisionPersonalAssistantRepository,
-    private readonly divisionOfficeManagerRepository: DivisionOfficeManagerRepository,
     private readonly sequelize: Sequelize,
+    private readonly managementUnitHelper: ManagementUnitHelper,
   ) {}
-
-  prepareRelationsDataToSave(divisionId: number, userIdsArr: number[]) {
-    return userIdsArr.map((userId) => {
-      return {
-        divisionId,
-        userId,
-      };
-    });
-  }
 
   async create(createClusterReq: IManipulateDivisionRequest): Promise<void> {
     const {
@@ -48,16 +44,14 @@ export class DivisionService {
       fullName,
       officeManager,
     } = createClusterReq;
+    await this.managementUnitHelper.checkIfShortNameAlreadyUsed(
+      shortName,
+      this.divisionRepository,
+    );
     const transaction = await this.sequelize.transaction();
 
     try {
-      if (managingDirectorId) {
-        await this.userService.findById(managingDirectorId, true, transaction);
-      }
-
-      if (clusterId) {
-        await this.clusterService.findById(clusterId, true, transaction);
-      }
+      await this.clusterService.findById(clusterId, true, transaction);
 
       const division = await this.divisionRepository.create(
         {
@@ -65,36 +59,33 @@ export class DivisionService {
           shortName,
           fullName,
           hasAnOpPlan,
-          managingDirectorId,
         },
         transaction,
       );
 
-      if (personalAssistant && personalAssistant.length) {
-        await this.userService.checkIfAllUsersExistInDb(personalAssistant);
-        const personalAssistantToStore = this.prepareRelationsDataToSave(
-          division.id,
-          personalAssistant,
-        );
+      await this.userService.addRolesAndAssignment(
+        managingDirectorId ? [managingDirectorId] : [],
+        ERole.MANAGING_DIRECTOR,
+        EUserAssignment.DIVISION,
+        division.id,
+        transaction,
+      );
 
-        await this.divisionPersonalAssistantRepository.bulkCreate(
-          personalAssistantToStore,
-          transaction,
-        );
-      }
+      await this.userService.addRolesAndAssignment(
+        personalAssistant,
+        ERole.PERSONAL_ASSISTANT,
+        EUserAssignment.DIVISION,
+        division.id,
+        transaction,
+      );
 
-      if (officeManager && officeManager.length) {
-        await this.userService.checkIfAllUsersExistInDb(officeManager);
-        const officeManagerToStore = this.prepareRelationsDataToSave(
-          division.id,
-          officeManager,
-        );
-
-        await this.divisionOfficeManagerRepository.bulkCreate(
-          officeManagerToStore,
-          transaction,
-        );
-      }
+      await this.userService.addRolesAndAssignment(
+        officeManager,
+        ERole.OFFICE_MANAGER,
+        EUserAssignment.DIVISION,
+        division.id,
+        transaction,
+      );
 
       await transaction.commit();
     } catch (error) {
@@ -105,7 +96,7 @@ export class DivisionService {
 
   async findAll(
     paginationDto: GetAllDivisionsDto,
-  ): Promise<{ rows: Division[]; count: number }> {
+  ): Promise<{ rows: TDivisionResponse[]; count: number }> {
     const { search, page, limit } = paginationDto;
 
     const where: {
@@ -120,13 +111,18 @@ export class DivisionService {
       ];
     }
 
-    return this.divisionRepository.findAndCountAll({
+    const result = await this.divisionRepository.findAndCountAll({
       page,
       limit,
       where,
       include: DIVISION_RELATIONS,
       order: [['createdAt', 'DESC']],
     });
+
+    return {
+      rows: divisionMapper(result.rows),
+      count: result.count,
+    };
   }
 
   async findById(id: number, throwError = false, transaction?: Transaction) {
@@ -140,7 +136,9 @@ export class DivisionService {
       throw new NotFoundException(DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND);
     }
 
-    return division;
+    const [mappedDivision] = divisionMapper([division]);
+
+    return mappedDivision;
   }
 
   async deleteById(id: number): Promise<number> {
@@ -177,79 +175,78 @@ export class DivisionService {
   }
 
   async updateById(id: number, changeDivisionReq: IManipulateDivisionRequest) {
-    const { personalAssistant, officeManager, ...divisionRest } =
-      changeDivisionReq;
-    await this.findById(id, true);
+    const {
+      personalAssistant,
+      officeManager,
+      shortName,
+      fullName,
+      hasAnOpPlan,
+      managingDirectorId,
+      clusterId,
+    } = changeDivisionReq;
+    const division = await this.findById(id, true);
     const transaction = await this.sequelize.transaction();
 
     try {
-      if (Object.keys(divisionRest).length) {
-        await this.divisionRepository.update(divisionRest, {
-          where: {
+      if (shortName || fullName || hasAnOpPlan || clusterId) {
+        if (shortName) {
+          await this.managementUnitHelper.checkIfShortNameAlreadyUsed(
+            shortName,
+            this.divisionRepository,
             id,
-          },
-          transaction,
-        });
-      }
+            transaction,
+          );
+        }
 
-      if (personalAssistant === null) {
-        await this.divisionPersonalAssistantRepository.delete({
-          where: {
-            divisionId: id,
-          },
-          transaction,
-        });
-      } else if (personalAssistant && personalAssistant.length) {
-        await this.userService.checkIfAllUsersExistInDb(personalAssistant);
-        const personalAssistantToStore = this.prepareRelationsDataToSave(
-          id,
-          personalAssistant,
-        );
+        if (clusterId && clusterId !== division.clusterId) {
+          await this.clusterService.findById(clusterId, true, transaction);
+        }
 
-        await this.divisionPersonalAssistantRepository.delete({
-          where: {
-            divisionId: id,
+        await this.divisionRepository.update(
+          removeEmptyValuesFromObject({
+            hasAnOpPlan,
+            shortName,
+            fullName,
+            clusterId,
+          }),
+          {
+            where: {
+              id,
+            },
+            transaction,
           },
-          transaction,
-        });
-
-        await this.divisionPersonalAssistantRepository.bulkCreate(
-          personalAssistantToStore,
-          transaction,
         );
       }
 
-      if (officeManager === null) {
-        await this.divisionOfficeManagerRepository.delete({
-          where: {
-            divisionId: id,
+      await this.userService.changeRolesAssignment({
+        roles: {
+          [EUserAssignment.DIVISION]: {
+            managingDirectorId,
+            officeManager,
+            personalAssistant,
           },
-          transaction,
-        });
-      } else if (officeManager && officeManager.length) {
-        await this.userService.checkIfAllUsersExistInDb(officeManager);
-        const officeManagerToStore = this.prepareRelationsDataToSave(
-          id,
-          officeManager,
-        );
-
-        await this.divisionOfficeManagerRepository.delete({
-          where: {
-            divisionId: id,
-          },
-          transaction,
-        });
-
-        await this.divisionOfficeManagerRepository.bulkCreate(
-          officeManagerToStore,
-          transaction,
-        );
-      }
+          [EUserAssignment.DEPARTMENT]: {},
+          [EUserAssignment.CLUSTER]: {},
+        },
+        entity: division,
+        entityType: EUserAssignment.DIVISION,
+        transaction,
+      });
 
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
-      throw new HttpException(error?.response, error?.status || 500);
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
     }
+  }
+
+  async findByShortNamesArr(
+    shortNamesArr: string[],
+    transaction?: Transaction,
+  ): Promise<IDivisionByShortName[]> {
+    return this.divisionRepository.findByShortNames(shortNamesArr, transaction);
   }
 }

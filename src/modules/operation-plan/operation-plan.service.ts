@@ -1,5 +1,8 @@
+import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import {
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -9,27 +12,38 @@ import { DepartmentService } from '@modules/department/department.service';
 import { DivisionService } from '@modules/division/division.service';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
-import { Department } from '@common/database/models/department.model';
-import { Division } from '@common/database/models/division.model';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
-import { PaginationDto } from '@common/validation/common.dto';
+import { TDepartmentResponse } from '@common/types/department.types';
+import { TDivisionResponse } from '@common/types/division.types';
+import { User } from '@common/database/models/user.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { removeDuplicatesFromObjectArrays } from '@common/helpers/object.helper';
+import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
+import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
+import { UserService } from '@modules/user/user.service';
+import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
 
 @Injectable()
 export class OperationPlanService {
   constructor(
+    @Inject(forwardRef(() => OperationalPlanReviewService))
+    private operationalPlanReviewService: OperationalPlanReviewService,
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
+    private readonly userService: UserService,
   ) {}
 
   async getOpPlanEntity(
     entityType: EOperationPlanEntityType,
     entityId: number,
-  ): Promise<Department | Division> {
+  ): Promise<TDepartmentResponse | TDivisionResponse> {
     switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
         return this.departmentService.findById(entityId, true);
-      case EOperationPlanEntityType.Division:
+      case EOperationPlanEntityType.DIVISION:
         return this.divisionService.findById(entityId, true);
       default:
         throw new BadRequestException(
@@ -38,11 +52,101 @@ export class OperationPlanService {
     }
   }
 
-  async create(data: ManipulateOperationPlanDto) {
-    const { entityType, entityId } = data;
-    await this.getOpPlanEntity(entityType, entityId);
+  getOpPlanPreFilledFields(
+    opPlanEntity: TDepartmentResponse | TDivisionResponse,
+    nextYear: number,
+    entityType: EOperationPlanEntityType,
+  ) {
+    let title: string;
+    let sectionOneTitle: string;
+    let sectionTwoTitle: string;
+    let sectionThreeTitle: string;
+    let sectionFourTitle: string;
+    let sectionFiveTitle: string;
 
-    return this.operationPlanRepository.create(data);
+    switch (entityType) {
+      case EOperationPlanEntityType.DEPARTMENT:
+        const { shortName, fullName } = opPlanEntity as TDepartmentResponse;
+        title = `${fullName} Department ${shortName} ${nextYear} Operation Plan`;
+
+        sectionOneTitle = `Overview of the ${shortName} Department`;
+        sectionTwoTitle = 'Departmental Goal';
+        sectionThreeTitle = `${shortName} Collaboration and Synergies across the Bank`;
+        sectionFourTitle = `${shortName}'s Operational Plan for ${nextYear}`;
+        sectionFiveTitle = `Resources needed to support ${shortName}'s ${nextYear} Operational Plan`;
+        break;
+      case EOperationPlanEntityType.DIVISION:
+        const { shortName: divisionShortName, fullName: divisionFullName } =
+          opPlanEntity as TDivisionResponse;
+        title = `${divisionFullName} Division ${divisionShortName} ${nextYear} Operation Plan`;
+
+        sectionOneTitle = `Overview of the ${divisionShortName} Division`;
+        sectionTwoTitle = 'Division Goal';
+        sectionThreeTitle = `${divisionShortName} Collaboration and Synergies across the Bank`;
+        sectionFourTitle = `${divisionShortName}'s Operational Plan for ${nextYear}`;
+        sectionFiveTitle = `Resources needed to support ${divisionShortName}'s ${nextYear} Operational Plan`;
+        break;
+      default:
+        break;
+    }
+
+    return {
+      title,
+      sections: {
+        section1: {
+          title: sectionOneTitle,
+        },
+        section2: {
+          title: sectionTwoTitle,
+        },
+        section3: {
+          title: sectionThreeTitle,
+        },
+        section4: {
+          title: sectionFourTitle,
+        },
+        section5: {
+          title: sectionFiveTitle,
+        },
+        section6: {
+          title: 'Risks and mitigants',
+        },
+      },
+    };
+  }
+
+  async create(data: CreateOperationPlanDto, createdByUser: number) {
+    const { entityType, entityId } = data;
+
+    const opPlanEntity = await this.getOpPlanEntity(entityType, entityId);
+    const operationPlan = await this.operationPlanRepository.findOneByEntityId(
+      entityId,
+      entityType,
+    );
+
+    if (operationPlan) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ALREADY_EXISTS,
+      );
+    }
+
+    const currentYear = new Date().getFullYear();
+    const nextYear = currentYear + 1;
+
+    const opPlanPreFieldData = this.getOpPlanPreFilledFields(
+      opPlanEntity,
+      nextYear,
+      entityType,
+    );
+
+    return this.operationPlanRepository.create({
+      entityType,
+      entityId,
+      year: nextYear,
+      status: EOperationPlanStatus.DRAFT,
+      createdByUser,
+      ...opPlanPreFieldData,
+    });
   }
 
   async findOne(id: string) {
@@ -59,22 +163,33 @@ export class OperationPlanService {
       operationPlan.entityId,
     );
 
+    const operationalPlanReview =
+      await this.operationalPlanReviewService.getByOpPlanId(
+        operationPlan._id.toString(),
+      );
+
+    const changedByUser = operationPlan.changedByUser
+      ? await this.userService.getUserNameById(operationPlan.changedByUser)
+      : null;
+
     return {
       ...operationPlan,
+      changedByUser,
+      approvedByUser: operationalPlanReview
+        ? operationalPlanReview.requester
+        : null,
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
     };
   }
 
-  async findAll(paginationDto: PaginationDto) {
-    const { limit, page } = paginationDto;
-    const operationPlan = await this.operationPlanRepository.findAndCountAll(
-      null,
-      {
+  async findAll(operationalPlanListDto: GetOperationPlanListDto) {
+    const { limit, page, opPlanFilter } = operationalPlanListDto;
+    const operationPlan =
+      await this.operationPlanRepository.findAndCountAllOpPlans(opPlanFilter, {
         page,
         limit,
         sort: { createdAt: -1 },
-      },
-    );
+      });
 
     if (!operationPlan.count) {
       return operationPlan;
@@ -88,9 +203,22 @@ export class OperationPlanService {
         opPlan.entityId,
       );
 
+      const operationalPlanReview =
+        await this.operationalPlanReviewService.getByOpPlanId(
+          opPlan._id.toString(),
+        );
+
+      const changedByUser = opPlan.changedByUser
+        ? await this.userService.getUserNameById(opPlan.changedByUser)
+        : null;
+
       opPlanWithRelations.push({
         ...opPlan,
         id: opPlan._id,
+        changedByUser,
+        approvedByUser: operationalPlanReview
+          ? operationalPlanReview.requester
+          : null,
         [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
       });
     }
@@ -101,13 +229,78 @@ export class OperationPlanService {
     };
   }
 
-  async updateOpPlan(id: string, data: ManipulateOperationPlanDto) {
+  async updateOpPlan(
+    id: string,
+    data: ManipulateOperationPlanDto,
+    changedByUser: number,
+  ) {
     const { entityType, entityId } = data;
     await this.getOpPlanEntity(entityType, entityId);
 
     await this.findOne(id);
 
-    const operationPlanFields = data as unknown as OperationPlan;
+    const operationPlanFields = {
+      ...data,
+      changedByUser,
+    } as unknown as OperationPlan;
     return this.operationPlanRepository.update(id, operationPlanFields);
+  }
+
+  async getOpPermissions(sessionUser: User) {
+    const opPlanPermissions: {
+      [key in EOperationPlanEntityType]: {
+        [key in EPermissionAction]?: number[];
+      };
+    } = {
+      [EOperationPlanEntityType.DEPARTMENT]: {
+        [EPermissionAction.CREATE]: [],
+      },
+      [EOperationPlanEntityType.DIVISION]: {
+        [EPermissionAction.CREATE]: [],
+      },
+    };
+
+    if (!sessionUser.roles.length) {
+      return opPlanPermissions;
+    }
+
+    sessionUser.roles.forEach((userRole) => {
+      const { role, roleAssignments } = userRole;
+      switch (role) {
+        case ERole.STANDARD_USER:
+        case ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT:
+        case ERole.DEPARTMENT_ADMINISTRATOR:
+        case ERole.MANAGING_DIRECTOR:
+        case ERole.DIVISION_ADMINISTRATOR:
+        case ERole.PLATFORM_ADMINISTRATOR:
+          if (roleAssignments.length) {
+            roleAssignments.forEach((roleAssignment) => {
+              const { entityType, entityId } = roleAssignment;
+              switch (entityType) {
+                case EUserAssignment.DEPARTMENT:
+                  opPlanPermissions[EOperationPlanEntityType.DEPARTMENT][
+                    EPermissionAction.CREATE
+                  ].push(entityId);
+                  break;
+
+                case EUserAssignment.DIVISION:
+                  opPlanPermissions[EOperationPlanEntityType.DIVISION][
+                    EPermissionAction.CREATE
+                  ].push(entityId);
+                  break;
+                default:
+                  break;
+              }
+            });
+          }
+          break;
+        case ERole.EXECUTIVE:
+          break;
+        default:
+          break;
+      }
+    });
+
+    return removeDuplicatesFromObjectArrays(opPlanPermissions);
   }
 }

@@ -1,11 +1,12 @@
-import { UserRole } from '@common/database/models/user-role.model';
-import { User } from '@common/database/models/user.model';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
 import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { ICreateUserResponse } from '@modules/user/interfaces/create-user-response.interface';
 import { HttpStatus } from '@nestjs/common';
+import { divisionWithDepartments } from '@common/response-samples/division.response';
+import { departmentBaseWithoutJoins } from '@common/response-samples/department.response';
 
 export const uploadUsersFromCSVResponse: {
   status: number;
@@ -65,16 +66,14 @@ export const userBaseWithoutJoins = {
   updatedAt: new Date(),
 };
 
-export const userBaseResponse: Partial<User> = {
+export const userBaseResponse: ICreateUserResponse = {
   ...userBaseWithoutJoins,
   roles: [
     {
-      id: 1,
-      userId: 1,
       role: ERole.DEPARTMENT_ADMINISTRATOR,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    } as unknown as UserRole,
+      assignment: EUserAssignment.DEPARTMENT,
+      assignmentId: 1,
+    },
   ],
 };
 
@@ -84,7 +83,7 @@ export const getUsersResponse: IBaseResponseSample = {
   schema: {
     example: {
       count: 1,
-      rows: [userBaseResponse],
+      rows: [{ designation: 'ceo-mac', ...userBaseResponse }],
     },
   },
 };
@@ -130,4 +129,61 @@ export const updateUserResponse: IBaseResponseSample = {
 export const deleteUserResponse: IBaseResponseSample = {
   status: 201,
   description: 'Delete user',
+  schema: {
+    example: userBaseWithoutJoins,
+  },
+};
+
+export const userGetMeResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Get all users',
+  schema: {
+    example: {
+      id: 4,
+      firstName: 'John',
+      lastName: 'Wick',
+      email: 'johnwick@example.com',
+      employeeId: 'b391cb9f-7cf1-4761-a185-7eb205f1b1f9',
+      jobTitleId: 1,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      roles: [
+        {
+          id: 1,
+          userId: 4,
+          role: ERole.STANDARD_USER,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          roleAssignments: [
+            {
+              id: 1,
+              roleId: 1,
+              entityId: 5,
+              entityType: EUserAssignment.CLUSTER,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            },
+            {
+              id: 2,
+              roleId: 2,
+              entityId: 3,
+              entityType: EUserAssignment.DIVISION,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+              division: divisionWithDepartments,
+            },
+            {
+              id: 3,
+              roleId: 3,
+              entityId: 4,
+              entityType: EUserAssignment.DEPARTMENT,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+              department: departmentBaseWithoutJoins,
+            },
+          ],
+        },
+      ],
+    },
+  },
 };

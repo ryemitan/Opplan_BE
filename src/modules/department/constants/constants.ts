@@ -1,6 +1,9 @@
 import { User } from '@common/database/models/user.model';
 import { Cluster } from '@common/database/models/cluster.model';
 import { Division } from '@common/database/models/division.model';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { UserRole } from '@common/database/models/user-role.model';
 
 export const DEPARTMENT_RELATIONS = [
   {
@@ -14,18 +17,24 @@ export const DEPARTMENT_RELATIONS = [
     required: false,
   },
   {
-    model: User,
-    as: 'headOfDepartmentOrManagementUnit',
+    model: RoleAssignment,
+    as: 'roleAssignments',
     required: false,
-  },
-  {
-    model: User,
-    as: 'personalAssistant',
-    required: false,
-  },
-  {
-    model: User,
-    as: 'departmentOfficeManager',
-    required: false,
+    where: { entityType: EUserAssignment.DEPARTMENT },
+    include: [
+      {
+        model: UserRole,
+        as: 'userRole',
+        required: false,
+        include: [
+          {
+            model: User,
+            as: 'user',
+            required: false,
+            where: { isActive: true },
+          },
+        ],
+      },
+    ],
   },
 ];

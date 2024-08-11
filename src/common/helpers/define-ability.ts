@@ -1,6 +1,7 @@
 import { AbilityBuilder, createMongoAbility } from '@casl/ability';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { User } from '@common/database/models/user.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
 
 export const defineAbility = (user: User) => {
   const { can, build } = new AbilityBuilder(createMongoAbility);
@@ -10,6 +11,50 @@ export const defineAbility = (user: User) => {
   can(EPermissionAction.READ, 'Document');
   can(EPermissionAction.UPDATE, 'Document');
   if (user) can(EPermissionAction.DELETE, 'Document');
+
+  // User
+  if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+    can(EPermissionAction.MANIPULATE_USER, 'User');
+  }
+
+  // Job Title
+  if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+    can(EPermissionAction.MANIPULATE_JOB_TILE, 'JobTitle');
+  }
+
+  // Cluster
+  if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+    can(EPermissionAction.MANIPULATE_CLUSTER, 'Cluster');
+  }
+
+  // Division
+  if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+    can(EPermissionAction.MANIPULATE_DIVISION, 'Division');
+  }
+
+  // Department
+  if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+    can(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department');
+  }
+
+  // Unit
+  if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+    can(EPermissionAction.MANIPULATE_UNIT, 'Unit');
+  }
+
+  // Operational plan review
+  if (
+    user.roles.some(
+      (el) =>
+        el.role === ERole.PLATFORM_ADMINISTRATOR ||
+        el.role === ERole.MANAGING_DIRECTOR ||
+        el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+    )
+  ) {
+    can(EPermissionAction.CAN_APPROVE_DOCUMENT_REVIEW, 'OperationalPlanReview');
+    can(EPermissionAction.CAN_REJECT_DOCUMENT_REVIEW, 'OperationalPlanReview');
+  }
+  can(EPermissionAction.REQUEST_DOCUMENT_REVIEW, 'OperationalPlanReview');
 
   return build();
 };
