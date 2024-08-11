@@ -13,7 +13,6 @@ import { DivisionService } from '@modules/division/division.service';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
-import { PaginationDto } from '@common/validation/common.dto';
 import { TDepartmentResponse } from '@common/types/department.types';
 import { TDivisionResponse } from '@common/types/division.types';
 import { User } from '@common/database/models/user.model';
@@ -23,7 +22,8 @@ import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { removeDuplicatesFromObjectArrays } from '@common/helpers/object.helper';
 import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
 import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
-import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
+import { UserService } from '@modules/user/user.service';
+import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
 
 @Injectable()
 export class OperationPlanService {
@@ -33,6 +33,7 @@ export class OperationPlanService {
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
+    private readonly userService: UserService,
   ) {}
 
   async getOpPlanEntity(
@@ -114,7 +115,7 @@ export class OperationPlanService {
     };
   }
 
-  async create(data: CreateOperationPlanDto, changedByUser: number) {
+  async create(data: CreateOperationPlanDto, createdByUser: number) {
     const { entityType, entityId } = data;
 
     const opPlanEntity = await this.getOpPlanEntity(entityType, entityId);
@@ -143,7 +144,7 @@ export class OperationPlanService {
       entityId,
       year: nextYear,
       status: EOperationPlanStatus.DRAFT,
-      changedByUser,
+      createdByUser,
       ...opPlanPreFieldData,
     });
   }
@@ -167,25 +168,28 @@ export class OperationPlanService {
         operationPlan._id.toString(),
       );
 
+    const changedByUser = operationPlan.changedByUser
+      ? await this.userService.getUserNameById(operationPlan.changedByUser)
+      : null;
+
     return {
       ...operationPlan,
-      status: operationalPlanReview
-        ? operationalPlanReview.status
-        : EOperationalPlanReviewStatus.PENDING,
+      changedByUser,
+      approvedByUser: operationalPlanReview
+        ? operationalPlanReview.requester
+        : null,
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
     };
   }
 
-  async findAll(paginationDto: PaginationDto) {
-    const { limit, page } = paginationDto;
-    const operationPlan = await this.operationPlanRepository.findAndCountAll(
-      null,
-      {
+  async findAll(operationalPlanListDto: GetOperationPlanListDto) {
+    const { limit, page, opPlanFilter } = operationalPlanListDto;
+    const operationPlan =
+      await this.operationPlanRepository.findAndCountAllOpPlans(opPlanFilter, {
         page,
         limit,
         sort: { createdAt: -1 },
-      },
-    );
+      });
 
     if (!operationPlan.count) {
       return operationPlan;
@@ -204,12 +208,17 @@ export class OperationPlanService {
           opPlan._id.toString(),
         );
 
+      const changedByUser = opPlan.changedByUser
+        ? await this.userService.getUserNameById(opPlan.changedByUser)
+        : null;
+
       opPlanWithRelations.push({
         ...opPlan,
-        status: operationalPlanReview
-          ? operationalPlanReview.status
-          : EOperationalPlanReviewStatus.PENDING,
         id: opPlan._id,
+        changedByUser,
+        approvedByUser: operationalPlanReview
+          ? operationalPlanReview.requester
+          : null,
         [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
       });
     }

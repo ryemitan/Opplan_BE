@@ -23,7 +23,7 @@ export class MongoAbstractRepository<T> implements IMongoAbstractRepository<T> {
       this.model
         .find(filter)
         .skip((page - 1) * limit)
-        .limit(limit)
+        .limit(limit ? limit : 10)
         .sort(sort)
         .lean()
         .exec(),
