@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, IsMongoId } from 'class-validator';
 
 export class OpReviewDto {
   @ApiProperty({
@@ -8,7 +8,7 @@ export class OpReviewDto {
     required: true,
   })
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   documentId: string;
 }
 

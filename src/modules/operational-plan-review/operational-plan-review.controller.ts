@@ -15,13 +15,16 @@ import {
   onlyPlatformAdminCanApproveResponse,
   onlyPlatformAdminCanRejectResponse,
   operationalPlanNotFound,
+  reviewFeedbackResponse,
 } from '@common/response-samples/operation-plan-review.response';
+import { PaginationDto } from '@common/validation/common.dto';
 import {
   OpReviewDto,
   ReviewFeedbackDto,
 } from '@modules/operational-plan-review/dto/create-review-request.dto';
 import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
-import { Body, Controller, Param, Post } from '@nestjs/common';
+import { ReviewFeedbackService } from '@modules/review-feedback/review-feedback.service';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 
 @ApiTags('OperationalPlanReview')
@@ -29,6 +32,7 @@ import { ApiResponse, ApiTags } from '@nestjs/swagger';
 export class OperationalPlanReviewController {
   constructor(
     protected readonly operationalPlanReviewService: OperationalPlanReviewService,
+    protected readonly reviewFeedbackService: ReviewFeedbackService,
   ) {}
 
   @Post('/request/:documentId')
@@ -91,5 +95,20 @@ export class OperationalPlanReviewController {
       user,
       feedbackData.feedback,
     );
+  }
+
+  @Get('/feedback/:documentId')
+  @CheckPermission(
+    EPermissionAction.CAN_VIEW_FEEDBACKS,
+    'OperationalPlanReview',
+  )
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(reviewFeedbackResponse)
+  async getFeedbacks(
+    @Param() param: OpReviewDto,
+    @Query() query: PaginationDto,
+  ) {
+    return this.reviewFeedbackService.getFeedbacks(param.documentId, query);
   }
 }
