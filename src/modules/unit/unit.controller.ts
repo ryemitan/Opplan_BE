@@ -8,6 +8,7 @@ import {
   NotFoundException,
   Query,
   Put,
+  BadRequestException,
 } from '@nestjs/common';
 import { UnitService } from './unit.service';
 import { CreateUnitDto } from './dto/create-unit.dto';
@@ -24,6 +25,7 @@ import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.e
 import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error.vocabulary';
 
 @ApiTags('Unit')
 @Controller('unit')
@@ -36,6 +38,10 @@ export class UnitController {
     USER_ERROR_VOCABULARY.USER_NOT_FOUND.message,
     DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND.message,
     DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_NOT_FOUND.message,
+  )
+  @ApiHttpExceptionRes(
+    BadRequestException,
+    COMMON_ERROR_VOCABULARY.DUPLICATE_SHORT_NAME.message,
   )
   @CheckPermission(EPermissionAction.MANIPULATE_UNIT, 'Unit')
   public async create(@Body() body: CreateUnitDto): Promise<void> {
@@ -59,6 +65,10 @@ export class UnitController {
     USER_ERROR_VOCABULARY.USER_NOT_FOUND.message,
     DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND.message,
     DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_NOT_FOUND.message,
+  )
+  @ApiHttpExceptionRes(
+    BadRequestException,
+    COMMON_ERROR_VOCABULARY.DUPLICATE_SHORT_NAME.message,
   )
   @CheckPermission(EPermissionAction.MANIPULATE_UNIT, 'Unit')
   public async update(

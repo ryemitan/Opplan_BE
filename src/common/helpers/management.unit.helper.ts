@@ -4,6 +4,7 @@ import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error
 import { DepartmentRepository } from '@modules/department/department.repository';
 import { DivisionRepository } from '@modules/division/division.repository';
 import { ClusterRepository } from '@modules/cluster/repositories/cluster.repository';
+import { UnitRepository } from '@modules/unit/repositories/unit.repository';
 
 @Injectable()
 export class ManagementUnitHelper {
@@ -11,7 +12,11 @@ export class ManagementUnitHelper {
 
   async checkIfShortNameAlreadyUsed(
     shortName: string,
-    repository: DepartmentRepository | DivisionRepository | ClusterRepository,
+    repository:
+      | DepartmentRepository
+      | DivisionRepository
+      | ClusterRepository
+      | UnitRepository,
     id?: number,
     transaction?: Transaction,
   ): Promise<void> {
