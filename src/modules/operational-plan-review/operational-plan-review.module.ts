@@ -1,4 +1,5 @@
 import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
+import { EmailModule } from '@common/email/email.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
 import { OperationalPlanReviewController } from '@modules/operational-plan-review/operational-plan-review.controller';
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
@@ -14,6 +15,7 @@ import { SequelizeModule } from '@nestjs/sequelize';
     UserModule,
     OperationPlanModule,
     ReviewFeedbackModule,
+    EmailModule,
   ],
   providers: [OperationalPlanReviewService, OperationalPlanReviewRepository],
   controllers: [OperationalPlanReviewController],

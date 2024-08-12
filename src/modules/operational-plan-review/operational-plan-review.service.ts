@@ -1,6 +1,11 @@
 import { Department } from '@common/database/models/department.model';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
+import { EmailTemplateType } from '@common/email/enums/email-template-type.enum';
+import { EmailService } from '@common/email/services/email/email.service';
+import { TEmailPayload } from '@common/email/types/email-payload.type';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
@@ -9,8 +14,9 @@ import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/e
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
 import { ReviewFeedbackService } from '@modules/review-feedback/review-feedback.service';
 import { ERole } from '@modules/user-role/enums/role.enum';
+import { UserRepository } from '@modules/user/user.repository';
 import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
-import { Op } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 
 @Injectable()
@@ -18,6 +24,8 @@ export class OperationalPlanReviewService {
   constructor(
     private readonly sequelize: Sequelize,
     private readonly reviewFeedbackService: ReviewFeedbackService,
+    private readonly emailService: EmailService,
+    private readonly userRepository: UserRepository,
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
   ) {}
@@ -51,12 +59,30 @@ export class OperationalPlanReviewService {
       await this.operationPlanRepository.update(document._id, {
         status: EOperationPlanStatus.DEPARTMENT_REVIEW,
       } as unknown as OperationPlan);
+
+      await this.notifyHeadOfDepartment(
+        document.entityId,
+        {
+          type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
+          data: { operationPlanName: document.title },
+        },
+        null,
+      );
     }
 
     if (document.entityType === EOperationPlanEntityType.DIVISION) {
       await this.operationPlanRepository.update(document._id, {
         status: EOperationPlanStatus.DIVISION_REVIEW,
       } as unknown as OperationPlan);
+
+      await this.notifyManagingDirector(
+        document.entityId,
+        {
+          type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
+          data: { operationPlanName: document.title },
+        },
+        null,
+      );
     }
 
     return this.operationalPlanReviewRepository.create({
@@ -160,6 +186,18 @@ export class OperationalPlanReviewService {
             status: EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
           } as unknown as OperationPlan);
 
+          await this.notifyPlatformAdministrator(
+            {
+              type: EmailTemplateType.OP_IS_APPROVED,
+              data: {
+                operationPlanName: document.title,
+                approverFirstName: user.firstName,
+                approverLastName: user.lastName,
+              },
+            },
+            transaction,
+          );
+
           await transaction.commit();
           return result;
         }
@@ -178,6 +216,19 @@ export class OperationalPlanReviewService {
         await this.operationPlanRepository.update(document._id, {
           status: EOperationPlanStatus.DIVISION_REVIEW,
         } as unknown as OperationPlan);
+
+        await this.notifyManagingDirector(
+          review.department.divisionId,
+          {
+            type: EmailTemplateType.OP_IS_APPROVED,
+            data: {
+              operationPlanName: document.title,
+              approverFirstName: user.firstName,
+              approverLastName: user.lastName,
+            },
+          },
+          transaction,
+        );
 
         await transaction.commit();
         return result;
@@ -218,6 +269,18 @@ export class OperationalPlanReviewService {
             entityType: review.entityType,
             entityId: review.entityId,
             isFinalReview: true,
+          },
+          transaction,
+        );
+
+        await this.notifyPlatformAdministrator(
+          {
+            type: EmailTemplateType.OP_IS_APPROVED,
+            data: {
+              operationPlanName: document.title,
+              approverFirstName: user.firstName,
+              approverLastName: user.lastName,
+            },
           },
           transaction,
         );
@@ -372,5 +435,72 @@ export class OperationalPlanReviewService {
 
   async getByOpPlanId(documentId: string) {
     return this.operationalPlanReviewRepository.findByDocumentId(documentId);
+  }
+
+  private async notifyHeadOfDepartment(
+    departmentId: number,
+    payload: TEmailPayload,
+    transaction: Transaction,
+  ) {
+    const emails = (
+      await this.userRepository.findAll(transaction, {}, [
+        {
+          model: UserRole,
+          required: true,
+          where: { role: ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT },
+          include: [
+            {
+              model: RoleAssignment,
+              required: true,
+              where: { entityId: departmentId },
+            },
+          ],
+        },
+      ])
+    ).map((user) => user.email);
+
+    await this.emailService.sendEmail(emails, payload);
+  }
+
+  private async notifyManagingDirector(
+    divisionId: number,
+    payload: TEmailPayload,
+    transaction: Transaction,
+  ) {
+    const emails = (
+      await this.userRepository.findAll(transaction, {}, [
+        {
+          model: UserRole,
+          required: true,
+          where: { role: ERole.MANAGING_DIRECTOR },
+          include: [
+            {
+              model: RoleAssignment,
+              required: true,
+              where: { entityId: divisionId },
+            },
+          ],
+        },
+      ])
+    ).map((user) => user.email);
+
+    await this.emailService.sendEmail(emails, payload);
+  }
+
+  private async notifyPlatformAdministrator(
+    payload: TEmailPayload,
+    transaction: Transaction,
+  ) {
+    const emails = (
+      await this.userRepository.findAll(transaction, {}, [
+        {
+          model: UserRole,
+          required: true,
+          where: { role: ERole.PLATFORM_ADMINISTRATOR },
+        },
+      ])
+    ).map((user) => user.email);
+
+    await this.emailService.sendEmail(emails, payload);
   }
 }
