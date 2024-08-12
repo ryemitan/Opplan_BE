@@ -4,7 +4,7 @@ import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
-import { OperationPlanRepository } from '@modules/operation-plan/operation-plan.repository';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
 import { ERole } from '@modules/user-role/enums/role.enum';

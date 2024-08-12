@@ -10,6 +10,10 @@ export class MongoAbstractRepository<T> implements IMongoAbstractRepository<T> {
     return newItem.save();
   }
 
+  async insertMany(items: T[]): Promise<void> {
+    await this.model.insertMany(items);
+  }
+
   async findAll(): Promise<any[]> {
     return this.model.find().lean().exec();
   }

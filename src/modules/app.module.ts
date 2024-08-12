@@ -19,7 +19,6 @@ import * as fs from 'fs';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { VersionModule } from '@modules/version/version.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
-import { UploadModule } from '@modules/upload/upload.module';
 import { ActivityModule } from './activity/activity.module';
 import { UnitModule } from './unit/unit.module';
 import { FileModule } from '@modules/file/file.module';
@@ -84,7 +83,6 @@ import { FileModule } from '@modules/file/file.module';
     RoleAssignmentModule,
     FileModule,
     UnitModule,
-    UploadModule,
   ],
 })
 export class AppModule {}
