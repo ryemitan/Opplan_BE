@@ -118,24 +118,15 @@ export class ActivityRepository {
     }
   }
 
-  async checkIfExistsByNameCaseInsensitive(name: string): Promise<boolean> {
-    const activity = await Activity.findOne({
-      attributes: ['id'],
-      where: { name: { [Op.iLike]: `%${name}%` } },
-    });
-
-    return !!activity;
-  }
-
   async getActivityIdByNameCaseInsensitive(
     name: string,
-  ): Promise<number | null> {
+  ): Promise<{ id: number } | null> {
     const activity = await Activity.findOne({
       attributes: ['id'],
       where: { name: { [Op.iLike]: `%${name}%` } },
     });
 
-    return activity?.id ?? null;
+    return (activity as { id: number }) ?? null;
   }
 
   async getFullActivityById(id: number): Promise<IFullDbActivity | null> {
@@ -240,6 +231,7 @@ export class ActivityRepository {
           required: false,
         },
       ],
+      distinct: true,
       where: whereCondition,
       offset: (page - 1) * limit,
       limit,

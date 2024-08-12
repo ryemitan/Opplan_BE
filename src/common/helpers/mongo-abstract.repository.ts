@@ -10,6 +10,10 @@ export class MongoAbstractRepository<T> implements IMongoAbstractRepository<T> {
     return newItem.save();
   }
 
+  async insertMany(items: T[]): Promise<void> {
+    await this.model.insertMany(items);
+  }
+
   async findAll(): Promise<any[]> {
     return this.model.find().lean().exec();
   }
@@ -23,7 +27,7 @@ export class MongoAbstractRepository<T> implements IMongoAbstractRepository<T> {
       this.model
         .find(filter)
         .skip((page - 1) * limit)
-        .limit(limit)
+        .limit(limit ? limit : 10)
         .sort(sort)
         .lean()
         .exec(),

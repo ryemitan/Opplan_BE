@@ -12,7 +12,7 @@ import { ApiBearerAuth, ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
 import { departmentNotFoundResponse } from '@common/response-samples/department.response';
-import { IdDtoMongo, PaginationDto } from '@common/validation/common.dto';
+import { IdDtoMongo } from '@common/validation/common.dto';
 import {
   createOperationPlanResponse,
   getOperationPlanResponse,
@@ -26,6 +26,7 @@ import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
+import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -54,9 +55,9 @@ export class OperationPlanController {
   @Get('/')
   @ApiResponse(getOpPlanListResponse)
   findAll(
-    @Query() paginationDto: PaginationDto,
+    @Query() operationalPlanListDto: GetOperationPlanListDto,
   ): Promise<{ rows: Department[]; count: number }> {
-    return this.operationPlanService.findAll(paginationDto);
+    return this.operationPlanService.findAll(operationalPlanListDto);
   }
 
   @Put(':id')

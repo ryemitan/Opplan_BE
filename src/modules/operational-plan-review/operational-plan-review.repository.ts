@@ -4,6 +4,7 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Attributes, Transaction, WhereOptions } from 'sequelize';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class OperationalPlanReviewRepository extends PostgresAbstractRepository<OperationalPlanReview> {
@@ -37,6 +38,13 @@ export class OperationalPlanReviewRepository extends PostgresAbstractRepository<
       where: {
         documentId,
       },
+      include: [
+        {
+          model: User,
+          as: 'requester',
+          attributes: ['id', 'firstName', 'lastName'],
+        },
+      ],
     });
   }
 }

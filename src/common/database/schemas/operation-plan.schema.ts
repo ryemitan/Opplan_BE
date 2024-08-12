@@ -33,6 +33,9 @@ export class OperationPlan extends Document {
   @Prop({ required: true })
   changedByUser: number;
 
+  @Prop({ required: true })
+  createdByUser: number;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

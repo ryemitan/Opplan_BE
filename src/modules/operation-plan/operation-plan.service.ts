@@ -6,14 +6,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { OperationPlanRepository } from '@modules/operation-plan/operation-plan.repository';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
 import { DepartmentService } from '@modules/department/department.service';
 import { DivisionService } from '@modules/division/division.service';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
-import { PaginationDto } from '@common/validation/common.dto';
 import { TDepartmentResponse } from '@common/types/department.types';
 import { TDivisionResponse } from '@common/types/division.types';
 import { User } from '@common/database/models/user.model';
@@ -23,7 +22,11 @@ import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { removeDuplicatesFromObjectArrays } from '@common/helpers/object.helper';
 import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
 import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
-import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
+import { UserService } from '@modules/user/user.service';
+import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
+import { FileService } from '@modules/file/file.service';
+import { OperationPlanImageRepository } from '@modules/operation-plan/repositories/operation-plan-image.repository';
+import { OperationPlanImage } from '@common/database/schemas/operation-plan-image.schema';
 
 @Injectable()
 export class OperationPlanService {
@@ -31,8 +34,11 @@ export class OperationPlanService {
     @Inject(forwardRef(() => OperationalPlanReviewService))
     private operationalPlanReviewService: OperationalPlanReviewService,
     private readonly operationPlanRepository: OperationPlanRepository,
+    private readonly operationPlanImageRepository: OperationPlanImageRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
+    private readonly userService: UserService,
+    private readonly fileService: FileService,
   ) {}
 
   async getOpPlanEntity(
@@ -114,7 +120,7 @@ export class OperationPlanService {
     };
   }
 
-  async create(data: CreateOperationPlanDto, changedByUser: number) {
+  async create(data: CreateOperationPlanDto, createdByUser: number) {
     const { entityType, entityId } = data;
 
     const opPlanEntity = await this.getOpPlanEntity(entityType, entityId);
@@ -143,7 +149,7 @@ export class OperationPlanService {
       entityId,
       year: nextYear,
       status: EOperationPlanStatus.DRAFT,
-      changedByUser,
+      createdByUser,
       ...opPlanPreFieldData,
     });
   }
@@ -167,25 +173,28 @@ export class OperationPlanService {
         operationPlan._id.toString(),
       );
 
+    const changedByUser = operationPlan.changedByUser
+      ? await this.userService.getUserNameById(operationPlan.changedByUser)
+      : null;
+
     return {
       ...operationPlan,
-      status: operationalPlanReview
-        ? operationalPlanReview.status
-        : EOperationalPlanReviewStatus.PENDING,
+      changedByUser,
+      approvedByUser: operationalPlanReview
+        ? operationalPlanReview.requester
+        : null,
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
     };
   }
 
-  async findAll(paginationDto: PaginationDto) {
-    const { limit, page } = paginationDto;
-    const operationPlan = await this.operationPlanRepository.findAndCountAll(
-      null,
-      {
+  async findAll(operationalPlanListDto: GetOperationPlanListDto) {
+    const { limit, page, opPlanFilter } = operationalPlanListDto;
+    const operationPlan =
+      await this.operationPlanRepository.findAndCountAllOpPlans(opPlanFilter, {
         page,
         limit,
         sort: { createdAt: -1 },
-      },
-    );
+      });
 
     if (!operationPlan.count) {
       return operationPlan;
@@ -204,12 +213,17 @@ export class OperationPlanService {
           opPlan._id.toString(),
         );
 
+      const changedByUser = opPlan.changedByUser
+        ? await this.userService.getUserNameById(opPlan.changedByUser)
+        : null;
+
       opPlanWithRelations.push({
         ...opPlan,
-        status: operationalPlanReview
-          ? operationalPlanReview.status
-          : EOperationalPlanReviewStatus.PENDING,
         id: opPlan._id,
+        changedByUser,
+        approvedByUser: operationalPlanReview
+          ? operationalPlanReview.requester
+          : null,
         [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
       });
     }
@@ -218,6 +232,24 @@ export class OperationPlanService {
       rows: opPlanWithRelations,
       count: operationPlan.count,
     };
+  }
+
+  async removeUnusedOpPlanImages(
+    newImageUrls: string[],
+    opPlanId: string,
+  ): Promise<void> {
+    const oldImageLinks =
+      await this.operationPlanImageRepository.findAllImagesToRemove(
+        opPlanId,
+        newImageUrls,
+      );
+
+    for (const oldLink of oldImageLinks) {
+      if (!newImageUrls.includes(oldLink.url)) {
+        await this.operationPlanImageRepository.delete(String(oldLink._id));
+        await this.fileService.deleteImageFromS3(oldLink.url);
+      }
+    }
   }
 
   async updateOpPlan(
@@ -230,10 +262,25 @@ export class OperationPlanService {
 
     await this.findOne(id);
 
+    const { updatedOpPlan, newImageUrls } =
+      await this.fileService.processObjectAndUploadImages(
+        data as unknown as Partial<OperationPlan>,
+      );
+    await this.removeUnusedOpPlanImages(newImageUrls, id);
+
     const operationPlanFields = {
-      ...data,
+      ...updatedOpPlan,
       changedByUser,
     } as unknown as OperationPlan;
+
+    await this.operationPlanImageRepository.insertMany(
+      newImageUrls.map((url) => {
+        return {
+          url,
+          operationPlanId: id,
+        } as OperationPlanImage;
+      }),
+    );
     return this.operationPlanRepository.update(id, operationPlanFields);
   }
 

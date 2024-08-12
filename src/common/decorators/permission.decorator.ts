@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiHttpExceptionRes } from '@common/open-api/decorators/api-http-exception-response.decorator';
+import { ApiBearerAuth } from '@nestjs/swagger';
 
 class CheckPermissionGuard implements CanActivate {
   private readonly action: EPermissionAction;
@@ -33,5 +34,6 @@ export function CheckPermission(action: EPermissionAction, entity: unknown) {
     UseGuards(OktaAuthGuard),
     UseGuards(new CheckPermissionGuard(action, entity)),
     ApiHttpExceptionRes(UnauthorizedException),
+    ApiBearerAuth(),
   );
 }

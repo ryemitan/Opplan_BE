@@ -7,22 +7,34 @@ import {
   OperationPlan,
 } from '@common/database/schemas/operation-plan.schema';
 import { DepartmentModule } from '@modules/department/department.module';
-import { OperationPlanRepository } from '@modules/operation-plan/operation-plan.repository';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { DivisionModule } from '@modules/division/division.module';
 import { UserModule } from '@modules/user/user.module';
 import { OperationalPlanReviewModule } from '@modules/operational-plan-review/operational-plan-review.module';
+import { FileModule } from '@modules/file/file.module';
+import {
+  OperationPlanImage,
+  OperationPlanImageSchema,
+} from '@common/database/schemas/operation-plan-image.schema';
+import { OperationPlanImageRepository } from '@modules/operation-plan/repositories/operation-plan-image.repository';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
+      { name: OperationPlanImage.name, schema: OperationPlanImageSchema },
     ]),
     DepartmentModule,
     DivisionModule,
     UserModule,
+    FileModule,
     forwardRef(() => OperationalPlanReviewModule),
   ],
-  providers: [OperationPlanRepository, OperationPlanService],
+  providers: [
+    OperationPlanRepository,
+    OperationPlanService,
+    OperationPlanImageRepository,
+  ],
   controllers: [OperationPlanController],
   exports: [OperationPlanRepository],
 })

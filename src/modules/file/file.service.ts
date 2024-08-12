@@ -29,9 +29,22 @@ import { Transaction } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { findManagementUnitByShortName } from '@common/helpers/array.helper';
 import { UserRoleService } from '@modules/user-role/user-role.service';
+import { AppConfigService } from '@modules/app-config/app-config.service';
+import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
+import { ENodeEnv } from '@common/enums/node-env.enum';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
+import {
+  S3Client,
+  PutObjectCommand,
+  DeleteObjectCommand,
+} from '@aws-sdk/client-s3';
+import { AWS_REGION } from '@common/constanst/constants';
+import * as crypto from 'node:crypto';
 
 @Injectable()
 export class FileService {
+  private readonly s3: S3Client;
+
   constructor(
     private readonly userService: UserService,
     private readonly userRoleService: UserRoleService,
@@ -40,7 +53,13 @@ export class FileService {
     private readonly divisionService: DivisionService,
     private readonly clusterService: ClusterService,
     private readonly sequelize: Sequelize,
-  ) {}
+    private readonly appConfigService: AppConfigService,
+    private logger: AppLogger,
+  ) {
+    this.s3 = new S3Client({
+      region: AWS_REGION,
+    });
+  }
 
   async prepareUsersToSave(
     mappedCSVUsersData: {
@@ -201,12 +220,9 @@ export class FileService {
           jobTitlesFromDb,
         );
 
-        return {
-          success: false,
-          duplicateEmails: [],
-          usersAdded: 0,
-          wrongJobTitles,
-        };
+        throw new BadRequestException(
+          `Wrong job titles: ${wrongJobTitles.join(' ,')}`,
+        );
       }
 
       const existUsersByEmail = await this.userService.findAllByEmails(emails);
@@ -215,12 +231,9 @@ export class FileService {
           (existUser: { email: string }) => existUser.email,
         );
 
-        return {
-          success: false,
-          duplicateEmails: existUsersEmails,
-          usersAdded: 0,
-          wrongJobTitles: [],
-        };
+        throw new BadRequestException(
+          `Duplicate emails: ${existUsersEmails.join(' ,')}`,
+        );
       }
 
       const existUsersByEmployeeId =
@@ -230,12 +243,9 @@ export class FileService {
           (existUser: { employeeId: string }) => existUser.employeeId,
         );
 
-        return {
-          success: false,
-          duplicateEmployeeIds: existUsersEmployeeIds,
-          usersAdded: 0,
-          wrongJobTitles: [],
-        };
+        throw new BadRequestException(
+          `Duplicate employee ids: ${existUsersEmployeeIds.join(' ,')}`,
+        );
       }
 
       if (assignments[EUserAssignment.DEPARTMENT].length) {
@@ -316,6 +326,94 @@ export class FileService {
         error?.response || error?.message,
         error?.status || 500,
       );
+    }
+  }
+
+  async uploadBase64ImageToS3(base64Image: string) {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const buffer = Buffer.from(base64Image, 'base64');
+      const fileName = `${crypto.randomUUID()}.jpg`;
+      const uploadParams = {
+        Bucket: process.env.S3_BUCKET_NAME,
+        Key: fileName,
+        Body: buffer,
+        ContentEncoding: 'base64',
+        ContentType: 'image/jpeg',
+      };
+
+      const command = new PutObjectCommand(uploadParams);
+      await this.s3.send(command);
+
+      return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${fileName}`;
+    }
+
+    return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${new Date().getTime()}`;
+  }
+
+  isBase64Image(str: string): boolean {
+    const base64Regex = /^data:image\/[a-zA-Z]+;base64,/;
+    return base64Regex.test(str);
+  }
+
+  async processObjectAndUploadImages(obj: Partial<OperationPlan>): Promise<{
+    updatedOpPlan: Partial<OperationPlan>;
+    newImageUrls: string[];
+  }> {
+    const newImageUrls: string[] = [];
+    const processContent = async (
+      content: Comment,
+    ): Promise<string | Comment> => {
+      if (typeof content === 'string') {
+        try {
+          const parsedContent = JSON.parse(content);
+
+          return JSON.stringify(await processContent(parsedContent));
+        } catch (e) {
+          if (this.isBase64Image(content)) {
+            const imageUrl = await this.uploadBase64ImageToS3(content);
+            newImageUrls.push(imageUrl);
+            return imageUrl;
+          } else {
+            return content;
+          }
+        }
+      } else if (typeof content === 'object' && content !== null) {
+        for (const key in content) {
+          content[key] = await processContent(content[key]);
+        }
+        return content;
+      } else {
+        return content;
+      }
+    };
+
+    for (const sectionKey in obj.sections) {
+      const section = obj.sections[sectionKey];
+      section.content = await processContent(section.content);
+    }
+
+    return {
+      updatedOpPlan: obj,
+      newImageUrls,
+    };
+  }
+
+  async deleteImageFromS3(imageUrl: string): Promise<void> {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const key = imageUrl.split('/').pop();
+
+      const deleteParams = {
+        Bucket: this.appConfigService.awsS3BucketNameOpPlan,
+        Key: key,
+      };
+
+      try {
+        const command = new DeleteObjectCommand(deleteParams);
+        await this.s3.send(command);
+      } catch (error) {
+        this.logger.error('Error deleting file from S3', imageUrl);
+        throw new Error('Error deleting file from S3');
+      }
     }
   }
 }
