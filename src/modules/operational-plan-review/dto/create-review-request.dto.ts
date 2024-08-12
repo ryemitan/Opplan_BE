@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, IsMongoId } from 'class-validator';
 
 export class OpReviewDto {
   @ApiProperty({
@@ -8,6 +8,18 @@ export class OpReviewDto {
     required: true,
   })
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   documentId: string;
+}
+
+export class ReviewFeedbackDto {
+  @ApiProperty({
+    example: 'Document needs some changes',
+    description: 'Review feedback for document',
+    required: false,
+  })
+  @IsOptional()
+  @IsNotEmpty()
+  @IsString()
+  feedback: string;
 }

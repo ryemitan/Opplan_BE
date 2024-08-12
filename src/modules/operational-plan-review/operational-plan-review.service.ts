@@ -7,6 +7,7 @@ import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-pl
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
+import { ReviewFeedbackService } from '@modules/review-feedback/review-feedback.service';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
 import { Op } from 'sequelize';
@@ -16,6 +17,7 @@ import { Sequelize } from 'sequelize-typescript';
 export class OperationalPlanReviewService {
   constructor(
     private readonly sequelize: Sequelize,
+    private readonly reviewFeedbackService: ReviewFeedbackService,
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
   ) {}
@@ -238,7 +240,7 @@ export class OperationalPlanReviewService {
     }
   }
 
-  async rejectOpReview(documentId: string, user: User) {
+  async rejectOpReview(documentId: string, user: User, feedback?: string) {
     const document = await this.operationPlanRepository.findOne(documentId);
     if (!document) {
       throw new BadRequestException(
@@ -347,6 +349,14 @@ export class OperationalPlanReviewService {
             status: EOperationPlanStatus.DIVISION_REVIEW,
           } as unknown as OperationPlan);
           break;
+      }
+
+      if (feedback) {
+        await this.reviewFeedbackService.addFeedback(
+          review.id,
+          feedback,
+          transaction,
+        );
       }
 
       await transaction.commit();

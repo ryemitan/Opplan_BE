@@ -152,3 +152,22 @@ export const onlyHeadOfDepartmentCanRejectResponse: IBaseResponseSample = {
     },
   },
 };
+
+export const reviewFeedbackResponse: IBaseResponseSample = {
+  status: 400,
+  description: 'OP review feedbacks',
+  schema: {
+    example: {
+      count: 1,
+      rows: [
+        {
+          id: 1,
+          content: 'Document needs some changes',
+          reviewId: 1,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    },
+  },
+};
