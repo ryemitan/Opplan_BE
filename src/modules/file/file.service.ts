@@ -1,4 +1,3 @@
-import { S3 } from 'aws-sdk';
 import {
   BadRequestException,
   HttpException,
@@ -33,12 +32,17 @@ import { UserRoleService } from '@modules/user-role/user-role.service';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { ENodeEnv } from '@common/enums/node-env.enum';
-import { v4 as uuidv4 } from 'uuid';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import {
+  S3Client,
+  PutObjectCommand,
+  DeleteObjectCommand,
+} from '@aws-sdk/client-s3';
+import { AWS_REGION } from '@common/constanst/constants';
 
 @Injectable()
 export class FileService {
-  private readonly s3: S3;
+  private readonly s3: S3Client;
 
   constructor(
     private readonly userService: UserService,
@@ -51,8 +55,8 @@ export class FileService {
     private readonly appConfigService: AppConfigService,
     private logger: AppLogger,
   ) {
-    this.s3 = new S3({
-      region: process.env.AWS_REGION || 'eu-west-1',
+    this.s3 = new S3Client({
+      region: AWS_REGION,
     });
   }
 
@@ -327,22 +331,22 @@ export class FileService {
   async uploadBase64ImageToS3(base64Image: string) {
     if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
       const buffer = Buffer.from(base64Image, 'base64');
-      const fileName = `${uuidv4()}.jpg`;
+      const fileName = `${crypto.randomUUID()}.jpg`;
+      const uploadParams = {
+        Bucket: process.env.S3_BUCKET_NAME,
+        Key: fileName,
+        Body: buffer,
+        ContentEncoding: 'base64',
+        ContentType: 'image/jpeg',
+      };
 
-      const uploadResult = await this.s3
-        .upload({
-          Bucket: process.env.S3_BUCKET_NAME,
-          Key: fileName,
-          Body: buffer,
-          ContentEncoding: 'base64',
-          ContentType: 'image/jpeg',
-        })
-        .promise();
+      const command = new PutObjectCommand(uploadParams);
+      await this.s3.send(command);
 
-      return uploadResult.Location;
+      return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${fileName}`;
     }
 
-    return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.amazonaws.com/${new Date().getTime()}`;
+    return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${new Date().getTime()}`;
   }
 
   isBase64Image(str: string): boolean {
@@ -397,13 +401,14 @@ export class FileService {
     if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
       const key = imageUrl.split('/').pop();
 
-      const params = {
+      const deleteParams = {
         Bucket: this.appConfigService.awsS3BucketNameOpPlan,
         Key: key,
       };
 
       try {
-        await this.s3.deleteObject(params).promise();
+        const command = new DeleteObjectCommand(deleteParams);
+        await this.s3.send(command);
       } catch (error) {
         this.logger.error('Error deleting file from S3', imageUrl);
         throw new Error('Error deleting file from S3');
