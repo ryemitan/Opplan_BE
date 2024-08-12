@@ -7,7 +7,7 @@ export class UnitEntity {
   shortName: string;
   fullName: string;
   association: AssociationEntity;
-  headOfUnit: HeadOfUnitEntity;
+  headOfUnit: HeadOfUnitEntity | null;
 
   constructor(data: {
     id: number;
@@ -46,11 +46,13 @@ export class UnitEntity {
       shortName: shortName,
       fullName: fullName,
       association,
-      headOfUnit: new HeadOfUnitEntity(
-        headOfUnit.id,
-        headOfUnit.firstName,
-        headOfUnit.lastName,
-      ),
+      headOfUnit: headOfUnit
+        ? new HeadOfUnitEntity(
+            headOfUnit.id,
+            headOfUnit.firstName,
+            headOfUnit.lastName,
+          )
+        : null,
     });
   }
 }
