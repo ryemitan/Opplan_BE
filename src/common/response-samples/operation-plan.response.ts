@@ -22,8 +22,6 @@ export const operationPlanBase: IOperationPlanBaseResponse = {
   entityType: EOperationPlanEntityType.DIVISION,
   opPlanHTML: 'test',
   entityId: 1,
-  description: 'test',
-  image: 'url',
   year: new Date().getFullYear() + 1,
   subsection: 'test',
   status: EOperationPlanStatus.APPROVED,

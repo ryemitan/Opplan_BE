@@ -16,8 +16,6 @@ export interface IOperationPlanBaseResponse {
   year: number;
   subsection: string;
   status: EOperationPlanStatus;
-  description: string;
-  image: string;
   opPlanHTML: string;
   division?: IDivisionWithoutJoins;
   department?: IDepartmentBaseResponseWithoutJoins;
