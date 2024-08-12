@@ -30,8 +30,8 @@ export class OperationPlan extends Document {
   @Prop({ type: Map, of: SectionSchema, required: true })
   sections: Map<string, Section>;
 
-  @Prop({ required: true })
-  changedByUser: number;
+  @Prop({ required: false })
+  changedByUser?: number;
 
   @Prop({ required: true })
   createdByUser: number;

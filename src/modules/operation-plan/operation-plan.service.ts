@@ -27,6 +27,7 @@ import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operati
 import { FileService } from '@modules/file/file.service';
 import { OperationPlanImageRepository } from '@modules/operation-plan/repositories/operation-plan-image.repository';
 import { OperationPlanImage } from '@common/database/schemas/operation-plan-image.schema';
+import { Table } from '@common/database/schemas/table.schema';
 
 @Injectable()
 export class OperationPlanService {
@@ -59,37 +60,100 @@ export class OperationPlanService {
 
   getOpPlanPreFilledFields(
     opPlanEntity: TDepartmentResponse | TDivisionResponse,
-    nextYear: number,
+    opPlanYear: number,
     entityType: EOperationPlanEntityType,
   ) {
     let title: string;
     let sectionOneTitle: string;
     let sectionTwoTitle: string;
     let sectionThreeTitle: string;
+    const sectionThreeTable: Table = {
+      columns: [
+        {
+          header: 'Key Processes',
+          accessorKey: 'keyProcesses',
+          size: 319.5,
+        },
+        { header: 'Outcomes', accessorKey: 'outcomes', size: 319.5 },
+        { header: 'Deliverables', accessorKey: 'deliverables', size: 319.5 },
+        {
+          header: 'Primary Customers',
+          accessorKey: 'primaryCustomers',
+          size: 319.5,
+        },
+      ],
+      data: [],
+    };
+
     let sectionFourTitle: string;
     let sectionFiveTitle: string;
+    const sectionFiveTable: Table = {
+      columns: [
+        {
+          header: `${opPlanEntity.shortName}`,
+          accessorKey: 'shortName',
+          size: 400,
+        },
+        {
+          header: `Current Staff ${new Date().getFullYear()}`,
+          accessorKey: 'currentStaff',
+          size: 219.5,
+        },
+        {
+          header: `Total ${new Date().getFullYear()}`,
+          accessorKey: 'total',
+          size: 219.5,
+        },
+        {
+          header: `Required Additional ${opPlanYear}`,
+          accessorKey: 'requiredAdditional',
+          size: 219.5,
+        },
+        {
+          header: `Total ${opPlanYear}`,
+          accessorKey: 'totalNext',
+          size: 219.5,
+        },
+        {
+          header: `Total Number of ${opPlanEntity.shortName} STAFF`,
+          accessorKey: 'totalNext',
+          size: 400,
+        },
+      ],
+      data: [],
+    };
+    const sectionSixTable: Table = {
+      columns: [
+        {
+          header: `${opPlanEntity.shortName}`,
+          accessorKey: 'shortName',
+          size: 400,
+        },
+      ],
+      data: [],
+    };
 
     switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
         const { shortName, fullName } = opPlanEntity as TDepartmentResponse;
-        title = `${fullName} Department ${shortName} ${nextYear} Operation Plan`;
+        title = `${fullName} Department ${shortName} ${opPlanYear} Operation Plan`;
 
         sectionOneTitle = `Overview of the ${shortName} Department`;
         sectionTwoTitle = 'Departmental Goal';
         sectionThreeTitle = `${shortName} Collaboration and Synergies across the Bank`;
-        sectionFourTitle = `${shortName}'s Operational Plan for ${nextYear}`;
-        sectionFiveTitle = `Resources needed to support ${shortName}'s ${nextYear} Operational Plan`;
+        sectionFourTitle = `${shortName}'s Operational Plan for ${opPlanYear}`;
+        sectionFiveTitle = `Resources needed to support ${shortName}'s ${opPlanYear} Operational Plan`;
         break;
       case EOperationPlanEntityType.DIVISION:
         const { shortName: divisionShortName, fullName: divisionFullName } =
           opPlanEntity as TDivisionResponse;
-        title = `${divisionFullName} Division ${divisionShortName} ${nextYear} Operation Plan`;
+        title = `${divisionFullName} Division ${divisionShortName} ${opPlanYear} Operation Plan`;
 
         sectionOneTitle = `Overview of the ${divisionShortName} Division`;
         sectionTwoTitle = 'Division Goal';
         sectionThreeTitle = `${divisionShortName} Collaboration and Synergies across the Bank`;
-        sectionFourTitle = `${divisionShortName}'s Operational Plan for ${nextYear}`;
-        sectionFiveTitle = `Resources needed to support ${divisionShortName}'s ${nextYear} Operational Plan`;
+        sectionFourTitle = `${divisionShortName}'s Operational Plan for ${opPlanYear}`;
+        sectionFiveTitle = `Resources needed to support ${divisionShortName}'s ${opPlanYear} Operational Plan`;
         break;
       default:
         break;
@@ -106,15 +170,18 @@ export class OperationPlanService {
         },
         section3: {
           title: sectionThreeTitle,
+          table: sectionThreeTable,
         },
         section4: {
           title: sectionFourTitle,
         },
         section5: {
           title: sectionFiveTitle,
+          table: sectionFiveTable,
         },
         section6: {
           title: 'Risks and mitigants',
+          table: sectionSixTable,
         },
       },
     };
