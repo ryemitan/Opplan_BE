@@ -28,6 +28,7 @@ import {
 import { UnitModule } from './unit/unit.module';
 import { FileModule } from '@modules/file/file.module';
 import * as path from 'node:path';
+import { AWS_REGION } from '@common/constanst/constants';
 
 @Module({
   imports: [
@@ -80,7 +81,6 @@ import * as path from 'node:path';
           appConfigService.appEnv === ENodeEnv.PRODUCTION
             ? EmailServiceToUse.SES
             : EmailServiceToUse.SMTP;
-        const region = process.env.AWS_REGION ?? 'eu-west-1';
 
         const templatesBasePath = path.resolve(
           __dirname,
@@ -94,7 +94,7 @@ import * as path from 'node:path';
           serviceToUse,
           ses: {
             ...appConfigService.sesConfig,
-            region,
+            region: AWS_REGION,
           },
           smtp: appConfigService.mailingSmtpConfig,
           emailTemplates: {
