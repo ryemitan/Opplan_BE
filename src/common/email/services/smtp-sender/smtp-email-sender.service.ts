@@ -1,10 +1,8 @@
 import * as nodemailer from 'nodemailer';
-import { Injectable } from '@nestjs/common';
 import { ISmtpEmailOptions } from '@common/email/interfaces/email-module-options.interface';
 import { IEmailSender } from '@common/email/interfaces/email-sender.interface';
 import { Transporter } from 'nodemailer';
 
-@Injectable()
 export class SmtpEmailSenderService implements IEmailSender {
   private transporter: Transporter;
 

@@ -15,22 +15,11 @@ import * as ejs from 'ejs';
 
 @Injectable()
 export class EmailService {
-  private readonly emailTemplatesDirPath = path.resolve(
-    __dirname,
-    '..',
-    '..',
-    '..',
-    '..',
-    '..',
-    'assets',
-    'email-templates',
-  );
-
   private readonly logger = new Logger(EmailService.name);
   private readonly emailSender: IEmailSender;
 
   constructor(
-    @Inject(MODULE_OPTIONS_TOKEN) moduleOptions: IEmailModuleOptions,
+    @Inject(MODULE_OPTIONS_TOKEN) private moduleOptions: IEmailModuleOptions,
   ) {
     const { serviceToUse, ses, smtp } = moduleOptions;
 
@@ -56,10 +45,12 @@ export class EmailService {
   }
 
   private async getEmailData(payload: TEmailPayload): Promise<IEmailData> {
+    const { opPlanIsReadyForReview, opPlanIsApproved, opPlanIsRejected } =
+      this.moduleOptions.emailTemplates.templateFilesNames;
     const { type, data } = payload;
 
     if (type === EmailTemplateType.OP_IS_READY_FOR_REVIEW) {
-      const templatePath = this.getTemplatePath('OPIsReadyForReviewEmail.ejs');
+      const templatePath = this.getTemplatePath(opPlanIsReadyForReview);
       const body = await ejs.renderFile(templatePath, {
         operational_plan_name: data.operationPlanName,
       });
@@ -70,7 +61,7 @@ export class EmailService {
       };
     }
     if (type === EmailTemplateType.OP_IS_APPROVED) {
-      const templatePath = this.getTemplatePath('OPIsApprovedEmail.ejs');
+      const templatePath = this.getTemplatePath(opPlanIsApproved);
       const body = await ejs.renderFile(templatePath, {
         operational_plan_name: data.operationPlanName,
         approver_first_name: data.approverFirstName,
@@ -83,7 +74,7 @@ export class EmailService {
       };
     }
     if (type === EmailTemplateType.OP_IS_REJECTED) {
-      const templatePath = this.getTemplatePath('OPIsRejectedEmail.ejs');
+      const templatePath = this.getTemplatePath(opPlanIsRejected);
       const body = await ejs.renderFile(templatePath, {
         operational_plan_name: data.operationPlanName,
         approver_first_name: data.approverFirstName,
@@ -101,6 +92,9 @@ export class EmailService {
   }
 
   private getTemplatePath(templateFileName: string): string {
-    return path.resolve(this.emailTemplatesDirPath, templateFileName);
+    return path.resolve(
+      this.moduleOptions.emailTemplates.baseDirPath,
+      templateFileName,
+    );
   }
 }

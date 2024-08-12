@@ -21,9 +21,13 @@ import { VersionModule } from '@modules/version/version.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
 import { ActivityModule } from './activity/activity.module';
 import { EmailModule } from '@common/email/email.module';
-import { EmailServiceToUse } from '@common/email/interfaces/email-module-options.interface';
+import {
+  EmailServiceToUse,
+  IEmailModuleOptions,
+} from '@common/email/interfaces/email-module-options.interface';
 import { UnitModule } from './unit/unit.module';
 import { FileModule } from '@modules/file/file.module';
+import * as path from 'node:path';
 
 @Module({
   imports: [
@@ -78,6 +82,14 @@ import { FileModule } from '@modules/file/file.module';
             : EmailServiceToUse.SMTP;
         const region = process.env.AWS_REGION ?? 'eu-west-1';
 
+        const templatesBasePath = path.resolve(
+          __dirname,
+          '..',
+          '..',
+          'assets',
+          'email-templates',
+        );
+
         return {
           serviceToUse,
           ses: {
@@ -85,7 +97,15 @@ import { FileModule } from '@modules/file/file.module';
             region,
           },
           smtp: appConfigService.mailingSmtpConfig,
-        };
+          emailTemplates: {
+            baseDirPath: templatesBasePath,
+            templateFilesNames: {
+              opPlanIsReadyForReview: 'OPIsReadyForReviewEmail.ejs',
+              opPlanIsApproved: 'OPIsApprovedEmail.ejs',
+              opPlanIsRejected: 'OPIsRejectedEmail.ejs',
+            },
+          },
+        } satisfies IEmailModuleOptions;
       },
       inject: [AppConfigService],
     }),
