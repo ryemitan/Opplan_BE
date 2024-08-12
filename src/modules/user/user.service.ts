@@ -135,11 +135,22 @@ export class UserService {
           return rest;
         });
 
+        let assignment: EUserAssignment;
+        userObject.roles.forEach((el) => {
+          const standardAssigment = el.roleAssignments.find(
+            (roleAssignment) => roleAssignment.isMainAssignment,
+          );
+
+          if (standardAssigment) {
+            assignment = standardAssigment.entityType;
+          }
+        });
+
         delete userObject.roles;
-        delete userObject.jobTitle;
 
         return {
           ...userObject,
+          assignment,
           designation: this.getDesignationField(user),
           roles,
         };
