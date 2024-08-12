@@ -20,8 +20,15 @@ import { ENodeEnv } from '@common/enums/node-env.enum';
 import { VersionModule } from '@modules/version/version.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
 import { ActivityModule } from './activity/activity.module';
+import { EmailModule } from '@common/email/email.module';
+import {
+  EmailServiceToUse,
+  IEmailModuleOptions,
+} from '@common/email/interfaces/email-module-options.interface';
 import { UnitModule } from './unit/unit.module';
 import { FileModule } from '@modules/file/file.module';
+import * as path from 'node:path';
+import { AWS_REGION } from '@common/constanst/constants';
 
 @Module({
   imports: [
@@ -65,6 +72,40 @@ import { FileModule } from '@modules/file/file.module';
               }
             : null,
         };
+      },
+      inject: [AppConfigService],
+    }),
+    EmailModule.forRootAsync({
+      useFactory: (appConfigService: AppConfigService) => {
+        const serviceToUse =
+          appConfigService.appEnv === ENodeEnv.PRODUCTION
+            ? EmailServiceToUse.SES
+            : EmailServiceToUse.SMTP;
+
+        const templatesBasePath = path.resolve(
+          __dirname,
+          '..',
+          '..',
+          'assets',
+          'email-templates',
+        );
+
+        return {
+          serviceToUse,
+          ses: {
+            ...appConfigService.sesConfig,
+            region: AWS_REGION,
+          },
+          smtp: appConfigService.mailingSmtpConfig,
+          emailTemplates: {
+            baseDirPath: templatesBasePath,
+            templateFilesNames: {
+              opPlanIsReadyForReview: 'OPIsReadyForReviewEmail.ejs',
+              opPlanIsApproved: 'OPIsApprovedEmail.ejs',
+              opPlanIsRejected: 'OPIsRejectedEmail.ejs',
+            },
+          },
+        } satisfies IEmailModuleOptions;
       },
       inject: [AppConfigService],
     }),

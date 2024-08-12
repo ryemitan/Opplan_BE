@@ -37,5 +37,17 @@ export const configValidationSchema = Joi.object({
   }).required(),
   aws: Joi.object({
     opPlanBucketName: Joi.string().required(),
-  }).required(),
+    ses: Joi.object({
+      senderEmail: Joi.string().required(),
+    }),
+  }),
+  mailing: Joi.object({
+    smtp: Joi.object({
+      server: Joi.string().required(),
+      port: Joi.number().required(),
+      username: Joi.string().required(),
+      password: Joi.string().required(),
+      senderEmail: Joi.string().required(),
+    }),
+  }),
 });

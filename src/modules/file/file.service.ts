@@ -39,6 +39,7 @@ import {
   DeleteObjectCommand,
 } from '@aws-sdk/client-s3';
 import { AWS_REGION } from '@common/constanst/constants';
+import * as crypto from 'node:crypto';
 
 @Injectable()
 export class FileService {
