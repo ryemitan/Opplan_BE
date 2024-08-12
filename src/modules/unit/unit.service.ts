@@ -12,6 +12,7 @@ import { IUpdateDbUnitInput } from '@modules/unit/interfaces/update-db-unit-inpu
 import { UNIT_ERROR_VOCABULARY } from '@common/error-vocabularies/unit.error.vocabulary';
 import { DivisionService } from '@modules/division/division.service';
 import { DepartmentService } from '@modules/department/department.service';
+import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
 
 @Injectable()
 export class UnitService {
@@ -20,10 +21,17 @@ export class UnitService {
     private unitRepository: UnitRepository,
     private divisionService: DivisionService,
     private departmentService: DepartmentService,
+    private managementUnitHelper: ManagementUnitHelper,
   ) {}
 
   async create(dto: CreateUnitDto): Promise<void> {
-    await this.validateCreateOrUpdateDto(dto);
+    await Promise.all([
+      this.validateCreateOrUpdateDto(dto),
+      this.managementUnitHelper.checkIfShortNameAlreadyUsed(
+        dto.shortName,
+        this.unitRepository,
+      ),
+    ]);
 
     const { fullName, shortName, headOfUnitId, association, associationId } =
       dto;
@@ -64,7 +72,14 @@ export class UnitService {
   }
 
   async update(id: number, dto: UpdateUnitDto): Promise<void> {
-    await this.validateCreateOrUpdateDto(dto);
+    await Promise.all([
+      this.validateCreateOrUpdateDto(dto),
+      this.managementUnitHelper.checkIfShortNameAlreadyUsed(
+        dto.shortName,
+        this.unitRepository,
+        id,
+      ),
+    ]);
 
     const { fullName, shortName, headOfUnitId, association, associationId } =
       dto;
