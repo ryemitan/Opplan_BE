@@ -4,6 +4,7 @@ import { divisionWithoutJoins } from '@common/response-samples/division.response
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 import { IOperationPlanBaseResponse } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 
 export const createOperationPlanResponse: IBaseResponseSample = {
   status: 201,
@@ -25,6 +26,7 @@ export const operationPlanBase: IOperationPlanBaseResponse = {
   image: 'url',
   year: new Date().getFullYear() + 1,
   subsection: 'test',
+  status: EOperationPlanStatus.APPROVED,
   changedByUser: OPPlanUser,
   approvedByUser: OPPlanUser,
   division: divisionWithoutJoins,
