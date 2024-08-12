@@ -7,8 +7,8 @@ import {
   EmailServiceToUse,
   IEmailModuleOptions,
 } from '@common/email/interfaces/email-module-options.interface';
-import { SesEmailSenderService } from '@common/email/services/ses-sender/ses-email-sender.service';
-import { SmtpEmailSenderService } from '@common/email/services/smtp-sender/smtp-email-sender.service';
+import { SesEmailSenderService } from '@common/email/services/senders/ses-sender/ses-email-sender.service';
+import { SmtpEmailSenderService } from '@common/email/services/senders/smtp-sender/smtp-email-sender.service';
 import { MODULE_OPTIONS_TOKEN } from '@common/email/config-module/config.module';
 import * as path from 'node:path';
 import * as ejs from 'ejs';
