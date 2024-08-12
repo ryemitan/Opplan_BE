@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { OperationPlanRepository } from '@modules/operation-plan/operation-plan.repository';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
 import { DepartmentService } from '@modules/department/department.service';
 import { DivisionService } from '@modules/division/division.service';
@@ -24,6 +24,9 @@ import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-opera
 import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
 import { UserService } from '@modules/user/user.service';
 import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
+import { FileService } from '@modules/file/file.service';
+import { OperationPlanImageRepository } from '@modules/operation-plan/repositories/operation-plan-image.repository';
+import { OperationPlanImage } from '@common/database/schemas/operation-plan-image.schema';
 
 @Injectable()
 export class OperationPlanService {
@@ -31,9 +34,11 @@ export class OperationPlanService {
     @Inject(forwardRef(() => OperationalPlanReviewService))
     private operationalPlanReviewService: OperationalPlanReviewService,
     private readonly operationPlanRepository: OperationPlanRepository,
+    private readonly operationPlanImageRepository: OperationPlanImageRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
     private readonly userService: UserService,
+    private readonly fileService: FileService,
   ) {}
 
   async getOpPlanEntity(
@@ -229,6 +234,24 @@ export class OperationPlanService {
     };
   }
 
+  async removeUnusedOpPlanImages(
+    newImageUrls: string[],
+    opPlanId: string,
+  ): Promise<void> {
+    const oldImageLinks =
+      await this.operationPlanImageRepository.findAllImagesToRemove(
+        opPlanId,
+        newImageUrls,
+      );
+
+    for (const oldLink of oldImageLinks) {
+      if (!newImageUrls.includes(oldLink.url)) {
+        await this.operationPlanImageRepository.delete(String(oldLink._id));
+        await this.fileService.deleteImageFromS3(oldLink.url);
+      }
+    }
+  }
+
   async updateOpPlan(
     id: string,
     data: ManipulateOperationPlanDto,
@@ -239,10 +262,25 @@ export class OperationPlanService {
 
     await this.findOne(id);
 
+    const { updatedOpPlan, newImageUrls } =
+      await this.fileService.processObjectAndUploadImages(
+        data as unknown as Partial<OperationPlan>,
+      );
+    await this.removeUnusedOpPlanImages(newImageUrls, id);
+
     const operationPlanFields = {
-      ...data,
+      ...updatedOpPlan,
       changedByUser,
     } as unknown as OperationPlan;
+
+    await this.operationPlanImageRepository.insertMany(
+      newImageUrls.map((url) => {
+        return {
+          url,
+          operationPlanId: id,
+        } as OperationPlanImage;
+      }),
+    );
     return this.operationPlanRepository.update(id, operationPlanFields);
   }
 

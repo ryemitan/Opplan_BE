@@ -20,5 +20,6 @@ import { UserRoleModule } from '@modules/user-role/user-role.module';
   ],
   providers: [FileService, ManagementUnitHelper],
   controllers: [FileController],
+  exports: [FileService],
 })
 export class FileModule {}

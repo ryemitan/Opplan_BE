@@ -1,3 +1,4 @@
+import { S3 } from 'aws-sdk';
 import {
   BadRequestException,
   HttpException,
@@ -29,9 +30,16 @@ import { Transaction } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { findManagementUnitByShortName } from '@common/helpers/array.helper';
 import { UserRoleService } from '@modules/user-role/user-role.service';
+import { AppConfigService } from '@modules/app-config/app-config.service';
+import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
+import { ENodeEnv } from '@common/enums/node-env.enum';
+import { v4 as uuidv4 } from 'uuid';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @Injectable()
 export class FileService {
+  private readonly s3: S3;
+
   constructor(
     private readonly userService: UserService,
     private readonly userRoleService: UserRoleService,
@@ -40,7 +48,13 @@ export class FileService {
     private readonly divisionService: DivisionService,
     private readonly clusterService: ClusterService,
     private readonly sequelize: Sequelize,
-  ) {}
+    private readonly appConfigService: AppConfigService,
+    private logger: AppLogger,
+  ) {
+    this.s3 = new S3({
+      region: process.env.AWS_REGION || 'eu-west-1',
+    });
+  }
 
   async prepareUsersToSave(
     mappedCSVUsersData: {
@@ -307,6 +321,93 @@ export class FileService {
         error?.response || error?.message,
         error?.status || 500,
       );
+    }
+  }
+
+  async uploadBase64ImageToS3(base64Image: string) {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const buffer = Buffer.from(base64Image, 'base64');
+      const fileName = `${uuidv4()}.jpg`;
+
+      const uploadResult = await this.s3
+        .upload({
+          Bucket: process.env.S3_BUCKET_NAME,
+          Key: fileName,
+          Body: buffer,
+          ContentEncoding: 'base64',
+          ContentType: 'image/jpeg',
+        })
+        .promise();
+
+      return uploadResult.Location;
+    }
+
+    return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.amazonaws.com/${new Date().getTime()}`;
+  }
+
+  isBase64Image(str: string): boolean {
+    const base64Regex = /^data:image\/[a-zA-Z]+;base64,/;
+    return base64Regex.test(str);
+  }
+
+  async processObjectAndUploadImages(obj: Partial<OperationPlan>): Promise<{
+    updatedOpPlan: Partial<OperationPlan>;
+    newImageUrls: string[];
+  }> {
+    const newImageUrls: string[] = [];
+    const processContent = async (
+      content: Comment,
+    ): Promise<string | Comment> => {
+      if (typeof content === 'string') {
+        try {
+          const parsedContent = JSON.parse(content);
+
+          return JSON.stringify(await processContent(parsedContent));
+        } catch (e) {
+          if (this.isBase64Image(content)) {
+            const imageUrl = await this.uploadBase64ImageToS3(content);
+            newImageUrls.push(imageUrl);
+            return imageUrl;
+          } else {
+            return content;
+          }
+        }
+      } else if (typeof content === 'object' && content !== null) {
+        for (const key in content) {
+          content[key] = await processContent(content[key]);
+        }
+        return content;
+      } else {
+        return content;
+      }
+    };
+
+    for (const sectionKey in obj.sections) {
+      const section = obj.sections[sectionKey];
+      section.content = await processContent(section.content);
+    }
+
+    return {
+      updatedOpPlan: obj,
+      newImageUrls,
+    };
+  }
+
+  async deleteImageFromS3(imageUrl: string): Promise<void> {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const key = imageUrl.split('/').pop();
+
+      const params = {
+        Bucket: this.appConfigService.awsS3BucketNameOpPlan,
+        Key: key,
+      };
+
+      try {
+        await this.s3.deleteObject(params).promise();
+      } catch (error) {
+        this.logger.error('Error deleting file from S3', imageUrl);
+        throw new Error('Error deleting file from S3');
+      }
     }
   }
 }
