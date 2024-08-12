@@ -112,6 +112,7 @@ export class UserRoleService {
     const standardUserRole = createdRoles.find(
       (el) => el.role === ERole.STANDARD_USER,
     );
+
     const roleAssignmentToCreate = allUserRolesFromData
       .filter(
         (userRole) =>
@@ -119,12 +120,14 @@ export class UserRoleService {
             `${userRole.id}-${assignment}-${assignmentId}`,
           ),
       )
-      .map((userRole) => ({
-        roleId: userRole.id,
-        entityType: assignment,
-        entityId: assignmentId,
-        isMainAssignment: userRole.id === standardUserRole.id,
-      }));
+      .map((userRole) => {
+        return {
+          roleId: userRole?.id,
+          entityType: assignment,
+          entityId: assignmentId,
+          isMainAssignment: userRole?.id === standardUserRole?.id,
+        };
+      });
 
     if (roleAssignmentToCreate.length > 0) {
       await this.roleAssigmentRepository.bulkCreate(

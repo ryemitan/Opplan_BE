@@ -321,7 +321,7 @@ export class UserService {
 
         await this.removeOrAddRole(
           executive ? [executive] : [],
-          [clusterBeforeUpdate.executive],
+          clusterBeforeUpdate.executive ? [clusterBeforeUpdate.executive] : [],
           ERole.EXECUTIVE,
           entityType,
           clusterBeforeUpdate.id,
@@ -387,7 +387,9 @@ export class UserService {
 
         await this.removeOrAddRole(
           managingDirectorId ? [managingDirectorId] : [],
-          [divisionBeforeUpdate.managingDirector],
+          divisionBeforeUpdate.managingDirector
+            ? [divisionBeforeUpdate.managingDirector]
+            : [],
           ERole.MANAGING_DIRECTOR,
           entityType,
           divisionBeforeUpdate.id,
