@@ -235,6 +235,10 @@ export class OperationPlanService {
       operationPlan.entityId,
     );
 
+    const createdByUser = await this.userService.getUserNameById(
+      operationPlan.createdByUser,
+    );
+
     const operationalPlanReview =
       await this.operationalPlanReviewService.getByOpPlanId(
         operationPlan._id.toString(),
@@ -247,6 +251,7 @@ export class OperationPlanService {
     return {
       ...operationPlan,
       changedByUser,
+      createdByUser,
       approvedByUser: operationalPlanReview
         ? operationalPlanReview.requester
         : null,
@@ -275,6 +280,10 @@ export class OperationPlanService {
         opPlan.entityId,
       );
 
+      const createdByUser = await this.userService.getUserNameById(
+        opPlan.createdByUser,
+      );
+
       const operationalPlanReview =
         await this.operationalPlanReviewService.getByOpPlanId(
           opPlan._id.toString(),
@@ -288,6 +297,7 @@ export class OperationPlanService {
         ...opPlan,
         id: opPlan._id,
         changedByUser,
+        createdByUser,
         approvedByUser: operationalPlanReview
           ? operationalPlanReview.requester
           : null,

@@ -22,5 +22,6 @@ export interface IOperationPlanBaseResponse {
   createdAt: Date;
   updatedAt: Date;
   changedByUser: IOPPlanUser;
+  createdByUser: IOPPlanUser;
   approvedByUser: IOPPlanUser;
 }
