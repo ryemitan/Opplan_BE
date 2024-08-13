@@ -5,6 +5,9 @@ import { JobTitle } from '@common/database/models/job-title.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
+import { CLUSTER_ERROR_VOCABULARY } from '@common/error-vocabularies/cluster.error.vocabulary';
+import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
+import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
 import { JOB_TITLE_ERROR_VOCABULARY } from '@common/error-vocabularies/job-title.error.vocabulary';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { UserRoleService } from '@modules/user-role/user-role.service';
@@ -42,6 +45,10 @@ export class UserService {
     private readonly userRoleService: UserRoleService,
     private readonly sequelize: Sequelize,
     @InjectModel(JobTitle) private readonly jobTitleModel: typeof JobTitle,
+    @InjectModel(Cluster) private readonly clusterModel: typeof Cluster,
+    @InjectModel(Division) private readonly divisionModel: typeof Division,
+    @InjectModel(Department)
+    private readonly departmentModel: typeof Department,
   ) {}
 
   async create(
@@ -62,6 +69,10 @@ export class UserService {
         USER_ERROR_VOCABULARY.EMPLOYEE_ID_ALREADY_EXISTS,
       );
     }
+    await this.checkAssignmentExisting(
+      createUserDto.assignment,
+      createUserDto.assignmentId,
+    );
 
     const transaction = await this.sequelize.transaction();
     try {
@@ -211,6 +222,8 @@ export class UserService {
         );
       }
     }
+
+    await this.checkAssignmentExisting(data.assignment, data.assignmentId);
 
     if (data.jobTitleId) {
       const jobTitle = await this.jobTitleModel.findByPk(data.jobTitleId);
@@ -596,5 +609,37 @@ export class UserService {
     }
 
     return user;
+  }
+
+  private async checkAssignmentExisting(
+    assignmentType: EUserAssignment,
+    assignmentId: number,
+  ) {
+    switch (assignmentType) {
+      case EUserAssignment.DEPARTMENT:
+        const department = await this.departmentModel.findByPk(assignmentId);
+        if (!department) {
+          throw new BadRequestException(
+            DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_NOT_FOUND,
+          );
+        }
+        break;
+      case EUserAssignment.DIVISION:
+        const division = await this.divisionModel.findByPk(assignmentId);
+        if (!division) {
+          throw new BadRequestException(
+            DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND,
+          );
+        }
+        break;
+      case EUserAssignment.CLUSTER:
+        const cluster = await this.clusterModel.findByPk(assignmentId);
+        if (!cluster.id) {
+          throw new BadRequestException(
+            CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND,
+          );
+        }
+        break;
+    }
   }
 }
