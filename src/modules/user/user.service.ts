@@ -135,14 +135,40 @@ export class UserService {
           return rest;
         });
 
-        let assignment: EUserAssignment;
+        let assignment: {
+          id: number;
+          type: EUserAssignment;
+          shortName: string;
+        };
         userObject.roles.forEach((el) => {
           const standardAssigment = el.roleAssignments.find(
             (roleAssignment) => roleAssignment.isMainAssignment,
           );
 
           if (standardAssigment) {
-            assignment = standardAssigment.entityType;
+            switch (standardAssigment.entityType) {
+              case EUserAssignment.CLUSTER:
+                assignment = {
+                  id: standardAssigment.entityId,
+                  type: standardAssigment.entityType,
+                  shortName: standardAssigment.cluster.shortName,
+                };
+                break;
+              case EUserAssignment.DIVISION:
+                assignment = {
+                  id: standardAssigment.entityId,
+                  type: standardAssigment.entityType,
+                  shortName: standardAssigment.division.shortName,
+                };
+                break;
+              case EUserAssignment.DEPARTMENT:
+                assignment = {
+                  id: standardAssigment.entityId,
+                  type: standardAssigment.entityType,
+                  shortName: standardAssigment.department.shortName,
+                };
+                break;
+            }
           }
         });
 

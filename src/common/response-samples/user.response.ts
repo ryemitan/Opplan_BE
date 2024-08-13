@@ -86,7 +86,11 @@ export const getUsersResponse: IBaseResponseSample = {
       rows: [
         {
           designation: 'ceo-mac',
-          assignment: 'cluster',
+          assignment: {
+            id: 1,
+            type: 'department',
+            shortName: 'mac',
+          },
           jobTitle: {
             id: 1,
             shortName: 'CEO',
