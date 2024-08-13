@@ -30,6 +30,7 @@ import { UnitModule } from './unit/unit.module';
 import { FileModule } from '@modules/file/file.module';
 import * as path from 'node:path';
 import { AWS_REGION } from '@common/constanst/constants';
+import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
 
 @Module({
   imports: [
@@ -126,6 +127,7 @@ import { AWS_REGION } from '@common/constanst/constants';
     FileModule,
     UnitModule,
     ReviewFeedbackModule,
+    AssessmentLevelModule,
   ],
 })
 export class AppModule {}
