@@ -13,14 +13,11 @@ import {
   Controller,
   Get,
   Post,
-  UseInterceptors,
-  UploadedFile,
-  BadRequestException,
   Query,
   Delete,
   Param,
-  Patch,
   UseGuards,
+  Put,
 } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -68,7 +65,7 @@ export class UserController {
     return this.usersService.findAll(data);
   }
 
-  @Patch('/:id')
+  @Put('/:id')
   @ApiResponse(updateUserResponse)
   @ApiResponse(userEmailExists)
   @ApiResponse(userEmployeeIdExists)
