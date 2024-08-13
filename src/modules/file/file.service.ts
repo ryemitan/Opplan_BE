@@ -37,9 +37,11 @@ import {
   S3Client,
   PutObjectCommand,
   DeleteObjectCommand,
+  GetObjectCommand,
 } from '@aws-sdk/client-s3';
 import { AWS_REGION } from '@common/constanst/constants';
 import * as crypto from 'node:crypto';
+import { Readable } from 'stream';
 
 @Injectable()
 export class FileService {
@@ -415,5 +417,15 @@ export class FileService {
         throw new Error('Error deleting file from S3');
       }
     }
+  }
+
+  async getFileFromS3(bucketName: string, key: string): Promise<Readable> {
+    const command = new GetObjectCommand({
+      Bucket: bucketName,
+      Key: key,
+    });
+
+    const response = await this.s3.send(command);
+    return response.Body as Readable;
   }
 }

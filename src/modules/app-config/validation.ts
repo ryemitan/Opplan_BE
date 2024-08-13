@@ -36,7 +36,11 @@ export const configValidationSchema = Joi.object({
     audience: Joi.string().required(),
   }).required(),
   aws: Joi.object({
-    opPlanBucketName: Joi.string().required(),
+    s3: Joi.object({
+      opPlanBucketName: Joi.string().required(),
+      usersBulkUploadTemplateBucketName: Joi.string().required(),
+      usersBulkUploadTemplateFileName: Joi.string().required(),
+    }),
     ses: Joi.object({
       senderEmail: Joi.string().required(),
     }),
