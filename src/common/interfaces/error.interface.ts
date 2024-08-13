@@ -70,6 +70,7 @@ export interface IDepartmentErrorVocabulary {
 export interface IJobTitleErrorVocabulary {
   JOB_TITLE_WITH_SUCH_SHORT_NAME_ALREADY_EXISTS: ErrorDetail;
   JOB_TITLE_WITH_SUCH_FULL_NAME_ALREADY_EXISTS: ErrorDetail;
+  JOB_TITLE_NOT_FOUND: ErrorDetail;
 }
 
 export interface IOperationPlanErrorVocabulary {

@@ -10,4 +10,8 @@ export const JOB_TITLE_ERROR_VOCABULARY: IJobTitleErrorVocabulary =
       error_code: 19,
       message: 'Job title with such full name already exists',
     },
+    JOB_TITLE_NOT_FOUND: {
+      error_code: 47,
+      message: 'Job title not found',
+    },
   });
