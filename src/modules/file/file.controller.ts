@@ -1,10 +1,13 @@
 import {
-  Controller,
-  Post,
-  UseInterceptors,
-  UploadedFile,
   BadRequestException,
+  Controller,
+  Get,
+  Post,
+  Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBody,
@@ -24,11 +27,21 @@ import {
 } from '@common/response-samples/user.response';
 import { UploadUserFromCsvDto } from '@modules/user/dto/upload-user-from-csv.dto';
 import { FileService } from '@modules/file/file.service';
+import { AppConfigService } from '@modules/app-config/app-config.service';
+import { ENodeEnv } from '@common/enums/node-env.enum';
+import {
+  getUsersBulkUploadTemplateSummary,
+  getUsersBulkUploadTemplateNotFoundResponse,
+  getUsersBulkUploadTemplateResponse,
+} from '@common/response-samples/file.response';
 
 @ApiTags('File')
 @Controller('file')
 export class FileController {
-  constructor(protected readonly fileService: FileService) {}
+  constructor(
+    protected readonly fileService: FileService,
+    protected readonly appConfigService: AppConfigService,
+  ) {}
 
   @ApiOperation({ summary: 'Add users from CSV file' })
   @ApiConsumes('multipart/form-data')
@@ -69,5 +82,32 @@ export class FileController {
   ): Promise<IAddUsersFromFileResponse> {
     await validateCsvData(file, UploadUserFromCsvDto);
     return this.fileService.processFile(file);
+  }
+
+  @ApiOperation(getUsersBulkUploadTemplateSummary)
+  @ApiResponse(getUsersBulkUploadTemplateResponse)
+  @ApiResponse(getUsersBulkUploadTemplateNotFoundResponse)
+  @Get('users/template/users-upload')
+  async downloadUsersBulkUploadTemplate(@Res() res: Response): Promise<void> {
+    const env = this.appConfigService.appEnv;
+
+    if (env !== ENodeEnv.LOCAL) {
+      const fileKey =
+        this.appConfigService.awsS3UsersBulkUploadTemplateFileName;
+      const bucketName =
+        this.appConfigService.awsS3BucketNameUsersUploadBulkTemplate;
+
+      const fileStream = await this.fileService.getFileFromS3(
+        bucketName,
+        fileKey,
+      );
+
+      res.header('Content-Type', 'text/csv');
+      res.header('Content-Disposition', `attachment; filename=${fileKey}`);
+
+      fileStream.pipe(res);
+    } else {
+      res.send();
+    }
   }
 }
