@@ -5,6 +5,7 @@ import { JobTitle } from '@common/database/models/job-title.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
+import { JOB_TITLE_ERROR_VOCABULARY } from '@common/error-vocabularies/job-title.error.vocabulary';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { UserRoleService } from '@modules/user-role/user-role.service';
 import { UpdateUserDto } from '@modules/user/dto/update-user.dto';
@@ -18,6 +19,7 @@ import {
 import { ICreateUserRequest } from '@modules/user/interfaces/user.interface';
 import { UserRepository } from '@modules/user/user.repository';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
+import { InjectModel } from '@nestjs/sequelize';
 import { literal, Op, Transaction } from 'sequelize';
 import { GetUserDto } from '@modules/user/dto/get-user.dto';
 import { Sequelize } from 'sequelize-typescript';
@@ -39,6 +41,7 @@ export class UserService {
     private readonly userRepository: UserRepository,
     private readonly userRoleService: UserRoleService,
     private readonly sequelize: Sequelize,
+    @InjectModel(JobTitle) private readonly jobTitleModel: typeof JobTitle,
   ) {}
 
   async create(
@@ -185,7 +188,9 @@ export class UserService {
   }
 
   async update(id: number, data: UpdateUserDto) {
-    if (data.email) {
+    const user = await this.userRepository.findOne(id);
+
+    if (data.email && data.email !== user.email) {
       const emailExists = await this.userRepository.findOneByEmail({
         email: data.email,
       });
@@ -196,7 +201,7 @@ export class UserService {
       }
     }
 
-    if (data.employeeId) {
+    if (data.employeeId && data.employeeId !== user.employeeId) {
       const employeeIdExists = await this.userRepository.findOneByEmployeeId(
         data.employeeId,
       );
@@ -207,7 +212,47 @@ export class UserService {
       }
     }
 
-    return this.userRepository.update({ ...data }, { where: { id } });
+    if (data.jobTitleId) {
+      const jobTitle = await this.jobTitleModel.findByPk(data.jobTitleId);
+      if (!jobTitle) {
+        throw new BadRequestException(
+          JOB_TITLE_ERROR_VOCABULARY.JOB_TITLE_NOT_FOUND,
+        );
+      }
+    }
+
+    const transaction = await this.sequelize.transaction();
+    try {
+      const { roles, assignment, assignmentId, ...rest } = data;
+
+      const rolesToAdd = [ERole.STANDARD_USER, ...roles];
+      this.userRoleService.validateRoles(rolesToAdd, data.assignment);
+      const userRoles = rolesToAdd.map((role) => ({
+        userId: user.id,
+        role,
+      }));
+      await this.userRoleService.removeUserRolesByUserId(user.id, transaction);
+      const updatedUser = await this.userRepository.update(
+        { ...rest },
+        { where: { id }, transaction },
+      );
+      const createdRoles = await this.userRoleService.addRolesToUser(
+        userRoles,
+        data.assignment,
+        data.assignmentId,
+        transaction,
+      );
+
+      await transaction.commit();
+
+      return { ...updatedUser, roles: createdRoles };
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
+    }
   }
 
   async deactivate(id: number) {
