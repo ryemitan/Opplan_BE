@@ -22,7 +22,7 @@ import {
   IDivisionByShortName,
   IManipulateDivisionRequest,
 } from '@common/interfaces/division.interface';
-import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
+import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
 
 @Injectable()
 export class DivisionService {
@@ -31,7 +31,7 @@ export class DivisionService {
     private readonly clusterService: ClusterService,
     private readonly divisionRepository: DivisionRepository,
     private readonly sequelize: Sequelize,
-    private readonly managementUnitHelper: ManagementUnitHelper,
+    private readonly managementUnitService: ManagementUnitService,
   ) {}
 
   async create(createClusterReq: IManipulateDivisionRequest): Promise<void> {
@@ -44,10 +44,7 @@ export class DivisionService {
       fullName,
       officeManager,
     } = createClusterReq;
-    await this.managementUnitHelper.checkIfShortNameAlreadyUsed(
-      shortName,
-      this.divisionRepository,
-    );
+    await this.managementUnitService.checkIfShortNameAlreadyUsed(shortName);
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -62,6 +59,7 @@ export class DivisionService {
         },
         transaction,
       );
+      await this.managementUnitService.saveShortName(shortName, transaction);
 
       await this.userService.addRolesAndAssignment(
         managingDirectorId ? [managingDirectorId] : [],
@@ -167,11 +165,30 @@ export class DivisionService {
       );
     }
 
-    return this.divisionRepository.delete({
-      where: {
-        id,
-      },
-    });
+    const transaction = await this.sequelize.transaction();
+
+    try {
+      const result = await this.divisionRepository.delete({
+        where: {
+          id,
+        },
+        transaction,
+      });
+      await this.managementUnitService.deleteByShortName(
+        divisionWithDepartments.shortName,
+        transaction,
+      );
+
+      await transaction.commit();
+
+      return result;
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
+    }
   }
 
   async updateById(id: number, changeDivisionReq: IManipulateDivisionRequest) {
@@ -189,13 +206,20 @@ export class DivisionService {
 
     try {
       if (shortName || fullName || hasAnOpPlan || clusterId) {
-        if (shortName) {
-          await this.managementUnitHelper.checkIfShortNameAlreadyUsed(
+        if (shortName && shortName !== division.shortName) {
+          await this.managementUnitService.checkIfShortNameAlreadyUsed(
             shortName,
-            this.divisionRepository,
-            id,
-            transaction,
           );
+          await Promise.all([
+            await this.managementUnitService.saveShortName(
+              shortName,
+              transaction,
+            ),
+            this.managementUnitService.deleteByShortName(
+              division.shortName,
+              transaction,
+            ),
+          ]);
         }
 
         if (clusterId && clusterId !== division.clusterId) {

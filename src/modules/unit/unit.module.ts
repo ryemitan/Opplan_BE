@@ -10,7 +10,7 @@ import { Department } from '@common/database/models/department.model';
 import { UserModule } from '@modules/user/user.module';
 import { DivisionModule } from '@modules/division/division.module';
 import { DepartmentModule } from '@modules/department/department.module';
-import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
+import { ManagementUnitModule } from '@modules/management-unit/management-unit.module';
 
 @Module({
   imports: [
@@ -18,8 +18,9 @@ import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
     UserModule,
     DivisionModule,
     DepartmentModule,
+    ManagementUnitModule,
   ],
   controllers: [UnitController],
-  providers: [UnitService, UnitRepository, ManagementUnitHelper],
+  providers: [UnitService, UnitRepository],
 })
 export class UnitModule {}
