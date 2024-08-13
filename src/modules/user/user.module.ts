@@ -9,14 +9,13 @@ import { UserService } from '@modules/user/user.service';
 import { UserRepository } from '@modules/user/user.repository';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { UserRoleModule } from '@modules/user-role/user-role.module';
-import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
 
 @Module({
   imports: [
     SequelizeModule.forFeature([User, JobTitle, Cluster, Division, Department]),
     UserRoleModule,
   ],
-  providers: [UserService, UserRepository, ManagementUnitHelper],
+  providers: [UserService, UserRepository],
   controllers: [UserController],
   exports: [UserService, UserRepository],
 })

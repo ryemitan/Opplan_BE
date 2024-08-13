@@ -22,8 +22,12 @@ export class UnitRepository {
     await this.unitModel.create(dto);
   }
 
-  async update(id: number, dto: IUpdateDbUnitInput): Promise<void> {
-    await this.unitModel.update(dto, { where: { id } });
+  async update(
+    id: number,
+    dto: IUpdateDbUnitInput,
+    transaction: Transaction,
+  ): Promise<void> {
+    await this.unitModel.update(dto, { where: { id }, transaction });
   }
 
   async findMany(
@@ -122,7 +126,7 @@ export class UnitRepository {
     return this.unitModel.findOne({ where, transaction, include });
   }
 
-  async delete(id: number): Promise<void> {
-    await this.unitModel.destroy({ where: { id } });
+  async delete(id: number, transaction: Transaction): Promise<void> {
+    await this.unitModel.destroy({ where: { id }, transaction });
   }
 }
