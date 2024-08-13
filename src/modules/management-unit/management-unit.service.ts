@@ -31,14 +31,12 @@ export class ManagementUnitService {
   }
 
   async saveShortName(shortName: string, transaction: Transaction) {
-    console.log(1);
     await this.uniqueShortNamesRepository.create(
       {
         shortName,
       },
       transaction,
     );
-    console.log(2);
   }
 
   async deleteByShortName(shortName: string, transaction: Transaction) {
