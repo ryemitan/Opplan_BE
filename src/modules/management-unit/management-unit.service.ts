@@ -31,20 +31,13 @@ export class ManagementUnitService {
   }
 
   async saveShortName(shortName: string, transaction: Transaction) {
-    await this.uniqueShortNamesRepository.create(
-      {
-        shortName,
-      },
-      transaction,
-    );
+    await this.uniqueShortNamesRepository.addNewRecord(shortName, transaction);
   }
 
   async deleteByShortName(shortName: string, transaction: Transaction) {
-    await this.uniqueShortNamesRepository.delete({
-      where: {
-        shortName,
-      },
+    await this.uniqueShortNamesRepository.deleteByShortName(
+      shortName,
       transaction,
-    });
+    );
   }
 }

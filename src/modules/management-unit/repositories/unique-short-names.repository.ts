@@ -25,4 +25,24 @@ export class UniqueShortNamesRepository extends PostgresAbstractRepository<Uniqu
       transaction,
     });
   }
+
+  async deleteByShortName(shortName: string, transaction: Transaction) {
+    await this.uniqueShortNamesModel.destroy({
+      where: {
+        shortName,
+      },
+      transaction,
+    });
+  }
+
+  async addNewRecord(shortName: string, transaction: Transaction) {
+    await this.uniqueShortNamesModel.create(
+      {
+        shortName,
+      },
+      {
+        transaction,
+      },
+    );
+  }
 }
