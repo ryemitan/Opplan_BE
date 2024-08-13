@@ -116,7 +116,7 @@ export class OperationPlanService {
         },
         {
           header: `Total Number of ${opPlanEntity.shortName} STAFF`,
-          accessorKey: 'totalNext',
+          accessorKey: 'totalNumberOfSTAFF',
           size: 400,
         },
       ],
