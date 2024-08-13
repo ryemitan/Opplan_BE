@@ -133,6 +133,34 @@ export class OperationPlanService {
       data: [],
     };
 
+    const subsectionObject = {
+      root: {
+        children: [
+          {
+            children: [],
+            direction: 'ltr',
+            format: '',
+            indent: 0,
+            type: 'paragraph',
+            version: 1,
+          },
+        ],
+        direction: 'ltr',
+        format: '',
+        indent: 0,
+        type: 'root',
+        version: 1,
+      },
+    };
+    const includedChildrenStyles = {
+      detail: 0,
+      format: 0,
+      mode: 'normal',
+      style: '',
+      type: 'text',
+      version: 1,
+    };
+
     switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
         const { shortName, fullName } = opPlanEntity as TDepartmentResponse;
@@ -143,6 +171,10 @@ export class OperationPlanService {
         sectionThreeTitle = `${shortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${shortName}'s Operational Plan for ${opPlanYear}`;
         sectionFiveTitle = `Resources needed to support ${shortName}'s ${opPlanYear} Operational Plan`;
+        subsectionObject.root.children[0].children.push({
+          ...includedChildrenStyles,
+          text: `${shortName} Mission`,
+        });
         break;
       case EOperationPlanEntityType.DIVISION:
         const { shortName: divisionShortName, fullName: divisionFullName } =
@@ -154,16 +186,56 @@ export class OperationPlanService {
         sectionThreeTitle = `${divisionShortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${divisionShortName}'s Operational Plan for ${opPlanYear}`;
         sectionFiveTitle = `Resources needed to support ${divisionShortName}'s ${opPlanYear} Operational Plan`;
+        subsectionObject.root.children[0].children.push({
+          ...includedChildrenStyles,
+          text: `${divisionShortName} Structure and Governance`,
+        });
         break;
       default:
         break;
     }
+
+    const descriptionObject = {
+      root: {
+        children: [
+          {
+            children: [
+              {
+                detail: 0,
+                format: 0,
+                mode: 'normal',
+                style: '',
+                text: '',
+                type: 'text',
+                version: 1,
+              },
+            ],
+            direction: 'ltr',
+            format: '',
+            indent: 0,
+            type: 'paragraph',
+            version: 1,
+          },
+        ],
+        direction: 'ltr',
+        format: '',
+        indent: 0,
+        type: 'root',
+        version: 1,
+      },
+    };
 
     return {
       title,
       sections: {
         section1: {
           title: sectionOneTitle,
+          content: {
+            subsection1: subsectionObject,
+            description1: descriptionObject,
+            subsection2: subsectionObject,
+            description2: descriptionObject,
+          },
         },
         section2: {
           title: sectionTwoTitle,
