@@ -141,18 +141,9 @@ export class DivisionService {
     return mappedDivision;
   }
 
-  async deleteById(id: number): Promise<number> {
-    const divisionWithDepartments = await this.divisionRepository.findOne(
-      id,
-      null,
-      [
-        {
-          model: Department,
-          as: 'departments',
-          required: false,
-        },
-      ],
-    );
+  async deleteById(id: number, userId: number): Promise<number> {
+    const divisionWithDepartments =
+      await this.divisionRepository.getDivisionWithRelations(id);
 
     if (!divisionWithDepartments) {
       throw new NotFoundException(DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND);
@@ -161,6 +152,7 @@ export class DivisionService {
     await this.userRoleService.checkIsAnyRolesAssignedToEntity(
       id,
       EUserAssignment.DIVISION,
+      userId,
     );
 
     if (
@@ -181,10 +173,18 @@ export class DivisionService {
         },
         transaction,
       });
-      await this.managementUnitService.deleteByShortName(
-        divisionWithDepartments.shortName,
-        transaction,
-      );
+
+      await Promise.all([
+        this.userRoleService.removeRoleAssignmentByEntityId(
+          id,
+          EUserAssignment.DIVISION,
+          transaction,
+        ),
+        this.managementUnitService.deleteByShortName(
+          divisionWithDepartments.shortName,
+          transaction,
+        ),
+      ]);
 
       await transaction.commit();
 

@@ -14,8 +14,6 @@ import {
 } from '@modules/cluster/dto/cluster.dto';
 import { CLUSTER_ERROR_VOCABULARY } from '@common/error-vocabularies/cluster.error.vocabulary';
 import { CLUSTER_RELATIONS } from '@modules/cluster/constants/constants';
-import { Department } from '@common/database/models/department.model';
-import { Division } from '@common/database/models/division.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { clusterMapper } from '@common/mappers/cluster.mapper';
@@ -163,23 +161,9 @@ export class ClusterService {
     return mappedCluster;
   }
 
-  async deleteById(id: number): Promise<number> {
-    const clusterWithRelations = await this.clusterRepository.findOne(
-      id,
-      null,
-      [
-        {
-          model: Division,
-          as: 'divisions',
-          required: false,
-        },
-        {
-          model: Department,
-          as: 'departments',
-          required: false,
-        },
-      ],
-    );
+  async deleteById(id: number, userId: number): Promise<number> {
+    const clusterWithRelations =
+      await this.clusterRepository.getClusterWithRelations(id);
 
     if (!clusterWithRelations) {
       throw new NotFoundException(CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND);
@@ -188,6 +172,7 @@ export class ClusterService {
     await this.userRoleService.checkIsAnyRolesAssignedToEntity(
       id,
       EUserAssignment.CLUSTER,
+      userId,
     );
 
     if (
@@ -209,10 +194,17 @@ export class ClusterService {
         transaction,
       });
 
-      await this.managementUnitService.deleteByShortName(
-        clusterWithRelations.shortName,
-        transaction,
-      );
+      await Promise.all([
+        this.userRoleService.removeRoleAssignmentByEntityId(
+          id,
+          EUserAssignment.CLUSTER,
+          transaction,
+        ),
+        this.managementUnitService.deleteByShortName(
+          clusterWithRelations.shortName,
+          transaction,
+        ),
+      ]);
 
       await transaction.commit();
 

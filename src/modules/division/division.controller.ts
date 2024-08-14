@@ -9,6 +9,7 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
@@ -30,6 +31,9 @@ import { unauthorizedExceptionResponse } from '@common/response-samples/auth.res
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { userNotFoundResponse } from '@common/response-samples/user.response';
 import { TDivisionResponse } from '@common/types/division.types';
+import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
 
 @ApiTags('Division')
 @Controller('division')
@@ -77,8 +81,9 @@ export class DivisionController {
   @Delete(':id')
   @ApiResponse(divisionNotFoundResponse)
   @ApiResponse(deleteDivisionResponse)
+  @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
-  deleteById(@Param() idDto: IdDtoPG): Promise<number> {
-    return this.divisionService.deleteById(idDto.id);
+  deleteById(@Param() idDto: IdDtoPG, @GetUser() user: User): Promise<number> {
+    return this.divisionService.deleteById(idDto.id, user.id);
   }
 }

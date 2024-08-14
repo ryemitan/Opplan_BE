@@ -4,6 +4,8 @@ import { InjectModel } from '@nestjs/sequelize';
 import { Cluster } from '@common/database/models/cluster.model';
 import { Op, Transaction } from 'sequelize';
 import { IClusterByShortName } from '@common/interfaces/cluster.interface';
+import { Division } from '@common/database/models/division.model';
+import { Department } from '@common/database/models/department.model';
 
 @Injectable()
 export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
@@ -26,5 +28,24 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
       attributes: ['id', 'shortName'],
       transaction,
     })) as IClusterByShortName[];
+  }
+
+  async getClusterWithRelations(id: number, transaction?: Transaction) {
+    return this.clusterModel.findOne({
+      where: { id },
+      include: [
+        {
+          model: Division,
+          as: 'divisions',
+          required: false,
+        },
+        {
+          model: Department,
+          as: 'departments',
+          required: false,
+        },
+      ],
+      transaction,
+    });
   }
 }
