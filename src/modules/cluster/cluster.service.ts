@@ -26,6 +26,7 @@ import {
 import { TClusterResponse } from '@common/types/cluster.types';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
+import { UserRoleService } from '@modules/user-role/user-role.service';
 
 @Injectable()
 export class ClusterService {
@@ -34,6 +35,7 @@ export class ClusterService {
     private readonly managementUnitService: ManagementUnitService,
     private readonly userService: UserService,
     private readonly sequelize: Sequelize,
+    private readonly userRoleService: UserRoleService,
   ) {}
 
   async create(createClusterReq: IManipulateClusterRequest): Promise<void> {
@@ -182,6 +184,11 @@ export class ClusterService {
     if (!clusterWithRelations) {
       throw new NotFoundException(CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND);
     }
+
+    await this.userRoleService.checkIsAnyRolesAssignedToEntity(
+      id,
+      EUserAssignment.CLUSTER,
+    );
 
     if (
       clusterWithRelations &&

@@ -16,6 +16,7 @@ export interface ICommonErrorVocabulary {
   ENTITY_NOT_FOUND: ErrorDetail;
   FORBIDDEN: ErrorDetail;
   DUPLICATE_SHORT_NAME: ErrorDetail;
+  ENTITY_WITH_ASSIGNED_USERS_CAN_NOT_BE_DELETED: ErrorDetail;
 }
 
 export interface ISystemErrorVocabulary {

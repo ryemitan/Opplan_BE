@@ -23,6 +23,7 @@ import {
   IManipulateDivisionRequest,
 } from '@common/interfaces/division.interface';
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
+import { UserRoleService } from '@modules/user-role/user-role.service';
 
 @Injectable()
 export class DivisionService {
@@ -32,6 +33,7 @@ export class DivisionService {
     private readonly divisionRepository: DivisionRepository,
     private readonly sequelize: Sequelize,
     private readonly managementUnitService: ManagementUnitService,
+    private readonly userRoleService: UserRoleService,
   ) {}
 
   async create(createClusterReq: IManipulateDivisionRequest): Promise<void> {
@@ -155,6 +157,11 @@ export class DivisionService {
     if (!divisionWithDepartments) {
       throw new NotFoundException(DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND);
     }
+
+    await this.userRoleService.checkIsAnyRolesAssignedToEntity(
+      id,
+      EUserAssignment.DIVISION,
+    );
 
     if (
       divisionWithDepartments &&

@@ -7,6 +7,7 @@ import { DivisionService } from '@modules/division/division.service';
 import { ClusterModule } from '@modules/cluster/cluster.module';
 import { DivisionController } from '@modules/division/division.controller';
 import { ManagementUnitModule } from '@modules/management-unit/management-unit.module';
+import { UserRoleModule } from '@modules/user-role/user-role.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { ManagementUnitModule } from '@modules/management-unit/management-unit.m
     UserModule,
     ClusterModule,
     ManagementUnitModule,
+    UserRoleModule,
   ],
   providers: [DivisionRepository, DivisionService],
   controllers: [DivisionController],
