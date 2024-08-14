@@ -154,7 +154,7 @@ export const onlyHeadOfDepartmentCanRejectResponse: IBaseResponseSample = {
 };
 
 export const reviewFeedbackResponse: IBaseResponseSample = {
-  status: 400,
+  status: 200,
   description: 'OP review feedbacks',
   schema: {
     example: {
