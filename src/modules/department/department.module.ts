@@ -19,6 +19,6 @@ import { ManagementUnitModule } from '@modules/management-unit/management-unit.m
   ],
   providers: [DepartmentService, DepartmentRepository],
   controllers: [DepartmentController],
-  exports: [DepartmentService],
+  exports: [DepartmentService, DepartmentRepository],
 })
 export class DepartmentModule {}
