@@ -389,6 +389,16 @@ export class OperationalPlanReviewService {
           status: EOperationPlanStatus.DRAFT,
         } as unknown as OperationPlan);
 
+        if (feedback) {
+          await this.reviewFeedbackService.addFeedback(
+            review.id,
+            feedback,
+            transaction,
+          );
+        }
+
+        await this.sendRejectNotification(review, document, feedback, user);
+
         await transaction.commit();
         return review;
       }
