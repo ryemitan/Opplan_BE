@@ -7,7 +7,9 @@ export class MongoAbstractRepository<T> implements IMongoAbstractRepository<T> {
 
   async create(item: any): Promise<any> {
     const newItem = new this.model(item);
-    return newItem.save();
+    const result = await newItem.save();
+
+    return result.toObject();
   }
 
   async insertMany(items: T[]): Promise<void> {

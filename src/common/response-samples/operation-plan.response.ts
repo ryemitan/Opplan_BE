@@ -6,11 +6,6 @@ import { IOperationPlanBaseResponse } from '@common/interfaces/operation-plan.in
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 
-export const createOperationPlanResponse: IBaseResponseSample = {
-  status: 201,
-  description: 'Create operation plan',
-};
-
 export const OPPlanUser = {
   id: 3,
   firstName: 'test',
@@ -31,6 +26,25 @@ export const operationPlanBase: IOperationPlanBaseResponse = {
   division: divisionWithoutJoins,
   createdAt: new Date(),
   updatedAt: new Date(),
+};
+
+export const createOperationPlanResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Create operation plan',
+  schema: {
+    example: {
+      entityType: EOperationPlanEntityType.DIVISION,
+      entityId: 1,
+      year: new Date().getFullYear() + 1,
+      title: 'test',
+      status: EOperationPlanStatus.DRAFT,
+      sections: {},
+      createdByUser: 1,
+      id: '66a1e8c74d373f766447957c',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+  },
 };
 
 export const getOperationPlanResponse: IBaseResponseSample & {
