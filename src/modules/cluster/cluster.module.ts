@@ -5,11 +5,15 @@ import { ClusterRepository } from '@modules/cluster/repositories/cluster.reposit
 import { ClusterService } from '@modules/cluster/cluster.service';
 import { UserModule } from '@modules/user/user.module';
 import { ClusterController } from '@modules/cluster/cluster.controller';
-import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
+import { ManagementUnitModule } from '@modules/management-unit/management-unit.module';
 
 @Module({
-  imports: [SequelizeModule.forFeature([Cluster]), UserModule],
-  providers: [ClusterService, ClusterRepository, ManagementUnitHelper],
+  imports: [
+    SequelizeModule.forFeature([Cluster]),
+    UserModule,
+    ManagementUnitModule,
+  ],
+  providers: [ClusterService, ClusterRepository],
   controllers: [ClusterController],
   exports: [ClusterService],
 })

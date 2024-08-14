@@ -11,6 +11,8 @@ import { Activity } from '@common/database/models/activity.model';
 import { ActivityToDepartment } from '@common/database/models/activities-to-departments.model';
 import { ActivityToDivision } from '@common/database/models/activities-to-divisions.model';
 import { Unit } from '@common/database/models/unit.model';
+import { AssessmentLevel } from '@common/database/models/assessment-level.model';
+import { UniqueShortNames } from '@common/database/models/unique-short-names.model';
 
 export const databaseModels = [
   User,
@@ -26,4 +28,6 @@ export const databaseModels = [
   OperationalPlanReview,
   Unit,
   ReviewFeedback,
+  AssessmentLevel,
+  UniqueShortNames,
 ];

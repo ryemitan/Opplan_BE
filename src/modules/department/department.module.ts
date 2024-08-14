@@ -7,7 +7,7 @@ import { DepartmentService } from '@modules/department/department.service';
 import { DepartmentController } from '@modules/department/department.controller';
 import { DivisionModule } from '@modules/division/division.module';
 import { ClusterModule } from '@modules/cluster/cluster.module';
-import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
+import { ManagementUnitModule } from '@modules/management-unit/management-unit.module';
 
 @Module({
   imports: [
@@ -15,8 +15,9 @@ import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
     UserModule,
     DivisionModule,
     ClusterModule,
+    ManagementUnitModule,
   ],
-  providers: [DepartmentService, DepartmentRepository, ManagementUnitHelper],
+  providers: [DepartmentService, DepartmentRepository],
   controllers: [DepartmentController],
   exports: [DepartmentService],
 })

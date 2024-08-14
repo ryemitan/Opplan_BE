@@ -26,6 +26,7 @@ export const operationPlanBase: IOperationPlanBaseResponse = {
   subsection: 'test',
   status: EOperationPlanStatus.APPROVED,
   changedByUser: OPPlanUser,
+  createdByUser: OPPlanUser,
   approvedByUser: OPPlanUser,
   division: divisionWithoutJoins,
   createdAt: new Date(),

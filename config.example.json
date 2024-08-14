@@ -29,7 +29,11 @@
     "audience": "api://default"
   },
   "aws": {
-    "opPlanBucketName": "test",
+    "s3": {
+      "opPlanBucketName": "test",
+      "usersBulkUploadTemplateBucketName": "test",
+      "usersBulkUploadTemplateFileName": "users-upload-template.csv"
+    },
     "ses": {
       "senderEmail": "example@test.com"
     }

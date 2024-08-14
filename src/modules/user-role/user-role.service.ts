@@ -34,7 +34,8 @@ export class UserRoleService {
         (role) =>
           role === ERole.STANDARD_USER ||
           role === ERole.PLATFORM_ADMINISTRATOR ||
-          role === ERole.DEPARTMENT_ADMINISTRATOR,
+          role === ERole.DEPARTMENT_ADMINISTRATOR ||
+          role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
       );
       if (!rolesAreValid) {
         throw new BadRequestException(
@@ -242,5 +243,9 @@ export class UserRoleService {
       },
       transaction,
     );
+  }
+
+  async removeUserRolesByUserId(userId: number, transaction?: Transaction) {
+    return this.userRoleRepository.delete({ where: { userId }, transaction });
   }
 }

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { CreateUnitDto } from './dto/create-unit.dto';
 import { UpdateUnitDto } from './dto/update-unit.dto';
 import { UnitRepository } from '@modules/unit/repositories/unit.repository';
@@ -12,6 +12,8 @@ import { IUpdateDbUnitInput } from '@modules/unit/interfaces/update-db-unit-inpu
 import { UNIT_ERROR_VOCABULARY } from '@common/error-vocabularies/unit.error.vocabulary';
 import { DivisionService } from '@modules/division/division.service';
 import { DepartmentService } from '@modules/department/department.service';
+import { Sequelize } from 'sequelize-typescript';
+import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
 
 @Injectable()
 export class UnitService {
@@ -20,24 +22,37 @@ export class UnitService {
     private unitRepository: UnitRepository,
     private divisionService: DivisionService,
     private departmentService: DepartmentService,
+    private readonly sequelize: Sequelize,
+    private readonly managementUnitService: ManagementUnitService,
   ) {}
 
   async create(dto: CreateUnitDto): Promise<void> {
-    await this.validateCreateOrUpdateDto(dto);
+    await Promise.all([
+      this.validateCreateOrUpdateDto(dto),
+      this.managementUnitService.checkIfShortNameAlreadyUsed(dto.shortName),
+    ]);
 
-    const { fullName, shortName, headOfUnitId, association, associationId } =
-      dto;
+    const transaction = await this.sequelize.transaction();
+    try {
+      const { fullName, shortName, headOfUnitId, association, associationId } =
+        dto;
 
-    const dbDto: ICreateDbUnitInput = {
-      fullName,
-      shortName,
-      headOfUnitId,
-      divisionId: association === Association.Division ? associationId : null,
-      departmentId:
-        association === Association.Department ? associationId : null,
-    };
+      const dbDto: ICreateDbUnitInput = {
+        fullName,
+        shortName,
+        headOfUnitId,
+        divisionId: association === Association.Division ? associationId : null,
+        departmentId:
+          association === Association.Department ? associationId : null,
+      };
 
-    await this.unitRepository.create(dbDto);
+      await this.unitRepository.create(dbDto);
+      await this.managementUnitService.saveShortName(shortName, transaction);
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(error?.response, error?.status || 500);
+    }
   }
 
   async findMany(
@@ -63,36 +78,86 @@ export class UnitService {
     return UnitEntity.fromDbUnit(dbUnit);
   }
 
+  async findById(id: number, throwError = false) {
+    const unit = await this.unitRepository.findOne(id);
+
+    if (!unit && throwError) {
+      throw new NotFoundException(UNIT_ERROR_VOCABULARY.UNIT_NOT_FOUND);
+    }
+
+    return unit;
+  }
+
   async update(id: number, dto: UpdateUnitDto): Promise<void> {
+    const unit = await this.findById(id, true);
     await this.validateCreateOrUpdateDto(dto);
+    const transaction = await this.sequelize.transaction();
 
-    const { fullName, shortName, headOfUnitId, association, associationId } =
-      dto;
+    try {
+      if (dto.shortName && dto.shortName !== unit.shortName) {
+        await this.managementUnitService.checkIfShortNameAlreadyUsed(
+          dto.shortName,
+        );
+        await Promise.all([
+          this.managementUnitService.saveShortName(dto.shortName, transaction),
+          this.managementUnitService.deleteByShortName(
+            unit.shortName,
+            transaction,
+          ),
+        ]);
+      }
 
-    const dbDto: IUpdateDbUnitInput = {
-      fullName,
-      shortName,
-      headOfUnitId,
-      divisionId: association === Association.Division ? associationId : null,
-      departmentId:
-        association === Association.Department ? associationId : null,
-    };
+      const { fullName, shortName, headOfUnitId, association, associationId } =
+        dto;
 
-    await this.unitRepository.update(id, dbDto);
+      const dbDto: IUpdateDbUnitInput = {
+        fullName,
+        shortName,
+        headOfUnitId,
+        divisionId: association === Association.Division ? associationId : null,
+        departmentId:
+          association === Association.Department ? associationId : null,
+      };
+
+      await this.unitRepository.update(id, dbDto, transaction);
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
+    }
   }
 
   async delete(id: number): Promise<void> {
     // Check if the unit exists
-    await this.findOne(id);
+    const unit = await this.findOne(id);
+    const transaction = await this.sequelize.transaction();
 
-    await this.unitRepository.delete(id);
+    try {
+      const result = await this.unitRepository.delete(id, transaction);
+
+      await this.managementUnitService.deleteByShortName(
+        unit.shortName,
+        transaction,
+      );
+      await transaction.commit();
+
+      return result;
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
+    }
   }
 
   private async validateCreateOrUpdateDto(
     dto: CreateUnitDto | UpdateUnitDto,
   ): Promise<boolean> {
     const { headOfUnitId, association, associationId } = dto;
-
     // Checking if user exists
     if (headOfUnitId) {
       await this.userService.findById(headOfUnitId, true);

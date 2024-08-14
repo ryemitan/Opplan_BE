@@ -6,8 +6,8 @@ export class Section {
   @Prop({ required: true })
   title: string;
 
-  @Prop({ type: Map, of: String })
-  content: Map<string, string>;
+  @Prop({ type: Map, of: Object })
+  content: Map<string, object>;
 
   @Prop({ type: TableSchema, required: false })
   table?: Table;

@@ -83,7 +83,24 @@ export const getUsersResponse: IBaseResponseSample = {
   schema: {
     example: {
       count: 1,
-      rows: [{ designation: 'ceo-mac', ...userBaseResponse }],
+      rows: [
+        {
+          designation: 'ceo-mac',
+          assignment: {
+            id: 1,
+            type: 'department',
+            shortName: 'mac',
+          },
+          jobTitle: {
+            id: 1,
+            shortName: 'CEO',
+            fullName: 'Chief Executive Officer',
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+          ...userBaseResponse,
+        },
+      ],
     },
   },
 };

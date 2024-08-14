@@ -42,7 +42,14 @@ export interface OktaConfig {
   audience: string;
 }
 
+export interface S3Config {
+  opPlanBucketName: string;
+  usersBulkUploadTemplateBucketName: string;
+  usersBulkUploadTemplateFileName: string;
+}
+
 export interface AWSConfig {
+  s3: S3Config;
   ses: SESConfig;
 }
 

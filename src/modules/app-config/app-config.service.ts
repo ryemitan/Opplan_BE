@@ -66,7 +66,19 @@ export class AppConfigService {
   }
 
   get awsS3BucketNameOpPlan(): string {
-    return this.configService.get<string>('aws.opPlanBucketName');
+    return this.configService.get<string>('aws.s3.opPlanBucketName');
+  }
+
+  get awsS3BucketNameUsersUploadBulkTemplate(): string {
+    return this.configService.get<string>(
+      'aws.s3.usersBulkUploadTemplateBucketName',
+    );
+  }
+
+  get awsS3UsersBulkUploadTemplateFileName(): string {
+    return this.configService.get<string>(
+      'aws.s3.usersBulkUploadTemplateFileName',
+    );
   }
 
   get sesConfig(): SESConfig {

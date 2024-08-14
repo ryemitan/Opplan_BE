@@ -25,13 +25,13 @@ import {
 } from '@common/interfaces/cluster.interface';
 import { TClusterResponse } from '@common/types/cluster.types';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
-import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
+import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
 
 @Injectable()
 export class ClusterService {
   constructor(
     private readonly clusterRepository: ClusterRepository,
-    private readonly managementUnitHelper: ManagementUnitHelper,
+    private readonly managementUnitService: ManagementUnitService,
     private readonly userService: UserService,
     private readonly sequelize: Sequelize,
   ) {}
@@ -46,10 +46,8 @@ export class ClusterService {
       fullName,
       officeManager,
     } = createClusterReq;
-    await this.managementUnitHelper.checkIfShortNameAlreadyUsed(
-      shortName,
-      this.clusterRepository,
-    );
+    await this.managementUnitService.checkIfShortNameAlreadyUsed(shortName);
+
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -68,6 +66,8 @@ export class ClusterService {
         cluster.id,
         transaction,
       );
+
+      await this.managementUnitService.saveShortName(shortName, transaction);
 
       await this.userService.addRolesAndAssignment(
         delegatedAuthority,
@@ -192,12 +192,31 @@ export class ClusterService {
         CLUSTER_ERROR_VOCABULARY.CLUSTER_CAN_NOT_BE_DELETED,
       );
     }
+    const transaction = await this.sequelize.transaction();
 
-    return this.clusterRepository.delete({
-      where: {
-        id,
-      },
-    });
+    try {
+      const result = await this.clusterRepository.delete({
+        where: {
+          id,
+        },
+        transaction,
+      });
+
+      await this.managementUnitService.deleteByShortName(
+        clusterWithRelations.shortName,
+        transaction,
+      );
+
+      await transaction.commit();
+
+      return result;
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
+    }
   }
 
   async updateById(id: number, changeClusterReq: UpdateClusterDto) {
@@ -215,13 +234,18 @@ export class ClusterService {
 
     try {
       if (shortName || fullName) {
-        if (shortName) {
-          await this.managementUnitHelper.checkIfShortNameAlreadyUsed(
+        if (shortName && shortName !== cluster.shortName) {
+          await this.managementUnitService.checkIfShortNameAlreadyUsed(
             shortName,
-            this.clusterRepository,
-            id,
-            transaction,
           );
+
+          await Promise.all([
+            this.managementUnitService.deleteByShortName(
+              cluster.shortName,
+              transaction,
+            ),
+            this.managementUnitService.saveShortName(shortName, transaction),
+          ]);
         }
 
         await this.clusterRepository.update(

@@ -9,6 +9,7 @@ import { ICreateDbUnitInput } from '@modules/unit/interfaces/create-db-unit-inpu
 import { IUpdateDbUnitInput } from '@modules/unit/interfaces/update-db-unit-input.interface';
 import { PaginationDto } from '@common/validation/common.dto';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
+import { Attributes, Transaction, WhereOptions } from 'sequelize';
 
 @Injectable()
 export class UnitRepository {
@@ -21,8 +22,12 @@ export class UnitRepository {
     await this.unitModel.create(dto);
   }
 
-  async update(id: number, dto: IUpdateDbUnitInput): Promise<void> {
-    await this.unitModel.update(dto, { where: { id } });
+  async update(
+    id: number,
+    dto: IUpdateDbUnitInput,
+    transaction: Transaction,
+  ): Promise<void> {
+    await this.unitModel.update(dto, { where: { id }, transaction });
   }
 
   async findMany(
@@ -113,7 +118,15 @@ export class UnitRepository {
     })) as IDbUnit | null;
   }
 
-  async delete(id: number): Promise<void> {
-    await this.unitModel.destroy({ where: { id } });
+  async findOneWithConditions(
+    transaction?: Transaction,
+    where?: WhereOptions<Attributes<Unit>>,
+    include?: object[],
+  ): Promise<Unit> {
+    return this.unitModel.findOne({ where, transaction, include });
+  }
+
+  async delete(id: number, transaction: Transaction): Promise<void> {
+    await this.unitModel.destroy({ where: { id }, transaction });
   }
 }
