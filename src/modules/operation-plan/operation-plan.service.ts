@@ -283,7 +283,7 @@ export class OperationPlanService {
       entityType,
     );
 
-    return this.operationPlanRepository.create({
+    const result = await this.operationPlanRepository.create({
       entityType,
       entityId,
       year: nextYear,
@@ -291,6 +291,11 @@ export class OperationPlanService {
       createdByUser,
       ...opPlanPreFieldData,
     });
+
+    return {
+      ...result,
+      id: result._id,
+    };
   }
 
   async findOne(id: string) {
