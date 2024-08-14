@@ -1,5 +1,6 @@
 import { User } from '@common/database/models/user.model';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
+import { ERole } from '@modules/user-role/enums/role.enum';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Op, Transaction } from 'sequelize';
@@ -115,6 +116,31 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     return this.userModel.findOne({
       where: { id },
       attributes: ['firstName', 'lastName', 'id'],
+      transaction,
+    });
+  }
+
+  async getUserByRoleAndAssignment(
+    entityId: number,
+    entityType: EUserAssignment,
+    role: ERole,
+    transaction?: Transaction,
+  ) {
+    return this.userModel.findOne({
+      include: [
+        {
+          model: UserRole,
+          required: true,
+          where: { role },
+          include: [
+            {
+              model: RoleAssignment,
+              required: true,
+              where: { entityId, entityType },
+            },
+          ],
+        },
+      ],
       transaction,
     });
   }
