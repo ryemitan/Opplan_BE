@@ -541,7 +541,9 @@ export class UserService {
           headOfDepartmentOrManagementUnitId
             ? [headOfDepartmentOrManagementUnitId]
             : [],
-          [departmentBeforeUpdate.headOfDepartmentOrManagementUnit],
+          departmentBeforeUpdate.headOfDepartmentOrManagementUnit
+            ? [departmentBeforeUpdate.headOfDepartmentOrManagementUnit]
+            : [],
           ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
           entityType,
           departmentBeforeUpdate.id,
