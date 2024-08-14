@@ -12,7 +12,6 @@ import { GetAllDivisionsDto } from '@modules/division/dto/division.dto';
 import { Op, Transaction } from 'sequelize';
 import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
 import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
-import { Department } from '@common/database/models/department.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { TDivisionResponse } from '@common/types/division.types';
