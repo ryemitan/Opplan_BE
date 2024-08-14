@@ -10,6 +10,7 @@ import { IUpdateDbUnitInput } from '@modules/unit/interfaces/update-db-unit-inpu
 import { PaginationDto } from '@common/validation/common.dto';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { Attributes, Transaction, WhereOptions } from 'sequelize';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 
 @Injectable()
 export class UnitRepository {
@@ -128,5 +129,38 @@ export class UnitRepository {
 
   async delete(id: number, transaction: Transaction): Promise<void> {
     await this.unitModel.destroy({ where: { id }, transaction });
+  }
+
+  async findAllByRelatedEntity(requestData: {
+    entityId: number;
+    page: number;
+    limit: number;
+    entityType: EOperationPlanEntityType;
+  }) {
+    const { entityType, entityId, page, limit } = requestData;
+    const offset = (page - 1) * limit;
+
+    const where: {
+      divisionId?: number;
+      departmentId?: number;
+    } = {};
+
+    switch (entityType) {
+      case EOperationPlanEntityType.DEPARTMENT:
+        where.departmentId = entityId;
+        break;
+      case EOperationPlanEntityType.DIVISION:
+        where.divisionId = entityId;
+        break;
+      default:
+        break;
+    }
+
+    return this.unitModel.findAndCountAll({
+      where,
+      limit,
+      offset,
+      order: [['createdAt', 'DESC']],
+    });
   }
 }
