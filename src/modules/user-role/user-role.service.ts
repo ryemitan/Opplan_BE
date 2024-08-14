@@ -8,6 +8,7 @@ import { ICreatedUserRoleResponse } from '@modules/user/interfaces/create-user-r
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Op, Transaction } from 'sequelize';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error.vocabulary';
 
 @Injectable()
 export class UserRoleService {
@@ -243,6 +244,25 @@ export class UserRoleService {
       },
       transaction,
     );
+  }
+
+  async checkIsAnyRolesAssignedToEntity(
+    entityId: number,
+    entityType: EUserAssignment,
+    transaction?: Transaction,
+  ) {
+    const assignedRoles =
+      await this.roleAssigmentRepository.findAllRolesAssignedToEntity(
+        entityId,
+        entityType,
+        transaction,
+      );
+
+    if (assignedRoles.length) {
+      throw new BadRequestException(
+        COMMON_ERROR_VOCABULARY.ENTITY_WITH_ASSIGNED_USERS_CAN_NOT_BE_DELETED,
+      );
+    }
   }
 
   async removeUserRolesByUserId(userId: number, transaction?: Transaction) {

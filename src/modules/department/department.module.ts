@@ -8,6 +8,7 @@ import { DepartmentController } from '@modules/department/department.controller'
 import { DivisionModule } from '@modules/division/division.module';
 import { ClusterModule } from '@modules/cluster/cluster.module';
 import { ManagementUnitModule } from '@modules/management-unit/management-unit.module';
+import { UserRoleModule } from '@modules/user-role/user-role.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { ManagementUnitModule } from '@modules/management-unit/management-unit.m
     DivisionModule,
     ClusterModule,
     ManagementUnitModule,
+    UserRoleModule,
   ],
   providers: [DepartmentService, DepartmentRepository],
   controllers: [DepartmentController],

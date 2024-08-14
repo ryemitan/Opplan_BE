@@ -16,6 +16,7 @@ import { TDepartmentResponse } from '@common/types/department.types';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { IDepartmentByShortName } from '@common/interfaces/department.interface';
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
+import { UserRoleService } from '@modules/user-role/user-role.service';
 
 @Injectable()
 export class DepartmentService {
@@ -26,6 +27,7 @@ export class DepartmentService {
     private readonly divisionService: DivisionService,
     private readonly departmentRepository: DepartmentRepository,
     private readonly managementUnitService: ManagementUnitService,
+    private readonly userRoleService: UserRoleService,
   ) {}
 
   async create(createClusterReq: IManipulateDepartmentRequest): Promise<void> {
@@ -149,6 +151,10 @@ export class DepartmentService {
 
   async deleteById(id: number): Promise<number> {
     const department = await this.findById(id, true);
+    await this.userRoleService.checkIsAnyRolesAssignedToEntity(
+      id,
+      EUserAssignment.DEPARTMENT,
+    );
     const transaction = await this.sequelize.transaction();
 
     try {
