@@ -141,60 +141,63 @@ export class UserService {
 
     return {
       count: result.count,
-      rows: result.rows.map((user) => {
-        const userObject = user.toJSON() as User;
-        const roles = user.roles.map((role) => {
-          const roleObject = role.toJSON() as UserRole;
-          const { roleAssignments, ...rest } = roleObject;
-          return rest;
-        });
+      rows: await Promise.all(
+        result.rows.map(async (user) => {
+          const userObject = user.toJSON() as User;
+          const roles = user.roles.map((role) => {
+            const roleObject = role.toJSON() as UserRole;
+            const { roleAssignments, ...rest } = roleObject;
+            return rest;
+          });
 
-        let assignment: {
-          id: number;
-          type: EUserAssignment;
-          shortName: string;
-        };
-        userObject.roles.forEach((el) => {
-          const standardAssigment = el.roleAssignments.find(
-            (roleAssignment) => roleAssignment.isMainAssignment,
-          );
+          let assignment: {
+            id: number;
+            type: EUserAssignment;
+            shortName: string;
+          };
+          userObject.roles.forEach((el) => {
+            const standardAssigment = el.roleAssignments.find(
+              (roleAssignment) => roleAssignment.isMainAssignment,
+            );
 
-          if (standardAssigment) {
-            switch (standardAssigment.entityType) {
-              case EUserAssignment.CLUSTER:
-                assignment = {
-                  id: standardAssigment.entityId,
-                  type: standardAssigment.entityType,
-                  shortName: standardAssigment.cluster.shortName,
-                };
-                break;
-              case EUserAssignment.DIVISION:
-                assignment = {
-                  id: standardAssigment.entityId,
-                  type: standardAssigment.entityType,
-                  shortName: standardAssigment.division.shortName,
-                };
-                break;
-              case EUserAssignment.DEPARTMENT:
-                assignment = {
-                  id: standardAssigment.entityId,
-                  type: standardAssigment.entityType,
-                  shortName: standardAssigment.department.shortName,
-                };
-                break;
+            if (standardAssigment) {
+              switch (standardAssigment.entityType) {
+                case EUserAssignment.CLUSTER:
+                  assignment = {
+                    id: standardAssigment.entityId,
+                    type: standardAssigment.entityType,
+                    shortName: standardAssigment.cluster.shortName,
+                  };
+                  break;
+                case EUserAssignment.DIVISION:
+                  assignment = {
+                    id: standardAssigment.entityId,
+                    type: standardAssigment.entityType,
+                    shortName: standardAssigment.division.shortName,
+                  };
+                  break;
+                case EUserAssignment.DEPARTMENT:
+                  assignment = {
+                    id: standardAssigment.entityId,
+                    type: standardAssigment.entityType,
+                    shortName: standardAssigment.department.shortName,
+                  };
+                  break;
+              }
             }
-          }
-        });
+          });
 
-        delete userObject.roles;
+          delete userObject.roles;
 
-        return {
-          ...userObject,
-          assignment,
-          designation: this.getDesignationField(user),
-          roles,
-        };
-      }),
+          return {
+            ...userObject,
+            assignment,
+            reportingTo: await this.getReportingToField(user),
+            designation: this.getDesignationField(user),
+            roles,
+          };
+        }),
+      ),
     };
   }
 
@@ -590,6 +593,50 @@ export class UserService {
         return `${user.jobTitle.shortName}-${mainAssigment.division.shortName}`;
       case EUserAssignment.DEPARTMENT:
         return `${user.jobTitle.shortName}-${mainAssigment.department.shortName}`;
+    }
+  }
+
+  private async getReportingToField(user: User, transaction?: Transaction) {
+    let mainAssigment: RoleAssignment;
+    user.roles.forEach((role) => {
+      role.roleAssignments.forEach((roleAssignment) => {
+        if (roleAssignment.isMainAssignment) {
+          mainAssigment = roleAssignment;
+        }
+      });
+    });
+
+    switch (mainAssigment.entityType) {
+      case EUserAssignment.CLUSTER:
+        const executive = await this.userRepository.getUserByRoleAndAssignment(
+          mainAssigment.entityId,
+          mainAssigment.entityType,
+          ERole.EXECUTIVE,
+          transaction,
+        );
+        return executive ? `${executive.firstName} ${executive.lastName}` : '';
+      case EUserAssignment.DIVISION:
+        const managingDirector =
+          await this.userRepository.getUserByRoleAndAssignment(
+            mainAssigment.entityId,
+            mainAssigment.entityType,
+            ERole.MANAGING_DIRECTOR,
+            transaction,
+          );
+        return managingDirector
+          ? `${managingDirector.firstName} ${managingDirector.lastName}`
+          : '';
+      case EUserAssignment.DEPARTMENT:
+        const headOfDepartment =
+          await this.userRepository.getUserByRoleAndAssignment(
+            mainAssigment.entityId,
+            mainAssigment.entityType,
+            ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+            transaction,
+          );
+        return headOfDepartment
+          ? `${headOfDepartment.firstName} ${headOfDepartment.lastName}`
+          : '';
     }
   }
 
