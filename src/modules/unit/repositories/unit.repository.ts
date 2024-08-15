@@ -9,7 +9,7 @@ import { ICreateDbUnitInput } from '@modules/unit/interfaces/create-db-unit-inpu
 import { IUpdateDbUnitInput } from '@modules/unit/interfaces/update-db-unit-input.interface';
 import { PaginationDto } from '@common/validation/common.dto';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
-import { Attributes, Transaction, WhereOptions } from 'sequelize';
+import { Attributes, literal, Op, Transaction, WhereOptions } from 'sequelize';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 
 @Injectable()
@@ -33,10 +33,21 @@ export class UnitRepository {
 
   async findMany(
     pagination: PaginationDto,
+    search?: string,
   ): Promise<IPaginationOutput<IDbUnit>> {
     const { page, limit } = pagination;
+    let where = {};
+
+    if (search) {
+      const searchObject = {
+        [Op.like]: literal(`LOWER("Unit"."fullName") LIKE '%${search}%'`),
+      };
+
+      where = { ...searchObject };
+    }
 
     return (await this.unitModel.findAndCountAll({
+      where,
       attributes: [
         'id',
         'shortName',
