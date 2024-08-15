@@ -1,4 +1,3 @@
-import { PartialType } from '@nestjs/mapped-types';
-import { CreateObjectiveDto } from './create-objective.dto';
+import { CreateObjectiveDto } from '@modules/objective/dto/create-objective.dto';
 
-export class UpdateObjectiveDto extends PartialType(CreateObjectiveDto) {}
+export class UpdateObjectiveDto extends CreateObjectiveDto {}

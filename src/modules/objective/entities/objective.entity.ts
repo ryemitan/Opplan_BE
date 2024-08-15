@@ -29,10 +29,14 @@ export class ObjectiveEntity {
   }
 
   static fromDbObjective(dbObjective: IDbObjective): ObjectiveEntity {
-    const { tier, departments, divisions } = dbObjective;
+    const { id, name, createdAt, updatedAt, tier, departments, divisions } =
+      dbObjective;
 
     return new ObjectiveEntity({
-      ...dbObjective,
+      id,
+      name,
+      createdAt,
+      updatedAt,
       tier: new ObjectiveTierEntity(tier),
       departments: departments.map(
         (department) => new ObjectiveDepartmentEntity(department),

@@ -72,7 +72,7 @@ export class ObjectiveRepository {
     }
   }
 
-  async getIdByName(name: string): Promise<{ id: number } | null> {
+  async findIdByName(name: string): Promise<{ id: number } | null> {
     return (await this.objectiveModel.findOne({
       where: {
         name: {
@@ -88,6 +88,19 @@ export class ObjectiveRepository {
   ): Promise<IPaginationOutput<IDbObjective>> {
     const { divisionIds, departmentIds, page, limit } = filter;
 
+    const whereCondition: Record<string, any> = {};
+
+    if (divisionIds?.length || departmentIds?.length) {
+      const objectiveIds = await this.getObjectiveIdsByDivisionsAndDepartments(
+        divisionIds ?? [],
+        departmentIds ?? [],
+      );
+
+      whereCondition.id = {
+        [Op.in]: objectiveIds,
+      };
+    }
+
     return (await Objective.findAndCountAll({
       attributes: [
         'id',
@@ -99,7 +112,6 @@ export class ObjectiveRepository {
         {
           model: AssessmentLevel,
           as: 'tier',
-          required: true,
           attributes: [
             'id',
             'title',
@@ -110,9 +122,6 @@ export class ObjectiveRepository {
           model: Department,
           as: 'departments',
           required: false,
-          ...(departmentIds?.length
-            ? { where: { id: { [Op.in]: departmentIds } } }
-            : {}),
           attributes: [
             'id',
             'shortName',
@@ -126,9 +135,6 @@ export class ObjectiveRepository {
           model: Division,
           as: 'divisions',
           required: false,
-          ...(divisionIds?.length
-            ? { where: { id: { [Op.in]: divisionIds } } }
-            : {}),
           attributes: [
             'id',
             'shortName',
@@ -140,9 +146,121 @@ export class ObjectiveRepository {
         },
       ],
       distinct: true,
+      where: whereCondition,
       offset: (page - 1) * limit,
       limit,
-      order: [['createdAt', 'DESC']],
+      order: [
+        [{ model: AssessmentLevel, as: 'tier' }, 'title', 'ASC'],
+        ['createdAt', 'DESC'],
+      ],
     })) as IPaginationOutput<IDbObjective>;
+  }
+
+  async findOne(id: number): Promise<IDbObjective> {
+    return (await this.objectiveModel.findOne({
+      attributes: [
+        'id',
+        'name',
+        'createdAt',
+        'updatedAt',
+      ] satisfies (keyof Objective)[],
+      include: [
+        {
+          model: AssessmentLevel,
+          as: 'tier',
+          attributes: [
+            'id',
+            'title',
+            'type',
+          ] satisfies (keyof AssessmentLevel)[],
+        },
+        {
+          model: Department,
+          as: 'departments',
+          required: false,
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Department)[],
+          through: {
+            attributes: [],
+          },
+        },
+        {
+          model: Division,
+          as: 'divisions',
+          required: false,
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Division)[],
+          through: {
+            attributes: [],
+          },
+        },
+      ],
+      where: { id },
+    })) as IDbObjective;
+  }
+
+  async delete(id: number): Promise<void> {
+    await this.objectiveModel.destroy({ where: { id } });
+  }
+
+  async getObjectiveIdsByDivisionsAndDepartments(
+    divisionIds: number[],
+    departmentIds: number[],
+  ): Promise<number[]> {
+    const [objectiveIdsByDivisions, objectiveIdsByDepartments] =
+      await Promise.all([
+        this.getObjectiveIdsByDivisions(divisionIds ?? []),
+        this.getObjectiveIdsByDepartments(departmentIds ?? []),
+      ]);
+
+    return [
+      ...new Set(objectiveIdsByDivisions.concat(objectiveIdsByDepartments)),
+    ];
+  }
+
+  private async getObjectiveIdsByDivisions(
+    divisionIds: number[],
+  ): Promise<number[]> {
+    if (!divisionIds.length) {
+      return [];
+    }
+
+    return await this.objectiveToDivisionModel
+      .findAll({
+        attributes: ['objectiveId'],
+        group: ['objectiveId'],
+        where: {
+          divisionId: { [Op.in]: divisionIds },
+        },
+      })
+      .then((objectiveIdObjects) =>
+        objectiveIdObjects.map(({ objectiveId }) => objectiveId),
+      );
+  }
+
+  private async getObjectiveIdsByDepartments(
+    departmentIds: number[],
+  ): Promise<number[]> {
+    if (!departmentIds.length) {
+      return [];
+    }
+
+    return await this.objectiveToDepartmentModel
+      .findAll({
+        attributes: ['objectiveId'],
+        group: ['objectiveId'],
+        where: {
+          departmentId: { [Op.in]: departmentIds },
+        },
+      })
+      .then((objectiveIdObjects) =>
+        objectiveIdObjects.map(({ objectiveId }) => objectiveId),
+      );
   }
 }

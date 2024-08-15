@@ -92,22 +92,23 @@ export class ObjectiveController {
 
   @Get(':id')
   @CheckPermission(EPermissionAction.MANIPULATE_OBJECTIVE, 'Objective')
-  findOne(@Param('id') id: string) {
-    return this.objectiveService.findOne(+id);
+  findOne(@GetUser() user: User, @Param('id') id: string) {
+    return this.objectiveService.findOne(+id, user.roles);
   }
 
   @Patch(':id')
   @CheckPermission(EPermissionAction.MANIPULATE_OBJECTIVE, 'Objective')
   update(
+    @GetUser() user: User,
     @Param('id') id: string,
     @Body() updateObjectiveDto: UpdateObjectiveDto,
   ) {
-    return this.objectiveService.update(+id, updateObjectiveDto);
+    return this.objectiveService.update(+id, updateObjectiveDto, user.roles);
   }
 
   @Delete(':id')
   @CheckPermission(EPermissionAction.MANIPULATE_OBJECTIVE, 'Objective')
-  remove(@Param('id') id: string) {
-    return this.objectiveService.remove(+id);
+  async delete(@GetUser() user: User, @Param('id') id: string): Promise<void> {
+    return await this.objectiveService.delete(+id, user.roles);
   }
 }

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { UpdateObjectiveDto } from './dto/update-objective.dto';
 import { UserRole } from '@common/database/models/user-role.model';
@@ -19,6 +20,7 @@ import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
 import { ObjectivesFilterDto } from '@modules/objective/dto/objectives-filter.dto';
 import { DepartmentService } from '@modules/department/department.service';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
+import { IDbObjective } from '@modules/objective/interfaces/db-objective.interface';
 
 @Injectable()
 export class ObjectiveService {
@@ -32,14 +34,16 @@ export class ObjectiveService {
     dto: CreateObjectiveTier1Dto,
     userRoles: UserRole[],
   ): Promise<void> {
-    const foundByName = await this.objectiveRepository.getIdByName(dto.name);
+    const foundByName = await this.objectiveRepository.findIdByName(dto.name);
 
+    // Name uniqueness check
     if (foundByName) {
       throw new BadRequestException(
         OBJECTIVE_ERROR_VOCABULARY.NAME_IS_NOT_UNIQUE.message,
       );
     }
 
+    // Role check
     const isExecutiveOrPlatformAdmin = userRoles.some(
       ({ role }) =>
         role === ERole.EXECUTIVE || role === ERole.PLATFORM_ADMINISTRATOR,
@@ -58,22 +62,24 @@ export class ObjectiveService {
     dto: CreateObjectiveTier175Dto,
     userRoles: UserRole[],
   ): Promise<void> {
-    const { divisionIds } = dto;
+    const { divisionIds, name } = dto;
+
+    const foundByName = await this.objectiveRepository.findIdByName(name);
+
+    // Name uniqueness check
+    if (foundByName) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.NAME_IS_NOT_UNIQUE,
+      );
+    }
 
     const foundDivisionsCount =
       await this.divisionService.countByIds(divisionIds);
 
+    // Check if all mentioned divisions exist
     if (foundDivisionsCount < divisionIds.length) {
       throw new BadRequestException(
         OBJECTIVE_ERROR_VOCABULARY.SOME_DIVISIONS_NOT_EXISTS.message,
-      );
-    }
-
-    const foundByName = await this.objectiveRepository.getIdByName(dto.name);
-
-    if (foundByName) {
-      throw new BadRequestException(
-        OBJECTIVE_ERROR_VOCABULARY.NAME_IS_NOT_UNIQUE,
       );
     }
 
@@ -101,7 +107,16 @@ export class ObjectiveService {
     dto: CreateObjectiveTier2Dto,
     userRoles: UserRole[],
   ): Promise<void> {
-    const { departmentIds } = dto;
+    const { departmentIds, name } = dto;
+
+    const foundByName = await this.objectiveRepository.findIdByName(name);
+
+    // Name uniqueness check
+    if (foundByName) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.NAME_IS_NOT_UNIQUE.message,
+      );
+    }
 
     const foundDepartmentsCount =
       await this.departmentService.countByIds(departmentIds);
@@ -109,14 +124,6 @@ export class ObjectiveService {
     if (foundDepartmentsCount < departmentIds.length) {
       throw new BadRequestException(
         OBJECTIVE_ERROR_VOCABULARY.SOME_DEPARTMENTS_NOT_EXISTS.message,
-      );
-    }
-
-    const foundByName = await this.objectiveRepository.getIdByName(dto.name);
-
-    if (foundByName) {
-      throw new BadRequestException(
-        OBJECTIVE_ERROR_VOCABULARY.NAME_IS_NOT_UNIQUE.message,
       );
     }
 
@@ -156,10 +163,14 @@ export class ObjectiveService {
         }));
     }
 
-    const allowedDepartmentIds = await this.getAllowedDepartmentIds(userRoles);
+    const [allowedDivisionIds, allowedDepartmentIds] = await Promise.all([
+      this.getAllowedDivisionIds(userRoles),
+      this.getAllowedDepartmentIds(userRoles),
+    ]);
 
     const repositoryFilter: ObjectivesFilterDto = {
       ...filter,
+      divisionIds: [...allowedDivisionIds],
       departmentIds: [...allowedDepartmentIds],
     };
 
@@ -171,16 +182,58 @@ export class ObjectiveService {
       }));
   }
 
-  findOne(id: number) {
-    return `This action returns a #${id} objective`;
+  async findOne(id: number, userRoles: UserRole[]): Promise<IDbObjective> {
+    await this.checkAccessToObjective(id, userRoles);
+
+    const foundObjective = await this.objectiveRepository.findOne(id);
+
+    if (!foundObjective) {
+      throw new NotFoundException('Not found objective');
+    }
+
+    return foundObjective;
   }
 
-  update(id: number, updateObjectiveDto: UpdateObjectiveDto) {
-    return `This action updates a #${id} objective`;
+  async update(
+    id: number,
+    dto: UpdateObjectiveDto,
+    userRoles: UserRole[],
+  ): Promise<void> {
+    throw new Error('Not implemented.');
   }
 
-  remove(id: number) {
-    return `This action removes a #${id} objective`;
+  async delete(id: number, userRoles: UserRole[]): Promise<void> {
+    await this.findOne(id, userRoles);
+
+    await this.objectiveRepository.delete(id);
+  }
+
+  private async checkAccessToObjective(
+    id: number,
+    userRoles: UserRole[],
+  ): Promise<boolean> {
+    const isExecutiveOrPlatformAdmin = userRoles.some(
+      ({ role }) =>
+        role === ERole.EXECUTIVE || role === ERole.PLATFORM_ADMINISTRATOR,
+    );
+
+    if (!isExecutiveOrPlatformAdmin) {
+      const [allowedDivisionIds, allowedDepartmentIds] = await Promise.all([
+        this.getAllowedDivisionIds(userRoles),
+        this.getAllowedDepartmentIds(userRoles),
+      ]);
+      const objectiveIds =
+        await this.objectiveRepository.getObjectiveIdsByDivisionsAndDepartments(
+          [...allowedDivisionIds],
+          [...allowedDepartmentIds],
+        );
+
+      if (!objectiveIds.includes(id)) {
+        throw new ForbiddenException('Not allowed to access the objective');
+      }
+    }
+
+    return true;
   }
 
   private async checkIfAllDepartmentsAllowed(
@@ -206,6 +259,7 @@ export class ObjectiveService {
     return true;
   }
 
+  // Check if mentioned divisions is allowed for the user roles
   private checkIfAllDivisionsAllowed(
     divisionIds: number[],
     userRoles: UserRole[],
