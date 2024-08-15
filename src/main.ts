@@ -14,6 +14,7 @@ import {
 import { duplicateErrors } from '@common/validation/validate-errors';
 import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error.vocabulary';
 import { AllExceptionsFilter } from '@common/exception-filters/app.exception-filter';
+import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 
 const API_SERVER_KEY = './certs/api-server-key.pem';
 const API_SERVER_CERT = './certs/api-server-cert.pem';
@@ -72,7 +73,9 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
       })
       .addServer(swaggerApiUrl)
       .build();
-    const document = SwaggerModule.createDocument(app, options);
+    const document = SwaggerModule.createDocument(app, options, {
+      extraModels: [PaginationOutputEntity],
+    });
     SwaggerModule.setup(`/${OPEN_API_URL}`, app, document, customOptions);
   }
 

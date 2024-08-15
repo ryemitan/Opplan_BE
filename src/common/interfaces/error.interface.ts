@@ -40,6 +40,17 @@ export interface IActivityErrorVocabulary {
   ACTIVITY_NOT_FOUND: ErrorDetail;
 }
 
+export interface IObjectiveErrorVocabulary {
+  NAME_IS_NOT_UNIQUE: ErrorDetail;
+  FORBIDDEN_TO_CREATE_TIER_1_OBJECTIVE: ErrorDetail;
+  FORBIDDEN_TO_CREATE_TIER_1_75_OBJECTIVE: ErrorDetail;
+  FORBIDDEN_TO_CREATE_TIER_2_OBJECTIVE: ErrorDetail;
+  SOME_DIVISIONS_NOT_EXISTS: ErrorDetail;
+  SOME_DEPARTMENTS_NOT_EXISTS: ErrorDetail;
+  THE_DEPARTMENT_IDS_IS_NOT_ALLOWED: ErrorDetail;
+  THE_DIVISION_IDS_IS_NOT_ALLOWED: ErrorDetail;
+}
+
 export interface IUnitErrorVocabulary {
   UNIT_NOT_FOUND: ErrorDetail;
 }

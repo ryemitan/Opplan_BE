@@ -273,4 +273,8 @@ export class DepartmentService {
       transaction,
     );
   }
+
+  async countByIds(ids: number[]): Promise<number> {
+    return await this.departmentRepository.countByIds(ids);
+  }
 }

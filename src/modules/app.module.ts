@@ -31,6 +31,7 @@ import { FileModule } from '@modules/file/file.module';
 import * as path from 'node:path';
 import { AWS_REGION } from '@common/constanst/constants';
 import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
+import { ObjectiveModule } from '@modules/objective/objective.module';
 
 @Module({
   imports: [
@@ -128,6 +129,7 @@ import { AssessmentLevelModule } from '@modules/assessment-level/assessment.leve
     UnitModule,
     ReviewFeedbackModule,
     AssessmentLevelModule,
+    ObjectiveModule,
   ],
 })
 export class AppModule {}

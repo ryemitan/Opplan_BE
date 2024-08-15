@@ -28,4 +28,10 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       transaction,
     })) as IDepartmentByShortName[];
   }
+
+  async countByIds(ids: number[]): Promise<number> {
+    return await this.departmentModel.count({
+      where: { id: { [Op.in]: ids } },
+    });
+  }
 }

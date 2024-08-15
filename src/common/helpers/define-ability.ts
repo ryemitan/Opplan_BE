@@ -42,6 +42,11 @@ export const defineAbility = (user: User) => {
     can(EPermissionAction.MANIPULATE_UNIT, 'Unit');
   }
 
+  // Objective
+  if (user.roles.some((el) => isAllowedToManipulateObjectives(el.role))) {
+    can(EPermissionAction.MANIPULATE_OBJECTIVE, 'Objective');
+  }
+
   // Operational plan review
   if (
     user.roles.some(
@@ -59,3 +64,14 @@ export const defineAbility = (user: User) => {
 
   return build();
 };
+
+function isAllowedToManipulateObjectives(role: ERole) {
+  return (
+    role === ERole.MANAGING_DIRECTOR ||
+    role === ERole.DIVISION_ADMINISTRATOR ||
+    role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT ||
+    role === ERole.DEPARTMENT_ADMINISTRATOR ||
+    role === ERole.EXECUTIVE ||
+    role === ERole.PLATFORM_ADMINISTRATOR
+  );
+}
