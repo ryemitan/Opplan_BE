@@ -241,6 +241,7 @@ export class UserRoleService {
         roleId: userRole.id,
         entityId,
         entityType,
+        isMainAssignment: role === ERole.STANDARD_USER,
       },
       transaction,
     );

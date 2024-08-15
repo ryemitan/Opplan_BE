@@ -34,14 +34,15 @@ import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import {
-  S3Client,
-  PutObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
 } from '@aws-sdk/client-s3';
 import { AWS_REGION } from '@common/constanst/constants';
 import * as crypto from 'node:crypto';
 import { Readable } from 'stream';
+import { ERole } from '@modules/user-role/enums/role.enum';
 
 @Injectable()
 export class FileService {
@@ -113,13 +114,22 @@ export class FileService {
             transaction,
           );
 
-          await this.userRoleService.storeUserRole(
-            newDepartmentUser.id,
-            role,
-            department.id,
-            assignmentType,
-            transaction,
-          );
+          await Promise.all([
+            this.userRoleService.storeUserRole(
+              newDepartmentUser.id,
+              role,
+              department.id,
+              assignmentType,
+              transaction,
+            ),
+            this.userRoleService.storeUserRole(
+              newDepartmentUser.id,
+              ERole.STANDARD_USER,
+              department.id,
+              assignmentType,
+              transaction,
+            ),
+          ]);
           break;
         case EUserAssignment.DIVISION:
           const division = findManagementUnitByShortName(
@@ -139,13 +149,22 @@ export class FileService {
             transaction,
           );
 
-          await this.userRoleService.storeUserRole(
-            newDivisionUser.id,
-            role,
-            division.id,
-            assignmentType,
-            transaction,
-          );
+          await Promise.all([
+            this.userRoleService.storeUserRole(
+              newDivisionUser.id,
+              role,
+              division.id,
+              assignmentType,
+              transaction,
+            ),
+            this.userRoleService.storeUserRole(
+              newDivisionUser.id,
+              ERole.STANDARD_USER,
+              division.id,
+              assignmentType,
+              transaction,
+            ),
+          ]);
           break;
         case EUserAssignment.CLUSTER:
           const cluster = findManagementUnitByShortName(
@@ -165,13 +184,22 @@ export class FileService {
             transaction,
           );
 
-          await this.userRoleService.storeUserRole(
-            newClusterUser.id,
-            role,
-            cluster.id,
-            assignmentType,
-            transaction,
-          );
+          await Promise.all([
+            this.userRoleService.storeUserRole(
+              newClusterUser.id,
+              role,
+              cluster.id,
+              assignmentType,
+              transaction,
+            ),
+            this.userRoleService.storeUserRole(
+              newClusterUser.id,
+              ERole.STANDARD_USER,
+              cluster.id,
+              assignmentType,
+              transaction,
+            ),
+          ]);
 
           break;
         default:
