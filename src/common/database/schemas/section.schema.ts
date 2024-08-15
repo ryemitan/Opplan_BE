@@ -30,9 +30,6 @@ export class Section {
   @Prop({ type: TableSchema, required: false })
   table?: Table;
 
-  @Prop({ required: false })
-  withEntities: boolean;
-
   @Prop({
     type: [
       UnitSchema,
@@ -41,9 +38,7 @@ export class Section {
       InitiativeSchema,
       DepartmentSchema,
     ],
-    required: function (this: Section) {
-      return this.withEntities;
-    },
+    required: false,
   })
   entities?: Types.Array<Unit | Activity | Programme | Initiative | Department>;
 }
