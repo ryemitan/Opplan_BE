@@ -236,24 +236,30 @@ export class OperationPlanService {
             subsection2: subsectionObject,
             description2: descriptionObject,
           },
+          entities: null,
         },
         section2: {
           title: sectionTwoTitle,
+          entities: null,
         },
         section3: {
           title: sectionThreeTitle,
           table: sectionThreeTable,
+          entities: null,
         },
         section4: {
           title: sectionFourTitle,
+          entities: [],
         },
         section5: {
           title: sectionFiveTitle,
           table: sectionFiveTable,
+          entities: [],
         },
         section6: {
           title: 'Risks and mitigants',
           table: sectionSixTable,
+          entities: null,
         },
       },
     };
