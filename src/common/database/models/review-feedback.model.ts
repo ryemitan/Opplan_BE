@@ -1,4 +1,5 @@
 import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
+import { User } from '@common/database/models/user.model';
 import {
   BelongsTo,
   Column,
@@ -16,6 +17,13 @@ export class ReviewFeedback extends Model {
   @Column({ allowNull: false })
   reviewId: number;
 
+  @ForeignKey(() => User)
+  @Column({ allowNull: false })
+  userId: number;
+
   @BelongsTo(() => OperationalPlanReview)
   review: OperationalPlanReview;
+
+  @BelongsTo(() => User)
+  user: User;
 }

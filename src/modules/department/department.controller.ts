@@ -32,8 +32,6 @@ import { commonValidationErrorResponse } from '@common/response-samples/common.r
 import { userNotFoundResponse } from '@common/response-samples/user.response';
 import { TDepartmentResponse } from '@common/types/department.types';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
-import { GetUser } from '@common/decorators/get-user.decorator';
-import { User } from '@common/database/models/user.model';
 
 @ApiTags('Department')
 @Controller('department')
@@ -83,7 +81,7 @@ export class DepartmentController {
   @ApiResponse(deleteDepartmentResponse)
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department')
-  deleteById(@Param() idDto: IdDtoPG, @GetUser() user: User): Promise<number> {
-    return this.departmentService.deleteById(idDto.id, user.id);
+  deleteById(@Param() idDto: IdDtoPG): Promise<number> {
+    return this.departmentService.deleteById(idDto.id);
   }
 }
