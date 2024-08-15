@@ -14,6 +14,8 @@ import { DivisionService } from '@modules/division/division.service';
 import { DepartmentService } from '@modules/department/department.service';
 import { Sequelize } from 'sequelize-typescript';
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
+import { GetUnitByEntityTypeDto } from '@modules/unit/dto/get-unit-by-entity-type.dto';
+import { Unit } from '@common/database/models/unit.model';
 
 @Injectable()
 export class UnitService {
@@ -66,6 +68,19 @@ export class UnitService {
           rows: rows.map((dbUnit) => UnitEntity.fromDbUnit(dbUnit)),
         };
       });
+  }
+
+  async findManyByEntityType(
+    query: GetUnitByEntityTypeDto,
+    entityId: number,
+  ): Promise<PaginationOutputEntity<Unit>> {
+    const { page, entityType, limit } = query;
+    return this.unitRepository.findAllByRelatedEntity({
+      entityId,
+      entityType,
+      limit,
+      page,
+    });
   }
 
   async findOne(id: number): Promise<UnitEntity> {
