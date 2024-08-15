@@ -164,7 +164,7 @@ export class OperationPlanService {
     switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
         const { shortName, fullName } = opPlanEntity as TDepartmentResponse;
-        title = `${fullName} Department ${shortName} ${opPlanYear} Operation Plan`;
+        title = `${fullName} Department (${shortName}) ${opPlanYear} Operational Plan`;
 
         sectionOneTitle = `Overview of the ${shortName} Department`;
         sectionTwoTitle = 'Departmental Goal';
@@ -179,7 +179,7 @@ export class OperationPlanService {
       case EOperationPlanEntityType.DIVISION:
         const { shortName: divisionShortName, fullName: divisionFullName } =
           opPlanEntity as TDivisionResponse;
-        title = `${divisionFullName} Division ${divisionShortName} ${opPlanYear} Operation Plan`;
+        title = `${divisionFullName} Division (${divisionShortName}) ${opPlanYear} Operational Plan`;
 
         sectionOneTitle = `Overview of the ${divisionShortName} Division`;
         sectionTwoTitle = 'Division Goal';
