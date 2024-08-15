@@ -3,6 +3,6 @@ import { TableDto } from '@modules/operation-plan/dto/table.dto';
 
 export class SectionDto {
   title: string;
-  content: ContentDto;
+  content?: ContentDto;
   table: TableDto;
 }
