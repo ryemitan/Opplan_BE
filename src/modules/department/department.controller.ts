@@ -9,6 +9,7 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { IdDtoPG } from '@common/validation/common.dto';
@@ -30,6 +31,9 @@ import { unauthorizedExceptionResponse } from '@common/response-samples/auth.res
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { userNotFoundResponse } from '@common/response-samples/user.response';
 import { TDepartmentResponse } from '@common/types/department.types';
+import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
 
 @ApiTags('Department')
 @Controller('department')
@@ -77,8 +81,9 @@ export class DepartmentController {
   @Delete(':id')
   @ApiResponse(departmentNotFoundResponse)
   @ApiResponse(deleteDepartmentResponse)
+  @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department')
-  deleteById(@Param() idDto: IdDtoPG): Promise<number> {
-    return this.departmentService.deleteById(idDto.id);
+  deleteById(@Param() idDto: IdDtoPG, @GetUser() user: User): Promise<number> {
+    return this.departmentService.deleteById(idDto.id, user.id);
   }
 }

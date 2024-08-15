@@ -4,6 +4,7 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { Division } from '@common/database/models/division.model';
 import { Op, Transaction } from 'sequelize';
 import { IDivisionByShortName } from '@common/interfaces/division.interface';
+import { Department } from '@common/database/models/department.model';
 
 @Injectable()
 export class DivisionRepository extends PostgresAbstractRepository<Division> {
@@ -26,5 +27,19 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       attributes: ['id', 'shortName'],
       transaction,
     })) as IDivisionByShortName[];
+  }
+
+  async getDivisionWithRelations(id: number, transaction?: Transaction) {
+    return this.divisionModel.findOne({
+      where: { id },
+      include: [
+        {
+          model: Department,
+          as: 'departments',
+          required: false,
+        },
+      ],
+      transaction,
+    });
   }
 }

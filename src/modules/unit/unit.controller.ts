@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { UnitService } from './unit.service';
 import { CreateUnitDto } from './dto/create-unit.dto';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ApiHttpExceptionRes } from '@common/open-api/decorators/api-http-exception-response.decorator';
 import { UnitEntity } from '@modules/unit/entities/unit.entity';
 import { IdDtoPG, PaginationDto } from '@common/validation/common.dto';
@@ -26,6 +26,9 @@ import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/departme
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error.vocabulary';
+import { GetUnitByEntityTypeDto } from '@modules/unit/dto/get-unit-by-entity-type.dto';
+import { Unit } from '@common/database/models/unit.model';
+import { getUnitByEntityTypeResponse } from '@common/response-samples/unit.response';
 
 @ApiTags('Unit')
 @Controller('unit')
@@ -85,6 +88,16 @@ export class UnitController {
     @Query() pagination: PaginationDto,
   ): Promise<PaginationOutputEntity<UnitEntity>> {
     return await this.unitService.findMany(pagination);
+  }
+
+  @Get('/entity-type/:id')
+  @ApiResponse(getUnitByEntityTypeResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, 'Unit')
+  findManyByType(
+    @Param() idDto: IdDtoPG,
+    @Query() query: GetUnitByEntityTypeDto,
+  ): Promise<PaginationOutputEntity<Unit>> {
+    return this.unitService.findManyByEntityType(query, idDto.id);
   }
 
   @Delete(':id')

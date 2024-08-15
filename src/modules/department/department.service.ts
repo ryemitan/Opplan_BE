@@ -149,11 +149,12 @@ export class DepartmentService {
     return mappedDepartment;
   }
 
-  async deleteById(id: number): Promise<number> {
+  async deleteById(id: number, userId: number): Promise<number> {
     const department = await this.findById(id, true);
     await this.userRoleService.checkIsAnyRolesAssignedToEntity(
       id,
       EUserAssignment.DEPARTMENT,
+      userId,
     );
     const transaction = await this.sequelize.transaction();
 
@@ -164,10 +165,17 @@ export class DepartmentService {
         },
       });
 
-      await this.managementUnitService.deleteByShortName(
-        department.shortName,
-        transaction,
-      );
+      await Promise.all([
+        this.userRoleService.removeRoleAssignmentByEntityId(
+          id,
+          EUserAssignment.DEPARTMENT,
+          transaction,
+        ),
+        this.managementUnitService.deleteByShortName(
+          department.shortName,
+          transaction,
+        ),
+      ]);
 
       await transaction.commit();
 

@@ -3,7 +3,9 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
-import { Transaction } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
+import { UserRole } from '@common/database/models/user-role.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
 
 @Injectable()
 export class RoleAssignmentRepository extends PostgresAbstractRepository<RoleAssignment> {
@@ -17,9 +19,36 @@ export class RoleAssignmentRepository extends PostgresAbstractRepository<RoleAss
   async findAllRolesAssignedToEntity(
     entityId: number,
     entityType: EUserAssignment,
+    roles: ERole[],
+    requesterId: number,
     transaction?: Transaction,
   ): Promise<RoleAssignment[]> {
     return this.roleAssignmentModel.findAll({
+      where: {
+        entityId,
+        entityType,
+      },
+      include: [
+        {
+          model: UserRole,
+          where: {
+            role: { [Op.in]: roles },
+            userId: {
+              [Op.not]: requesterId,
+            },
+          },
+        },
+      ],
+      transaction,
+    });
+  }
+
+  async removeAssignedRolesByEntity(
+    entityId: number,
+    entityType: EUserAssignment,
+    transaction?: Transaction,
+  ) {
+    await this.roleAssignmentModel.destroy({
       where: {
         entityId,
         entityType,
