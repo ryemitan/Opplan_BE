@@ -72,7 +72,7 @@ export class OperationPlanController {
   async update(
     @GetUser() user: User,
     @Param() idDto: IdDtoMongo,
-    @Body() updateOperationPlanDto: ManipulateOperationPlanDto,
+    @Body() updateOperationPlanDto: any,
   ) {
     return this.operationPlanService.updateOpPlan(
       idDto.id,
