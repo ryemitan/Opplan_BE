@@ -1,4 +1,5 @@
 import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
+import { User } from '@common/database/models/user.model';
 import { PaginationDto } from '@common/validation/common.dto';
 import { ReviewFeedbackRepository } from '@modules/review-feedback/review-feedback.repository';
 import { Injectable } from '@nestjs/common';
@@ -12,11 +13,13 @@ export class ReviewFeedbackService {
 
   async addFeedback(
     reviewId: number,
+    userId: number,
     content: string,
     transaction: Transaction,
   ) {
     return this.reviewFeedbackRepository.create(
       {
+        userId,
         reviewId,
         content,
       },
@@ -33,6 +36,10 @@ export class ReviewFeedbackService {
         {
           model: OperationalPlanReview,
           where: { documentId },
+        },
+        {
+          model: User,
+          attributes: ['id', 'firstName', 'lastName'],
         },
       ],
     });

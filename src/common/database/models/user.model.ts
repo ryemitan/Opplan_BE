@@ -1,5 +1,6 @@
 import { JobTitle } from '@common/database/models/job-title.model';
 import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
+import { ReviewFeedback } from '@common/database/models/review-feedback.model';
 import { UserRole } from '@common/database/models/user-role.model';
 import { FindOptions } from 'sequelize';
 import {
@@ -45,6 +46,9 @@ export class User extends Model {
 
   @HasMany(() => Unit)
   headedUnits: Unit[];
+
+  @HasMany(() => ReviewFeedback)
+  reviewFeedbacks: ReviewFeedback[];
 
   @BeforeFind
   static addIsActiveTrue(options: FindOptions) {
