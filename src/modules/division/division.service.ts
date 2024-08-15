@@ -140,7 +140,7 @@ export class DivisionService {
     return mappedDivision;
   }
 
-  async deleteById(id: number, userId: number): Promise<number> {
+  async deleteById(id: number): Promise<number> {
     const divisionWithDepartments =
       await this.divisionRepository.getDivisionWithRelations(id);
 
@@ -151,7 +151,6 @@ export class DivisionService {
     await this.userRoleService.checkIsAnyRolesAssignedToEntity(
       id,
       EUserAssignment.DIVISION,
-      userId,
     );
 
     if (
@@ -173,17 +172,10 @@ export class DivisionService {
         transaction,
       });
 
-      await Promise.all([
-        this.userRoleService.removeRoleAssignmentByEntityId(
-          id,
-          EUserAssignment.DIVISION,
-          transaction,
-        ),
-        this.managementUnitService.deleteByShortName(
-          divisionWithDepartments.shortName,
-          transaction,
-        ),
-      ]);
+      await this.managementUnitService.deleteByShortName(
+        divisionWithDepartments.shortName,
+        transaction,
+      );
 
       await transaction.commit();
 

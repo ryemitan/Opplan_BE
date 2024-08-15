@@ -249,32 +249,12 @@ export class UserRoleService {
   async checkIsAnyRolesAssignedToEntity(
     entityId: number,
     entityType: EUserAssignment,
-    requesterId: number,
     transaction?: Transaction,
   ) {
-    const roles: ERole[] = [];
-
-    switch (entityType) {
-      case EUserAssignment.CLUSTER:
-        roles.push(ERole.PLATFORM_ADMINISTRATOR);
-        break;
-      case EUserAssignment.DIVISION:
-        roles.push(ERole.DIVISION_ADMINISTRATOR);
-        break;
-      case EUserAssignment.DEPARTMENT:
-        roles.push(
-          ERole.PLATFORM_ADMINISTRATOR,
-          ERole.DEPARTMENT_ADMINISTRATOR,
-        );
-        break;
-    }
-
     const assignedRoles =
       await this.roleAssigmentRepository.findAllRolesAssignedToEntity(
         entityId,
         entityType,
-        roles,
-        requesterId,
         transaction,
       );
 

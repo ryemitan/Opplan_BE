@@ -161,7 +161,7 @@ export class ClusterService {
     return mappedCluster;
   }
 
-  async deleteById(id: number, userId: number): Promise<number> {
+  async deleteById(id: number): Promise<number> {
     const clusterWithRelations =
       await this.clusterRepository.getClusterWithRelations(id);
 
@@ -172,7 +172,6 @@ export class ClusterService {
     await this.userRoleService.checkIsAnyRolesAssignedToEntity(
       id,
       EUserAssignment.CLUSTER,
-      userId,
     );
 
     if (
@@ -194,17 +193,10 @@ export class ClusterService {
         transaction,
       });
 
-      await Promise.all([
-        this.userRoleService.removeRoleAssignmentByEntityId(
-          id,
-          EUserAssignment.CLUSTER,
-          transaction,
-        ),
-        this.managementUnitService.deleteByShortName(
-          clusterWithRelations.shortName,
-          transaction,
-        ),
-      ]);
+      await this.managementUnitService.deleteByShortName(
+        clusterWithRelations.shortName,
+        transaction,
+      );
 
       await transaction.commit();
 
