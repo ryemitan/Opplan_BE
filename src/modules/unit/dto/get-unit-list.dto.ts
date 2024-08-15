@@ -1,6 +1,5 @@
-import { IsEnum, IsNotEmpty, IsOptional, MinLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, MinLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
-import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { PaginationDto } from '@common/validation/common.dto';
 import { Transform } from 'class-transformer';
 

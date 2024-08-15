@@ -4,7 +4,6 @@ import { UpdateUnitDto } from './dto/update-unit.dto';
 import { UnitRepository } from '@modules/unit/repositories/unit.repository';
 import { UnitEntity } from '@modules/unit/entities/unit.entity';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
-import { PaginationDto } from '@common/validation/common.dto';
 import { UserService } from '@modules/user/user.service';
 import { ICreateDbUnitInput } from '@modules/unit/interfaces/create-db-unit-input.interface';
 import { Association } from '@modules/unit/enums/association.enum';
