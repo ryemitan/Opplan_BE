@@ -31,8 +31,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
-import { GetUser } from '@common/decorators/get-user.decorator';
-import { User } from '@common/database/models/user.model';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 
 @ApiTags('Cluster')
@@ -83,10 +81,7 @@ export class ClusterController {
   @ApiResponse(deleteClusterResponse)
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.MANIPULATE_CLUSTER, 'Cluster')
-  deleteClusterById(
-    @Param() idDto: IdDtoPG,
-    @GetUser() user: User,
-  ): Promise<number> {
-    return this.clusterService.deleteById(idDto.id, user.id);
+  deleteClusterById(@Param() idDto: IdDtoPG): Promise<number> {
+    return this.clusterService.deleteById(idDto.id);
   }
 }
