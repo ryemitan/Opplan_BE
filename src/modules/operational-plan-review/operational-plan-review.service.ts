@@ -392,6 +392,7 @@ export class OperationalPlanReviewService {
         if (feedback) {
           await this.reviewFeedbackService.addFeedback(
             review.id,
+            user.id,
             feedback,
             transaction,
           );
@@ -430,6 +431,7 @@ export class OperationalPlanReviewService {
       if (feedback) {
         await this.reviewFeedbackService.addFeedback(
           review.id,
+          user.id,
           feedback,
           transaction,
         );
