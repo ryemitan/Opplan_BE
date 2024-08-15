@@ -16,6 +16,7 @@ import { Sequelize } from 'sequelize-typescript';
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
 import { GetUnitByEntityTypeDto } from '@modules/unit/dto/get-unit-by-entity-type.dto';
 import { Unit } from '@common/database/models/unit.model';
+import { GetUnitListDto } from '@modules/unit/dto/get-unit-list.dto';
 
 @Injectable()
 export class UnitService {
@@ -58,10 +59,12 @@ export class UnitService {
   }
 
   async findMany(
-    pagination: PaginationDto,
+    query: GetUnitListDto,
   ): Promise<PaginationOutputEntity<UnitEntity>> {
+    const { search, limit, page } = query;
+
     return await this.unitRepository
-      .findMany(pagination)
+      .findMany({ limit, page }, search)
       .then(({ rows, count }) => {
         return {
           count,
