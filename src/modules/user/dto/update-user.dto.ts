@@ -9,7 +9,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
-  IsUUID,
+  MaxLength,
 } from 'class-validator';
 
 export class UpdateUserDto {
@@ -51,7 +51,7 @@ export class UpdateUserDto {
   })
   @IsOptional()
   @IsNotEmpty()
-  @IsUUID()
+  @MaxLength(15)
   employeeId?: string;
 
   @ApiProperty({

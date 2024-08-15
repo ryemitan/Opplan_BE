@@ -101,8 +101,8 @@ export class UserService {
   }
 
   async findAll(data: GetUserDto) {
-    const { search } = data;
-    let where = { isActive: true };
+    const { search, isActive } = data;
+    let where = { isActive: typeof isActive !== 'boolean' ? true : isActive };
 
     if (search) {
       const searchObject = {
@@ -151,10 +151,10 @@ export class UserService {
           });
 
           let assignment: {
-            id: number;
-            type: EUserAssignment;
-            shortName: string;
-          };
+            id?: number;
+            type?: EUserAssignment;
+            shortName?: string;
+          } = {};
           userObject.roles.forEach((el) => {
             const standardAssigment = el.roleAssignments.find(
               (roleAssignment) => roleAssignment.isMainAssignment,
@@ -166,21 +166,21 @@ export class UserService {
                   assignment = {
                     id: standardAssigment.entityId,
                     type: standardAssigment.entityType,
-                    shortName: standardAssigment.cluster.shortName,
+                    shortName: standardAssigment.cluster?.shortName,
                   };
                   break;
                 case EUserAssignment.DIVISION:
                   assignment = {
                     id: standardAssigment.entityId,
                     type: standardAssigment.entityType,
-                    shortName: standardAssigment.division.shortName,
+                    shortName: standardAssigment.division?.shortName,
                   };
                   break;
                 case EUserAssignment.DEPARTMENT:
                   assignment = {
                     id: standardAssigment.entityId,
                     type: standardAssigment.entityType,
-                    shortName: standardAssigment.department.shortName,
+                    shortName: standardAssigment.department?.shortName,
                   };
                   break;
               }
@@ -588,13 +588,17 @@ export class UserService {
       });
     });
 
-    switch (mainAssigment.entityType) {
+    if (!mainAssigment) {
+      return '';
+    }
+
+    switch (mainAssigment?.entityType) {
       case EUserAssignment.CLUSTER:
-        return `${user.jobTitle.shortName}-${mainAssigment.cluster.shortName}`;
+        return `${user.jobTitle?.shortName}-${mainAssigment?.cluster?.shortName || ''}`;
       case EUserAssignment.DIVISION:
-        return `${user.jobTitle.shortName}-${mainAssigment.division.shortName}`;
+        return `${user.jobTitle?.shortName}-${mainAssigment?.division?.shortName || ''}`;
       case EUserAssignment.DEPARTMENT:
-        return `${user.jobTitle.shortName}-${mainAssigment.department.shortName}`;
+        return `${user.jobTitle?.shortName}-${mainAssigment?.department?.shortName || ''}`;
     }
   }
 
@@ -607,6 +611,10 @@ export class UserService {
         }
       });
     });
+
+    if (!mainAssigment) {
+      return '';
+    }
 
     switch (mainAssigment.entityType) {
       case EUserAssignment.CLUSTER:

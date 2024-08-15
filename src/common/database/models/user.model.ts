@@ -52,9 +52,13 @@ export class User extends Model {
 
   @BeforeFind
   static addIsActiveTrue(options: FindOptions) {
+    const isActive =
+      options.where && typeof options.where['isActive'] === 'boolean'
+        ? options.where['isActive']
+        : true;
     options.where = {
       ...options.where,
-      isActive: true,
+      isActive,
     };
   }
 }
