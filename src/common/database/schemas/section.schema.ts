@@ -30,7 +30,7 @@ export class Section {
   @Prop({ type: TableSchema, required: false })
   table?: Table;
 
-  @Prop({ required: true, default: false })
+  @Prop({ required: false })
   withEntities: boolean;
 
   @Prop({
