@@ -8,6 +8,7 @@ import {
   IsNotEmpty,
   IsNumber,
   IsString,
+  MaxLength,
 } from 'class-validator';
 
 export class CreateUserDto {
@@ -45,7 +46,7 @@ export class CreateUserDto {
     required: true,
   })
   @IsNotEmpty()
-  @IsString()
+  @MaxLength(15)
   employeeId: string;
 
   @ApiProperty({
