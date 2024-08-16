@@ -122,36 +122,23 @@ export class OperationPlanService {
       ],
       data: [],
     };
+
     const sectionSixTable: Table = {
       columns: [
         {
-          header: `${opPlanEntity.shortName}`,
-          accessorKey: 'shortName',
-          size: 400,
+          header: 'Risks',
+          accessorKey: 'risks',
+          size: 639,
+        },
+        {
+          header: 'Mitigants',
+          accessorKey: 'mitigants',
+          size: 639,
         },
       ],
       data: [],
     };
 
-    const subsectionObject = {
-      root: {
-        children: [
-          {
-            children: [],
-            direction: 'ltr',
-            format: '',
-            indent: 0,
-            type: 'paragraph',
-            version: 1,
-          },
-        ],
-        direction: 'ltr',
-        format: '',
-        indent: 0,
-        type: 'root',
-        version: 1,
-      },
-    };
     const includedChildrenStyles = {
       detail: 0,
       format: 0,
@@ -159,6 +146,46 @@ export class OperationPlanService {
       style: '',
       type: 'text',
       version: 1,
+    };
+
+    const subsectionRootStyles = {
+      direction: 'ltr',
+      format: '',
+      indent: 0,
+      type: 'root',
+      version: 1,
+    };
+
+    const subsectionChildrenStyles = {
+      direction: 'ltr',
+      format: '',
+      indent: 0,
+      type: 'paragraph',
+      version: 1,
+    };
+
+    const subsectionObject = {
+      root: {
+        children: [
+          {
+            children: [],
+            ...subsectionChildrenStyles,
+          },
+        ],
+        ...subsectionRootStyles,
+      },
+    };
+
+    const subsection2Object = {
+      root: {
+        children: [
+          {
+            children: [],
+            ...subsectionChildrenStyles,
+          },
+        ],
+        ...subsectionRootStyles,
+      },
     };
 
     switch (entityType) {
@@ -175,6 +202,10 @@ export class OperationPlanService {
           ...includedChildrenStyles,
           text: `${shortName} Mission`,
         });
+        subsection2Object.root.children[0].children.push({
+          ...includedChildrenStyles,
+          text: `${shortName} Structure and Governance`,
+        });
         break;
       case EOperationPlanEntityType.DIVISION:
         const { shortName: divisionShortName, fullName: divisionFullName } =
@@ -187,6 +218,10 @@ export class OperationPlanService {
         sectionFourTitle = `${divisionShortName}'s Operational Plan for ${opPlanYear}`;
         sectionFiveTitle = `Resources needed to support ${divisionShortName}'s ${opPlanYear} Operational Plan`;
         subsectionObject.root.children[0].children.push({
+          ...includedChildrenStyles,
+          text: `${divisionShortName} Mission`,
+        });
+        subsection2Object.root.children[0].children.push({
           ...includedChildrenStyles,
           text: `${divisionShortName} Structure and Governance`,
         });
@@ -233,7 +268,7 @@ export class OperationPlanService {
           content: {
             subsection1: subsectionObject,
             description1: descriptionObject,
-            subsection2: subsectionObject,
+            subsection2: subsection2Object,
             description2: descriptionObject,
           },
           entities: null,
