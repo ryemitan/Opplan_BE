@@ -119,7 +119,7 @@ export class OperationalPlanReviewService {
 
       if (review.isFinalReview) {
         const userHasAccess = user.roles.some(
-          (el) => el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          (el) => el.role === ERole.PLATFORM_ADMINISTRATOR,
         );
 
         if (!userHasAccess) {
