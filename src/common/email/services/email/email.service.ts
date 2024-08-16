@@ -83,7 +83,7 @@ export class EmailService {
       });
 
       return {
-        subject: 'OP Plan is approved',
+        subject: 'OP Plan is rejected',
         body,
       };
     }

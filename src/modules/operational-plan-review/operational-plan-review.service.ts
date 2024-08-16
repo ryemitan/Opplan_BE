@@ -139,6 +139,24 @@ export class OperationalPlanReviewService {
           status: EOperationPlanStatus.APPROVED,
         } as unknown as OperationPlan);
 
+        const { headsOfDepartment, managingDirectors } =
+          await this.getTopManagersByDocument(document);
+        const emails = [];
+
+        headsOfDepartment.forEach((user) => emails.push(user.email));
+        managingDirectors.forEach((user) => emails.push(user.email));
+
+        const uniqueEmails = [...new Set(emails)];
+
+        await this.emailService.sendEmail(uniqueEmails, {
+          type: EmailTemplateType.OP_IS_APPROVED,
+          data: {
+            operationPlanName: document.title,
+            approverFirstName: user.firstName,
+            approverLastName: user.lastName,
+          },
+        });
+
         await transaction.commit();
 
         return review;
@@ -191,11 +209,9 @@ export class OperationalPlanReviewService {
 
           await this.notifyPlatformAdministrator(
             {
-              type: EmailTemplateType.OP_IS_APPROVED,
+              type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
               data: {
                 operationPlanName: document.title,
-                approverFirstName: user.firstName,
-                approverLastName: user.lastName,
               },
             },
             transaction,
@@ -223,11 +239,9 @@ export class OperationalPlanReviewService {
         await this.notifyManagingDirector(
           review.department.divisionId,
           {
-            type: EmailTemplateType.OP_IS_APPROVED,
+            type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
             data: {
               operationPlanName: document.title,
-              approverFirstName: user.firstName,
-              approverLastName: user.lastName,
             },
           },
           transaction,
@@ -278,11 +292,9 @@ export class OperationalPlanReviewService {
 
         await this.notifyPlatformAdministrator(
           {
-            type: EmailTemplateType.OP_IS_APPROVED,
+            type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
             data: {
               operationPlanName: document.title,
-              approverFirstName: user.firstName,
-              approverLastName: user.lastName,
             },
           },
           transaction,
@@ -326,7 +338,7 @@ export class OperationalPlanReviewService {
 
     if (review.isFinalReview) {
       const userHasAccess = user.roles.some(
-        (el) => el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        (el) => el.role === ERole.PLATFORM_ADMINISTRATOR,
       );
 
       if (!userHasAccess) {
