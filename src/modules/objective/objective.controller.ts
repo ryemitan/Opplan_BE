@@ -203,6 +203,14 @@ export class ObjectiveController {
   }
 
   @Delete(':id')
+  @ApiHttpExceptionRes(
+    ForbiddenException,
+    OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
+  )
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
+  )
   @CheckPermission(EPermissionAction.MANIPULATE_OBJECTIVE, 'Objective')
   async delete(@GetUser() user: User, @Param('id') id: string): Promise<void> {
     return await this.objectiveService.delete(+id, user.roles);
