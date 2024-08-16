@@ -59,6 +59,10 @@ export const validateCsvData = async <T extends object>(
   }
 
   for (const [index, rowData] of parsedData.entries()) {
+    if (!rowData['Role'].length) {
+      delete rowData['Role'];
+    }
+
     const validationErrors = await validateFileRow(rowData, dtoClass);
     if (validationErrors.length) {
       throw new BadRequestException(

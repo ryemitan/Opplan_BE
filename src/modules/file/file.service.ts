@@ -64,7 +64,59 @@ export class FileService {
     });
   }
 
-  async prepareUsersToSave(
+  async saveUsersAssignment({
+    firstName,
+    lastName,
+    employeeId,
+    transaction,
+    email,
+    jobTitleId,
+    role,
+    entityId,
+    assignmentType,
+  }: {
+    email: string;
+    jobTitleId: number;
+    firstName: string;
+    lastName: string;
+    employeeId: string;
+    transaction: Transaction;
+    role: ERole;
+    entityId: number;
+    assignmentType: EUserAssignment;
+  }): Promise<void> {
+    const newDepartmentUser = await this.userService.addNewUser(
+      {
+        email,
+        jobTitleId,
+        firstName,
+        lastName,
+        employeeId,
+        isActive: true,
+      },
+      transaction,
+    );
+
+    await this.userRoleService.storeUserRole(
+      newDepartmentUser.id,
+      role,
+      entityId,
+      assignmentType,
+      transaction,
+    );
+
+    if (role !== ERole.STANDARD_USER) {
+      await this.userRoleService.storeUserRole(
+        newDepartmentUser.id,
+        ERole.STANDARD_USER,
+        entityId,
+        assignmentType,
+        transaction,
+      );
+    }
+  }
+
+  async prepareUsersAndSave(
     mappedCSVUsersData: {
       mappedUsers: IMappedUsersFromCSV[];
       jobTitles: IJobTitleBase[];
@@ -102,34 +154,18 @@ export class FileService {
             departmentsFromDb,
             assignmentShortName,
           );
-          const newDepartmentUser = await this.userService.addNewUser(
-            {
-              email,
-              jobTitleId: jobTitle.id,
-              firstName,
-              lastName,
-              employeeId,
-              isActive: true,
-            },
-            transaction,
-          );
 
-          await Promise.all([
-            this.userRoleService.storeUserRole(
-              newDepartmentUser.id,
-              role,
-              department.id,
-              assignmentType,
-              transaction,
-            ),
-            this.userRoleService.storeUserRole(
-              newDepartmentUser.id,
-              ERole.STANDARD_USER,
-              department.id,
-              assignmentType,
-              transaction,
-            ),
-          ]);
+          await this.saveUsersAssignment({
+            entityId: department.id,
+            role,
+            email,
+            jobTitleId: jobTitle.id,
+            transaction,
+            employeeId,
+            lastName,
+            assignmentType,
+            firstName,
+          });
           break;
         case EUserAssignment.DIVISION:
           const division = findManagementUnitByShortName(
@@ -137,70 +173,34 @@ export class FileService {
             assignmentShortName,
           );
 
-          const newDivisionUser = await this.userService.addNewUser(
-            {
-              email,
-              jobTitleId: jobTitle.id,
-              firstName,
-              lastName,
-              employeeId,
-              isActive: true,
-            },
+          await this.saveUsersAssignment({
+            entityId: division.id,
+            role,
+            email,
+            jobTitleId: jobTitle.id,
             transaction,
-          );
-
-          await Promise.all([
-            this.userRoleService.storeUserRole(
-              newDivisionUser.id,
-              role,
-              division.id,
-              assignmentType,
-              transaction,
-            ),
-            this.userRoleService.storeUserRole(
-              newDivisionUser.id,
-              ERole.STANDARD_USER,
-              division.id,
-              assignmentType,
-              transaction,
-            ),
-          ]);
+            employeeId,
+            lastName,
+            assignmentType,
+            firstName,
+          });
           break;
         case EUserAssignment.CLUSTER:
           const cluster = findManagementUnitByShortName(
             clustersFromDb,
             assignmentShortName,
           );
-
-          const newClusterUser = await this.userService.addNewUser(
-            {
-              email,
-              jobTitleId: jobTitle.id,
-              firstName,
-              lastName,
-              employeeId,
-              isActive: true,
-            },
+          await this.saveUsersAssignment({
+            entityId: cluster.id,
+            role,
+            email,
+            jobTitleId: jobTitle.id,
             transaction,
-          );
-
-          await Promise.all([
-            this.userRoleService.storeUserRole(
-              newClusterUser.id,
-              role,
-              cluster.id,
-              assignmentType,
-              transaction,
-            ),
-            this.userRoleService.storeUserRole(
-              newClusterUser.id,
-              ERole.STANDARD_USER,
-              cluster.id,
-              assignmentType,
-              transaction,
-            ),
-          ]);
-
+            employeeId,
+            lastName,
+            assignmentType,
+            firstName,
+          });
           break;
         default:
           break;
@@ -331,7 +331,7 @@ export class FileService {
         clustersFromDb.push(...clusters);
       }
 
-      await this.prepareUsersToSave(
+      await this.prepareUsersAndSave(
         {
           mappedUsers,
           jobTitles: jobTitlesFromDb,

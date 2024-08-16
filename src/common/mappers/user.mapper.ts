@@ -3,7 +3,7 @@ import {
   IUploadUserFromCSV,
 } from '@modules/user/interfaces/user.interface';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
-import { EUserRoleCsv } from '@modules/user-role/enums/role.enum';
+import { ERole, EUserRoleCsv } from '@modules/user-role/enums/role.enum';
 import { BadRequestException } from '@nestjs/common';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
 import { ROLE_ERROR_VOCABULARY } from '@common/error-vocabularies/role.error.vocabulary';
@@ -36,7 +36,9 @@ export const mapUserUploadCSVFields = (
     const assignmentShortName: string = users[i]['Short Name'];
     const assignment: EUserAssignment =
       EUserAssignment[users[i].Assignment.toUpperCase()];
-    const role: EUserRoleCsv = users[i].Role;
+    const role: EUserRoleCsv | ERole.STANDARD_USER = users[i].Role.length
+      ? users[i].Role
+      : ERole.STANDARD_USER;
     const mappedRole = mapUserRoleFromCSV(role);
 
     if (!assignment) {
@@ -45,16 +47,13 @@ export const mapUserUploadCSVFields = (
       );
     }
 
-    if (!role) {
-      throw new BadRequestException(ROLE_ERROR_VOCABULARY.WRONG_ROLE_TITLE);
-    }
-
     switch (assignment) {
       case EUserAssignment.DEPARTMENT:
         if (
           ![
             EUserRoleCsv.PLATFORM_ADMINISTRATOR,
             EUserRoleCsv.DEPARTMENT_ADMINISTRATOR,
+            ERole.STANDARD_USER,
           ].includes(role)
         ) {
           throw new BadRequestException(
@@ -69,6 +68,7 @@ export const mapUserUploadCSVFields = (
           ![
             EUserRoleCsv.PLATFORM_ADMINISTRATOR,
             EUserRoleCsv.DIVISION_ADMINISTRATOR,
+            ERole.STANDARD_USER,
           ].includes(role)
         ) {
           throw new BadRequestException(
@@ -79,7 +79,11 @@ export const mapUserUploadCSVFields = (
         assignments[EUserAssignment.DIVISION].push(assignmentShortName);
         break;
       case EUserAssignment.CLUSTER:
-        if (role !== EUserRoleCsv.PLATFORM_ADMINISTRATOR) {
+        if (
+          ![EUserRoleCsv.PLATFORM_ADMINISTRATOR, ERole.STANDARD_USER].includes(
+            role,
+          )
+        ) {
           throw new BadRequestException(
             ROLE_ERROR_VOCABULARY.WRONG_ROLE_ASSIGNMENT_COMBINATION,
           );

@@ -1,6 +1,8 @@
 import { ERole, EUserRoleCsv } from '@modules/user-role/enums/role.enum';
 
-export const mapUserRoleFromCSV = (role: EUserRoleCsv) => {
+export const mapUserRoleFromCSV = (
+  role: EUserRoleCsv | ERole.STANDARD_USER,
+) => {
   switch (role) {
     case EUserRoleCsv.DEPARTMENT_ADMINISTRATOR:
       return ERole.DEPARTMENT_ADMINISTRATOR;
@@ -9,6 +11,6 @@ export const mapUserRoleFromCSV = (role: EUserRoleCsv) => {
     case EUserRoleCsv.PLATFORM_ADMINISTRATOR:
       return ERole.PLATFORM_ADMINISTRATOR;
     default:
-      break;
+      return role;
   }
 };
