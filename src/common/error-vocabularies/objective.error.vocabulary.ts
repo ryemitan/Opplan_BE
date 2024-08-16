@@ -1,6 +1,6 @@
 import { IObjectiveErrorVocabulary } from '@common/interfaces/error.interface';
 
-export const OBJECTIVE_ERROR_VOCABULARY: Readonly<IObjectiveErrorVocabulary> = {
+export const OBJECTIVE_ERROR_VOCABULARY = {
   NAME_IS_NOT_UNIQUE: {
     error_code: 49,
     message: 'Objective with the name already exists',
@@ -33,4 +33,36 @@ export const OBJECTIVE_ERROR_VOCABULARY: Readonly<IObjectiveErrorVocabulary> = {
     error_code: 56,
     message: 'The division ids is not allowed: []',
   },
-};
+  DIVISION_IDS_SHOULD_BE_SET_FOR_TIER_1_75: {
+    error_code: 57,
+    message: 'divisionIds should be set for tier 1.75 objective',
+  },
+  DEPARTMENT_IDS_SHOULD_BE_SET_FOR_TIER_2: {
+    error_code: 58,
+    message: 'divisionIds should be set for tier 1.75 objective',
+  },
+  UNKNOWN_TIER_ID: {
+    error_code: 59,
+    message: 'Unknown Tier Id',
+  },
+  NOT_ALLOWED_TO_ACCESS_OBJECTIVE: {
+    error_code: 60,
+    message: 'Not allowed to access the objective',
+  },
+  NOT_FOUND: {
+    error_code: 61,
+    message: 'Objective not found',
+  },
+  FORBIDDEN_TO_UPDATE_TIER_1_OBJECTIVE: {
+    error_code: 62,
+    message: 'Forbidden to update Tier 1 Objective',
+  },
+  FORBIDDEN_TO_UPDATE_TIER_1_75_OBJECTIVE: {
+    error_code: 63,
+    message: 'Forbidden to update Tier 1.75 Objective',
+  },
+  FORBIDDEN_TO_UPDATE_TIER_2_OBJECTIVE: {
+    error_code: 64,
+    message: 'Forbidden to update Tier 2 Objective',
+  },
+} as const satisfies IObjectiveErrorVocabulary;

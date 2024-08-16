@@ -1,10 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsArray, IsInt, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
-import { CreateObjectiveTier1Dto } from '@modules/objective/dto/create-objective-tier-1.dto';
+import { CreateObjectiveTier1Dto } from '@modules/objective/dto/create/create-objective-tier-1.dto';
 import { plainToInstance, Type } from 'class-transformer';
-import { CreateObjectiveTier175Dto } from '@modules/objective/dto/create-objective-tier-1-75.dto';
-import { CreateObjectiveTier2Dto } from '@modules/objective/dto/create-objective-tier-2.dto';
+import { CreateObjectiveTier175Dto } from '@modules/objective/dto/create/create-objective-tier-1-75.dto';
+import { CreateObjectiveTier2Dto } from '@modules/objective/dto/create/create-objective-tier-2.dto';
 
 export class CreateObjectiveDto {
   @ApiProperty({

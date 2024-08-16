@@ -1,7 +1,7 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Objective } from '@common/database/models/objective.model';
-import { CreateObjectiveDto } from '@modules/objective/dto/create-objective.dto';
+import { CreateObjectiveDto } from '@modules/objective/dto/create/create-objective.dto';
 import { Op, Transaction } from 'sequelize';
 import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
 import { Sequelize } from 'sequelize-typescript';
@@ -14,6 +14,7 @@ import { Division } from '@common/database/models/division.model';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 import { IDbObjective } from '@modules/objective/interfaces/db-objective.interface';
+import { UpdateObjectiveDto } from '@modules/objective/dto/update/update-objective.dto';
 
 @Injectable()
 export class ObjectiveRepository {
@@ -56,6 +57,60 @@ export class ObjectiveRepository {
           divisionIds.map((divisionId) => ({
             divisionId,
             objectiveId: createdObjective.id,
+          })),
+          { transaction },
+        );
+      }
+
+      await transaction.commit();
+    } catch (err: Error | unknown) {
+      this.logger.error('Failed to create objective', err);
+      await transaction.rollback();
+
+      throw new InternalServerErrorException('Failed to create objective', {
+        cause: err,
+      });
+    }
+  }
+
+  async update(id: number, dto: UpdateObjectiveDto): Promise<void> {
+    const transaction = await this.sequelize.transaction({
+      isolationLevel: ISOLATION_LEVELS.READ_COMMITTED,
+    });
+
+    try {
+      const { tierId, name, departmentIds, divisionIds } = dto;
+
+      await this.objectiveModel.update(
+        { tierId, name },
+        { transaction, where: { id } },
+      );
+
+      // Unlinking departments and divisions in case tier is changed
+      await this.objectiveToDepartmentModel.destroy({
+        where: { objectiveId: id },
+        transaction,
+      });
+      await this.objectiveToDivisionModel.destroy({
+        where: { objectiveId: id },
+        transaction,
+      });
+
+      if (departmentIds?.length) {
+        await this.objectiveToDepartmentModel.bulkCreate(
+          departmentIds.map((departmentId) => ({
+            departmentId,
+            objectiveId: id,
+          })),
+          { transaction },
+        );
+      }
+
+      if (divisionIds?.length) {
+        await this.objectiveToDivisionModel.bulkCreate(
+          divisionIds.map((divisionId) => ({
+            divisionId,
+            objectiveId: id,
           })),
           { transaction },
         );
