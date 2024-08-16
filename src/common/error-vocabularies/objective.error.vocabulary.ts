@@ -1,4 +1,4 @@
-import { IObjectiveErrorVocabulary } from '@common/interfaces/error.interface';
+import { IErrorVocabulary } from '@common/interfaces/error.interface';
 
 export const OBJECTIVE_ERROR_VOCABULARY = {
   NAME_IS_NOT_UNIQUE: {
@@ -65,4 +65,4 @@ export const OBJECTIVE_ERROR_VOCABULARY = {
     error_code: 64,
     message: 'Forbidden to update Tier 2 Objective',
   },
-} as const satisfies IObjectiveErrorVocabulary;
+} as const satisfies IErrorVocabulary;

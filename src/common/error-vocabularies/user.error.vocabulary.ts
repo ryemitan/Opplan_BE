@@ -1,7 +1,7 @@
-import { IUserErrorVocabulary } from '@common/interfaces/error.interface';
+import { IErrorVocabulary } from '@common/interfaces/error.interface';
 import { ERole } from '@modules/user-role/enums/role.enum';
 
-export const USER_ERROR_VOCABULARY: IUserErrorVocabulary = Object.freeze({
+export const USER_ERROR_VOCABULARY = {
   USER_NOT_FOUND: {
     error_code: 8,
     message: 'User not found',
@@ -30,4 +30,4 @@ export const USER_ERROR_VOCABULARY: IUserErrorVocabulary = Object.freeze({
     error_code: 40,
     message: 'Wrong assignment type',
   },
-});
+} as const satisfies IErrorVocabulary;

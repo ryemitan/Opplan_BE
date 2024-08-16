@@ -1,6 +1,6 @@
 import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error.vocabulary';
 import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error.vocabulary';
-import { ICommonError } from '@common/interfaces/error.interface';
+import { IErrorVocabulary } from '@common/interfaces/error.interface';
 import { validateUniqueApiErrorCodesAcrossFiles } from '@common/helpers/error-code.validation';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
@@ -31,5 +31,5 @@ const errorVocabularies = [
 ];
 
 export const duplicateErrors = validateUniqueApiErrorCodesAcrossFiles(
-  errorVocabularies as ICommonError[],
+  errorVocabularies as IErrorVocabulary[],
 );
