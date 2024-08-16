@@ -1,23 +1,11 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Table, TableSchema } from '@common/database/schemas/table.schema';
 import { Types } from 'mongoose';
-import { UnitSchema, Unit } from '@common/database/schemas/unit.schema';
-import {
-  ActivitySchema,
-  Activity,
-} from '@common/database/schemas/activity.schema';
-import {
-  ProgrammeSchema,
-  Programme,
-} from '@common/database/schemas/programme.schema';
-import {
-  InitiativeSchema,
-  Initiative,
-} from '@common/database/schemas/initiative.schema';
-import {
-  DepartmentSchema,
-  Department,
-} from '@common/database/schemas/department.schema';
+import { Unit } from '@common/database/schemas/unit.schema';
+import { Activity } from '@common/database/schemas/activity.schema';
+import { Programme } from '@common/database/schemas/programme.schema';
+import { Initiative } from '@common/database/schemas/initiative.schema';
+import { Department } from '@common/database/schemas/department.schema';
 
 @Schema({ _id: false })
 export class Section {
@@ -31,13 +19,7 @@ export class Section {
   table?: Table;
 
   @Prop({
-    type: [
-      UnitSchema,
-      ActivitySchema,
-      ProgrammeSchema,
-      InitiativeSchema,
-      DepartmentSchema,
-    ],
+    type: [Object],
     required: false,
   })
   entities?: Types.Array<Unit | Activity | Programme | Initiative | Department>;
