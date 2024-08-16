@@ -31,5 +31,5 @@ const errorVocabularies = [
 ];
 
 export const duplicateErrors = validateUniqueApiErrorCodesAcrossFiles(
-  errorVocabularies as unknown as ICommonError[],
+  errorVocabularies as ICommonError[],
 );
