@@ -6,7 +6,7 @@ COPY . .
 
 RUN npm ci
 
-RUN npm install -g @nestjs/cli && npm i sequelize-cli
+RUN npm install -g @nestjs/cli
 
 RUN npm run build
 
