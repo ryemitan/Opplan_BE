@@ -24,10 +24,10 @@ export class ActivityService {
   async create(dto: CreateActivityDto) {
     const { name, type, parentId, responsibleList } = dto;
 
-    const isExistWithSameName =
-      await this.activityRepository.checkIfExistsByNameCaseInsensitive(name);
+    const foundActivity =
+      await this.activityRepository.getActivityIdByNameCaseInsensitive(name);
 
-    if (isExistWithSameName) {
+    if (foundActivity) {
       throw new ConflictException(
         ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
       );
@@ -81,11 +81,11 @@ export class ActivityService {
     await this.findOne(id);
     const { name, type, parentId, responsibleList } = dto;
 
-    const foundActivityId =
+    const foundActivity =
       await this.activityRepository.getActivityIdByNameCaseInsensitive(name);
 
     // Check if we found not the same Activity
-    if (foundActivityId !== id) {
+    if (foundActivity && foundActivity.id !== id) {
       throw new ConflictException(
         ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
       );

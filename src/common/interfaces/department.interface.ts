@@ -30,3 +30,8 @@ export interface IChangeDepartmentRoleAssignment {
   personalAssistant?: number[];
   officeManager?: number[];
 }
+
+export interface IDepartmentByShortName {
+  id: number;
+  shortName: string;
+}

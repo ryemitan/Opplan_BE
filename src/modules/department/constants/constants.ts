@@ -25,12 +25,13 @@ export const DEPARTMENT_RELATIONS = [
       {
         model: UserRole,
         as: 'userRole',
-        required: true,
+        required: false,
         include: [
           {
             model: User,
             as: 'user',
             required: false,
+            where: { isActive: true },
           },
         ],
       },

@@ -6,11 +6,18 @@ import { Division } from '@common/database/models/division.model';
 import { DivisionService } from '@modules/division/division.service';
 import { ClusterModule } from '@modules/cluster/cluster.module';
 import { DivisionController } from '@modules/division/division.controller';
-import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
+import { ManagementUnitModule } from '@modules/management-unit/management-unit.module';
+import { UserRoleModule } from '@modules/user-role/user-role.module';
 
 @Module({
-  imports: [SequelizeModule.forFeature([Division]), UserModule, ClusterModule],
-  providers: [DivisionRepository, DivisionService, ManagementUnitHelper],
+  imports: [
+    SequelizeModule.forFeature([Division]),
+    UserModule,
+    ClusterModule,
+    ManagementUnitModule,
+    UserRoleModule,
+  ],
+  providers: [DivisionRepository, DivisionService],
   controllers: [DivisionController],
   exports: [DivisionService],
 })

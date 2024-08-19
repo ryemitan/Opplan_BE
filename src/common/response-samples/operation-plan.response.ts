@@ -4,10 +4,12 @@ import { divisionWithoutJoins } from '@common/response-samples/division.response
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 import { IOperationPlanBaseResponse } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 
-export const createOperationPlanResponse: IBaseResponseSample = {
-  status: 201,
-  description: 'Create operation plan',
+export const OPPlanUser = {
+  id: 3,
+  firstName: 'test',
+  lastName: 'test',
 };
 
 export const operationPlanBase: IOperationPlanBaseResponse = {
@@ -15,13 +17,34 @@ export const operationPlanBase: IOperationPlanBaseResponse = {
   entityType: EOperationPlanEntityType.DIVISION,
   opPlanHTML: 'test',
   entityId: 1,
-  description: 'test',
-  image: 'url',
   year: new Date().getFullYear() + 1,
   subsection: 'test',
+  status: EOperationPlanStatus.APPROVED,
+  changedByUser: OPPlanUser,
+  createdByUser: OPPlanUser,
+  approvedByUser: OPPlanUser,
   division: divisionWithoutJoins,
   createdAt: new Date(),
   updatedAt: new Date(),
+};
+
+export const createOperationPlanResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Create operation plan',
+  schema: {
+    example: {
+      entityType: EOperationPlanEntityType.DIVISION,
+      entityId: 1,
+      year: new Date().getFullYear() + 1,
+      title: 'test',
+      status: EOperationPlanStatus.DRAFT,
+      sections: {},
+      createdByUser: 1,
+      id: '66a1e8c74d373f766447957c',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+  },
 };
 
 export const getOperationPlanResponse: IBaseResponseSample & {
@@ -70,6 +93,21 @@ export const getOpPlanListResponse: IBaseResponseSample & {
     example: {
       count: 1,
       rows: [operationPlanBase],
+    },
+  },
+};
+
+export const getOpPlanSettingResponse = {
+  status: 200,
+  description: 'Get operation plan permissions',
+  schema: {
+    example: {
+      Department: {
+        CREATE: [1],
+      },
+      Division: {
+        CREATE: [2],
+      },
     },
   },
 };

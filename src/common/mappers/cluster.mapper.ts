@@ -23,7 +23,7 @@ export const clusterMapper = (clusters: Cluster[]): TClusterResponse[] => {
         specialAssistant,
         delegatedAuthority,
         officeManager,
-        executive: {},
+        executive: null,
       };
     }
 
@@ -57,7 +57,7 @@ export const clusterMapper = (clusters: Cluster[]): TClusterResponse[] => {
       specialAssistant,
       delegatedAuthority,
       officeManager,
-      executive,
+      executive: Object.keys(executive).length ? executive : null,
     };
   }) as TClusterResponse[];
 };

@@ -118,24 +118,15 @@ export class ActivityRepository {
     }
   }
 
-  async checkIfExistsByNameCaseInsensitive(name: string): Promise<boolean> {
-    const activity = await Activity.findOne({
-      attributes: ['id'],
-      where: { name: { [Op.iLike]: `%${name}%` } },
-    });
-
-    return !!activity;
-  }
-
   async getActivityIdByNameCaseInsensitive(
     name: string,
-  ): Promise<number | null> {
+  ): Promise<{ id: number } | null> {
     const activity = await Activity.findOne({
       attributes: ['id'],
       where: { name: { [Op.iLike]: `%${name}%` } },
     });
 
-    return activity?.id ?? null;
+    return (activity as { id: number }) ?? null;
   }
 
   async getFullActivityById(id: number): Promise<IFullDbActivity | null> {
@@ -152,7 +143,11 @@ export class ActivityRepository {
           model: Department,
           as: 'responsibleDepartments',
           required: false,
-          attributes: ['id', 'shortName'] satisfies (keyof Department)[],
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Department)[],
           through: {
             attributes: [],
           },
@@ -161,7 +156,11 @@ export class ActivityRepository {
           model: Division,
           as: 'responsibleDivisions',
           required: false,
-          attributes: ['id', 'shortName'] satisfies (keyof Division)[],
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Division)[],
           through: {
             attributes: [],
           },
@@ -204,7 +203,11 @@ export class ActivityRepository {
           model: Department,
           as: 'responsibleDepartments',
           required: false,
-          attributes: ['id', 'shortName'] satisfies (keyof Department)[],
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Department)[],
           through: {
             attributes: [],
           },
@@ -213,7 +216,11 @@ export class ActivityRepository {
           model: Division,
           as: 'responsibleDivisions',
           required: false,
-          attributes: ['id', 'shortName'] satisfies (keyof Division)[],
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Division)[],
           through: {
             attributes: [],
           },
@@ -224,6 +231,7 @@ export class ActivityRepository {
           required: false,
         },
       ],
+      distinct: true,
       where: whereCondition,
       offset: (page - 1) * limit,
       limit,

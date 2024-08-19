@@ -1,4 +1,5 @@
 import { JobTitle } from '@common/database/models/job-title.model';
+import { ReviewFeedback } from '@common/database/models/review-feedback.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
 import { UserRole } from '@common/database/models/user-role.model';
@@ -9,6 +10,9 @@ import { Department } from '@common/database/models/department.model';
 import { Activity } from '@common/database/models/activity.model';
 import { ActivityToDepartment } from '@common/database/models/activities-to-departments.model';
 import { ActivityToDivision } from '@common/database/models/activities-to-divisions.model';
+import { Unit } from '@common/database/models/unit.model';
+import { AssessmentLevel } from '@common/database/models/assessment-level.model';
+import { UniqueShortNames } from '@common/database/models/unique-short-names.model';
 
 export const databaseModels = [
   User,
@@ -22,4 +26,8 @@ export const databaseModels = [
   ActivityToDepartment,
   ActivityToDivision,
   OperationalPlanReview,
+  Unit,
+  ReviewFeedback,
+  AssessmentLevel,
+  UniqueShortNames,
 ];

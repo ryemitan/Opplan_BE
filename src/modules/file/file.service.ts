@@ -1,0 +1,459 @@
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { parse } from 'csv-parse/sync';
+import {
+  IAddUsersFromFileResponse,
+  IMappedUsersFromCSV,
+} from '@modules/user/interfaces/user.interface';
+import { hasDuplicateRecords } from '@common/helpers/csv-validation';
+import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
+import { mapUserUploadCSVFields } from '@common/mappers/user.mapper';
+import { JobTitleService } from '@modules/job-title/job-title.service';
+import { UserService } from '@modules/user/user.service';
+import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
+import { DepartmentService } from '@modules/department/department.service';
+import { DivisionService } from '@modules/division/division.service';
+import { ClusterService } from '@modules/cluster/cluster.service';
+import { CLUSTER_ERROR_VOCABULARY } from '@common/error-vocabularies/cluster.error.vocabulary';
+import { IJobTitleBase } from '@common/interfaces/job-title.interface';
+import { IDepartmentByShortName } from '@common/interfaces/department.interface';
+import { IDivisionByShortName } from '@common/interfaces/division.interface';
+import { IClusterByShortName } from '@common/interfaces/cluster.interface';
+import { Transaction } from 'sequelize';
+import { Sequelize } from 'sequelize-typescript';
+import { findManagementUnitByShortName } from '@common/helpers/array.helper';
+import { UserRoleService } from '@modules/user-role/user-role.service';
+import { AppConfigService } from '@modules/app-config/app-config.service';
+import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
+import { ENodeEnv } from '@common/enums/node-env.enum';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { AWS_REGION } from '@common/constanst/constants';
+import * as crypto from 'node:crypto';
+import { Readable } from 'stream';
+import { ERole } from '@modules/user-role/enums/role.enum';
+
+@Injectable()
+export class FileService {
+  private readonly s3: S3Client;
+
+  constructor(
+    private readonly userService: UserService,
+    private readonly userRoleService: UserRoleService,
+    private readonly jobTitleService: JobTitleService,
+    private readonly departmentService: DepartmentService,
+    private readonly divisionService: DivisionService,
+    private readonly clusterService: ClusterService,
+    private readonly sequelize: Sequelize,
+    private readonly appConfigService: AppConfigService,
+    private logger: AppLogger,
+  ) {
+    this.s3 = new S3Client({
+      region: AWS_REGION,
+    });
+  }
+
+  async saveUsersAssignment({
+    firstName,
+    lastName,
+    employeeId,
+    transaction,
+    email,
+    jobTitleId,
+    role,
+    entityId,
+    assignmentType,
+  }: {
+    email: string;
+    jobTitleId: number;
+    firstName: string;
+    lastName: string;
+    employeeId: string;
+    transaction: Transaction;
+    role: ERole;
+    entityId: number;
+    assignmentType: EUserAssignment;
+  }): Promise<void> {
+    const newDepartmentUser = await this.userService.addNewUser(
+      {
+        email,
+        jobTitleId,
+        firstName,
+        lastName,
+        employeeId,
+        isActive: true,
+      },
+      transaction,
+    );
+
+    await this.userRoleService.storeUserRole(
+      newDepartmentUser.id,
+      role,
+      entityId,
+      assignmentType,
+      transaction,
+    );
+
+    if (role !== ERole.STANDARD_USER) {
+      await this.userRoleService.storeUserRole(
+        newDepartmentUser.id,
+        ERole.STANDARD_USER,
+        entityId,
+        assignmentType,
+        transaction,
+      );
+    }
+  }
+
+  async prepareUsersAndSave(
+    mappedCSVUsersData: {
+      mappedUsers: IMappedUsersFromCSV[];
+      jobTitles: IJobTitleBase[];
+      departmentsFromDb: IDepartmentByShortName[];
+      divisionsFromDb: IDivisionByShortName[];
+      clustersFromDb: IClusterByShortName[];
+    },
+    transaction: Transaction,
+  ): Promise<void> {
+    const {
+      jobTitles,
+      mappedUsers,
+      departmentsFromDb,
+      divisionsFromDb,
+      clustersFromDb,
+    } = mappedCSVUsersData;
+
+    for (const userData of mappedUsers) {
+      const {
+        jobTitle: userJobTitle,
+        employeeId,
+        assignmentType,
+        assignmentShortName,
+        email,
+        firstName,
+        lastName,
+        role,
+      } = userData;
+
+      const jobTitle = jobTitles.find((jt) => jt.fullName === userJobTitle);
+
+      switch (assignmentType) {
+        case EUserAssignment.DEPARTMENT:
+          const department = findManagementUnitByShortName(
+            departmentsFromDb,
+            assignmentShortName,
+          );
+
+          await this.saveUsersAssignment({
+            entityId: department.id,
+            role,
+            email,
+            jobTitleId: jobTitle.id,
+            transaction,
+            employeeId,
+            lastName,
+            assignmentType,
+            firstName,
+          });
+          break;
+        case EUserAssignment.DIVISION:
+          const division = findManagementUnitByShortName(
+            divisionsFromDb,
+            assignmentShortName,
+          );
+
+          await this.saveUsersAssignment({
+            entityId: division.id,
+            role,
+            email,
+            jobTitleId: jobTitle.id,
+            transaction,
+            employeeId,
+            lastName,
+            assignmentType,
+            firstName,
+          });
+          break;
+        case EUserAssignment.CLUSTER:
+          const cluster = findManagementUnitByShortName(
+            clustersFromDb,
+            assignmentShortName,
+          );
+          await this.saveUsersAssignment({
+            entityId: cluster.id,
+            role,
+            email,
+            jobTitleId: jobTitle.id,
+            transaction,
+            employeeId,
+            lastName,
+            assignmentType,
+            firstName,
+          });
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  async processFile(
+    file: Express.Multer.File,
+  ): Promise<IAddUsersFromFileResponse> {
+    const transaction = await this.sequelize.transaction();
+
+    try {
+      const records = parse(file.buffer, {
+        columns: true,
+        skip_empty_lines: true,
+      });
+      const departmentsFromDb: IDepartmentByShortName[] = [];
+      const divisionsFromDb: IDivisionByShortName[] = [];
+      const clustersFromDb: IClusterByShortName[] = [];
+
+      const usersData = mapUserUploadCSVFields(records);
+      const { emails, mappedUsers, employeeIds, assignments, jobTitles } =
+        usersData;
+
+      const duplicateEmailsInCsv = hasDuplicateRecords(emails);
+      if (duplicateEmailsInCsv) {
+        throw new BadRequestException(
+          CONTENT_ERROR_VOCABULARY.DUPLICATE_EMAIL_IN_USERS_CSV,
+        );
+      }
+
+      const duplicateEmployeeIdsInCsv = hasDuplicateRecords(employeeIds);
+      if (duplicateEmployeeIdsInCsv) {
+        throw new BadRequestException(
+          CONTENT_ERROR_VOCABULARY.DUPLICATE_EMPLOYEE_ID_IN_USERS_CSV,
+        );
+      }
+
+      const jobTitlesFromDb =
+        await this.jobTitleService.findAllByFullName(jobTitles);
+      const uniqueJobTitles = Array.from(new Set(jobTitles));
+
+      if (jobTitlesFromDb.length < uniqueJobTitles.length) {
+        const wrongJobTitles = this.jobTitleService.getMissedJobTittles(
+          uniqueJobTitles,
+          jobTitlesFromDb,
+        );
+
+        throw new BadRequestException(
+          `Wrong job titles: ${wrongJobTitles.join(' ,')}`,
+        );
+      }
+
+      const existUsersByEmail = await this.userService.findAllByEmails(emails);
+      if (existUsersByEmail.length) {
+        const existUsersEmails = existUsersByEmail.map(
+          (existUser: { email: string }) => existUser.email,
+        );
+
+        throw new BadRequestException(
+          `Duplicate emails: ${existUsersEmails.join(' ,')}`,
+        );
+      }
+
+      const existUsersByEmployeeId =
+        await this.userService.findAllByEmployeeId(employeeIds);
+      if (existUsersByEmployeeId.length) {
+        const existUsersEmployeeIds = existUsersByEmployeeId.map(
+          (existUser: { employeeId: string }) => existUser.employeeId,
+        );
+
+        throw new BadRequestException(
+          `Duplicate employee ids: ${existUsersEmployeeIds.join(' ,')}`,
+        );
+      }
+
+      if (assignments[EUserAssignment.DEPARTMENT].length) {
+        const departmentShortNames = Array.from(
+          new Set(assignments[EUserAssignment.DEPARTMENT]),
+        );
+
+        const departments =
+          await this.departmentService.findByShortNamesArr(
+            departmentShortNames,
+          );
+
+        if (departments.length < departmentShortNames.length) {
+          throw new NotFoundException(
+            DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_NOT_FOUND,
+          );
+        }
+
+        departmentsFromDb.push(...departments);
+      }
+
+      if (assignments[EUserAssignment.DIVISION].length) {
+        const divisionShortNames = Array.from(
+          new Set(assignments[EUserAssignment.DIVISION]),
+        );
+
+        const divisions =
+          await this.divisionService.findByShortNamesArr(divisionShortNames);
+
+        if (divisions.length < divisionShortNames.length) {
+          throw new NotFoundException(
+            DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND,
+          );
+        }
+
+        divisionsFromDb.push(...divisions);
+      }
+
+      if (assignments[EUserAssignment.CLUSTER].length) {
+        const clusterShortNames = Array.from(
+          new Set(assignments[EUserAssignment.CLUSTER]),
+        );
+
+        const clusters =
+          await this.clusterService.findByShortNamesArr(clusterShortNames);
+
+        if (clusters.length < clusterShortNames.length) {
+          throw new NotFoundException(
+            CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND,
+          );
+        }
+
+        clustersFromDb.push(...clusters);
+      }
+
+      await this.prepareUsersAndSave(
+        {
+          mappedUsers,
+          jobTitles: jobTitlesFromDb,
+          departmentsFromDb,
+          divisionsFromDb,
+          clustersFromDb,
+        },
+        transaction,
+      );
+
+      await transaction.commit();
+      return {
+        success: true,
+        duplicateEmails: [],
+        duplicateEmployeeIds: [],
+        wrongJobTitles: [],
+        usersAdded: records.length,
+      };
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response || error?.message,
+        error?.status || 500,
+      );
+    }
+  }
+
+  async uploadBase64ImageToS3(base64Image: string) {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const buffer = Buffer.from(base64Image, 'base64');
+      const fileName = `${crypto.randomUUID()}.jpg`;
+      const uploadParams = {
+        Bucket: process.env.S3_BUCKET_NAME,
+        Key: fileName,
+        Body: buffer,
+        ContentEncoding: 'base64',
+        ContentType: 'image/jpeg',
+      };
+
+      const command = new PutObjectCommand(uploadParams);
+      await this.s3.send(command);
+
+      return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${fileName}`;
+    }
+
+    return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${new Date().getTime()}`;
+  }
+
+  isBase64Image(str: string): boolean {
+    const base64Regex = /^data:image\/[a-zA-Z]+;base64,/;
+    return base64Regex.test(str);
+  }
+
+  async processObjectAndUploadImages(obj: Partial<OperationPlan>): Promise<{
+    updatedOpPlan: Partial<OperationPlan>;
+    newImageUrls: string[];
+  }> {
+    const newImageUrls: string[] = [];
+    const processContent = async (
+      content: Comment,
+    ): Promise<string | Comment> => {
+      if (typeof content === 'string') {
+        try {
+          const parsedContent = JSON.parse(content);
+
+          return JSON.stringify(await processContent(parsedContent));
+        } catch (e) {
+          if (this.isBase64Image(content)) {
+            const imageUrl = await this.uploadBase64ImageToS3(content);
+            newImageUrls.push(imageUrl);
+            return imageUrl;
+          } else {
+            return content;
+          }
+        }
+      } else if (typeof content === 'object' && content !== null) {
+        for (const key in content) {
+          content[key] = await processContent(content[key]);
+        }
+        return content;
+      } else {
+        return content;
+      }
+    };
+
+    for (const sectionKey in obj.sections) {
+      const section = obj.sections[sectionKey];
+      section.content = await processContent(section.content);
+    }
+
+    return {
+      updatedOpPlan: obj,
+      newImageUrls,
+    };
+  }
+
+  async deleteImageFromS3(imageUrl: string): Promise<void> {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const key = imageUrl.split('/').pop();
+
+      const deleteParams = {
+        Bucket: this.appConfigService.awsS3BucketNameOpPlan,
+        Key: key,
+      };
+
+      try {
+        const command = new DeleteObjectCommand(deleteParams);
+        await this.s3.send(command);
+      } catch (error) {
+        this.logger.error('Error deleting file from S3', imageUrl);
+        throw new Error('Error deleting file from S3');
+      }
+    }
+  }
+
+  async getFileFromS3(bucketName: string, key: string): Promise<Readable> {
+    const command = new GetObjectCommand({
+      Bucket: bucketName,
+      Key: key,
+    });
+
+    const response = await this.s3.send(command);
+    return response.Body as Readable;
+  }
+}

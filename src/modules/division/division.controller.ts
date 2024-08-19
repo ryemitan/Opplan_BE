@@ -1,3 +1,5 @@
+import { CheckPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
 import {
   Body,
   Controller,
@@ -7,6 +9,7 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
@@ -28,6 +31,7 @@ import { unauthorizedExceptionResponse } from '@common/response-samples/auth.res
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { userNotFoundResponse } from '@common/response-samples/user.response';
 import { TDivisionResponse } from '@common/types/division.types';
+import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 
 @ApiTags('Division')
 @Controller('division')
@@ -39,12 +43,14 @@ export class DivisionController {
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(userNotFoundResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
   create(@Body() createDivisionDto: CreateDivisionDto) {
     return this.divisionService.create(createDivisionDto);
   }
 
   @Get('/')
   @ApiResponse(getDivisionsListResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
   findAll(
     @Query() paginationDto: GetAllDivisionsDto,
   ): Promise<{ rows: TDivisionResponse[]; count: number }> {
@@ -54,6 +60,7 @@ export class DivisionController {
   @Get(':id')
   @ApiResponse(getDivisionResponse)
   @ApiResponse(divisionNotFoundResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
   findById(@Param() idDto: IdDtoPG): Promise<TDivisionResponse> {
     return this.divisionService.findById(idDto.id);
   }
@@ -61,6 +68,7 @@ export class DivisionController {
   @Put(':id')
   @ApiResponse(divisionNotFoundResponse)
   @ApiResponse(updateDivisionResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
   update(
     @Param() idDto: IdDtoPG,
     @Body() changeDivisionReq: UpdateDivisionDto,
@@ -71,6 +79,8 @@ export class DivisionController {
   @Delete(':id')
   @ApiResponse(divisionNotFoundResponse)
   @ApiResponse(deleteDivisionResponse)
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
   deleteById(@Param() idDto: IdDtoPG): Promise<number> {
     return this.divisionService.deleteById(idDto.id);
   }

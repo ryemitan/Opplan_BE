@@ -1,6 +1,7 @@
 import { databaseModels } from '@common/database/models';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { JobTitleModule } from '@modules/job-title/job-title.module';
+import { ReviewFeedbackModule } from '@modules/review-feedback/review-feedback.module';
 import { RoleAssignmentModule } from '@modules/role-assignment/role-assignment.module';
 import { OperationalPlanReviewModule } from '@modules/operational-plan-review/operational-plan-review.module';
 import { UserRoleModule } from '@modules/user-role/user-role.module';
@@ -20,6 +21,16 @@ import { ENodeEnv } from '@common/enums/node-env.enum';
 import { VersionModule } from '@modules/version/version.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
 import { ActivityModule } from './activity/activity.module';
+import { EmailModule } from '@common/email/email.module';
+import {
+  EmailServiceToUse,
+  IEmailModuleOptions,
+} from '@common/email/interfaces/email-module-options.interface';
+import { UnitModule } from './unit/unit.module';
+import { FileModule } from '@modules/file/file.module';
+import * as path from 'node:path';
+import { AWS_REGION } from '@common/constanst/constants';
+import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
 
 @Module({
   imports: [
@@ -66,6 +77,40 @@ import { ActivityModule } from './activity/activity.module';
       },
       inject: [AppConfigService],
     }),
+    EmailModule.forRootAsync({
+      useFactory: (appConfigService: AppConfigService) => {
+        const serviceToUse =
+          appConfigService.appEnv === ENodeEnv.PRODUCTION
+            ? EmailServiceToUse.SES
+            : EmailServiceToUse.SMTP;
+
+        const templatesBasePath = path.resolve(
+          __dirname,
+          '..',
+          '..',
+          'assets',
+          'email-templates',
+        );
+
+        return {
+          serviceToUse,
+          ses: {
+            ...appConfigService.sesConfig,
+            region: AWS_REGION,
+          },
+          smtp: appConfigService.mailingSmtpConfig,
+          emailTemplates: {
+            baseDirPath: templatesBasePath,
+            templateFilesNames: {
+              opPlanIsReadyForReview: 'OPIsReadyForReviewEmail.ejs',
+              opPlanIsApproved: 'OPIsApprovedEmail.ejs',
+              opPlanIsRejected: 'OPIsRejectedEmail.ejs',
+            },
+          },
+        } satisfies IEmailModuleOptions;
+      },
+      inject: [AppConfigService],
+    }),
     AppConfigModule,
     AppLoggerModule,
     UserModule,
@@ -79,6 +124,10 @@ import { ActivityModule } from './activity/activity.module';
     ActivityModule,
     OperationalPlanReviewModule,
     RoleAssignmentModule,
+    FileModule,
+    UnitModule,
+    ReviewFeedbackModule,
+    AssessmentLevelModule,
   ],
 })
 export class AppModule {}

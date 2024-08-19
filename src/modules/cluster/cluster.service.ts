@@ -14,23 +14,26 @@ import {
 } from '@modules/cluster/dto/cluster.dto';
 import { CLUSTER_ERROR_VOCABULARY } from '@common/error-vocabularies/cluster.error.vocabulary';
 import { CLUSTER_RELATIONS } from '@modules/cluster/constants/constants';
-import { Department } from '@common/database/models/department.model';
-import { Division } from '@common/database/models/division.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { clusterMapper } from '@common/mappers/cluster.mapper';
-import { IManipulateClusterRequest } from '@common/interfaces/cluster.interface';
+import {
+  IClusterByShortName,
+  IManipulateClusterRequest,
+} from '@common/interfaces/cluster.interface';
 import { TClusterResponse } from '@common/types/cluster.types';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
-import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
+import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
+import { UserRoleService } from '@modules/user-role/user-role.service';
 
 @Injectable()
 export class ClusterService {
   constructor(
     private readonly clusterRepository: ClusterRepository,
-    private readonly managementUnitHelper: ManagementUnitHelper,
+    private readonly managementUnitService: ManagementUnitService,
     private readonly userService: UserService,
     private readonly sequelize: Sequelize,
+    private readonly userRoleService: UserRoleService,
   ) {}
 
   async create(createClusterReq: IManipulateClusterRequest): Promise<void> {
@@ -43,10 +46,8 @@ export class ClusterService {
       fullName,
       officeManager,
     } = createClusterReq;
-    await this.managementUnitHelper.checkIfShortNameAlreadyUsed(
-      shortName,
-      this.clusterRepository,
-    );
+    await this.managementUnitService.checkIfShortNameAlreadyUsed(shortName);
+
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -59,12 +60,14 @@ export class ClusterService {
       );
 
       await this.userService.addRolesAndAssignment(
-        [executive],
+        executive ? [executive] : [],
         ERole.EXECUTIVE,
         EUserAssignment.CLUSTER,
         cluster.id,
         transaction,
       );
+
+      await this.managementUnitService.saveShortName(shortName, transaction);
 
       await this.userService.addRolesAndAssignment(
         delegatedAuthority,
@@ -159,26 +162,17 @@ export class ClusterService {
   }
 
   async deleteById(id: number): Promise<number> {
-    const clusterWithRelations = await this.clusterRepository.findOne(
-      id,
-      null,
-      [
-        {
-          model: Division,
-          as: 'divisions',
-          required: false,
-        },
-        {
-          model: Department,
-          as: 'departments',
-          required: false,
-        },
-      ],
-    );
+    const clusterWithRelations =
+      await this.clusterRepository.getClusterWithRelations(id);
 
     if (!clusterWithRelations) {
       throw new NotFoundException(CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND);
     }
+
+    await this.userRoleService.checkIsAnyRolesAssignedToEntity(
+      id,
+      EUserAssignment.CLUSTER,
+    );
 
     if (
       clusterWithRelations &&
@@ -189,12 +183,31 @@ export class ClusterService {
         CLUSTER_ERROR_VOCABULARY.CLUSTER_CAN_NOT_BE_DELETED,
       );
     }
+    const transaction = await this.sequelize.transaction();
 
-    return this.clusterRepository.delete({
-      where: {
-        id,
-      },
-    });
+    try {
+      const result = await this.clusterRepository.delete({
+        where: {
+          id,
+        },
+        transaction,
+      });
+
+      await this.managementUnitService.deleteByShortName(
+        clusterWithRelations.shortName,
+        transaction,
+      );
+
+      await transaction.commit();
+
+      return result;
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
+    }
   }
 
   async updateById(id: number, changeClusterReq: UpdateClusterDto) {
@@ -212,13 +225,18 @@ export class ClusterService {
 
     try {
       if (shortName || fullName) {
-        if (shortName) {
-          await this.managementUnitHelper.checkIfShortNameAlreadyUsed(
+        if (shortName && shortName !== cluster.shortName) {
+          await this.managementUnitService.checkIfShortNameAlreadyUsed(
             shortName,
-            this.clusterRepository,
-            id,
-            transaction,
           );
+
+          await Promise.all([
+            this.managementUnitService.deleteByShortName(
+              cluster.shortName,
+              transaction,
+            ),
+            this.managementUnitService.saveShortName(shortName, transaction),
+          ]);
         }
 
         await this.clusterRepository.update(
@@ -252,7 +270,20 @@ export class ClusterService {
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
-      throw new HttpException(error?.message, error?.status || 500);
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
     }
+  }
+
+  async findByShortNamesArr(
+    shortNamesArr: string[],
+    transaction?: Transaction,
+  ): Promise<IClusterByShortName[]> {
+    return this.clusterRepository.findAllByShortNames(
+      shortNamesArr,
+      transaction,
+    );
   }
 }

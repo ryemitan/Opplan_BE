@@ -8,6 +8,7 @@ import { ICreatedUserRoleResponse } from '@modules/user/interfaces/create-user-r
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Op, Transaction } from 'sequelize';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error.vocabulary';
 
 @Injectable()
 export class UserRoleService {
@@ -34,7 +35,8 @@ export class UserRoleService {
         (role) =>
           role === ERole.STANDARD_USER ||
           role === ERole.PLATFORM_ADMINISTRATOR ||
-          role === ERole.DEPARTMENT_ADMINISTRATOR,
+          role === ERole.DEPARTMENT_ADMINISTRATOR ||
+          role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
       );
       if (!rolesAreValid) {
         throw new BadRequestException(
@@ -109,6 +111,10 @@ export class UserRoleService {
       ),
     );
 
+    const standardUserRole = createdRoles.find(
+      (el) => el.role === ERole.STANDARD_USER,
+    );
+
     const roleAssignmentToCreate = allUserRolesFromData
       .filter(
         (userRole) =>
@@ -116,11 +122,14 @@ export class UserRoleService {
             `${userRole.id}-${assignment}-${assignmentId}`,
           ),
       )
-      .map((userRole) => ({
-        roleId: userRole.id,
-        entityType: assignment,
-        entityId: assignmentId,
-      }));
+      .map((userRole) => {
+        return {
+          roleId: userRole?.id,
+          entityType: assignment,
+          entityId: assignmentId,
+          isMainAssignment: userRole?.id === standardUserRole?.id,
+        };
+      });
 
     if (roleAssignmentToCreate.length > 0) {
       await this.roleAssigmentRepository.bulkCreate(
@@ -213,5 +222,63 @@ export class UserRoleService {
         transaction,
       });
     }
+  }
+
+  async storeUserRole(
+    userId: number,
+    role: ERole,
+    entityId: number,
+    entityType: EUserAssignment,
+    transaction?: Transaction,
+  ) {
+    const userRole = await this.userRoleRepository.create(
+      { userId, role },
+      transaction,
+    );
+
+    await this.roleAssigmentRepository.create(
+      {
+        roleId: userRole.id,
+        entityId,
+        entityType,
+        isMainAssignment: role === ERole.STANDARD_USER,
+      },
+      transaction,
+    );
+  }
+
+  async checkIsAnyRolesAssignedToEntity(
+    entityId: number,
+    entityType: EUserAssignment,
+    transaction?: Transaction,
+  ) {
+    const assignedRoles =
+      await this.roleAssigmentRepository.findAllRolesAssignedToEntity(
+        entityId,
+        entityType,
+        transaction,
+      );
+
+    if (assignedRoles.length) {
+      throw new BadRequestException(
+        COMMON_ERROR_VOCABULARY.ENTITY_WITH_ASSIGNED_USERS_CAN_NOT_BE_DELETED,
+      );
+    }
+  }
+
+  async removeUserRolesByUserId(userId: number, transaction?: Transaction) {
+    return this.userRoleRepository.delete({ where: { userId }, transaction });
+  }
+
+  async removeRoleAssignmentByEntityId(
+    entityId: number,
+    entityType: EUserAssignment,
+    transaction?: Transaction,
+  ) {
+    await this.roleAssigmentRepository.removeAssignedRolesByEntity(
+      entityId,
+      entityType,
+      transaction,
+    );
   }
 }

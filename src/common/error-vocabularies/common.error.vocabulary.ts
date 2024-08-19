@@ -14,4 +14,8 @@ export const COMMON_ERROR_VOCABULARY: ICommonErrorVocabulary = Object.freeze({
     message:
       'Duplicate short name; must be unique in all organizational functions.',
   },
+  ENTITY_WITH_ASSIGNED_USERS_CAN_NOT_BE_DELETED: {
+    error_code: 48,
+    message: 'Entity with assigned users can not be deleted',
+  },
 });

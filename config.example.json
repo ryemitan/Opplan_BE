@@ -27,5 +27,24 @@
     "issuer": "https://okta-domain-here/oauth2/default",
     "clientId": "0oagm83td5GzSxgY6976",
     "audience": "api://default"
+  },
+  "aws": {
+    "s3": {
+      "opPlanBucketName": "test",
+      "usersBulkUploadTemplateBucketName": "test",
+      "usersBulkUploadTemplateFileName": "users-upload-template.csv"
+    },
+    "ses": {
+      "senderEmail": "example@test.com"
+    }
+  },
+  "mailing": {
+    "smtp": {
+      "server": "test.smtp.com",
+      "port": 465,
+      "username": "username",
+      "password": "password",
+      "senderEmail": "example@test.com"
+    }
   }
 }

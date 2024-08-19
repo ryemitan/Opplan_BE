@@ -5,6 +5,8 @@ import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { ICreateUserResponse } from '@modules/user/interfaces/create-user-response.interface';
 import { HttpStatus } from '@nestjs/common';
+import { divisionWithDepartments } from '@common/response-samples/division.response';
+import { departmentBaseWithoutJoins } from '@common/response-samples/department.response';
 
 export const uploadUsersFromCSVResponse: {
   status: number;
@@ -81,7 +83,24 @@ export const getUsersResponse: IBaseResponseSample = {
   schema: {
     example: {
       count: 1,
-      rows: [userBaseResponse],
+      rows: [
+        {
+          designation: 'ceo-mac',
+          assignment: {
+            id: 1,
+            type: 'department',
+            shortName: 'mac',
+          },
+          jobTitle: {
+            id: 1,
+            shortName: 'CEO',
+            fullName: 'Chief Executive Officer',
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+          ...userBaseResponse,
+        },
+      ],
     },
   },
 };
@@ -127,4 +146,61 @@ export const updateUserResponse: IBaseResponseSample = {
 export const deleteUserResponse: IBaseResponseSample = {
   status: 201,
   description: 'Delete user',
+  schema: {
+    example: userBaseWithoutJoins,
+  },
+};
+
+export const userGetMeResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Get all users',
+  schema: {
+    example: {
+      id: 4,
+      firstName: 'John',
+      lastName: 'Wick',
+      email: 'johnwick@example.com',
+      employeeId: 'b391cb9f-7cf1-4761-a185-7eb205f1b1f9',
+      jobTitleId: 1,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      roles: [
+        {
+          id: 1,
+          userId: 4,
+          role: ERole.STANDARD_USER,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          roleAssignments: [
+            {
+              id: 1,
+              roleId: 1,
+              entityId: 5,
+              entityType: EUserAssignment.CLUSTER,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            },
+            {
+              id: 2,
+              roleId: 2,
+              entityId: 3,
+              entityType: EUserAssignment.DIVISION,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+              division: divisionWithDepartments,
+            },
+            {
+              id: 3,
+              roleId: 3,
+              entityId: 4,
+              entityType: EUserAssignment.DEPARTMENT,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+              department: departmentBaseWithoutJoins,
+            },
+          ],
+        },
+      ],
+    },
+  },
 };

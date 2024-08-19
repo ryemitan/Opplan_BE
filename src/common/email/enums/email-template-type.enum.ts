@@ -1,0 +1,5 @@
+export enum EmailTemplateType {
+  OP_IS_READY_FOR_REVIEW = 'OP_IS_READY_FOR_REVIEW',
+  OP_IS_APPROVED = 'OP_IS_APPROVED',
+  OP_IS_REJECTED = 'OP_IS_REJECTED',
+}

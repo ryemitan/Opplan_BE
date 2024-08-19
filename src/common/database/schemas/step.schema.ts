@@ -1,0 +1,45 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { EntityBaseFormValues } from '@common/database/schemas/entity-base-form-values.schema';
+import { Schema as MongooseSchema } from 'mongoose';
+import {
+  EOperationPlanSubsectionEntityType,
+  StepEntityTargetType,
+} from '@common/enums/operation-plan.enum';
+
+@Schema({ _id: false })
+export class Step extends EntityBaseFormValues {
+  @Prop({ required: true, enum: [EOperationPlanSubsectionEntityType.STEP] })
+  type: EOperationPlanSubsectionEntityType.STEP;
+
+  @Prop()
+  description?: string;
+
+  @Prop({ type: [{ type: MongooseSchema.Types.Mixed }] })
+  manpower?: Array<string | Record<string, any>>;
+
+  @Prop()
+  outcomes?: string;
+
+  @Prop()
+  timeline?: number;
+
+  @Prop()
+  measure?: string;
+
+  @Prop()
+  tracking?: string;
+
+  @Prop({
+    type: {
+      type: { type: String, enum: Object.values(StepEntityTargetType) },
+      targetDate: String,
+      targetCurrency: Number,
+      targetPercentage: Number,
+      targetText: String,
+    },
+    _id: false,
+  })
+  target?: Record<string, any>;
+}
+
+export const StepSchema = SchemaFactory.createForClass(Step);

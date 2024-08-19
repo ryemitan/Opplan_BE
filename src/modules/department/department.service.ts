@@ -14,7 +14,9 @@ import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { departmentMapper } from '@common/mappers/department.mapper';
 import { TDepartmentResponse } from '@common/types/department.types';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
-import { ManagementUnitHelper } from '@common/helpers/management.unit.helper';
+import { IDepartmentByShortName } from '@common/interfaces/department.interface';
+import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
+import { UserRoleService } from '@modules/user-role/user-role.service';
 
 @Injectable()
 export class DepartmentService {
@@ -24,7 +26,8 @@ export class DepartmentService {
     private readonly clusterService: ClusterService,
     private readonly divisionService: DivisionService,
     private readonly departmentRepository: DepartmentRepository,
-    private readonly managementUnitHelper: ManagementUnitHelper,
+    private readonly managementUnitService: ManagementUnitService,
+    private readonly userRoleService: UserRoleService,
   ) {}
 
   async create(createClusterReq: IManipulateDepartmentRequest): Promise<void> {
@@ -39,10 +42,7 @@ export class DepartmentService {
       type,
       officeManager,
     } = createClusterReq;
-    await this.managementUnitHelper.checkIfShortNameAlreadyUsed(
-      shortName,
-      this.departmentRepository,
-    );
+    await this.managementUnitService.checkIfShortNameAlreadyUsed(shortName);
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -65,9 +65,12 @@ export class DepartmentService {
         },
         transaction,
       );
+      await this.managementUnitService.saveShortName(shortName, transaction);
 
       await this.userService.addRolesAndAssignment(
-        [headOfDepartmentOrManagementUnitId],
+        headOfDepartmentOrManagementUnitId
+          ? [headOfDepartmentOrManagementUnitId]
+          : [],
         ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
         EUserAssignment.DEPARTMENT,
         department.id,
@@ -147,12 +150,35 @@ export class DepartmentService {
   }
 
   async deleteById(id: number): Promise<number> {
-    await this.findById(id, true);
-    return this.departmentRepository.delete({
-      where: {
-        id,
-      },
-    });
+    const department = await this.findById(id, true);
+    await this.userRoleService.checkIsAnyRolesAssignedToEntity(
+      id,
+      EUserAssignment.DEPARTMENT,
+    );
+    const transaction = await this.sequelize.transaction();
+
+    try {
+      const result = await this.departmentRepository.delete({
+        where: {
+          id,
+        },
+      });
+
+      await this.managementUnitService.deleteByShortName(
+        department.shortName,
+        transaction,
+      );
+
+      await transaction.commit();
+
+      return result;
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
+    }
   }
 
   async updateById(
@@ -171,13 +197,24 @@ export class DepartmentService {
     try {
       const { divisionId, clusterId } = changeDepartmentReq;
       if (Object.keys(departmentRest).length) {
-        if (changeDepartmentReq.shortName) {
-          await this.managementUnitHelper.checkIfShortNameAlreadyUsed(
+        if (
+          changeDepartmentReq.shortName &&
+          changeDepartmentReq.shortName !== department.shortName
+        ) {
+          await this.managementUnitService.checkIfShortNameAlreadyUsed(
             changeDepartmentReq.shortName,
-            this.departmentRepository,
-            id,
-            transaction,
           );
+
+          await Promise.all([
+            this.managementUnitService.saveShortName(
+              changeDepartmentReq.shortName,
+              transaction,
+            ),
+            this.managementUnitService.deleteByShortName(
+              department.shortName,
+              transaction,
+            ),
+          ]);
         }
 
         if (clusterId && clusterId !== department.clusterId) {
@@ -189,7 +226,10 @@ export class DepartmentService {
         }
 
         await this.departmentRepository.update(
-          removeEmptyValuesFromObject(departmentRest),
+          {
+            ...removeEmptyValuesFromObject(departmentRest),
+            divisionId: divisionId ?? null,
+          },
           {
             where: {
               id,
@@ -217,7 +257,20 @@ export class DepartmentService {
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
-      throw new HttpException(error?.response, error?.status || 500);
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
     }
+  }
+
+  async findByShortNamesArr(
+    shortNamesArr: string[],
+    transaction?: Transaction,
+  ): Promise<IDepartmentByShortName[]> {
+    return this.departmentRepository.findDepartmentByShortNames(
+      shortNamesArr,
+      transaction,
+    );
   }
 }

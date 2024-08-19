@@ -1,42 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEnum, IsInt, IsNotEmpty, IsString } from 'class-validator';
-import { IsNextYear } from '@common/validation/custom-validation-functions';
-import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
-import { EDepartmentType } from '@common/enums/department';
-import { Type } from 'class-transformer';
+import { IsNotEmpty, IsString } from 'class-validator';
 import { SectionDto } from '@modules/operation-plan/dto/section.dto';
 import { IsDynamicObject } from '@common/validation/dynamic-field-validator';
+import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
 
-export class ManipulateOperationPlanDto {
-  @ApiProperty({
-    example: EOperationPlanEntityType.DEPARTMENT,
-    description: `entity type(${Object.values(EOperationPlanEntityType).join()})`,
-    required: true,
-  })
-  @IsEnum(EDepartmentType)
-  entityType: EOperationPlanEntityType;
-
-  @ApiProperty({
-    example: 1,
-    description: 'entity id',
-    required: true,
-  })
-  @Type(() => Number)
-  @IsInt()
-  entityId: number;
-
-  @ApiProperty({
-    example: new Date().getFullYear() + 1,
-    description: 'The year coming next the current year (upcoming year)',
-    required: true,
-  })
-  @Type(() => Number)
-  @IsInt()
-  @IsNextYear({
-    message: 'Year must be the next year relative to the current year.',
-  })
-  year: number;
-
+export class ManipulateOperationPlanDto extends CreateOperationPlanDto {
   @ApiProperty({
     example: {
       section1: {
@@ -53,6 +21,30 @@ export class ManipulateOperationPlanDto {
         content: {
           subsection1: 'test',
           description1: 'test',
+        },
+        table: {
+          columns: [
+            {
+              size: 50,
+              header: 'Column 1',
+              accessorKey: 'col1',
+            },
+            {
+              size: 50,
+              header: 'Column 2',
+              accessorKey: 'col2',
+            },
+          ],
+          data: [
+            {
+              col1: 'Row 1, Column 1',
+              col2: 'Row 1, Column 2',
+            },
+            {
+              col1: 'Row 2, Column 1',
+              col2: 'Row 2, Column 2',
+            },
+          ],
         },
       },
     },

@@ -7,6 +7,7 @@ export class ActivityEntity {
   id: number;
   name: string;
   type: EActivityType;
+  hasAnOpPlan: boolean;
   responsibleList: ActivityResponsibleEntity[];
   parent: ActivityEntity | null;
 
@@ -14,8 +15,13 @@ export class ActivityEntity {
     const responsibleList: ActivityResponsibleEntity[] = [];
     const { parent, responsibleDivisions, responsibleDepartments } =
       fullDbActivity;
+    let hasAnOpPlan = false;
 
     for (const responsibleDepartment of responsibleDepartments) {
+      if (responsibleDepartment.hasAnOpPlan) {
+        hasAnOpPlan = true;
+      }
+
       responsibleList.push(
         plainToInstance(ActivityResponsibleEntity, {
           id: responsibleDepartment.id,
@@ -25,6 +31,10 @@ export class ActivityEntity {
       );
     }
     for (const responsibleDivision of responsibleDivisions) {
+      if (responsibleDivision.hasAnOpPlan) {
+        hasAnOpPlan = true;
+      }
+
       responsibleList.push(
         plainToInstance(ActivityResponsibleEntity, {
           id: responsibleDivision.id,
@@ -43,11 +53,11 @@ export class ActivityEntity {
             id: parent.id,
             name: parent.name,
             type: parent.type,
-            parent: null,
             responsibleList: [],
-          } satisfies ActivityEntity)
+          } satisfies Omit<ActivityEntity, 'hasAnOpPlan' | 'parent'>)
         : null,
       responsibleList,
+      hasAnOpPlan,
     } satisfies ActivityEntity);
   }
 }

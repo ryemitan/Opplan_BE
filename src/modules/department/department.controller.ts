@@ -1,3 +1,5 @@
+import { CheckPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
 import {
   Body,
   Controller,
@@ -7,6 +9,7 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { IdDtoPG } from '@common/validation/common.dto';
@@ -28,6 +31,7 @@ import { unauthorizedExceptionResponse } from '@common/response-samples/auth.res
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { userNotFoundResponse } from '@common/response-samples/user.response';
 import { TDepartmentResponse } from '@common/types/department.types';
+import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 
 @ApiTags('Department')
 @Controller('department')
@@ -39,12 +43,14 @@ export class DepartmentController {
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(userNotFoundResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department')
   create(@Body() createDepartmentDto: CreateDepartmentDto) {
     return this.departmentService.create(createDepartmentDto);
   }
 
   @Get('/')
   @ApiResponse(getDepartmentListResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department')
   findAll(
     @Query() paginationDto: GetAllDepartmentsDto,
   ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
@@ -54,6 +60,7 @@ export class DepartmentController {
   @Get(':id')
   @ApiResponse(getDepartmentResponse)
   @ApiResponse(departmentNotFoundResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department')
   findById(@Param() idDto: IdDtoPG): Promise<TDepartmentResponse> {
     return this.departmentService.findById(idDto.id);
   }
@@ -61,6 +68,7 @@ export class DepartmentController {
   @Put(':id')
   @ApiResponse(departmentNotFoundResponse)
   @ApiResponse(updateDepartmentResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department')
   update(
     @Param() idDto: IdDtoPG,
     @Body() changeDepartmentReq: UpdateDepartmentDto,
@@ -71,6 +79,8 @@ export class DepartmentController {
   @Delete(':id')
   @ApiResponse(departmentNotFoundResponse)
   @ApiResponse(deleteDepartmentResponse)
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department')
   deleteById(@Param() idDto: IdDtoPG): Promise<number> {
     return this.departmentService.deleteById(idDto.id);
   }

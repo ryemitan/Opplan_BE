@@ -6,6 +6,7 @@ import { UpdateJobTitleDto } from '@modules/job-title/dto/update-job-title.dto';
 import { JobTitleRepository } from '@modules/job-title/job-title.repository';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Op } from 'sequelize';
+import { IJobTitleBase } from '@common/interfaces/job-title.interface';
 
 @Injectable()
 export class JobTitleService {
@@ -69,7 +70,9 @@ export class JobTitleService {
   }
 
   async update(id: number, data: UpdateJobTitleDto) {
-    if (data.shortName) {
+    const jobTitle = await this.jobTitleRepository.findOne(id);
+
+    if (data.shortName && data.shortName !== jobTitle.shortName) {
       const shortNameExists = await this.jobTitleRepository.findByShortName(
         data.shortName,
       );
@@ -80,7 +83,7 @@ export class JobTitleService {
       }
     }
 
-    if (data.fullName) {
+    if (data.fullName && data.fullName !== jobTitle.fullName) {
       const fullNameExists = await this.jobTitleRepository.findByFullName(
         data.fullName,
       );
@@ -96,5 +99,19 @@ export class JobTitleService {
 
   async delete(id: number) {
     return this.jobTitleRepository.delete({ where: { id } });
+  }
+
+  async findAllByFullName(fullNames: string[]): Promise<IJobTitleBase[]> {
+    return this.jobTitleRepository.findAllByFullName(fullNames);
+  }
+
+  getMissedJobTittles(
+    jobTitlesFromRequest: string[],
+    jobTitlesFromDb: IJobTitleBase[],
+  ) {
+    const foundStringsSet = new Set(
+      jobTitlesFromDb.map((jobTitle) => jobTitle.fullName),
+    );
+    return jobTitlesFromRequest.filter((str) => !foundStringsSet.has(str));
   }
 }

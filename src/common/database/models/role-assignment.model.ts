@@ -1,3 +1,4 @@
+import { Cluster } from '@common/database/models/cluster.model';
 import { UserRole } from '@common/database/models/user-role.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import {
@@ -7,6 +8,8 @@ import {
   Model,
   Table,
 } from 'sequelize-typescript';
+import { Division } from '@common/database/models/division.model';
+import { Department } from '@common/database/models/department.model';
 
 @Table({ tableName: 'role_assignment' })
 export class RoleAssignment extends Model {
@@ -20,6 +23,18 @@ export class RoleAssignment extends Model {
   @Column({ allowNull: false })
   entityType: EUserAssignment;
 
+  @Column({ allowNull: false, defaultValue: false })
+  isMainAssignment: boolean;
+
   @BelongsTo(() => UserRole, { foreignKey: 'roleId' })
   userRole: UserRole;
+
+  @BelongsTo(() => Division, { foreignKey: 'entityId', constraints: false })
+  division: Division;
+
+  @BelongsTo(() => Department, { foreignKey: 'entityId', constraints: false })
+  department: Department;
+
+  @BelongsTo(() => Cluster, { foreignKey: 'entityId', constraints: false })
+  cluster: Cluster;
 }

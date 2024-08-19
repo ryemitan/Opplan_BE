@@ -3,6 +3,7 @@ import { IPostgresConfig } from '@common/interfaces/postgres-config.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ENodeEnv } from '@common/enums/node-env.enum';
+import { SESConfig, SMTPConfig } from '@modules/app-config/config.interface';
 
 @Injectable()
 export class AppConfigService {
@@ -62,5 +63,29 @@ export class AppConfigService {
 
   get oktaAudience(): string {
     return this.configService.get<string>('okta.audience');
+  }
+
+  get awsS3BucketNameOpPlan(): string {
+    return this.configService.get<string>('aws.s3.opPlanBucketName');
+  }
+
+  get awsS3BucketNameUsersUploadBulkTemplate(): string {
+    return this.configService.get<string>(
+      'aws.s3.usersBulkUploadTemplateBucketName',
+    );
+  }
+
+  get awsS3UsersBulkUploadTemplateFileName(): string {
+    return this.configService.get<string>(
+      'aws.s3.usersBulkUploadTemplateFileName',
+    );
+  }
+
+  get sesConfig(): SESConfig {
+    return this.configService.get('aws.ses');
+  }
+
+  get mailingSmtpConfig(): SMTPConfig {
+    return this.configService.get('mailing.smtp');
   }
 }
