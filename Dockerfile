@@ -6,9 +6,7 @@ COPY . .
 
 RUN npm ci
 
-RUN ls -l 
-
-RUN npm install -g @nestjs/cli
+RUN npm install -g @nestjs/cli && npm i sequelize-cli
 
 RUN npm run build
 
@@ -31,17 +29,3 @@ EXPOSE 8443
 
 # Define the command to run the app
 CMD ["node", "dist/main"]
-
-# COPY . .
-
-# RUN npm ci
-
-# RUN ls -l 
-
-# RUN npm run build
-
-# EXPOSE 8443 
-
-# CMD [ "npm", "run", "start" ]
-
-# snyk container test <repository>:<tag>
