@@ -25,3 +25,12 @@ export interface IOperationPlanBaseResponse {
   createdByUser: IOPPlanUser;
   approvedByUser: IOPPlanUser;
 }
+
+export interface ISubsectionIncludedStyles {
+  mode: string;
+  format: number;
+  style: string;
+  detail: number;
+  type: string;
+  version: number;
+}
