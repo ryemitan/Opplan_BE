@@ -145,18 +145,6 @@ export class OperationPlanService {
     };
 
     const includedChildrenStyles = createIncludedChildrenStyles();
-    const subsectionObject = createSubsectionObject({
-      ...includedChildrenStyles,
-      text: `${opPlanEntity.shortName} Mission`,
-    });
-    const subsection2Object = createSubsectionObject({
-      ...includedChildrenStyles,
-      text: `${opPlanEntity.shortName} Structure and Governance`,
-    });
-    const resourcesNeededToSupportObject = createSubsectionObject({
-      ...includedChildrenStyles,
-      text: 'Required Manpower',
-    });
 
     switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
@@ -190,9 +178,15 @@ export class OperationPlanService {
         section1: {
           title: sectionOneTitle,
           content: {
-            subsection1: subsectionObject,
+            subsection1: createSubsectionObject({
+              ...includedChildrenStyles,
+              text: `${opPlanEntity.shortName} Mission`,
+            }),
             description1: createDescriptionObject(),
-            subsection2: subsection2Object,
+            subsection2: createSubsectionObject({
+              ...includedChildrenStyles,
+              text: `${opPlanEntity.shortName} Structure and Governance`,
+            }),
             description2: createDescriptionObject(),
           },
           entities: null,
@@ -215,8 +209,11 @@ export class OperationPlanService {
           table: sectionFiveTable,
           entities: [],
           content: {
-            subsection1: resourcesNeededToSupportObject,
-            description1: createDescriptionObject,
+            subsection1: createSubsectionObject({
+              ...includedChildrenStyles,
+              text: 'Required Manpower',
+            }),
+            description1: createDescriptionObject(),
           },
         },
         section6: {

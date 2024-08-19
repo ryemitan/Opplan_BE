@@ -47,7 +47,7 @@ export const createDescriptionObject = () => {
           children: [
             {
               ...createIncludedChildrenStyles(),
-              type: 'text',
+              text: '',
             },
           ],
           ...createSubsectionChildrenStyles(),
