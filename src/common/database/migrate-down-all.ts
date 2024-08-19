@@ -19,9 +19,10 @@ async function spawnCommand(command: string, args: string[]) {
 (async () => {
   const caCertPath = path.resolve(process.cwd(), 'global-bundle.pem');
   const config = await loadConfig();
+  const sequelizePath = '../../../node_modules/.bin/sequelize';
 
   await spawnCommand(
-    `sequelize db:migrate:undo --url "postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}?sslmode=require&sslrootcert=${caCertPath}"`,
+    `${sequelizePath} db:migrate:undo --url "postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}?sslmode=require&sslrootcert=${caCertPath}"`,
     [],
   );
 })();
