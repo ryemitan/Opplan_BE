@@ -54,7 +54,7 @@ export const validateCsvData = async <T extends object>(
     );
   });
 
-  if (!parsedData.length) {
+  if (!parsedData || !parsedData.length) {
     throw new BadRequestException(CONTENT_ERROR_VOCABULARY.EMPTY_FILE_PROVIDED);
   }
 
