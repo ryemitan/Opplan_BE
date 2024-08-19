@@ -34,6 +34,10 @@ export class EmailService {
     payload: TEmailPayload,
     customSubject?: string,
   ): Promise<void> {
+    if (!receiverEmails.length) {
+      return;
+    }
+
     const { subject, body } = await this.getEmailData(payload);
 
     await this.emailSender
