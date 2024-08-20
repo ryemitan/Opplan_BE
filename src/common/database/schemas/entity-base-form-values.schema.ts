@@ -1,8 +1,11 @@
 import { Types } from 'mongoose';
 import { Prop } from '@nestjs/mongoose';
 
-class EntityWithName {
+export class EntityWithName {
+  @Prop({ required: true })
   id: number;
+
+  @Prop({ required: true })
   name: string;
 }
 

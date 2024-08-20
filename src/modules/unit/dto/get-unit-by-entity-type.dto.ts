@@ -1,4 +1,4 @@
-import { IsEnum } from 'class-validator';
+import { IsEnum, IsOptional, IsString } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { PaginationDto } from '@common/validation/common.dto';
@@ -12,4 +12,13 @@ export class GetUnitByEntityTypeDto extends PaginationDto {
   })
   @IsEnum(EOperationPlanEntityType)
   entityType: EOperationPlanEntityType;
+
+  @ApiProperty({
+    example: 'test',
+    description: 'unit name',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  search?: string;
 }

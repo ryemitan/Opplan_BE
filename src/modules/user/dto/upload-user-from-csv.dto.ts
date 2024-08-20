@@ -86,7 +86,6 @@ export class UploadUserFromCsvDto {
     required: false,
   })
   @IsOptional()
-  @IsNotEmpty()
   @IsEnum(EUserRoleCsv)
-  Role: EUserRoleCsv;
+  Role?: EUserRoleCsv;
 }

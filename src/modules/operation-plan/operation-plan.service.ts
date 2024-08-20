@@ -28,6 +28,11 @@ import { FileService } from '@modules/file/file.service';
 import { OperationPlanImageRepository } from '@modules/operation-plan/repositories/operation-plan-image.repository';
 import { OperationPlanImage } from '@common/database/schemas/operation-plan-image.schema';
 import { Table } from '@common/database/schemas/table.schema';
+import {
+  createDescriptionObject,
+  createIncludedChildrenStyles,
+  createSubsectionObject,
+} from '@common/helpers/op.helper';
 
 @Injectable()
 export class OperationPlanService {
@@ -139,54 +144,7 @@ export class OperationPlanService {
       data: [],
     };
 
-    const includedChildrenStyles = {
-      detail: 0,
-      format: 0,
-      mode: 'normal',
-      style: '',
-      type: 'text',
-      version: 1,
-    };
-
-    const subsectionRootStyles = {
-      direction: 'ltr',
-      format: '',
-      indent: 0,
-      type: 'root',
-      version: 1,
-    };
-
-    const subsectionChildrenStyles = {
-      direction: 'ltr',
-      format: '',
-      indent: 0,
-      type: 'paragraph',
-      version: 1,
-    };
-
-    const subsectionObject = {
-      root: {
-        children: [
-          {
-            children: [],
-            ...subsectionChildrenStyles,
-          },
-        ],
-        ...subsectionRootStyles,
-      },
-    };
-
-    const subsection2Object = {
-      root: {
-        children: [
-          {
-            children: [],
-            ...subsectionChildrenStyles,
-          },
-        ],
-        ...subsectionRootStyles,
-      },
-    };
+    const includedChildrenStyles = createIncludedChildrenStyles();
 
     switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
@@ -198,14 +156,6 @@ export class OperationPlanService {
         sectionThreeTitle = `${shortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${shortName}'s Operational Plan for ${opPlanYear}`;
         sectionFiveTitle = `Resources needed to support ${shortName}'s ${opPlanYear} Operational Plan`;
-        subsectionObject.root.children[0].children.push({
-          ...includedChildrenStyles,
-          text: `${shortName} Mission`,
-        });
-        subsection2Object.root.children[0].children.push({
-          ...includedChildrenStyles,
-          text: `${shortName} Structure and Governance`,
-        });
         break;
       case EOperationPlanEntityType.DIVISION:
         const { shortName: divisionShortName, fullName: divisionFullName } =
@@ -217,48 +167,10 @@ export class OperationPlanService {
         sectionThreeTitle = `${divisionShortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${divisionShortName}'s Operational Plan for ${opPlanYear}`;
         sectionFiveTitle = `Resources needed to support ${divisionShortName}'s ${opPlanYear} Operational Plan`;
-        subsectionObject.root.children[0].children.push({
-          ...includedChildrenStyles,
-          text: `${divisionShortName} Mission`,
-        });
-        subsection2Object.root.children[0].children.push({
-          ...includedChildrenStyles,
-          text: `${divisionShortName} Structure and Governance`,
-        });
         break;
       default:
         break;
     }
-
-    const descriptionObject = {
-      root: {
-        children: [
-          {
-            children: [
-              {
-                detail: 0,
-                format: 0,
-                mode: 'normal',
-                style: '',
-                text: '',
-                type: 'text',
-                version: 1,
-              },
-            ],
-            direction: 'ltr',
-            format: '',
-            indent: 0,
-            type: 'paragraph',
-            version: 1,
-          },
-        ],
-        direction: 'ltr',
-        format: '',
-        indent: 0,
-        type: 'root',
-        version: 1,
-      },
-    };
 
     return {
       title,
@@ -266,10 +178,16 @@ export class OperationPlanService {
         section1: {
           title: sectionOneTitle,
           content: {
-            subsection1: subsectionObject,
-            description1: descriptionObject,
-            subsection2: subsection2Object,
-            description2: descriptionObject,
+            subsection1: createSubsectionObject({
+              ...includedChildrenStyles,
+              text: `${opPlanEntity.shortName} Mission`,
+            }),
+            description1: createDescriptionObject(),
+            subsection2: createSubsectionObject({
+              ...includedChildrenStyles,
+              text: `${opPlanEntity.shortName} Structure and Governance`,
+            }),
+            description2: createDescriptionObject(),
           },
           entities: null,
         },
@@ -290,6 +208,13 @@ export class OperationPlanService {
           title: sectionFiveTitle,
           table: sectionFiveTable,
           entities: [],
+          content: {
+            subsection1: createSubsectionObject({
+              ...includedChildrenStyles,
+              text: 'Required Manpower',
+            }),
+            description1: createDescriptionObject(),
+          },
         },
         section6: {
           title: 'Risks and mitigants',

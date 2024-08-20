@@ -54,11 +54,15 @@ export const validateCsvData = async <T extends object>(
     );
   });
 
-  if (!parsedData.length) {
+  if (!parsedData || !parsedData.length) {
     throw new BadRequestException(CONTENT_ERROR_VOCABULARY.EMPTY_FILE_PROVIDED);
   }
 
   for (const [index, rowData] of parsedData.entries()) {
+    if (!rowData['Role'].length) {
+      delete rowData['Role'];
+    }
+
     const validationErrors = await validateFileRow(rowData, dtoClass);
     if (validationErrors.length) {
       throw new BadRequestException(
