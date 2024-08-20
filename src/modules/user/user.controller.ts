@@ -72,8 +72,12 @@ export class UserController {
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
-  async update(@Param() query: IdDtoPG, @Body() data: UpdateUserDto) {
-    return this.usersService.update(query.id, data);
+  async update(
+    @GetUser() sessionUser: User,
+    @Param() query: IdDtoPG,
+    @Body() data: UpdateUserDto,
+  ) {
+    return this.usersService.update(sessionUser, query.id, data);
   }
 
   @Delete('/:id')
@@ -81,7 +85,7 @@ export class UserController {
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
-  async deactivate(@Param() query: IdDtoPG) {
-    return this.usersService.deactivate(query.id);
+  async deactivate(@GetUser() sessionUser: User, @Param() query: IdDtoPG) {
+    return this.usersService.deactivate(sessionUser, query.id);
   }
 }

@@ -30,4 +30,12 @@ export const USER_ERROR_VOCABULARY = {
     error_code: 40,
     message: 'Wrong assignment type',
   },
+  USER_CANNOT_UPDATE_HIMSELF: {
+    error_code: 65,
+    message: 'User cannot update his own account',
+  },
+  USER_CANNOT_DEACTIVATE_HIMSELF: {
+    error_code: 66,
+    message: 'User cannot deactivate his own account',
+  },
 } as const satisfies IErrorVocabulary;
