@@ -201,7 +201,13 @@ export class UserService {
     };
   }
 
-  async update(id: number, data: UpdateUserDto) {
+  async update(sessionUser: User, id: number, data: UpdateUserDto) {
+    if (sessionUser.id === id) {
+      throw new BadRequestException(
+        USER_ERROR_VOCABULARY.USER_CANNOT_UPDATE_HIMSELF,
+      );
+    }
+
     const user = await this.userRepository.findOne(id);
 
     if (data.email && data.email !== user.email) {
@@ -271,7 +277,13 @@ export class UserService {
     }
   }
 
-  async deactivate(id: number) {
+  async deactivate(sessionUser: User, id: number) {
+    if (sessionUser.id === id) {
+      throw new BadRequestException(
+        USER_ERROR_VOCABULARY.USER_CANNOT_UPDATE_HIMSELF,
+      );
+    }
+
     return this.userRepository.update({ isActive: false }, { where: { id } });
   }
 

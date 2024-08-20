@@ -1,0 +1,321 @@
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/sequelize';
+import { Objective } from '@common/database/models/objective.model';
+import { CreateObjectiveDto } from '@modules/objective/dto/create/create-objective.dto';
+import { Op, Transaction } from 'sequelize';
+import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
+import { Sequelize } from 'sequelize-typescript';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
+import { ObjectiveToDepartment } from '@common/database/models/objectives-to-departments.model';
+import { ObjectivesFilterDto } from '@modules/objective/dto/objectives-filter.dto';
+import { Department } from '@common/database/models/department.model';
+import { Division } from '@common/database/models/division.model';
+import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
+import { AssessmentLevel } from '@common/database/models/assessment-level.model';
+import { IDbObjective } from '@modules/objective/interfaces/db-objective.interface';
+import { UpdateObjectiveDto } from '@modules/objective/dto/update/update-objective.dto';
+
+@Injectable()
+export class ObjectiveRepository {
+  constructor(
+    @InjectModel(Objective)
+    private objectiveModel: typeof Objective,
+    @InjectModel(ObjectiveToDepartment)
+    private objectiveToDepartmentModel: typeof ObjectiveToDepartment,
+    @InjectModel(ObjectiveToDivision)
+    private objectiveToDivisionModel: typeof ObjectiveToDivision,
+    private sequelize: Sequelize,
+    private logger: AppLogger,
+  ) {}
+
+  async create(dto: CreateObjectiveDto): Promise<void> {
+    const transaction = await this.sequelize.transaction({
+      isolationLevel: ISOLATION_LEVELS.READ_COMMITTED,
+    });
+
+    try {
+      const { tierId, name, departmentIds, divisionIds } = dto;
+
+      const createdObjective = await this.objectiveModel.create(
+        { tierId, name },
+        { transaction },
+      );
+
+      if (departmentIds?.length) {
+        await this.objectiveToDepartmentModel.bulkCreate(
+          departmentIds.map((departmentId) => ({
+            departmentId,
+            objectiveId: createdObjective.id,
+          })),
+          { transaction },
+        );
+      }
+
+      if (divisionIds?.length) {
+        await this.objectiveToDivisionModel.bulkCreate(
+          divisionIds.map((divisionId) => ({
+            divisionId,
+            objectiveId: createdObjective.id,
+          })),
+          { transaction },
+        );
+      }
+
+      await transaction.commit();
+    } catch (err: Error | unknown) {
+      this.logger.error('Failed to create objective', err);
+      await transaction.rollback();
+
+      throw new InternalServerErrorException('Failed to create objective', {
+        cause: err,
+      });
+    }
+  }
+
+  async update(id: number, dto: UpdateObjectiveDto): Promise<void> {
+    const transaction = await this.sequelize.transaction({
+      isolationLevel: ISOLATION_LEVELS.READ_COMMITTED,
+    });
+
+    try {
+      const { tierId, name, departmentIds, divisionIds } = dto;
+
+      await this.objectiveModel.update(
+        { tierId, name },
+        { transaction, where: { id } },
+      );
+
+      // Unlinking departments and divisions in case tier is changed
+      await this.objectiveToDepartmentModel.destroy({
+        where: { objectiveId: id },
+        transaction,
+      });
+      await this.objectiveToDivisionModel.destroy({
+        where: { objectiveId: id },
+        transaction,
+      });
+
+      if (departmentIds?.length) {
+        await this.objectiveToDepartmentModel.bulkCreate(
+          departmentIds.map((departmentId) => ({
+            departmentId,
+            objectiveId: id,
+          })),
+          { transaction },
+        );
+      }
+
+      if (divisionIds?.length) {
+        await this.objectiveToDivisionModel.bulkCreate(
+          divisionIds.map((divisionId) => ({
+            divisionId,
+            objectiveId: id,
+          })),
+          { transaction },
+        );
+      }
+
+      await transaction.commit();
+    } catch (err: Error | unknown) {
+      this.logger.error('Failed to create objective', err);
+      await transaction.rollback();
+
+      throw new InternalServerErrorException('Failed to create objective', {
+        cause: err,
+      });
+    }
+  }
+
+  async findIdByName(name: string): Promise<{ id: number } | null> {
+    return (await this.objectiveModel.findOne({
+      where: {
+        name: {
+          [Op.iLike]: name,
+        },
+      },
+      attributes: ['id'],
+    })) as { id: number } | null;
+  }
+
+  async findMany(
+    filter: ObjectivesFilterDto,
+  ): Promise<IPaginationOutput<IDbObjective>> {
+    const { divisionIds, departmentIds, page, limit } = filter;
+
+    const whereCondition: Record<string, any> = {};
+
+    if (divisionIds?.length || departmentIds?.length) {
+      const objectiveIds = await this.getObjectiveIdsByDivisionsAndDepartments(
+        divisionIds ?? [],
+        departmentIds ?? [],
+      );
+
+      whereCondition.id = {
+        [Op.in]: objectiveIds,
+      };
+    }
+
+    return (await Objective.findAndCountAll({
+      attributes: [
+        'id',
+        'name',
+        'createdAt',
+        'updatedAt',
+      ] satisfies (keyof Objective)[],
+      include: [
+        {
+          model: AssessmentLevel,
+          as: 'tier',
+          attributes: [
+            'id',
+            'title',
+            'type',
+          ] satisfies (keyof AssessmentLevel)[],
+        },
+        {
+          model: Department,
+          as: 'departments',
+          required: false,
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Department)[],
+          through: {
+            attributes: [],
+          },
+        },
+        {
+          model: Division,
+          as: 'divisions',
+          required: false,
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Division)[],
+          through: {
+            attributes: [],
+          },
+        },
+      ],
+      distinct: true,
+      where: whereCondition,
+      offset: (page - 1) * limit,
+      limit,
+      order: [
+        [{ model: AssessmentLevel, as: 'tier' }, 'title', 'ASC'],
+        ['createdAt', 'DESC'],
+      ],
+    })) as IPaginationOutput<IDbObjective>;
+  }
+
+  async findOne(id: number): Promise<IDbObjective> {
+    return (await this.objectiveModel.findOne({
+      attributes: [
+        'id',
+        'name',
+        'createdAt',
+        'updatedAt',
+      ] satisfies (keyof Objective)[],
+      include: [
+        {
+          model: AssessmentLevel,
+          as: 'tier',
+          attributes: [
+            'id',
+            'title',
+            'type',
+          ] satisfies (keyof AssessmentLevel)[],
+        },
+        {
+          model: Department,
+          as: 'departments',
+          required: false,
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Department)[],
+          through: {
+            attributes: [],
+          },
+        },
+        {
+          model: Division,
+          as: 'divisions',
+          required: false,
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Division)[],
+          through: {
+            attributes: [],
+          },
+        },
+      ],
+      where: { id },
+    })) as IDbObjective;
+  }
+
+  async delete(id: number): Promise<void> {
+    await this.objectiveModel.destroy({ where: { id } });
+  }
+
+  async getObjectiveIdsByDivisionsAndDepartments(
+    divisionIds: number[],
+    departmentIds: number[],
+  ): Promise<number[]> {
+    const [objectiveIdsByDivisions, objectiveIdsByDepartments] =
+      await Promise.all([
+        this.getObjectiveIdsByDivisions(divisionIds ?? []),
+        this.getObjectiveIdsByDepartments(departmentIds ?? []),
+      ]);
+
+    return [
+      ...new Set(objectiveIdsByDivisions.concat(objectiveIdsByDepartments)),
+    ];
+  }
+
+  private async getObjectiveIdsByDivisions(
+    divisionIds: number[],
+  ): Promise<number[]> {
+    if (!divisionIds.length) {
+      return [];
+    }
+
+    return await this.objectiveToDivisionModel
+      .findAll({
+        attributes: ['objectiveId'],
+        group: ['objectiveId'],
+        where: {
+          divisionId: { [Op.in]: divisionIds },
+        },
+      })
+      .then((objectiveIdObjects) =>
+        objectiveIdObjects.map(({ objectiveId }) => objectiveId),
+      );
+  }
+
+  private async getObjectiveIdsByDepartments(
+    departmentIds: number[],
+  ): Promise<number[]> {
+    if (!departmentIds.length) {
+      return [];
+    }
+
+    return await this.objectiveToDepartmentModel
+      .findAll({
+        attributes: ['objectiveId'],
+        group: ['objectiveId'],
+        where: {
+          departmentId: { [Op.in]: departmentIds },
+        },
+      })
+      .then((objectiveIdObjects) =>
+        objectiveIdObjects.map(({ objectiveId }) => objectiveId),
+      );
+  }
+}

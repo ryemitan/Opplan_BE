@@ -13,6 +13,9 @@ import { ActivityToDivision } from '@common/database/models/activities-to-divisi
 import { Unit } from '@common/database/models/unit.model';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 import { UniqueShortNames } from '@common/database/models/unique-short-names.model';
+import { Objective } from '@common/database/models/objective.model';
+import { ObjectiveToDepartment } from '@common/database/models/objectives-to-departments.model';
+import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
 
 export const databaseModels = [
   User,
@@ -30,4 +33,7 @@ export const databaseModels = [
   ReviewFeedback,
   AssessmentLevel,
   UniqueShortNames,
+  Objective,
+  ObjectiveToDepartment,
+  ObjectiveToDivision,
 ];

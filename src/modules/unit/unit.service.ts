@@ -76,12 +76,13 @@ export class UnitService {
     query: GetUnitByEntityTypeDto,
     entityId: number,
   ): Promise<PaginationOutputEntity<Unit>> {
-    const { page, entityType, limit } = query;
+    const { page, entityType, limit, search } = query;
     return this.unitRepository.findAllByRelatedEntity({
       entityId,
       entityType,
       limit,
       page,
+      search,
     });
   }
 

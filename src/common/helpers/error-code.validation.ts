@@ -1,10 +1,10 @@
 import {
-  ICommonError,
   IDuplicateErrorDetail,
+  IErrorVocabulary,
 } from '@common/interfaces/error.interface';
 
 export const validateUniqueApiErrorCodesAcrossFiles = (
-  errorFiles: ICommonError[],
+  errorFiles: IErrorVocabulary[],
 ) => {
   const apiErrorCodes = new Map<number, number>();
   const duplicates: IDuplicateErrorDetail[] = [];
