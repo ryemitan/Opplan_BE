@@ -1,6 +1,6 @@
 import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error.vocabulary';
 import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error.vocabulary';
-import { ICommonError } from '@common/interfaces/error.interface';
+import { IErrorVocabulary } from '@common/interfaces/error.interface';
 import { validateUniqueApiErrorCodesAcrossFiles } from '@common/helpers/error-code.validation';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
@@ -12,6 +12,7 @@ import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/oper
 import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.error.vocabulary';
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 import { UNIT_ERROR_VOCABULARY } from '@common/error-vocabularies/unit.error.vocabulary';
+import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
 
 const errorVocabularies = [
   COMMON_ERROR_VOCABULARY,
@@ -26,8 +27,9 @@ const errorVocabularies = [
   ACTIVITY_ERROR_VOCABULARY,
   OPERATION_PLAN_REVIEW_ERROR_VOCABULARY,
   UNIT_ERROR_VOCABULARY,
+  OBJECTIVE_ERROR_VOCABULARY,
 ];
 
 export const duplicateErrors = validateUniqueApiErrorCodesAcrossFiles(
-  errorVocabularies as unknown as ICommonError[],
+  errorVocabularies as IErrorVocabulary[],
 );

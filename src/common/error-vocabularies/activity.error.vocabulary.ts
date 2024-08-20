@@ -1,7 +1,7 @@
-import { IActivityErrorVocabulary } from '@common/interfaces/error.interface';
+import { IErrorVocabulary } from '@common/interfaces/error.interface';
 import { EActivityType } from '@common/enums/activity-type.enum';
 
-export const ACTIVITY_ERROR_VOCABULARY: Readonly<IActivityErrorVocabulary> = {
+export const ACTIVITY_ERROR_VOCABULARY = {
   PARENT_ACTIVITY_NOT_FOUND: {
     error_code: 22,
     message: 'Parent activity is not found',
@@ -22,4 +22,4 @@ export const ACTIVITY_ERROR_VOCABULARY: Readonly<IActivityErrorVocabulary> = {
     error_code: 26,
     message: 'Activity not found',
   },
-};
+} as const satisfies IErrorVocabulary;

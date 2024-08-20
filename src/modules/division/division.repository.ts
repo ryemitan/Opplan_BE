@@ -2,14 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { Division } from '@common/database/models/division.model';
-import { Op, Transaction } from 'sequelize';
+import { Op, QueryTypes, Transaction } from 'sequelize';
 import { IDivisionByShortName } from '@common/interfaces/division.interface';
 import { Department } from '@common/database/models/department.model';
+import { Sequelize } from 'sequelize-typescript';
 
 @Injectable()
 export class DivisionRepository extends PostgresAbstractRepository<Division> {
   constructor(
     @InjectModel(Division) private readonly divisionModel: typeof Division,
+    private sequelize: Sequelize,
   ) {
     super(divisionModel);
   }
@@ -40,6 +42,23 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
         },
       ],
       transaction,
+    });
+  }
+
+  async findAllDepartmentIdsForDivisions(
+    divisionIds: number[],
+  ): Promise<number[]> {
+    const result: { departmentId: number }[] = await this.sequelize.query(
+      `select d.id as "departmentId" from division right join department d on division.id = d."divisionId" where division.id in (${divisionIds.join(', ')})`,
+      { type: QueryTypes.SELECT },
+    );
+
+    return result.map((item) => item.departmentId);
+  }
+
+  async countByIds(ids: number[]): Promise<number> {
+    return await this.divisionModel.count({
+      where: { id: { [Op.in]: ids } },
     });
   }
 }
