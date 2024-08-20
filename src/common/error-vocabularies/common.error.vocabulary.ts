@@ -1,6 +1,6 @@
-import { ICommonErrorVocabulary } from '@common/interfaces/error.interface';
+import { IErrorVocabulary } from '@common/interfaces/error.interface';
 
-export const COMMON_ERROR_VOCABULARY: ICommonErrorVocabulary = Object.freeze({
+export const COMMON_ERROR_VOCABULARY = {
   ENTITY_NOT_FOUND: {
     error_code: 2,
     message: 'Entity not found',
@@ -18,4 +18,4 @@ export const COMMON_ERROR_VOCABULARY: ICommonErrorVocabulary = Object.freeze({
     error_code: 48,
     message: 'Entity with assigned users can not be deleted',
   },
-});
+} as const satisfies IErrorVocabulary;

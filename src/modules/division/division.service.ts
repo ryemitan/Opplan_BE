@@ -271,4 +271,16 @@ export class DivisionService {
   ): Promise<IDivisionByShortName[]> {
     return this.divisionRepository.findByShortNames(shortNamesArr, transaction);
   }
+
+  async findAllDepartmentIdsForDivisions(
+    divisionIds: number[],
+  ): Promise<number[]> {
+    return this.divisionRepository.findAllDepartmentIdsForDivisions(
+      divisionIds,
+    );
+  }
+
+  async countByIds(ids: number[]): Promise<number> {
+    return await this.divisionRepository.countByIds(ids);
+  }
 }

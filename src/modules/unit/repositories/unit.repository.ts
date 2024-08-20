@@ -147,14 +147,24 @@ export class UnitRepository {
     page: number;
     limit: number;
     entityType: EOperationPlanEntityType;
+    search: string;
   }) {
-    const { entityType, entityId, page, limit } = requestData;
+    const { entityType, entityId, page, limit, search } = requestData;
     const offset = (page - 1) * limit;
 
     const where: {
       divisionId?: number;
       departmentId?: number;
+      shortName?: string;
+      fullName?: string;
     } = {};
+
+    if (search) {
+      where[Op.or] = [
+        { shortName: { [Op.iLike]: `%${search}%` } },
+        { fullName: { [Op.iLike]: `%${search}%` } },
+      ];
+    }
 
     switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:

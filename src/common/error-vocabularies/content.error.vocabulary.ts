@@ -1,7 +1,7 @@
-import { IContentErrorVocabulary } from '@common/interfaces/error.interface';
+import { IErrorVocabulary } from '@common/interfaces/error.interface';
 import { MAX_FILE_SIZE_MB_FOR_USERS_UPLOAD_FOM_CSV } from '@common/constanst/constants';
 
-export const CONTENT_ERROR_VOCABULARY: IContentErrorVocabulary = Object.freeze({
+export const CONTENT_ERROR_VOCABULARY = {
   EMPTY_FILE_PROVIDED: {
     error_code: 4,
     message: 'Empty file provided',
@@ -26,4 +26,4 @@ export const CONTENT_ERROR_VOCABULARY: IContentErrorVocabulary = Object.freeze({
     error_code: 43,
     message: 'No file provided',
   },
-});
+} as const satisfies IErrorVocabulary;
