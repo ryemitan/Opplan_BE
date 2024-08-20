@@ -16,9 +16,10 @@ async function spawnCommand(command: string, args: string[]) {
 (async () => {
   const migrationNameIndex = process.argv.findIndex((arg) => arg === '--name');
   const migrationName = process.argv[migrationNameIndex + 1] as string;
+  const sequelizePath = '../../../node_modules/.bin/sequelize';
 
   await spawnCommand(
-    `sequelize migration:generate --name ${migrationName} --migrations-path "migrations"`,
+    `${sequelizePath} migration:generate --name ${migrationName} --migrations-path "migrations"`,
     [],
   );
 })();
