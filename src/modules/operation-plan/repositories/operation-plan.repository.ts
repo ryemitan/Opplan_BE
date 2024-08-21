@@ -7,6 +7,9 @@ import {
   EOperationPlanEntityType,
   EOperationPlanFilter,
 } from '@common/enums/operation-plan.enum';
+import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
+import { object } from 'joi';
+import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 
 @Injectable()
 export class OperationPlanRepository extends MongoAbstractRepository<OperationPlan> {
@@ -32,9 +35,11 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
 
   async findAndCountAllOpPlans(
     filter: EOperationPlanFilter,
+    opPlanEntityIds: IOPEntityIds,
     options: { page?: number; limit?: number; sort?: any } = {},
   ) {
     const { page, limit, sort } = options;
+    const { departmentIds, divisionIds } = opPlanEntityIds;
     const currentYear = new Date().getFullYear();
 
     const filterObj: {
@@ -52,9 +57,28 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         break;
     }
 
+    const queryConditions = [];
+
+    if (divisionIds.length > 0) {
+      queryConditions.push({
+        entityId: { $in: divisionIds },
+        entityType: EOperationPlanEntityType.DIVISION,
+      });
+    }
+
+    if (departmentIds.length > 0) {
+      queryConditions.push({
+        entityId: { $in: departmentIds },
+        entityType: EOperationPlanEntityType.DEPARTMENT,
+      });
+    }
+
     const [rows, count] = await Promise.all([
       this.operationPlanModel
-        .find(filterObj)
+        .find({
+          ...filterObj,
+          $or: queryConditions,
+        })
         .skip((page - 1) * limit)
         .limit(limit ? limit : 10)
         .sort(sort)
@@ -64,5 +88,53 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     return { rows, count };
+  }
+
+  async getAllOPEntities() {
+    return this.operationPlanModel
+      .find({}, { entityId: 1, entityType: 1 })
+      .lean()
+      .exec();
+  }
+
+  async getOPbyEntityEndStatuses(
+    entityIds: number[],
+    entityType: EOperationPlanEntityType,
+    statuses: EOperationPlanStatus[],
+  ) {
+    console.log('statuses.length', statuses.length);
+    console.log('entityType', entityType);
+    console.log('statuses', statuses);
+    return this.operationPlanModel
+      .find(
+        {
+          status: {
+            $in: statuses.length
+              ? statuses
+              : Object.values(EOperationPlanStatus),
+          },
+          entityId: {
+            $in: entityIds,
+          },
+          entityType,
+        },
+        { entityId: 1, entityType: 1, _id: 1, status: 1 },
+      )
+      .lean()
+      .exec();
+  }
+
+  async getOPByStatuses(statuses: EOperationPlanStatus[]) {
+    return this.operationPlanModel
+      .find(
+        {
+          status: {
+            $in: statuses,
+          },
+        },
+        { entityId: 1, entityType: 1, _id: 1, status: 1 },
+      )
+      .lean()
+      .exec();
   }
 }
