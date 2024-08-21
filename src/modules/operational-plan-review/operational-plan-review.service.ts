@@ -9,6 +9,7 @@ import { EmailService } from '@common/email/services/email/email.service';
 import { TEmailPayload } from '@common/email/types/email-payload.type';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
+import { AppConfigService } from '@modules/app-config/app-config.service';
 import { DepartmentRepository } from '@modules/department/department.repository';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
@@ -25,6 +26,7 @@ import { Sequelize } from 'sequelize-typescript';
 export class OperationalPlanReviewService {
   constructor(
     private readonly sequelize: Sequelize,
+    private readonly config: AppConfigService,
     private readonly reviewFeedbackService: ReviewFeedbackService,
     private readonly emailService: EmailService,
     private readonly userRepository: UserRepository,
@@ -67,7 +69,10 @@ export class OperationalPlanReviewService {
         document.entityId,
         {
           type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-          data: { operationPlanName: document.title },
+          data: {
+            operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
+          },
         },
         null,
       );
@@ -82,7 +87,10 @@ export class OperationalPlanReviewService {
         document.entityId,
         {
           type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-          data: { operationPlanName: document.title },
+          data: {
+            operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
+          },
         },
         null,
       );
@@ -152,6 +160,7 @@ export class OperationalPlanReviewService {
           type: EmailTemplateType.OP_IS_APPROVED,
           data: {
             operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
             approverFirstName: user.firstName,
             approverLastName: user.lastName,
           },
@@ -212,6 +221,7 @@ export class OperationalPlanReviewService {
               type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
               data: {
                 operationPlanName: document.title,
+                operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
               },
             },
             transaction,
@@ -242,6 +252,7 @@ export class OperationalPlanReviewService {
             type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
             data: {
               operationPlanName: document.title,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
             },
           },
           transaction,
@@ -295,6 +306,7 @@ export class OperationalPlanReviewService {
             type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
             data: {
               operationPlanName: document.title,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
             },
           },
           transaction,
@@ -549,6 +561,7 @@ export class OperationalPlanReviewService {
         type: EmailTemplateType.OP_IS_REJECTED,
         data: {
           operationPlanName: document.title,
+          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
           approverFirstName: sessionUser.firstName,
           approverLastName: sessionUser.lastName,
           feedbackContent: reviewFeedback,
@@ -564,6 +577,7 @@ export class OperationalPlanReviewService {
           type: EmailTemplateType.OP_IS_REJECTED,
           data: {
             operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
             approverFirstName: sessionUser.firstName,
             approverLastName: sessionUser.lastName,
             feedbackContent: reviewFeedback,
@@ -592,6 +606,7 @@ export class OperationalPlanReviewService {
         type: EmailTemplateType.OP_IS_REJECTED,
         data: {
           operationPlanName: document.title,
+          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
           approverFirstName: sessionUser.firstName,
           approverLastName: sessionUser.lastName,
           feedbackContent: reviewFeedback,
@@ -621,6 +636,7 @@ export class OperationalPlanReviewService {
         type: EmailTemplateType.OP_IS_REJECTED,
         data: {
           operationPlanName: document.title,
+          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
           approverFirstName: sessionUser.firstName,
           approverLastName: sessionUser.lastName,
           feedbackContent: reviewFeedback,

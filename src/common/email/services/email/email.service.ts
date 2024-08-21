@@ -57,6 +57,7 @@ export class EmailService {
       const templatePath = this.getTemplatePath(opPlanIsReadyForReview);
       const body = await ejs.renderFile(templatePath, {
         operational_plan_name: data.operationPlanName,
+        operational_plan_url: data.operationalPlanUrl,
       });
 
       return {
@@ -68,6 +69,7 @@ export class EmailService {
       const templatePath = this.getTemplatePath(opPlanIsApproved);
       const body = await ejs.renderFile(templatePath, {
         operational_plan_name: data.operationPlanName,
+        operational_plan_url: data.operationalPlanUrl,
         approver_first_name: data.approverFirstName,
         approver_last_name: data.approverLastName,
       });
@@ -81,6 +83,7 @@ export class EmailService {
       const templatePath = this.getTemplatePath(opPlanIsRejected);
       const body = await ejs.renderFile(templatePath, {
         operational_plan_name: data.operationPlanName,
+        operational_plan_url: data.operationalPlanUrl,
         approver_first_name: data.approverFirstName,
         approver_last_name: data.approverLastName,
         feedback_content: data.feedbackContent,
