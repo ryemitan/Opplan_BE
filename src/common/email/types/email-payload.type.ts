@@ -9,6 +9,7 @@ export interface IOpIsReadyForReviewEmailPayload {
   type: EmailTemplateType.OP_IS_READY_FOR_REVIEW;
   data: {
     operationPlanName: string;
+    operationalPlanUrl: string;
   };
 }
 
@@ -18,6 +19,7 @@ export interface IOpIsApprovedEmailPayload {
     operationPlanName: string;
     approverFirstName: string;
     approverLastName: string;
+    operationalPlanUrl: string;
   };
 }
 
@@ -28,5 +30,6 @@ export interface IOpIsRejectedEmailPayload {
     approverFirstName: string;
     approverLastName: string;
     feedbackContent: string;
+    operationalPlanUrl: string;
   };
 }

@@ -1,121 +1,121 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="uk">
-	<head>
-		<meta charset="UTF-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>Email Template</title>
-	</head>
-	<body
-		style="
-			font-family: Arial, sans-serif;
-			background-color: #ffffff;
-			margin: 0;
-			padding: 0;
-		"
-	>
-		<table
-			role="presentation"
-			width="100%"
-			cellpadding="0"
-			cellspacing="0"
-			border="0"
-			style="background-color: #ffffff; padding: 20px 0"
-		>
-			<tr>
-				<td align="center">
-					<table
-						role="presentation"
-						width="550"
-						cellpadding="0"
-						cellspacing="0"
-						border="0"
-						style="background-color: #ffffff; padding: 20px"
-					>
-						<tr>
-							<td align="left" style="padding: 10px 0">
-								<img
-									src="https://op-plan-public-pictures.s3.eu-west-1.amazonaws.com/AfLogo.png"
-									alt="Afreximbank Logo"
-									style="width: 100px; height: 107px; object-fit: cover"
-								/>
-							</td>
-						</tr>
-						<tr>
-							<td style="padding: 20px 0; text-align: left">
-								<p
-									style="
-										font-size: 24px;
-										line-height: 32px;
-										color: #333333;
-										margin: 0;
-									"
-								>
-									The <%= operational_plan_name %> has been cleared by
-									<%=approver_first_name%> <%=approver_last_name%>
-								</p>
-								<p
-									style="
-										font-size: 16px;
-										line-height: 24px;
-										color: #333333;
-										margin-top: 10px;
-									"
-								>
-									The Operational Plan will now be sent to executives for final
-									review.
-								</p>
-								<p style="font-size: 16px; line-height: 24px; color: #333333">
-									Please click the button below to view the Operational Plan.
-								</p>
-							</td>
-						</tr>
-						<tr>
-							<td align="left" style="padding: 20px 0">
-								<a
-									href="#"
-									style="
-										display: inline-block;
-										width: 204px;
-										height: 42px;
-										line-height: 42px;
-										background-color: #00736e;
-										color: #ffffff;
-										text-align: center;
-										text-decoration: none;
-										border-radius: 5px;
-										font-size: 16px;
-									"
-								>
-									Open operational plan
-								</a>
-							</td>
-						</tr>
-						<tr>
-							<td style="padding: 45px 0 30px 0">
-								<hr
-									style="
-										border: none;
-										border-top: 1px solid #000000;
-										opacity: 12%;
-									"
-								/>
-							</td>
-						</tr>
-						<tr>
-							<td
-								style="
-									padding: 15px 0;
-									text-align: left;
-									font-size: 16px;
-									color: #666666;
-								"
-							>
-								This is an automatically generated email. Please do not reply.
-							</td>
-						</tr>
-					</table>
-				</td>
-			</tr>
-		</table>
-	</body>
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Email Template</title>
+</head>
+<body
+        style="
+      font-family: Arial, sans-serif;
+      background-color: #ffffff;
+      margin: 0;
+      padding: 0;
+    "
+>
+<table
+        role="presentation"
+        width="100%"
+        cellpadding="0"
+        cellspacing="0"
+        border="0"
+        style="background-color: #ffffff; padding: 20px 0"
+>
+    <tr>
+        <td align="center">
+            <table
+                    role="presentation"
+                    width="550"
+                    cellpadding="0"
+                    cellspacing="0"
+                    border="0"
+                    style="background-color: #ffffff; padding: 20px"
+            >
+                <tr>
+                    <td align="left" style="padding: 10px 0">
+                        <img
+                                src="https://op-plan-public-pictures.s3.eu-west-1.amazonaws.com/AfLogo.png"
+                                alt="Afreximbank Logo"
+                                style="width: 100px; height: 107px; display: block"
+                        />
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding: 20px 0; text-align: left">
+                        <p
+                                style="
+                    font-size: 24px;
+                    line-height: 32px;
+                    color: #333333;
+                    margin: 0;
+                  "
+                        >
+                            The <%= operational_plan_name %> has been cleared by
+                            <%=approver_first_name%> <%=approver_last_name%>
+                        </p>
+                        <p
+                                style="
+                    font-size: 16px;
+                    line-height: 24px;
+                    color: #333333;
+                    margin-top: 10px;
+                  "
+                        >
+                            The Operational Plan will now be sent to executives for final
+                            review.
+                        </p>
+                        <p style="font-size: 16px; line-height: 24px; color: #333333">
+                            Please click the button below to view the Operational Plan.
+                        </p>
+                    </td>
+                </tr>
+                <tr>
+                    <td align="left" style="padding: 20px 0">
+                        <a
+                                href="<%= operational_plan_url %>"
+                                style="
+                    display: inline-block;
+                    width: 204px;
+                    height: 42px;
+                    line-height: 42px;
+                    background-color: #00736e;
+                    color: #ffffff;
+                    text-align: center;
+                    text-decoration: none;
+                    border-radius: 5px;
+                    font-size: 16px;
+                  "
+                        >
+                            Open operational plan
+                        </a>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding: 45px 0 30px 0">
+                        <hr
+                                style="
+                    border: none;
+                    border-top: 1px solid #000000;
+                    opacity: 12%;
+                  "
+                        />
+                    </td>
+                </tr>
+                <tr>
+                    <td
+                            style="
+                  padding: 15px 0;
+                  text-align: left;
+                  font-size: 16px;
+                  color: #666666;
+                "
+                    >
+                        This is an automatically generated email. Please do not reply.
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+</body>
 </html>
