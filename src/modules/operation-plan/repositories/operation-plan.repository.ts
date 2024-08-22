@@ -8,7 +8,6 @@ import {
   EOperationPlanFilter,
 } from '@common/enums/operation-plan.enum';
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
-import { object } from 'joi';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 
 @Injectable()
