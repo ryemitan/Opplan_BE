@@ -283,4 +283,20 @@ export class DivisionService {
   async countByIds(ids: number[]): Promise<number> {
     return await this.divisionRepository.countByIds(ids);
   }
+
+  async changeHasAnOpPlanValue(
+    id: number,
+    value = true,
+    transaction?: Transaction,
+  ) {
+    await this.divisionRepository.updateHasAnOpPlanColumn(
+      id,
+      value,
+      transaction,
+    );
+  }
+
+  async getHasAnOpPlanColumnValue(id: number) {
+    return this.divisionRepository.getHasAnOpPlanColumn(id);
+  }
 }

@@ -34,3 +34,8 @@ export interface ISubsectionIncludedStyles {
   type: string;
   version: number;
 }
+
+export interface IOPEntityIds {
+  divisionIds: number[];
+  departmentIds: number[];
+}
