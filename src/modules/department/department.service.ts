@@ -103,24 +103,8 @@ export class DepartmentService {
   async findAll(
     paginationDto: GetAllDepartmentsDto,
   ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
-    const { search, page, limit } = paginationDto;
-
-    const where: {
-      shortName?: string;
-      fullName?: string;
-    } = {};
-
-    if (search) {
-      where[Op.or] = [
-        { shortName: { [Op.iLike]: `%${search}%` } },
-        { fullName: { [Op.iLike]: `%${search}%` } },
-      ];
-    }
-
-    const result = await this.departmentRepository.findAndCountAll({
-      page,
-      limit,
-      where,
+    const result = await this.departmentRepository.findAndCountAllDepartments({
+      ...paginationDto,
       include: DEPARTMENT_RELATIONS,
       order: [['createdAt', 'DESC']],
     });

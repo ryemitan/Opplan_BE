@@ -23,6 +23,7 @@ export interface IDepartmentBaseResponse
   division: IDivisionWithoutJoins;
   personalAssistant?: IUserWithoutJoinsResponse[];
   officeManager?: IUserWithoutJoinsResponse[];
+  assignmentOnUserLevelCount: number;
 }
 
 export interface IChangeDepartmentRoleAssignment {

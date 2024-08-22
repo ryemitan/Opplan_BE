@@ -40,6 +40,7 @@ export const departmentBase: IDepartmentBaseResponse = {
   cluster: clusterWithoutJoins,
   division: divisionWithoutJoins,
   officeManager: [userBaseWithoutJoins],
+  assignmentOnUserLevelCount: 1,
 };
 
 export const getDepartmentListResponse: IBaseResponseSample & {
