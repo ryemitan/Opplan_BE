@@ -1,6 +1,7 @@
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import {
   BadRequestException,
+  ForbiddenException,
   forwardRef,
   Inject,
   Injectable,
@@ -524,14 +525,14 @@ export class OperationPlanService {
     switch (entityType) {
       case EOperationPlanEntityType.DIVISION:
         if (!opPlanEntityIds.divisionIds.includes(entityId)) {
-          throw new BadRequestException(
+          throw new ForbiddenException(
             OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ACCESS_DENIED,
           );
         }
         break;
       case EOperationPlanEntityType.DEPARTMENT:
         if (!opPlanEntityIds.departmentIds.includes(entityId)) {
-          throw new BadRequestException(
+          throw new ForbiddenException(
             OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ACCESS_DENIED,
           );
         }
