@@ -26,7 +26,7 @@ export const departmentMapper = (
         personalAssistant,
         officeManager,
         headOfDepartmentOrManagementUnit: null,
-        assignmentOnUserLevelCount: 0,
+        assignmentsOnUserLevelCount: 0,
       };
     }
 
@@ -57,7 +57,7 @@ export const departmentMapper = (
       ).length
         ? headOfDepartmentOrManagementUnit
         : null,
-      assignmentOnUserLevelCount: roleAssignments.length,
+      assignmentsOnUserLevelCount: roleAssignments.length,
     };
   }) as TDepartmentResponse[];
 };
