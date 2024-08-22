@@ -22,6 +22,7 @@ export interface IDivisionBaseResponse extends IDivisionWithoutJoins {
   officeManager?: IUserWithoutJoinsResponse[];
   createdAt: Date;
   updatedAt: Date;
+  assignmentsOnUserLevelCount: number;
 }
 
 export interface IManipulateDivisionRequest {

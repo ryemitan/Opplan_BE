@@ -96,24 +96,8 @@ export class DivisionService {
   async findAll(
     paginationDto: GetAllDivisionsDto,
   ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    const { search, page, limit } = paginationDto;
-
-    const where: {
-      shortName?: string;
-      fullName?: string;
-    } = {};
-
-    if (search) {
-      where[Op.or] = [
-        { shortName: { [Op.iLike]: `%${search}%` } },
-        { fullName: { [Op.iLike]: `%${search}%` } },
-      ];
-    }
-
-    const result = await this.divisionRepository.findAndCountAll({
-      page,
-      limit,
-      where,
+    const result = await this.divisionRepository.findAndCountAllDivisions({
+      ...paginationDto,
       include: DIVISION_RELATIONS,
       order: [['createdAt', 'DESC']],
     });

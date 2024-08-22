@@ -101,4 +101,38 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       where: { id: { [Op.in]: ids } },
     });
   }
+
+  async findAndCountAllDivisions(data: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    include?: object[];
+    order?: [string, 'ASC' | 'DESC'][];
+    transaction?: Transaction;
+  }): Promise<{ rows: Division[]; count: number }> {
+    const { page, limit, order, search, include, transaction } = data;
+    const offset = (page - 1) * limit;
+
+    const where: {
+      shortName?: string;
+      fullName?: string;
+    } = {};
+
+    if (search) {
+      where[Op.or] = [
+        { shortName: { [Op.iLike]: `%${search}%` } },
+        { fullName: { [Op.iLike]: `%${search}%` } },
+      ];
+    }
+
+    return this.divisionModel.findAndCountAll({
+      where: where ? where : {},
+      order: order ? order : [['createdAt', 'DESC']],
+      distinct: true,
+      limit,
+      offset,
+      transaction,
+      include,
+    });
+  }
 }
