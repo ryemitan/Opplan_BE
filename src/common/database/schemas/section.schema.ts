@@ -6,14 +6,18 @@ import { Activity } from '@common/database/schemas/activity.schema';
 import { Programme } from '@common/database/schemas/programme.schema';
 import { Initiative } from '@common/database/schemas/initiative.schema';
 import { Department } from '@common/database/schemas/department.schema';
+import {
+  ContentSchema,
+  Content,
+} from '@common/database/schemas/content.schema';
 
 @Schema({ _id: false })
 export class Section {
   @Prop({ required: true })
   title: string;
 
-  @Prop({ type: Map, of: Object })
-  content: Map<string, object>;
+  @Prop({ type: [ContentSchema], required: true })
+  content: Content;
 
   @Prop({ type: TableSchema, required: false })
   table?: Table;

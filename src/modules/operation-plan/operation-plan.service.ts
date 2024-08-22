@@ -11,7 +11,10 @@ import { OperationPlanRepository } from '@modules/operation-plan/repositories/op
 import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
 import { DepartmentService } from '@modules/department/department.service';
 import { DivisionService } from '@modules/division/division.service';
-import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import {
+  EOperationPlanEntityType,
+  ESectionContentType,
+} from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { TDepartmentResponse } from '@common/types/department.types';
@@ -465,18 +468,30 @@ export class OperationPlanService {
       sections: {
         section1: {
           title: sectionOneTitle,
-          content: {
-            subsection1: createSubsectionObject({
-              ...includedChildrenStyles,
-              text: `${opPlanEntity.shortName} Mission`,
-            }),
-            description1: createDescriptionObject(),
-            subsection2: createSubsectionObject({
-              ...includedChildrenStyles,
-              text: `${opPlanEntity.shortName} Structure and Governance`,
-            }),
-            description2: createDescriptionObject(),
-          },
+          content: [
+            {
+              type: ESectionContentType.SUBSECTION,
+              value: createSubsectionObject({
+                ...includedChildrenStyles,
+                text: `${opPlanEntity.shortName} Mission`,
+              }),
+            },
+            {
+              type: ESectionContentType.DESCRIPTION,
+              value: createDescriptionObject(),
+            },
+            {
+              type: ESectionContentType.SUBSECTION,
+              value: createSubsectionObject({
+                ...includedChildrenStyles,
+                text: `${opPlanEntity.shortName} Structure and Governance`,
+              }),
+            },
+            {
+              type: ESectionContentType.DESCRIPTION,
+              value: createDescriptionObject(),
+            },
+          ],
           entities: null,
         },
         section2: {
@@ -496,13 +511,19 @@ export class OperationPlanService {
           title: sectionFiveTitle,
           table: sectionFiveTable,
           entities: [],
-          content: {
-            subsection1: createSubsectionObject({
-              ...includedChildrenStyles,
-              text: 'Required Manpower',
-            }),
-            description1: createDescriptionObject(),
-          },
+          content: [
+            {
+              type: ESectionContentType.SUBSECTION,
+              value: createSubsectionObject({
+                ...includedChildrenStyles,
+                text: 'Required Manpower',
+              }),
+            },
+            {
+              type: ESectionContentType.DESCRIPTION,
+              value: createDescriptionObject(),
+            },
+          ],
         },
         section6: {
           title: 'Risks and mitigants',
