@@ -38,4 +38,9 @@ export const USER_ERROR_VOCABULARY = {
     error_code: 66,
     message: 'User cannot deactivate his own account',
   },
+  USER_DOES_NOT_EXIST_IN_SYSTEM_OR_INACTIVE: {
+    error_code: 69,
+    message:
+      'User is deactivated or does not exist in system, please contact administrator',
+  },
 } as const satisfies IErrorVocabulary;
