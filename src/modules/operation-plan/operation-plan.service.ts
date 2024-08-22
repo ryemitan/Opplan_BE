@@ -526,6 +526,11 @@ export class OperationPlanService {
           ],
         },
         section6: {
+          title: 'Budget',
+          content: [],
+          budget: '',
+        },
+        section7: {
           title: 'Risks and mitigants',
           table: sectionSixTable,
           entities: null,
