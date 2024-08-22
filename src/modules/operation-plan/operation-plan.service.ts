@@ -37,6 +37,7 @@ import {
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { UserRole } from '@common/database/models/user-role.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { cloneDeep } from 'lodash';
 
 @Injectable()
 export class OperationPlanService {
@@ -821,5 +822,133 @@ export class OperationPlanService {
     });
 
     return removeDuplicatesFromObjectArrays(opPlanPermissions);
+  }
+
+  private parseTable(table: Table) {
+    const lexicalTable = {
+      children: [],
+      direction: null,
+      format: '',
+      indent: 0,
+      type: 'table',
+      version: 1,
+    };
+    const tableCellExample = {
+      children: [],
+      direction: null,
+      format: '',
+      indent: 0,
+      type: 'tablecell',
+      version: 1,
+      backgroundColor: null,
+      colSpan: 1,
+      headerState: 3,
+      rowSpan: 1,
+    };
+    const tableRowExample = {
+      children: [],
+      direction: null,
+      format: '',
+      indent: 0,
+      type: 'tablerow',
+      version: 1,
+    };
+
+    const tableHeader = cloneDeep(tableRowExample);
+    table.columns.forEach((column) => {
+      const cell = cloneDeep(tableCellExample);
+      cell.children.push({
+        children: [
+          {
+            detail: 0,
+            format: 0,
+            mode: 'normal',
+            style: '',
+            text: column.header,
+            type: 'text',
+            version: 1,
+          },
+        ],
+        direction: null,
+        format: '',
+        indent: 0,
+        type: 'paragraph',
+        version: 1,
+        textFormat: 0,
+        textStyle: '',
+      });
+      tableHeader.children.push(cell);
+    });
+    lexicalTable.children.push(tableHeader);
+
+    table.data.forEach((row) => {
+      const tableRaw = cloneDeep(tableRowExample);
+      Object.keys(row).forEach((key) => {
+        const cell = cloneDeep(tableCellExample);
+        cell.children.push({
+          children: [
+            {
+              detail: 0,
+              format: 0,
+              mode: 'normal',
+              style: '',
+              text: row[key],
+              type: 'text',
+              version: 1,
+            },
+          ],
+          direction: null,
+          format: '',
+          indent: 0,
+          type: 'paragraph',
+          version: 1,
+          textFormat: 0,
+          textStyle: '',
+        });
+        tableRaw.children.push(cell);
+      });
+      lexicalTable.children.push(tableRaw);
+    });
+
+    return lexicalTable;
+  }
+
+  private transformOpToLexicalJSON(document: OperationPlan) {
+    const lexicalDocument = {
+      editorState: {
+        root: {
+          children: [],
+          direction: null,
+          format: '',
+          indent: 0,
+          type: 'root',
+          version: 1,
+        },
+      },
+      version: 1,
+    };
+    const sectionsNames = Object.keys(document.sections);
+
+    sectionsNames.forEach((sectionName) => {
+      const section = document.sections[sectionName];
+
+      if (section.content) {
+        const subSectionsNames = Object.keys(section.content);
+        subSectionsNames
+          .map((subSectionName) => {
+            return JSON.parse(section.content[subSectionName]).root.children;
+          })
+          .flat()
+          .forEach((el) => lexicalDocument.editorState.root.children.push(el));
+      }
+
+      if (section.table) {
+        lexicalDocument.editorState.root.children.push(
+          this.parseTable(section.table),
+        );
+      }
+    });
+
+    return lexicalDocument;
   }
 }
