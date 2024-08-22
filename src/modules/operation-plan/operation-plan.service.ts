@@ -78,7 +78,7 @@ export class OperationPlanService {
               departmentIds,
               divisionIds,
               role.role,
-              EPermissionAction.VIEW,
+              action,
             );
           }
           break;
@@ -155,7 +155,7 @@ export class OperationPlanService {
 
     if (
       (action === EPermissionAction.VIEW && hasAnOpPlan) ||
-      (action === EPermissionAction.UPDATE &&
+      ([EPermissionAction.UPDATE, EPermissionAction.CREATE].includes(action) &&
         [
           ERole.DIVISION_ADMINISTRATOR,
           ERole.MANAGING_DIRECTOR,
