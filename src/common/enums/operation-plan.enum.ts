@@ -24,3 +24,8 @@ export enum StepEntityTargetType {
   PERCENTAGE = 'percentage',
   TEXT = 'text',
 }
+
+export enum ESectionContentType {
+  SUBSECTION = 'subsection',
+  DESCRIPTION = 'description',
+}
