@@ -9,6 +9,7 @@ import { EmailService } from '@common/email/services/email/email.service';
 import { TEmailPayload } from '@common/email/types/email-payload.type';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
+import { AppConfigService } from '@modules/app-config/app-config.service';
 import { DepartmentRepository } from '@modules/department/department.repository';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
@@ -16,6 +17,7 @@ import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/e
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
 import { ReviewFeedbackService } from '@modules/review-feedback/review-feedback.service';
 import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { UserRepository } from '@modules/user/user.repository';
 import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
 import { Op, Transaction } from 'sequelize';
@@ -25,6 +27,7 @@ import { Sequelize } from 'sequelize-typescript';
 export class OperationalPlanReviewService {
   constructor(
     private readonly sequelize: Sequelize,
+    private readonly config: AppConfigService,
     private readonly reviewFeedbackService: ReviewFeedbackService,
     private readonly emailService: EmailService,
     private readonly userRepository: UserRepository,
@@ -45,6 +48,7 @@ export class OperationalPlanReviewService {
       null,
       {
         entityType: document.entityType,
+        documentId: documentId,
         entityId: document.entityId,
         isClosed: false,
         status: {
@@ -67,7 +71,10 @@ export class OperationalPlanReviewService {
         document.entityId,
         {
           type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-          data: { operationPlanName: document.title },
+          data: {
+            operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
+          },
         },
         null,
       );
@@ -82,7 +89,10 @@ export class OperationalPlanReviewService {
         document.entityId,
         {
           type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-          data: { operationPlanName: document.title },
+          data: {
+            operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
+          },
         },
         null,
       );
@@ -152,6 +162,7 @@ export class OperationalPlanReviewService {
           type: EmailTemplateType.OP_IS_APPROVED,
           data: {
             operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
             approverFirstName: user.firstName,
             approverLastName: user.lastName,
           },
@@ -212,6 +223,7 @@ export class OperationalPlanReviewService {
               type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
               data: {
                 operationPlanName: document.title,
+                operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
               },
             },
             transaction,
@@ -242,6 +254,7 @@ export class OperationalPlanReviewService {
             type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
             data: {
               operationPlanName: document.title,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
             },
           },
           transaction,
@@ -295,6 +308,7 @@ export class OperationalPlanReviewService {
             type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
             data: {
               operationPlanName: document.title,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
             },
           },
           transaction,
@@ -549,6 +563,7 @@ export class OperationalPlanReviewService {
         type: EmailTemplateType.OP_IS_REJECTED,
         data: {
           operationPlanName: document.title,
+          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
           approverFirstName: sessionUser.firstName,
           approverLastName: sessionUser.lastName,
           feedbackContent: reviewFeedback,
@@ -564,12 +579,24 @@ export class OperationalPlanReviewService {
           type: EmailTemplateType.OP_IS_REJECTED,
           data: {
             operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
             approverFirstName: sessionUser.firstName,
             approverLastName: sessionUser.lastName,
             feedbackContent: reviewFeedback,
           },
         });
       }
+
+      const departmentsIds = (
+        await this.departmentRepository.findAll(
+          null,
+          {
+            divisionId: review.entityId,
+            hasAnOpPlan: false,
+          },
+          [],
+        )
+      ).map((department) => department.id);
 
       const divisionUsers = await this.userRepository.findAll(null, {}, [
         {
@@ -584,14 +611,36 @@ export class OperationalPlanReviewService {
           ],
         },
       ]);
-      const emails = divisionUsers
-        .map((user) => user.email)
-        .filter((email) => email !== sessionUser.email);
+      const departmentUsers = await this.userRepository.findAll(null, {}, [
+        {
+          model: UserRole,
+          required: true,
+          include: [
+            {
+              model: RoleAssignment,
+              required: true,
+              where: {
+                entityId: {
+                  [Op.in]: departmentsIds,
+                },
+                entityType: EUserAssignment.DEPARTMENT,
+              },
+            },
+          ],
+        },
+      ]);
+      const emails = [];
+      divisionUsers.forEach((user) => emails.push(user.email));
+      departmentUsers.forEach((user) => emails.push(user.email));
+      const uniqueEmails = emails.filter(
+        (email) => email !== sessionUser.email,
+      );
 
-      return this.emailService.sendEmail(emails, {
+      return this.emailService.sendEmail(uniqueEmails, {
         type: EmailTemplateType.OP_IS_REJECTED,
         data: {
           operationPlanName: document.title,
+          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
           approverFirstName: sessionUser.firstName,
           approverLastName: sessionUser.lastName,
           feedbackContent: reviewFeedback,
@@ -621,6 +670,7 @@ export class OperationalPlanReviewService {
         type: EmailTemplateType.OP_IS_REJECTED,
         data: {
           operationPlanName: document.title,
+          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
           approverFirstName: sessionUser.firstName,
           approverLastName: sessionUser.lastName,
           feedbackContent: reviewFeedback,

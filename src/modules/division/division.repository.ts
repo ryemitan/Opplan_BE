@@ -3,7 +3,10 @@ import { InjectModel } from '@nestjs/sequelize';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { Division } from '@common/database/models/division.model';
 import { Op, QueryTypes, Transaction } from 'sequelize';
-import { IDivisionByShortName } from '@common/interfaces/division.interface';
+import {
+  IDivisionByShortName,
+  IGetDivisionOPPlanColumnResponse,
+} from '@common/interfaces/division.interface';
 import { Department } from '@common/database/models/department.model';
 import { Sequelize } from 'sequelize-typescript';
 
@@ -43,6 +46,43 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       ],
       transaction,
     });
+  }
+
+  async updateHasAnOpPlanColumn(
+    id: number,
+    hasAnOpPlan = true,
+    transaction?: Transaction,
+  ) {
+    await this.divisionModel.update(
+      {
+        hasAnOpPlan,
+      },
+      {
+        where: {
+          id,
+        },
+        transaction,
+      },
+    );
+  }
+
+  async getHasAnOpPlanColumn(
+    id: number,
+  ): Promise<IGetDivisionOPPlanColumnResponse> {
+    return (await this.divisionModel.findOne({
+      where: {
+        id,
+      },
+      attributes: ['hasAnOpPlan'],
+      include: [
+        {
+          model: Department,
+          as: 'departments',
+          required: false,
+          attributes: ['id'],
+        },
+      ],
+    })) as IGetDivisionOPPlanColumnResponse;
   }
 
   async findAllDepartmentIdsForDivisions(

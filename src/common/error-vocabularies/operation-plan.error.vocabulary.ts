@@ -13,4 +13,8 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     error_code: 33,
     message: 'Operation plan already exists',
   },
+  OPERATION_PLAN_ACCESS_DENIED: {
+    error_code: 67,
+    message: 'Operation plan access denied',
+  },
 } as const satisfies IErrorVocabulary;

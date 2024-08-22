@@ -47,6 +47,50 @@ export const defineAbility = (user: User) => {
     can(EPermissionAction.MANIPULATE_OBJECTIVE, 'Objective');
   }
 
+  // Operational plan
+  if (
+    user.roles.some(
+      (el) =>
+        el.role === ERole.PLATFORM_ADMINISTRATOR ||
+        el.role === ERole.STANDARD_USER ||
+        el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT ||
+        el.role === ERole.DEPARTMENT_ADMINISTRATOR ||
+        el.role === ERole.MANAGING_DIRECTOR ||
+        el.role === ERole.DIVISION_ADMINISTRATOR ||
+        el.role === ERole.EXECUTIVE,
+    )
+  ) {
+    can(EPermissionAction.VIEW_OP_PLAN, 'OP');
+  }
+
+  if (
+    user.roles.some(
+      (el) =>
+        el.role === ERole.STANDARD_USER ||
+        el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT ||
+        el.role === ERole.DEPARTMENT_ADMINISTRATOR ||
+        el.role === ERole.MANAGING_DIRECTOR ||
+        el.role === ERole.DIVISION_ADMINISTRATOR ||
+        el.role === ERole.PLATFORM_ADMINISTRATOR,
+    )
+  ) {
+    can(EPermissionAction.UPDATE, 'OP');
+  }
+
+  if (
+    user.roles.some(
+      (el) =>
+        el.role === ERole.STANDARD_USER ||
+        el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT ||
+        el.role === ERole.DEPARTMENT_ADMINISTRATOR ||
+        el.role === ERole.MANAGING_DIRECTOR ||
+        el.role === ERole.DIVISION_ADMINISTRATOR ||
+        el.role === ERole.PLATFORM_ADMINISTRATOR,
+    )
+  ) {
+    can(EPermissionAction.CREATE, 'OP');
+  }
+
   // Operational plan review
   if (
     user.roles.some(

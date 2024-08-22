@@ -17,6 +17,10 @@ export class AppConfigService {
     return this.configService.get<string>('app.name');
   }
 
+  get clientUrl(): string {
+    return this.configService.get<string>('app.clientUrl');
+  }
+
   get seqApiKey(): string {
     return this.configService.get<string>('seqLogger.apiKey');
   }

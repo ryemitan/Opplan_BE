@@ -277,4 +277,20 @@ export class DepartmentService {
   async countByIds(ids: number[]): Promise<number> {
     return await this.departmentRepository.countByIds(ids);
   }
+
+  async changeHasAnOpPlanValue(
+    id: number,
+    value = true,
+    transaction?: Transaction,
+  ) {
+    await this.departmentRepository.updateHasAnOpPlanColumn(
+      id,
+      value,
+      transaction,
+    );
+  }
+
+  async getHasAnOpPlanColumnValue(id: number) {
+    return this.departmentRepository.getHasAnOpPlanColumn(id);
+  }
 }
