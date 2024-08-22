@@ -2,7 +2,7 @@ import { Sequelize } from 'sequelize-typescript';
 import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { ClusterService } from '@modules/cluster/cluster.service';
-import { Op, Transaction } from 'sequelize';
+import { Transaction } from 'sequelize';
 import { DepartmentRepository } from '@modules/department/department.repository';
 import { IManipulateDepartmentRequest } from '@modules/department/interfaces/department.interface';
 import { DivisionService } from '@modules/division/division.service';
