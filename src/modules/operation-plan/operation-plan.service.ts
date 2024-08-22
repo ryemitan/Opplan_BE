@@ -20,7 +20,6 @@ import { User } from '@common/database/models/user.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
-import { removeDuplicatesFromObjectArrays } from '@common/helpers/object.helper';
 import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
 import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
 import { UserService } from '@modules/user/user.service';
