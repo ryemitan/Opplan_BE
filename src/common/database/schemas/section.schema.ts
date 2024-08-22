@@ -27,6 +27,12 @@ export class Section {
     required: false,
   })
   entities?: Types.Array<Unit | Activity | Programme | Initiative | Department>;
+
+  @Prop({
+    type: String,
+    required: false,
+  })
+  budget?: string;
 }
 
 export const SectionSchema = SchemaFactory.createForClass(Section);
