@@ -1,7 +1,6 @@
 import { IClusterWithoutJoins } from '@common/interfaces/cluster.interface';
 import { IDepartmentBaseResponseWithoutJoins } from '@common/interfaces/department.interface';
 import { IUserWithoutJoinsResponse } from '@common/interfaces/user.interface';
-import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 
 export interface IDivisionWithoutJoins {
   id: number;
