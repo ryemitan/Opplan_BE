@@ -64,4 +64,38 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       attributes: ['hasAnOpPlan', 'divisionId'],
     });
   }
+
+  async findAndCountAllDepartments(data: {
+    page?: number;
+    limit?: number;
+    include?: object[];
+    order?: [string, 'ASC' | 'DESC'][];
+    transaction?: Transaction;
+    search?: string;
+  }): Promise<{ rows: Department[]; count: number }> {
+    const { page, limit, order, search, include, transaction } = data;
+    const offset = (page - 1) * limit;
+
+    const where: {
+      shortName?: string;
+      fullName?: string;
+    } = {};
+
+    if (search) {
+      where[Op.or] = [
+        { shortName: { [Op.iLike]: `%${search}%` } },
+        { fullName: { [Op.iLike]: `%${search}%` } },
+      ];
+    }
+
+    return this.departmentModel.findAndCountAll({
+      where: where ? where : {},
+      order: order ? order : [['createdAt', 'DESC']],
+      distinct: true,
+      limit,
+      offset,
+      transaction,
+      include,
+    });
+  }
 }
