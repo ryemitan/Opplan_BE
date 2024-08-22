@@ -611,7 +611,7 @@ export class OperationPlanService {
 
     const opPlanEntityIds = await this.getUserOPPermissions(
       user,
-      EPermissionAction.UPDATE,
+      EPermissionAction.VIEW,
     );
 
     if (
