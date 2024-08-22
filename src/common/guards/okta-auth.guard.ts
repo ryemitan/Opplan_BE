@@ -1,5 +1,6 @@
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { UserRole } from '@common/database/models/user-role.model';
+import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
 import { TExtendedRequest } from '@common/types/extended-request.type';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { UserRepository } from '@modules/user/user.repository';
@@ -49,7 +50,9 @@ export class OktaAuthGuard implements CanActivate {
     });
 
     if (!user) {
-      throw new UnauthorizedException();
+      throw new UnauthorizedException(
+        USER_ERROR_VOCABULARY.USER_DOES_NOT_EXIST_IN_SYSTEM_OR_INACTIVE,
+      );
     }
 
     request.user = user.toJSON();
