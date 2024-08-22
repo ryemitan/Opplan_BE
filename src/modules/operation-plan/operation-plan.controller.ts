@@ -45,7 +45,7 @@ export class OperationPlanController {
     @GetUser() user: User,
     @Body() createOperationPlanDto: CreateOperationPlanDto,
   ) {
-    return this.operationPlanService.create(createOperationPlanDto, user.id);
+    return this.operationPlanService.create(createOperationPlanDto, user);
   }
 
   @Get(':id')

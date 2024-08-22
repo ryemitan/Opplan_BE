@@ -513,9 +513,36 @@ export class OperationPlanService {
     };
   }
 
-  async create(data: CreateOperationPlanDto, createdByUser: number) {
-    const { entityType, entityId } = data;
+  async checkOPermissions(
+    user: User,
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+    action: EPermissionAction,
+  ) {
+    const opPlanEntityIds = await this.getUserOPPermissions(user, action);
 
+    switch (entityType) {
+      case EOperationPlanEntityType.DIVISION:
+        if (!opPlanEntityIds.divisionIds.includes(entityId)) {
+          throw new BadRequestException(
+            OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ACCESS_DENIED,
+          );
+        }
+        break;
+      case EOperationPlanEntityType.DEPARTMENT:
+        if (!opPlanEntityIds.departmentIds.includes(entityId)) {
+          throw new BadRequestException(
+            OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ACCESS_DENIED,
+          );
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  async create(data: CreateOperationPlanDto, user: User) {
+    const { entityType, entityId } = data;
     const opPlanEntity = await this.getOpPlanEntity(entityType, entityId);
 
     if (opPlanEntity.hasAnOpPlan) {
@@ -523,6 +550,13 @@ export class OperationPlanService {
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ALREADY_EXISTS,
       );
     }
+
+    await this.checkOPermissions(
+      user,
+      entityId,
+      entityType,
+      EPermissionAction.CREATE,
+    );
 
     const currentYear = new Date().getFullYear();
     const nextYear = currentYear + 1;
@@ -538,7 +572,7 @@ export class OperationPlanService {
       entityId,
       year: nextYear,
       status: EOperationPlanStatus.DRAFT,
-      createdByUser,
+      createdByUser: user.id,
       ...opPlanPreFieldData,
     });
 
@@ -699,8 +733,14 @@ export class OperationPlanService {
   async updateOpPlan(id: string, data: ManipulateOperationPlanDto, user: User) {
     const { entityType, entityId } = data;
     await this.getOpPlanEntity(entityType, entityId);
-
     await this.findOne(id, user);
+
+    await this.checkOPermissions(
+      user,
+      entityId,
+      entityType,
+      EPermissionAction.UPDATE,
+    );
 
     const { updatedOpPlan, newImageUrls } =
       await this.fileService.processObjectAndUploadImages(
