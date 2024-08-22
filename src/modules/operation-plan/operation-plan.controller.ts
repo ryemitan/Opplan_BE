@@ -27,6 +27,8 @@ import { User } from '@common/database/models/user.model';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
 import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
+import { CheckPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -35,6 +37,7 @@ export class OperationPlanController {
 
   @Post()
   @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.CREATE_OP_PLAN, 'OP')
   @ApiBearerAuth()
   @ApiResponse(createOperationPlanResponse)
   @ApiResponse(departmentNotFoundResponse)
@@ -42,26 +45,32 @@ export class OperationPlanController {
     @GetUser() user: User,
     @Body() createOperationPlanDto: CreateOperationPlanDto,
   ) {
-    return this.operationPlanService.create(createOperationPlanDto, user.id);
+    return this.operationPlanService.create(createOperationPlanDto, user);
   }
 
   @Get(':id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.VIEW_OP_PLAN, 'OP')
   @ApiResponse(getOperationPlanResponse)
   @ApiResponse(operationPLanNotFoundResponse)
-  findById(@Param() idDto: IdDtoMongo) {
-    return this.operationPlanService.findOne(idDto.id);
+  findById(@GetUser() user: User, @Param() idDto: IdDtoMongo) {
+    return this.operationPlanService.findOne(idDto.id, user);
   }
 
   @Get('/')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.VIEW_OP_PLAN, 'OP')
   @ApiResponse(getOpPlanListResponse)
   findAll(
+    @GetUser() user: User,
     @Query() operationalPlanListDto: GetOperationPlanListDto,
   ): Promise<{ rows: Department[]; count: number }> {
-    return this.operationPlanService.findAll(operationalPlanListDto);
+    return this.operationPlanService.findAll(operationalPlanListDto, user);
   }
 
   @Put(':id')
   @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
   @ApiBearerAuth()
   @ApiResponse(updateOperationPlanResponse)
   @ApiResponse(departmentNotFoundResponse)
@@ -77,7 +86,7 @@ export class OperationPlanController {
     return this.operationPlanService.updateOpPlan(
       idDto.id,
       updateOperationPlanDto,
-      user.id,
+      user,
     );
   }
 

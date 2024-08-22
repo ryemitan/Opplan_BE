@@ -34,4 +34,34 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       where: { id: { [Op.in]: ids } },
     });
   }
+
+  async updateHasAnOpPlanColumn(
+    id: number,
+    hasAnOpPlan = true,
+    transaction?: Transaction,
+  ) {
+    await this.departmentModel.update(
+      {
+        hasAnOpPlan,
+      },
+      {
+        where: {
+          id,
+        },
+        transaction,
+      },
+    );
+  }
+
+  async getHasAnOpPlanColumn(id: number): Promise<{
+    hasAnOpPlan: boolean;
+    divisionId: number;
+  }> {
+    return this.departmentModel.findOne({
+      where: {
+        id,
+      },
+      attributes: ['hasAnOpPlan', 'divisionId'],
+    });
+  }
 }
