@@ -102,9 +102,6 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     entityType: EOperationPlanEntityType,
     statuses: EOperationPlanStatus[],
   ) {
-    console.log('statuses.length', statuses.length);
-    console.log('entityType', entityType);
-    console.log('statuses', statuses);
     return this.operationPlanModel
       .find(
         {
