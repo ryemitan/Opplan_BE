@@ -17,6 +17,7 @@ import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/e
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
 import { ReviewFeedbackService } from '@modules/review-feedback/review-feedback.service';
 import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { UserRepository } from '@modules/user/user.repository';
 import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
 import { Op, Transaction } from 'sequelize';
@@ -47,6 +48,7 @@ export class OperationalPlanReviewService {
       null,
       {
         entityType: document.entityType,
+        documentId: documentId,
         entityId: document.entityId,
         isClosed: false,
         status: {
@@ -585,6 +587,17 @@ export class OperationalPlanReviewService {
         });
       }
 
+      const departmentsIds = (
+        await this.departmentRepository.findAll(
+          null,
+          {
+            divisionId: review.entityId,
+            hasAnOpPlan: false,
+          },
+          [],
+        )
+      ).map((department) => department.id);
+
       const divisionUsers = await this.userRepository.findAll(null, {}, [
         {
           model: UserRole,
@@ -598,11 +611,32 @@ export class OperationalPlanReviewService {
           ],
         },
       ]);
-      const emails = divisionUsers
-        .map((user) => user.email)
-        .filter((email) => email !== sessionUser.email);
+      const departmentUsers = await this.userRepository.findAll(null, {}, [
+        {
+          model: UserRole,
+          required: true,
+          include: [
+            {
+              model: RoleAssignment,
+              required: true,
+              where: {
+                entityId: {
+                  [Op.in]: departmentsIds,
+                },
+                entityType: EUserAssignment.DEPARTMENT,
+              },
+            },
+          ],
+        },
+      ]);
+      const emails = [];
+      divisionUsers.forEach((user) => emails.push(user.email));
+      departmentUsers.forEach((user) => emails.push(user.email));
+      const uniqueEmails = emails.filter(
+        (email) => email !== sessionUser.email,
+      );
 
-      return this.emailService.sendEmail(emails, {
+      return this.emailService.sendEmail(uniqueEmails, {
         type: EmailTemplateType.OP_IS_REJECTED,
         data: {
           operationPlanName: document.title,
