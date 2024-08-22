@@ -799,7 +799,7 @@ export class OperationPlanService {
     );
 
     opPlanPermissions.Division[EPermissionAction.CREATE].push(
-      ...opPlanEntityIds.departmentIds,
+      ...opPlanEntityIds.divisionIds,
     );
 
     return opPlanPermissions;
