@@ -74,7 +74,7 @@ export const defineAbility = (user: User) => {
         el.role === ERole.PLATFORM_ADMINISTRATOR,
     )
   ) {
-    can(EPermissionAction.UPDATE, 'OP');
+    can(EPermissionAction.UPDATE_OP_PLAN, 'OP');
   }
 
   if (
@@ -88,7 +88,7 @@ export const defineAbility = (user: User) => {
         el.role === ERole.PLATFORM_ADMINISTRATOR,
     )
   ) {
-    can(EPermissionAction.CREATE, 'OP');
+    can(EPermissionAction.CREATE_OP_PLAN, 'OP');
   }
 
   // Operational plan review
