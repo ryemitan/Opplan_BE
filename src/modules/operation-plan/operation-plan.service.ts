@@ -612,6 +612,7 @@ export class OperationPlanService {
 
     return {
       ...result,
+      lexicalDocument,
       id: result._id,
     };
   }
