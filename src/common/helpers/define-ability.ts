@@ -61,6 +61,7 @@ export const defineAbility = (user: User) => {
     )
   ) {
     can(EPermissionAction.VIEW_OP_PLAN, 'OP');
+    can(EPermissionAction.GENERATE_OP_PLAN_PDF, 'OP');
   }
 
   if (

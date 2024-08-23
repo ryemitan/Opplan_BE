@@ -40,6 +40,7 @@ import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { UserRole } from '@common/database/models/user-role.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { cloneDeep } from 'lodash';
+import puppeteer from 'puppeteer';
 
 @Injectable()
 export class OperationPlanService {
@@ -843,6 +844,32 @@ export class OperationPlanService {
     );
 
     return opPlanPermissions;
+  }
+
+  async generatePDF(htmlString: string) {
+    const browser = await puppeteer.launch();
+    const page = await browser.newPage();
+
+    await page.setContent(htmlString);
+
+    const pdfBuffer = await page.pdf({
+      format: 'A4',
+      printBackground: true,
+      displayHeaderFooter: true,
+      headerTemplate: '<span></span>',
+      footerTemplate: `
+        <div style="font-size: 10px; width: 100%; text-align: center; margin-top: 10px;">
+          Page <span class="pageNumber"></span> of <span class="totalPages"></span>
+        </div>
+      `,
+      margin: {
+        top: '40px',
+        bottom: '40px',
+      },
+    });
+
+    await browser.close();
+    return pdfBuffer;
   }
 
   private parseTable(table: Table) {
