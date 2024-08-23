@@ -33,7 +33,7 @@ export class DepartmentService {
   async create(createClusterReq: IManipulateDepartmentRequest): Promise<void> {
     const {
       clusterId,
-      hasAnOpPlan,
+      canHasAnOpPlan,
       personalAssistant,
       shortName,
       fullName,
@@ -61,7 +61,7 @@ export class DepartmentService {
           fullName,
           clusterId,
           divisionId,
-          hasAnOpPlan,
+          canHasAnOpPlan,
         },
         transaction,
       );

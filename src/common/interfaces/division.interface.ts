@@ -8,7 +8,8 @@ export interface IDivisionWithoutJoins {
   fullName?: string;
   clusterId?: number;
   managingDirectorId?: number;
-  hasAnOpPlan?: boolean;
+  hasAnOpPlan: boolean;
+  canHasAnOpPlan: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -30,7 +31,7 @@ export interface IManipulateDivisionRequest {
   clusterId?: number;
   managingDirectorId?: number;
   personalAssistant?: number[];
-  hasAnOpPlan?: boolean;
+  canHasAnOpPlan?: boolean;
   officeManager?: number[];
 }
 

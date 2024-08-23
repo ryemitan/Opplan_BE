@@ -33,18 +33,20 @@ export const departmentMapper = (
     roleAssignments.forEach((roleAssignment: RoleAssignment) => {
       const { user } = roleAssignment.userRole;
 
-      switch (roleAssignment.userRole.role) {
-        case ERole.PERSONAL_ASSISTANT:
-          personalAssistant.push(user);
-          break;
-        case ERole.OFFICE_MANAGER:
-          officeManager.push(user);
-          break;
-        case ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT:
-          Object.assign(headOfDepartmentOrManagementUnit, user);
-          break;
-        default:
-          break;
+      if (user) {
+        switch (roleAssignment.userRole.role) {
+          case ERole.PERSONAL_ASSISTANT:
+            personalAssistant.push(user);
+            break;
+          case ERole.OFFICE_MANAGER:
+            officeManager.push(user);
+            break;
+          case ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT:
+            Object.assign(headOfDepartmentOrManagementUnit, user);
+            break;
+          default:
+            break;
+        }
       }
     });
 

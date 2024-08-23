@@ -11,7 +11,8 @@ export interface IDepartmentBaseResponseWithoutJoins {
   clusterId?: number;
   divisionId?: number;
   headOfDepartmentOrManagementUnitId?: number;
-  hasAnOpPlan?: boolean;
+  hasAnOpPlan: boolean;
+  canHasAnOpPlan: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

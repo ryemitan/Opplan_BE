@@ -29,18 +29,20 @@ export const divisionMapper = (divisions: Division[]): TDivisionResponse[] => {
     roleAssignments.forEach((roleAssignment: RoleAssignment) => {
       const { user } = roleAssignment.userRole;
 
-      switch (roleAssignment.userRole.role) {
-        case ERole.PERSONAL_ASSISTANT:
-          personalAssistant.push(user);
-          break;
-        case ERole.OFFICE_MANAGER:
-          officeManager.push(user);
-          break;
-        case ERole.MANAGING_DIRECTOR:
-          Object.assign(managingDirector, user);
-          break;
-        default:
-          break;
+      if (user) {
+        switch (roleAssignment.userRole.role) {
+          case ERole.PERSONAL_ASSISTANT:
+            personalAssistant.push(user);
+            break;
+          case ERole.OFFICE_MANAGER:
+            officeManager.push(user);
+            break;
+          case ERole.MANAGING_DIRECTOR:
+            Object.assign(managingDirector, user);
+            break;
+          default:
+            break;
+        }
       }
     });
 
