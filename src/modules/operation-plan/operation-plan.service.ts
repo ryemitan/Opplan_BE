@@ -578,6 +578,11 @@ export class OperationPlanService {
       ...opPlanPreFieldData,
     });
 
+    const lexicalDocument = this.transformOpToLexicalJSON(result);
+    await this.operationPlanRepository.update(result._id, {
+      lexicalDocument,
+    } as unknown as OperationPlan);
+
     await this.changeHasOpFlag(entityType, entityId, true);
 
     return {
@@ -763,7 +768,14 @@ export class OperationPlanService {
         } as OperationPlanImage;
       }),
     );
-    return this.operationPlanRepository.update(id, operationPlanFields);
+    const result = await this.operationPlanRepository.update(
+      id,
+      operationPlanFields,
+    );
+    const lexicalDocument = this.transformOpToLexicalJSON(result);
+    return this.operationPlanRepository.update(id, {
+      lexicalDocument,
+    } as unknown as OperationPlan);
   }
 
   async getOpPermissions(sessionUser: User) {
@@ -949,6 +961,6 @@ export class OperationPlanService {
       }
     });
 
-    return lexicalDocument;
+    return JSON.stringify(lexicalDocument);
   }
 }

@@ -36,6 +36,9 @@ export class OperationPlan extends Document {
   @Prop({ required: true })
   createdByUser: number;
 
+  @Prop({ required: false })
+  lexicalDocument?: string;
+
   createdAt?: Date;
   updatedAt?: Date;
 }
