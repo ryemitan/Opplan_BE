@@ -39,6 +39,9 @@ export class OperationPlan extends Document {
   @Prop({ required: true, default: false })
   onEdit: boolean;
 
+  @Prop({ required: false })
+  lexicalDocument?: string;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

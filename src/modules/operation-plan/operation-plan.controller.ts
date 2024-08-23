@@ -1,3 +1,4 @@
+import { generatePdfDto } from '@modules/operation-plan/dto/generate-pdf.dto';
 import {
   Body,
   Controller,
@@ -7,6 +8,7 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -32,6 +34,7 @@ import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operati
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { UpdateOnEditOpFlagDto } from '@modules/operation-plan/dto/update-on-edit-op-flag.dto';
+import { Response } from 'express';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -115,5 +118,23 @@ export class OperationPlanController {
       updateOnEditOpFlagDto.onEdit,
       user.id,
     );
+  }
+
+  @Post('pdf/generate')
+  @CheckPermission(EPermissionAction.GENERATE_OP_PLAN_PDF, 'OP')
+  async generatePDF(@Body() data: generatePdfDto, @Res() res: Response) {
+    try {
+      const pdfBuffer = await this.operationPlanService.generatePDF(
+        data.htmlString,
+      );
+      res.set({
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename=${data.filename}.pdf`,
+        'Content-Length': pdfBuffer.length,
+      });
+      res.end(pdfBuffer);
+    } catch (error) {
+      res.status(500).send('Error generating PDF');
+    }
   }
 }
