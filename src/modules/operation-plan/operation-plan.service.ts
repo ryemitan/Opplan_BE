@@ -39,6 +39,7 @@ import {
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { UserRole } from '@common/database/models/user-role.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { Cron } from '@nestjs/schedule';
 
 @Injectable()
 export class OperationPlanService {
@@ -829,5 +830,22 @@ export class OperationPlanService {
     );
 
     return opPlanPermissions;
+  }
+
+  async updateOnEditFlag(
+    id: string,
+    onEdit: boolean,
+    userId: number,
+  ): Promise<void> {
+    await this.operationPlanRepository.updateOnEditFlag(id, onEdit, userId);
+  }
+
+  // Temporary logic, will be removed after the implementation of multi-collaboration mode
+  @Cron('*/10 * * * *')
+  async handleNotActiveEditCron() {
+    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+    await this.operationPlanRepository.updateOnEditFlagWhereEditNotActive(
+      tenMinutesAgo,
+    );
   }
 }

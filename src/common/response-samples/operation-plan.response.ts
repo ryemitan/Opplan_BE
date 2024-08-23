@@ -26,6 +26,7 @@ export const operationPlanBase: IOperationPlanBaseResponse = {
   division: divisionWithoutJoins,
   createdAt: new Date(),
   updatedAt: new Date(),
+  onEdit: true,
 };
 
 export const createOperationPlanResponse: IBaseResponseSample = {
@@ -77,6 +78,11 @@ export const updateOperationPlanResponse: IBaseResponseSample = {
   schema: {
     example: operationPlanBase,
   },
+};
+
+export const updateOperationPlanOnEditFlagResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Update operation plan onEdit flag',
 };
 
 export const getOpPlanListResponse: IBaseResponseSample & {

@@ -133,4 +133,24 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .lean()
       .exec();
   }
+
+  async updateOnEditFlag(
+    id: string,
+    onEdit: boolean,
+    changedByUser: number,
+  ): Promise<void> {
+    await this.operationPlanModel
+      .findByIdAndUpdate(id, {
+        onEdit,
+        changedByUser,
+      })
+      .exec();
+  }
+
+  async updateOnEditFlagWhereEditNotActive(activityRestrictionDate: Date) {
+    await this.operationPlanModel.updateMany(
+      { onEdit: true, updatedAt: { $lt: activityRestrictionDate } },
+      { $set: { onEdit: false } },
+    );
+  }
 }

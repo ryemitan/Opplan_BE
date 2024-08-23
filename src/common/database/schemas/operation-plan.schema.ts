@@ -36,6 +36,9 @@ export class OperationPlan extends Document {
   @Prop({ required: true })
   createdByUser: number;
 
+  @Prop({ required: true, default: false })
+  onEdit: boolean;
+
   createdAt?: Date;
   updatedAt?: Date;
 }
