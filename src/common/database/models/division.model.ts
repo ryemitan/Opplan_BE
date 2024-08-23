@@ -26,6 +26,9 @@ export class Division extends Model {
   @Column({ allowNull: true })
   clusterId: number;
 
+  @Column({ allowNull: false, defaultValue: true })
+  canHasAnOpPlan: boolean;
+
   @Column({ allowNull: false, defaultValue: false })
   hasAnOpPlan: boolean;
 

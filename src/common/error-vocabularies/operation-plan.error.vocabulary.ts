@@ -17,4 +17,8 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     error_code: 67,
     message: 'Operation plan access denied',
   },
+  OPERATION_PLAN_CAN_NOT_BE_CREATED: {
+    error_code: 68,
+    message: 'Operation plan can not be created',
+  },
 } as const satisfies IErrorVocabulary;

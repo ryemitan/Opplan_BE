@@ -61,12 +61,12 @@ export class CreateDivisionDto {
 
   @ApiProperty({
     example: true,
-    description: 'Has an OP Plan ?',
+    description: 'Can has an OP Plan',
     required: false,
   })
-  @IsNotEmpty()
+  @IsOptional()
   @IsBoolean()
-  hasAnOpPlan: boolean;
+  canHasAnOpPlan: boolean;
 
   @ApiProperty({
     example: [1],
@@ -137,13 +137,13 @@ export class UpdateDivisionDto {
 
   @ApiProperty({
     example: true,
-    description: 'Has an OP Plan ?',
+    description: 'Can has an OP Plan ?',
     required: false,
   })
   @ValidateIf((_object, value) => value !== null)
   @IsOptional()
   @IsBoolean()
-  hasAnOpPlan: boolean;
+  canHasAnOpPlan: boolean;
 
   @ApiProperty({
     example: [1],

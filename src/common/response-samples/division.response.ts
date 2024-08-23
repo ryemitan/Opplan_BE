@@ -26,6 +26,7 @@ export const divisionWithoutJoins: IDivisionWithoutJoins = {
   clusterId: 1,
   managingDirectorId: 1,
   hasAnOpPlan: true,
+  canHasAnOpPlan: true,
   createdAt: new Date(),
   updatedAt: new Date(),
 };

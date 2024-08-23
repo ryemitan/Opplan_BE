@@ -39,7 +39,7 @@ export class DivisionService {
     const {
       clusterId,
       managingDirectorId,
-      hasAnOpPlan,
+      canHasAnOpPlan,
       personalAssistant,
       shortName,
       fullName,
@@ -56,7 +56,7 @@ export class DivisionService {
           clusterId,
           shortName,
           fullName,
-          hasAnOpPlan,
+          canHasAnOpPlan,
         },
         transaction,
       );
@@ -179,7 +179,7 @@ export class DivisionService {
       officeManager,
       shortName,
       fullName,
-      hasAnOpPlan,
+      canHasAnOpPlan,
       managingDirectorId,
       clusterId,
     } = changeDivisionReq;
@@ -187,7 +187,7 @@ export class DivisionService {
     const transaction = await this.sequelize.transaction();
 
     try {
-      if (shortName || fullName || hasAnOpPlan || clusterId) {
+      if (shortName || fullName || canHasAnOpPlan || clusterId) {
         if (shortName && shortName !== division.shortName) {
           await this.managementUnitService.checkIfShortNameAlreadyUsed(
             shortName,
@@ -210,7 +210,7 @@ export class DivisionService {
 
         await this.divisionRepository.update(
           removeEmptyValuesFromObject({
-            hasAnOpPlan,
+            canHasAnOpPlan,
             shortName,
             fullName,
             clusterId,
