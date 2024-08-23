@@ -42,6 +42,7 @@ export const divisionBase: IDivisionBaseResponse = {
   personalAssistant: [userBaseWithoutJoins],
   departments: [departmentBaseWithoutJoins],
   officeManager: [userBaseWithoutJoins],
+  assignmentsOnUserLevelCount: 3,
 };
 
 export const getDivisionsListResponse: IBaseResponseSample & {

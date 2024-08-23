@@ -3,25 +3,44 @@ import { IsNotEmpty, IsString } from 'class-validator';
 import { SectionDto } from '@modules/operation-plan/dto/section.dto';
 import { IsDynamicObject } from '@common/validation/dynamic-field-validator';
 import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
+import { ESectionContentType } from '@common/enums/operation-plan.enum';
 
 export class ManipulateOperationPlanDto extends CreateOperationPlanDto {
   @ApiProperty({
     example: {
       section1: {
         title: 'test title',
-        content: {
-          subsection1: 'test',
-          subsection2: 'test',
-          description1: 'test',
-          description2: 'test',
-        },
+        content: [
+          {
+            type: ESectionContentType.SUBSECTION,
+            value: 'test',
+          },
+          {
+            type: ESectionContentType.DESCRIPTION,
+            value: 'test',
+          },
+          {
+            type: ESectionContentType.SUBSECTION,
+            value: 'test',
+          },
+          {
+            type: ESectionContentType.DESCRIPTION,
+            value: 'test',
+          },
+        ],
       },
       section2: {
         title: 'test',
-        content: {
-          subsection1: 'test',
-          description1: 'test',
-        },
+        content: [
+          {
+            type: ESectionContentType.SUBSECTION,
+            value: 'test',
+          },
+          {
+            type: ESectionContentType.DESCRIPTION,
+            value: 'test',
+          },
+        ],
         table: {
           columns: [
             {

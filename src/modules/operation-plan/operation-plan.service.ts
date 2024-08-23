@@ -11,7 +11,10 @@ import { OperationPlanRepository } from '@modules/operation-plan/repositories/op
 import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
 import { DepartmentService } from '@modules/department/department.service';
 import { DivisionService } from '@modules/division/division.service';
-import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import {
+  EOperationPlanEntityType,
+  ESectionContentType,
+} from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { TDepartmentResponse } from '@common/types/department.types';
@@ -20,7 +23,6 @@ import { User } from '@common/database/models/user.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
-import { removeDuplicatesFromObjectArrays } from '@common/helpers/object.helper';
 import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
 import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
 import { UserService } from '@modules/user/user.service';
@@ -80,7 +82,7 @@ export class OperationPlanService {
               departmentIds,
               divisionIds,
               role.role,
-              EPermissionAction.VIEW,
+              action,
             );
           }
           break;
@@ -157,7 +159,7 @@ export class OperationPlanService {
 
     if (
       (action === EPermissionAction.VIEW && hasAnOpPlan) ||
-      (action === EPermissionAction.UPDATE &&
+      ([EPermissionAction.UPDATE, EPermissionAction.CREATE].includes(action) &&
         [
           ERole.DIVISION_ADMINISTRATOR,
           ERole.MANAGING_DIRECTOR,
@@ -467,18 +469,30 @@ export class OperationPlanService {
       sections: {
         section1: {
           title: sectionOneTitle,
-          content: {
-            subsection1: createSubsectionObject({
-              ...includedChildrenStyles,
-              text: `${opPlanEntity.shortName} Mission`,
-            }),
-            description1: createDescriptionObject(),
-            subsection2: createSubsectionObject({
-              ...includedChildrenStyles,
-              text: `${opPlanEntity.shortName} Structure and Governance`,
-            }),
-            description2: createDescriptionObject(),
-          },
+          content: [
+            {
+              type: ESectionContentType.SUBSECTION,
+              value: createSubsectionObject({
+                ...includedChildrenStyles,
+                text: `${opPlanEntity.shortName} Mission`,
+              }),
+            },
+            {
+              type: ESectionContentType.DESCRIPTION,
+              value: createDescriptionObject(),
+            },
+            {
+              type: ESectionContentType.SUBSECTION,
+              value: createSubsectionObject({
+                ...includedChildrenStyles,
+                text: `${opPlanEntity.shortName} Structure and Governance`,
+              }),
+            },
+            {
+              type: ESectionContentType.DESCRIPTION,
+              value: createDescriptionObject(),
+            },
+          ],
           entities: null,
         },
         section2: {
@@ -498,15 +512,26 @@ export class OperationPlanService {
           title: sectionFiveTitle,
           table: sectionFiveTable,
           entities: [],
-          content: {
-            subsection1: createSubsectionObject({
-              ...includedChildrenStyles,
-              text: 'Required Manpower',
-            }),
-            description1: createDescriptionObject(),
-          },
+          content: [
+            {
+              type: ESectionContentType.SUBSECTION,
+              value: createSubsectionObject({
+                ...includedChildrenStyles,
+                text: 'Required Manpower',
+              }),
+            },
+            {
+              type: ESectionContentType.DESCRIPTION,
+              value: createDescriptionObject(),
+            },
+          ],
         },
         section6: {
+          title: 'Budget',
+          content: [],
+          budget: '',
+        },
+        section7: {
           title: 'Risks and mitigants',
           table: sectionSixTable,
           entities: null,
@@ -792,48 +817,31 @@ export class OperationPlanService {
       },
     };
 
-    if (!sessionUser.roles.length) {
+    if (!sessionUser.roles?.length) {
       return opPlanPermissions;
     }
 
-    sessionUser.roles.forEach((userRole) => {
-      const { role, roleAssignments } = userRole;
-      switch (role) {
-        case ERole.STANDARD_USER:
-        case ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT:
-        case ERole.DEPARTMENT_ADMINISTRATOR:
-        case ERole.MANAGING_DIRECTOR:
-        case ERole.DIVISION_ADMINISTRATOR:
-        case ERole.PLATFORM_ADMINISTRATOR:
-          if (roleAssignments.length) {
-            roleAssignments.forEach((roleAssignment) => {
-              const { entityType, entityId } = roleAssignment;
-              switch (entityType) {
-                case EUserAssignment.DEPARTMENT:
-                  opPlanPermissions[EOperationPlanEntityType.DEPARTMENT][
-                    EPermissionAction.CREATE
-                  ].push(entityId);
-                  break;
+    const opPlanEntityIds = await this.getUserOPPermissions(
+      sessionUser,
+      EPermissionAction.CREATE,
+    );
 
-                case EUserAssignment.DIVISION:
-                  opPlanPermissions[EOperationPlanEntityType.DIVISION][
-                    EPermissionAction.CREATE
-                  ].push(entityId);
-                  break;
-                default:
-                  break;
-              }
-            });
-          }
-          break;
-        case ERole.EXECUTIVE:
-          break;
-        default:
-          break;
-      }
-    });
+    if (
+      !opPlanEntityIds.divisionIds.length &&
+      !opPlanEntityIds.departmentIds.length
+    ) {
+      return opPlanPermissions;
+    }
 
-    return removeDuplicatesFromObjectArrays(opPlanPermissions);
+    opPlanPermissions.Department[EPermissionAction.CREATE].push(
+      ...opPlanEntityIds.departmentIds,
+    );
+
+    opPlanPermissions.Division[EPermissionAction.CREATE].push(
+      ...opPlanEntityIds.divisionIds,
+    );
+
+    return opPlanPermissions;
   }
 
   private parseTable(table: Table) {

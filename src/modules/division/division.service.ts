@@ -9,7 +9,7 @@ import { UserService } from '@modules/user/user.service';
 import { DivisionRepository } from '@modules/division/division.repository';
 import { ClusterService } from '@modules/cluster/cluster.service';
 import { GetAllDivisionsDto } from '@modules/division/dto/division.dto';
-import { Op, Transaction } from 'sequelize';
+import { Transaction } from 'sequelize';
 import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
 import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
 import { ERole } from '@modules/user-role/enums/role.enum';
@@ -96,24 +96,8 @@ export class DivisionService {
   async findAll(
     paginationDto: GetAllDivisionsDto,
   ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    const { search, page, limit } = paginationDto;
-
-    const where: {
-      shortName?: string;
-      fullName?: string;
-    } = {};
-
-    if (search) {
-      where[Op.or] = [
-        { shortName: { [Op.iLike]: `%${search}%` } },
-        { fullName: { [Op.iLike]: `%${search}%` } },
-      ];
-    }
-
-    const result = await this.divisionRepository.findAndCountAll({
-      page,
-      limit,
-      where,
+    const result = await this.divisionRepository.findAndCountAllDivisions({
+      ...paginationDto,
       include: DIVISION_RELATIONS,
       order: [['createdAt', 'DESC']],
     });
