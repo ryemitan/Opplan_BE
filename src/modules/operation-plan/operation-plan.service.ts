@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ForbiddenException,
   forwardRef,
+  HttpException,
   Inject,
   Injectable,
   NotFoundException,
@@ -878,30 +879,39 @@ export class OperationPlanService {
     );
   }
 
-  async generatePDF(htmlString: string) {
-    const browser = await puppeteer.launch();
-    const page = await browser.newPage();
+  async generatePDF(htmlString: string, filename: string) {
+    try {
+      const browser = await puppeteer.launch();
+      const page = await browser.newPage();
 
-    await page.setContent(htmlString);
+      await page.setContent(htmlString);
 
-    const pdfBuffer = await page.pdf({
-      format: 'A4',
-      printBackground: true,
-      displayHeaderFooter: true,
-      headerTemplate: '<span></span>',
-      footerTemplate: `
+      const pdfBuffer = await page.pdf({
+        format: 'A4',
+        printBackground: true,
+        displayHeaderFooter: true,
+        headerTemplate: '<span></span>',
+        footerTemplate: `
         <div style="font-size: 10px; width: 100%; text-align: center; margin-top: 10px;">
           Page <span class="pageNumber"></span> of <span class="totalPages"></span>
         </div>
       `,
-      margin: {
-        top: '40px',
-        bottom: '40px',
-      },
-    });
+        margin: {
+          top: '40px',
+          bottom: '40px',
+        },
+      });
 
-    await browser.close();
-    return pdfBuffer;
+      await browser.close();
+
+      const pdfBase64 = Buffer.from(pdfBuffer).toString('base64');
+      return this.fileService.uploadBase64PDFToS3(pdfBase64, filename);
+    } catch (error) {
+      throw new HttpException(
+        OPERATION_PLAN_ERROR_VOCABULARY.ERROR_WHILE_GENERATING_PDF,
+        500,
+      );
+    }
   }
 
   private parseTable(table: Table) {

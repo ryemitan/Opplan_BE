@@ -122,19 +122,10 @@ export class OperationPlanController {
 
   @Post('pdf/generate')
   @CheckPermission(EPermissionAction.GENERATE_OP_PLAN_PDF, 'OP')
-  async generatePDF(@Body() data: generatePdfDto, @Res() res: Response) {
-    try {
-      const pdfBuffer = await this.operationPlanService.generatePDF(
-        data.htmlString,
-      );
-      res.set({
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename=${data.filename}.pdf`,
-        'Content-Length': pdfBuffer.length,
-      });
-      res.end(pdfBuffer);
-    } catch (error) {
-      res.status(500).send('Error generating PDF');
-    }
+  async generatePDF(@Body() data: generatePdfDto) {
+    return this.operationPlanService.generatePDF(
+      data.htmlString,
+      data.filename,
+    );
   }
 }
