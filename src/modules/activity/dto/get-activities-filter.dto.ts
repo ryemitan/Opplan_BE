@@ -1,5 +1,8 @@
 import { PaginationDto } from '@common/validation/common.dto';
-import { EActivityType } from '@common/enums/activity-type.enum';
+import {
+  EActivityType,
+  EResponsibleEntityType,
+} from '@common/enums/activity-type.enum';
 import {
   ArrayNotEmpty,
   IsArray,
@@ -11,7 +14,6 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
-import { Association } from '@modules/unit/enums/association.enum';
 
 export class GetActivitiesFilterDto extends PaginationDto {
   @IsOptional()
@@ -47,11 +49,11 @@ export class GetActivitiesFilterDto extends PaginationDto {
   responsibleEntityId?: number;
 
   @ApiProperty({
-    example: Association.Division,
-    description: `Responsible entity type ${Object.values(Association).join(' ,')}`,
+    example: EResponsibleEntityType.DIVISION,
+    description: `Responsible entity type ${Object.values(EResponsibleEntityType).join(' ,')}`,
     required: false,
   })
   @IsOptional()
-  @IsEnum(Association)
-  responsibleEntityType?: Association;
+  @IsEnum(EResponsibleEntityType)
+  responsibleEntityType?: EResponsibleEntityType;
 }

@@ -13,8 +13,8 @@ import { IPaginationOutput } from '@common/interfaces/pagination-output.interfac
 import { Division } from '@common/database/models/division.model';
 import { IFullDbActivity } from '@modules/activity/interfaces/full-db-activity.interface';
 import { IUpdateActivityDbInput } from '@modules/activity/interfaces/update-activity-db-input.interface';
-import { Association } from '@modules/unit/enums/association.enum';
 import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
+import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
 
 @Injectable()
 export class ActivityRepository {
@@ -212,7 +212,7 @@ export class ActivityRepository {
 
     if (responsibleEntityType && responsibleEntityId) {
       switch (responsibleEntityType) {
-        case Association.Department:
+        case EResponsibleEntityType.DEPARTMENT:
           include.push({
             model: Department,
             as: 'responsibleDepartments',
@@ -230,7 +230,7 @@ export class ActivityRepository {
             },
           });
           break;
-        case Association.Division:
+        case EResponsibleEntityType.DIVISION:
           include.push({
             model: Division,
             as: 'responsibleDivisions',

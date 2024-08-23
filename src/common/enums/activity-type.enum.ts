@@ -3,3 +3,8 @@ export enum EActivityType {
   PROGRAMME = 'PROGRAMME',
   INITIATIVE = 'INITIATIVE',
 }
+
+export enum EResponsibleEntityType {
+  DEPARTMENT = 'Department',
+  DIVISION = 'Division',
+}
