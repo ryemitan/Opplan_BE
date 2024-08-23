@@ -1012,6 +1012,28 @@ export class OperationPlanService {
     sectionsNames.forEach((sectionName) => {
       const section = document.sections[sectionName];
 
+      if (section['title']) {
+        lexicalDocument.editorState.root.children.push({
+          children: [
+            {
+              detail: 0,
+              format: 0,
+              mode: 'normal',
+              style: '',
+              text: section['title'],
+              type: 'text',
+              version: 1,
+            },
+          ],
+          direction: 'ltr',
+          format: '',
+          indent: 0,
+          type: 'heading',
+          version: 1,
+          tag: 'h1',
+        });
+      }
+
       if (section.content) {
         const subSectionsNames = Object.keys(section.content);
         subSectionsNames
@@ -1027,6 +1049,17 @@ export class OperationPlanService {
           this.parseTable(section.table),
         );
       }
+
+      lexicalDocument.editorState.root.children.push({
+        children: [],
+        direction: 'ltr',
+        format: '',
+        indent: 0,
+        type: 'paragraph',
+        version: 1,
+        textFormat: 0,
+        textStyle: '',
+      });
     });
 
     return JSON.stringify(lexicalDocument);
