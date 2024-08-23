@@ -158,6 +158,14 @@ export class OperationPlanService {
       await this.divisionService.getHasAnOpPlanColumnValue(assignment.entityId);
 
     if (
+      action === EPermissionAction.CREATE &&
+      role === ERole.STANDARD_USER &&
+      !hasAnOpPlan
+    ) {
+      divisionIds.push(assignment.entityId);
+    }
+
+    if (
       (action === EPermissionAction.VIEW && hasAnOpPlan) ||
       ([EPermissionAction.UPDATE, EPermissionAction.CREATE].includes(action) &&
         [
