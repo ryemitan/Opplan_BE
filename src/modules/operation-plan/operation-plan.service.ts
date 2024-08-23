@@ -43,6 +43,7 @@ import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { Cron } from '@nestjs/schedule';
 import { cloneDeep } from 'lodash';
 import puppeteer from 'puppeteer';
+import { EDepartmentType } from '@common/enums/department';
 
 @Injectable()
 export class OperationPlanService {
@@ -451,11 +452,23 @@ export class OperationPlanService {
 
     switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
-        const { shortName, fullName } = opPlanEntity as TDepartmentResponse;
-        title = `${fullName} Department (${shortName}) ${opPlanYear} Operational Plan`;
+        const { shortName, fullName, type } =
+          opPlanEntity as TDepartmentResponse;
 
-        sectionOneTitle = `Overview of the ${shortName} Department`;
-        sectionTwoTitle = 'Departmental Goal';
+        title =
+          type === EDepartmentType.MANAGEMENT_UNIT
+            ? `${fullName} Unit (${shortName}) ${opPlanYear} Operational Plan`
+            : `${fullName} Department (${shortName}) ${opPlanYear} Operational Plan`;
+
+        sectionOneTitle =
+          type === EDepartmentType.MANAGEMENT_UNIT
+            ? `Overview of the ${shortName} Unit`
+            : `Overview of the ${shortName} Department`;
+
+        sectionTwoTitle =
+          type === EDepartmentType.MANAGEMENT_UNIT
+            ? 'Management Unit Goal'
+            : 'Departmental Goal';
         sectionThreeTitle = `${shortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${shortName}'s Operational Plan for ${opPlanYear}`;
         sectionFiveTitle = `Resources needed to support ${shortName}'s ${opPlanYear} Operational Plan`;
