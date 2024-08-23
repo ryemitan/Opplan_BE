@@ -586,6 +586,12 @@ export class OperationPlanService {
       );
     }
 
+    if (!opPlanEntity.canHasAnOpPlan) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_CAN_NOT_BE_CREATED,
+      );
+    }
+
     await this.checkOPermissions(
       user,
       entityId,
