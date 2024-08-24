@@ -1079,7 +1079,8 @@ export class OperationPlanService {
       id,
       operationPlanFields,
     );
-    const lexicalDocument = this.transformOpToLexicalJSON(result);
+    const inputForTransform = JSON.stringify(result);
+    const lexicalDocument = this.transformOpToLexicalJSON(inputForTransform);
     return this.operationPlanRepository.update(id, {
       lexicalDocument,
     } as unknown as OperationPlan);
@@ -1267,7 +1268,8 @@ export class OperationPlanService {
     return lexicalTable;
   }
 
-  private transformOpToLexicalJSON(document: OperationPlan) {
+  private transformOpToLexicalJSON(input: string) {
+    const document = JSON.parse(input);
     const lexicalDocument = {
       editorState: {
         root: {
