@@ -1,7 +1,6 @@
 import { IClusterWithoutJoins } from '@common/interfaces/cluster.interface';
 import { IDepartmentBaseResponseWithoutJoins } from '@common/interfaces/department.interface';
 import { IUserWithoutJoinsResponse } from '@common/interfaces/user.interface';
-import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 
 export interface IDivisionWithoutJoins {
   id: number;
@@ -9,7 +8,8 @@ export interface IDivisionWithoutJoins {
   fullName?: string;
   clusterId?: number;
   managingDirectorId?: number;
-  hasAnOpPlan?: boolean;
+  hasAnOpPlan: boolean;
+  canHasAnOpPlan: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -22,6 +22,7 @@ export interface IDivisionBaseResponse extends IDivisionWithoutJoins {
   officeManager?: IUserWithoutJoinsResponse[];
   createdAt: Date;
   updatedAt: Date;
+  assignmentsOnUserLevelCount: number;
 }
 
 export interface IManipulateDivisionRequest {
@@ -30,7 +31,7 @@ export interface IManipulateDivisionRequest {
   clusterId?: number;
   managingDirectorId?: number;
   personalAssistant?: number[];
-  hasAnOpPlan?: boolean;
+  canHasAnOpPlan?: boolean;
   officeManager?: number[];
 }
 

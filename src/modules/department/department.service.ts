@@ -2,7 +2,7 @@ import { Sequelize } from 'sequelize-typescript';
 import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { ClusterService } from '@modules/cluster/cluster.service';
-import { Op, Transaction } from 'sequelize';
+import { Transaction } from 'sequelize';
 import { DepartmentRepository } from '@modules/department/department.repository';
 import { IManipulateDepartmentRequest } from '@modules/department/interfaces/department.interface';
 import { DivisionService } from '@modules/division/division.service';
@@ -33,7 +33,7 @@ export class DepartmentService {
   async create(createClusterReq: IManipulateDepartmentRequest): Promise<void> {
     const {
       clusterId,
-      hasAnOpPlan,
+      canHasAnOpPlan,
       personalAssistant,
       shortName,
       fullName,
@@ -61,7 +61,7 @@ export class DepartmentService {
           fullName,
           clusterId,
           divisionId,
-          hasAnOpPlan,
+          canHasAnOpPlan,
         },
         transaction,
       );
@@ -103,24 +103,8 @@ export class DepartmentService {
   async findAll(
     paginationDto: GetAllDepartmentsDto,
   ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
-    const { search, page, limit } = paginationDto;
-
-    const where: {
-      shortName?: string;
-      fullName?: string;
-    } = {};
-
-    if (search) {
-      where[Op.or] = [
-        { shortName: { [Op.iLike]: `%${search}%` } },
-        { fullName: { [Op.iLike]: `%${search}%` } },
-      ];
-    }
-
-    const result = await this.departmentRepository.findAndCountAll({
-      page,
-      limit,
-      where,
+    const result = await this.departmentRepository.findAndCountAllDepartments({
+      ...paginationDto,
       include: DEPARTMENT_RELATIONS,
       order: [['createdAt', 'DESC']],
     });

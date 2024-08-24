@@ -16,12 +16,12 @@ export class RoleAssignmentRepository extends PostgresAbstractRepository<RoleAss
     super(roleAssignmentModel);
   }
 
-  async findAllRolesAssignedToEntity(
+  async findRoleAssignedToEntity(
     entityId: number,
     entityType: EUserAssignment,
     transaction?: Transaction,
   ) {
-    return this.roleAssignmentModel.findAll({
+    return this.roleAssignmentModel.findOne({
       where: {
         entityId,
         entityType,

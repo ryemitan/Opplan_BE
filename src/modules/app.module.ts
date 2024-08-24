@@ -32,6 +32,7 @@ import * as path from 'node:path';
 import { AWS_REGION } from '@common/constanst/constants';
 import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
 import { ObjectiveModule } from '@modules/objective/objective.module';
+import { ScheduleModule } from '@nestjs/schedule';
 
 @Module({
   imports: [
@@ -112,6 +113,7 @@ import { ObjectiveModule } from '@modules/objective/objective.module';
       },
       inject: [AppConfigService],
     }),
+    ScheduleModule.forRoot(),
     AppConfigModule,
     AppLoggerModule,
     UserModule,

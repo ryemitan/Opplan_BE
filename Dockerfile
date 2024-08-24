@@ -8,6 +8,8 @@ RUN npm ci
 
 RUN npm install -g @nestjs/cli
 
+RUN node node_modules/puppeteer/install.mjs
+
 RUN npm run build
 
 

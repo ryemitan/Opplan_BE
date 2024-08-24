@@ -24,6 +24,7 @@ export interface IOperationPlanBaseResponse {
   changedByUser: IOPPlanUser;
   createdByUser: IOPPlanUser;
   approvedByUser: IOPPlanUser;
+  onEdit: boolean;
 }
 
 export interface ISubsectionIncludedStyles {

@@ -7,6 +7,7 @@ export type TDepartmentResponse = Omit<Department, 'roleAssignments'> & {
   headOfDepartmentOrManagementUnit: User | null;
   personalAssistant: User[] | [];
   officeManager: User[] | [];
+  assignmentsOnUserLevelCount: number;
 };
 
 export type TChangeDepartmentRoleAssignment = {

@@ -2,6 +2,7 @@ import { ERole } from '@modules/user-role/enums/role.enum';
 import { User } from '@common/database/models/user.model';
 import { Department } from '@common/database/models/department.model';
 import { TDepartmentResponse } from '@common/types/department.types';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
 
 export const departmentMapper = (
   departments: Department[],
@@ -25,24 +26,27 @@ export const departmentMapper = (
         personalAssistant,
         officeManager,
         headOfDepartmentOrManagementUnit: null,
+        assignmentsOnUserLevelCount: 0,
       };
     }
 
-    roleAssignments.forEach((roleAssignment) => {
+    roleAssignments.forEach((roleAssignment: RoleAssignment) => {
       const { user } = roleAssignment.userRole;
 
-      switch (roleAssignment.userRole.role) {
-        case ERole.PERSONAL_ASSISTANT:
-          personalAssistant.push(user);
-          break;
-        case ERole.OFFICE_MANAGER:
-          officeManager.push(user);
-          break;
-        case ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT:
-          Object.assign(headOfDepartmentOrManagementUnit, user);
-          break;
-        default:
-          break;
+      if (user) {
+        switch (roleAssignment.userRole.role) {
+          case ERole.PERSONAL_ASSISTANT:
+            personalAssistant.push(user);
+            break;
+          case ERole.OFFICE_MANAGER:
+            officeManager.push(user);
+            break;
+          case ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT:
+            Object.assign(headOfDepartmentOrManagementUnit, user);
+            break;
+          default:
+            break;
+        }
       }
     });
 
@@ -55,6 +59,7 @@ export const departmentMapper = (
       ).length
         ? headOfDepartmentOrManagementUnit
         : null,
+      assignmentsOnUserLevelCount: roleAssignments.length,
     };
   }) as TDepartmentResponse[];
 };
