@@ -25,7 +25,7 @@ import { IJobTitleBase } from '@common/interfaces/job-title.interface';
 import { IDepartmentByShortName } from '@common/interfaces/department.interface';
 import { IDivisionByShortName } from '@common/interfaces/division.interface';
 import { IClusterByShortName } from '@common/interfaces/cluster.interface';
-import dayjs from 'dayjs';
+import * as dayjs from 'dayjs';
 import { Transaction } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { findManagementUnitByShortName } from '@common/helpers/array.helper';
@@ -461,7 +461,7 @@ export class FileService {
   async uploadBase64PDFToS3(base64Pdf: string, filename: string) {
     if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
       const buffer = Buffer.from(base64Pdf, 'base64');
-      const fileName = `${filename}-${dayjs().format('DD-MM-YYYY HH:mm:ss')}.pdf`;
+      const fileName = `${filename}-${dayjs().format('DD-MM-YYYY_HH:mm:ss')}.pdf`;
       const uploadParams = {
         Bucket: process.env.S3_BUCKET_NAME,
         Key: fileName,
