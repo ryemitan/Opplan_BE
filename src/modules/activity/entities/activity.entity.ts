@@ -17,31 +17,36 @@ export class ActivityEntity {
       fullDbActivity;
     let hasAnOpPlan = false;
 
-    for (const responsibleDepartment of responsibleDepartments) {
-      if (responsibleDepartment.hasAnOpPlan) {
-        hasAnOpPlan = true;
-      }
+    if (responsibleDepartments && responsibleDepartments.length) {
+      for (const responsibleDepartment of responsibleDepartments) {
+        if (responsibleDepartment.hasAnOpPlan) {
+          hasAnOpPlan = true;
+        }
 
-      responsibleList.push(
-        plainToInstance(ActivityResponsibleEntity, {
-          id: responsibleDepartment.id,
-          type: EActivityResponsibleType.DEPARTMENT,
-          name: responsibleDepartment.shortName,
-        } satisfies ActivityResponsibleEntity),
-      );
+        responsibleList.push(
+          plainToInstance(ActivityResponsibleEntity, {
+            id: responsibleDepartment.id,
+            type: EActivityResponsibleType.DEPARTMENT,
+            name: responsibleDepartment.shortName,
+          } satisfies ActivityResponsibleEntity),
+        );
+      }
     }
-    for (const responsibleDivision of responsibleDivisions) {
-      if (responsibleDivision.hasAnOpPlan) {
-        hasAnOpPlan = true;
-      }
 
-      responsibleList.push(
-        plainToInstance(ActivityResponsibleEntity, {
-          id: responsibleDivision.id,
-          type: EActivityResponsibleType.DIVISION,
-          name: responsibleDivision.shortName,
-        } satisfies ActivityResponsibleEntity),
-      );
+    if (responsibleDivisions && responsibleDivisions.length) {
+      for (const responsibleDivision of responsibleDivisions) {
+        if (responsibleDivision.hasAnOpPlan) {
+          hasAnOpPlan = true;
+        }
+
+        responsibleList.push(
+          plainToInstance(ActivityResponsibleEntity, {
+            id: responsibleDivision.id,
+            type: EActivityResponsibleType.DIVISION,
+            name: responsibleDivision.shortName,
+          } satisfies ActivityResponsibleEntity),
+        );
+      }
     }
 
     return plainToInstance(ActivityEntity, {

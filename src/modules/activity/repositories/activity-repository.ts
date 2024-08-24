@@ -4,7 +4,6 @@ import { Activity } from '@common/database/models/activity.model';
 import { ICreateActivityDbInput } from '@modules/activity/interfaces/create-activity-db-input.interface';
 import { Sequelize } from 'sequelize-typescript';
 import { Op, Transaction } from 'sequelize';
-import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
 import { ActivityToDivision } from '@common/database/models/activities-to-divisions.model';
 import { ActivityToDepartment } from '@common/database/models/activities-to-departments.model';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
@@ -14,6 +13,8 @@ import { IPaginationOutput } from '@common/interfaces/pagination-output.interfac
 import { Division } from '@common/database/models/division.model';
 import { IFullDbActivity } from '@modules/activity/interfaces/full-db-activity.interface';
 import { IUpdateActivityDbInput } from '@modules/activity/interfaces/update-activity-db-input.interface';
+import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
+import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
 
 @Injectable()
 export class ActivityRepository {
@@ -178,10 +179,25 @@ export class ActivityRepository {
   async getFullActivities(
     filter: GetActivitiesFilterDto,
   ): Promise<IPaginationOutput<IFullDbActivity>> {
-    const { search, type, page, limit } = filter;
-
+    const {
+      search,
+      type,
+      page,
+      limit,
+      exclude,
+      responsibleEntityType,
+      responsibleEntityId,
+    } = filter;
     const whereCondition: Record<keyof Activity, any> | Record<string, any> =
       {};
+
+    const include: object[] = [
+      {
+        model: Activity,
+        as: 'parent',
+        required: false,
+      },
+    ];
 
     if (search) {
       whereCondition.name = { [Op.iLike]: `%${search}%` };
@@ -190,15 +206,53 @@ export class ActivityRepository {
       whereCondition.type = type;
     }
 
-    return (await Activity.findAndCountAll({
-      attributes: [
-        'id',
-        'name',
-        'type',
-        'createdAt',
-        'updatedAt',
-      ] satisfies (keyof Activity)[],
-      include: [
+    if (exclude && exclude.length) {
+      whereCondition.id = { [Op.notIn]: exclude };
+    }
+
+    if (responsibleEntityType && responsibleEntityId) {
+      switch (responsibleEntityType) {
+        case EResponsibleEntityType.DEPARTMENT:
+          include.push({
+            model: Department,
+            as: 'responsibleDepartments',
+            required: true,
+            attributes: [
+              'id',
+              'shortName',
+              'hasAnOpPlan',
+            ] satisfies (keyof Department)[],
+            through: {
+              attributes: [],
+            },
+            where: {
+              id: responsibleEntityId,
+            },
+          });
+          break;
+        case EResponsibleEntityType.DIVISION:
+          include.push({
+            model: Division,
+            as: 'responsibleDivisions',
+            required: true,
+            attributes: [
+              'id',
+              'shortName',
+              'hasAnOpPlan',
+            ] satisfies (keyof Division)[],
+            through: {
+              attributes: [],
+            },
+            where: {
+              id: responsibleEntityId,
+            },
+          });
+          break;
+        default:
+          break;
+      }
+    } else {
+      include.push(
         {
           model: Department,
           as: 'responsibleDepartments',
@@ -225,12 +279,18 @@ export class ActivityRepository {
             attributes: [],
           },
         },
-        {
-          model: Activity,
-          as: 'parent',
-          required: false,
-        },
-      ],
+      );
+    }
+
+    return (await Activity.findAndCountAll({
+      attributes: [
+        'id',
+        'name',
+        'type',
+        'createdAt',
+        'updatedAt',
+      ] satisfies (keyof Activity)[],
+      include,
       distinct: true,
       where: whereCondition,
       offset: (page - 1) * limit,
