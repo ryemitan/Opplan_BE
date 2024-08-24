@@ -506,7 +506,7 @@ export class OperationPlanService {
         const result = await this.roleGroupThreePermissions(action, role);
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
-        break;
+        // break;
       }
 
       const groupPermissions = {
