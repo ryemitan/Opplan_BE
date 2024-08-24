@@ -454,13 +454,15 @@ export class ObjectiveService {
       ...this.getAllowedDivisionIds(userRoles),
     ];
 
-    await this.getAllowedDepartmentIdsFromAllowedDivisionIds(
-      allowedDivisionIds,
-    ).then((departmentIds) =>
-      departmentIds.forEach((departmentId) =>
-        allowedDepartmentIds.add(departmentId),
-      ),
-    );
+    if (allowedDivisionIds.length) {
+      await this.getAllowedDepartmentIdsFromAllowedDivisionIds(
+        allowedDivisionIds,
+      ).then((departmentIds) =>
+        departmentIds.forEach((departmentId) =>
+          allowedDepartmentIds.add(departmentId),
+        ),
+      );
+    }
 
     return allowedDepartmentIds;
   }
