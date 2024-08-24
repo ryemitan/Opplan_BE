@@ -944,6 +944,7 @@ export class OperationPlanService {
       : null;
 
     return {
+      id: operationPlan._id,
       ...operationPlan,
       changedByUser,
       createdByUser,
