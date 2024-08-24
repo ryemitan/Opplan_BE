@@ -184,7 +184,7 @@ export class OperationPlanService {
         }
 
         if (canManipulateDep.length) {
-          divisionIds.push(...canManipulateDep);
+          departmentIds.push(...canManipulateDep);
         }
         break;
       case EPermissionAction.VIEW_OP_PLAN:
@@ -276,7 +276,7 @@ export class OperationPlanService {
         }
 
         if (canManipulateDep.length) {
-          divisionIds.push(...canManipulateDep);
+          departmentIds.push(...canManipulateDep);
         }
 
         break;
@@ -394,7 +394,7 @@ export class OperationPlanService {
         }
 
         if (canUpdateDep.length) {
-          divisionIds.push(...canUpdateDep);
+          departmentIds.push(...canUpdateDep);
         }
 
         const platformAdminReviewOP =
@@ -431,7 +431,7 @@ export class OperationPlanService {
         }
 
         if (canManipulateDep.length) {
-          divisionIds.push(...canManipulateDep);
+          departmentIds.push(...canManipulateDep);
         }
 
         break;
@@ -497,7 +497,7 @@ export class OperationPlanService {
         }
 
         if (canManipulateDep.length) {
-          divisionIds.push(...canManipulateDep);
+          departmentIds.push(...canManipulateDep);
         }
 
         break;
