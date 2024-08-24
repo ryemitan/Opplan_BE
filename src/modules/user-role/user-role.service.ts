@@ -251,19 +251,22 @@ export class UserRoleService {
     entityId: number,
     entityType: EUserAssignment,
     transaction?: Transaction,
-  ) {
+    throwError = true,
+  ): Promise<boolean> {
     const assignedRoles =
-      await this.roleAssigmentRepository.findAllRolesAssignedToEntity(
+      await this.roleAssigmentRepository.findRoleAssignedToEntity(
         entityId,
         entityType,
         transaction,
       );
 
-    if (assignedRoles.length) {
+    if (assignedRoles && throwError) {
       throw new BadRequestException(
         COMMON_ERROR_VOCABULARY.ENTITY_WITH_ASSIGNED_USERS_CAN_NOT_BE_DELETED,
       );
     }
+
+    return !!assignedRoles;
   }
 
   async removeUserRolesByUserId(userId: number, transaction?: Transaction) {

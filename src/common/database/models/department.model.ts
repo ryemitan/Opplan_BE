@@ -41,6 +41,9 @@ export class Department extends Model {
   division: Division;
 
   @Column({ allowNull: false, defaultValue: true })
+  canHasAnOpPlan: boolean;
+
+  @Column({ allowNull: false, defaultValue: false })
   hasAnOpPlan: boolean;
 
   @HasMany(() => OperationalPlanReview, {

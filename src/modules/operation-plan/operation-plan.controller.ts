@@ -1,8 +1,10 @@
+import { generatePdfDto } from '@modules/operation-plan/dto/generate-pdf.dto';
 import {
   Body,
   Controller,
   Get,
   Param,
+  Patch,
   Post,
   Put,
   Query,
@@ -19,6 +21,7 @@ import {
   getOpPlanListResponse,
   getOpPlanSettingResponse,
   operationPLanNotFoundResponse,
+  updateOperationPlanOnEditFlagResponse,
   updateOperationPlanResponse,
 } from '@common/response-samples/operation-plan.response';
 import { Department } from '@common/database/models/department.model';
@@ -29,6 +32,7 @@ import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-opera
 import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { UpdateOnEditOpFlagDto } from '@modules/operation-plan/dto/update-on-edit-op-flag.dto';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -95,5 +99,31 @@ export class OperationPlanController {
   @ApiResponse(getOpPlanSettingResponse)
   getOperationPermissions(@GetUser() user: User) {
     return this.operationPlanService.getOpPermissions(user);
+  }
+
+  @Patch(':id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @ApiBearerAuth()
+  @ApiResponse(updateOperationPlanOnEditFlagResponse)
+  async updateOnEditFlag(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
+    @Body() updateOnEditOpFlagDto: UpdateOnEditOpFlagDto,
+  ): Promise<void> {
+    return this.operationPlanService.updateOnEditFlag(
+      idDto.id,
+      updateOnEditOpFlagDto.onEdit,
+      user.id,
+    );
+  }
+
+  @Post('pdf/generate')
+  @CheckPermission(EPermissionAction.GENERATE_OP_PLAN_PDF, 'OP')
+  async generatePDF(@Body() data: generatePdfDto) {
+    return this.operationPlanService.generatePDF(
+      data.htmlString,
+      data.filename,
+    );
   }
 }

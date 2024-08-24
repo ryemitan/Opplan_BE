@@ -11,7 +11,8 @@ export interface IDepartmentBaseResponseWithoutJoins {
   clusterId?: number;
   divisionId?: number;
   headOfDepartmentOrManagementUnitId?: number;
-  hasAnOpPlan?: boolean;
+  hasAnOpPlan: boolean;
+  canHasAnOpPlan: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -23,6 +24,7 @@ export interface IDepartmentBaseResponse
   division: IDivisionWithoutJoins;
   personalAssistant?: IUserWithoutJoinsResponse[];
   officeManager?: IUserWithoutJoinsResponse[];
+  assignmentsOnUserLevelCount: number;
 }
 
 export interface IChangeDepartmentRoleAssignment {

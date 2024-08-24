@@ -1,7 +1,10 @@
 import { IsEnum, IsInt, IsOptional, Matches, Min } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Association } from '@modules/unit/enums/association.enum';
-import { ALPHANUMERIC_WITH_SPECIAL_REGEX } from '@common/validation/constants';
+import {
+  ALPHANUMERIC_WITH_SPECIAL_AND_SPACE_REGEX,
+  ALPHANUMERIC_WITH_SPECIAL_REGEX,
+} from '@common/validation/constants';
 
 export class CreateUnitDto {
   @Matches(ALPHANUMERIC_WITH_SPECIAL_REGEX, {
@@ -9,7 +12,7 @@ export class CreateUnitDto {
   })
   readonly shortName: string;
 
-  @Matches(ALPHANUMERIC_WITH_SPECIAL_REGEX, {
+  @Matches(ALPHANUMERIC_WITH_SPECIAL_AND_SPACE_REGEX, {
     message: 'Full name must be alphanumeric',
   })
   readonly fullName: string;

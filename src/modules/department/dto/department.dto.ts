@@ -80,12 +80,12 @@ export class CreateDepartmentDto {
 
   @ApiProperty({
     example: true,
-    description: 'Has an OP Plan ?',
+    description: 'Can has an OP Plan',
     required: false,
   })
   @IsOptional()
   @IsBoolean()
-  hasAnOpPlan: boolean;
+  canHasAnOpPlan: boolean;
 
   @ApiProperty({
     example: [1],
@@ -176,13 +176,13 @@ export class UpdateDepartmentDto {
 
   @ApiProperty({
     example: true,
-    description: 'Has an OP Plan ?',
+    description: 'Can has an OP Plan',
     required: false,
   })
   @ValidateIf((_object, value) => value !== null)
   @IsOptional()
   @IsBoolean()
-  hasAnOpPlan: boolean;
+  canHasAnOpPlan: boolean;
 
   @ApiProperty({
     example: [1],

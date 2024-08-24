@@ -29,6 +29,7 @@ export const departmentBaseWithoutJoins: IDepartmentBaseResponseWithoutJoins = {
   divisionId: 1,
   headOfDepartmentOrManagementUnitId: 1,
   hasAnOpPlan: true,
+  canHasAnOpPlan: true,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -40,6 +41,7 @@ export const departmentBase: IDepartmentBaseResponse = {
   cluster: clusterWithoutJoins,
   division: divisionWithoutJoins,
   officeManager: [userBaseWithoutJoins],
+  assignmentsOnUserLevelCount: 1,
 };
 
 export const getDepartmentListResponse: IBaseResponseSample & {

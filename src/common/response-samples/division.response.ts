@@ -26,6 +26,7 @@ export const divisionWithoutJoins: IDivisionWithoutJoins = {
   clusterId: 1,
   managingDirectorId: 1,
   hasAnOpPlan: true,
+  canHasAnOpPlan: true,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -42,6 +43,7 @@ export const divisionBase: IDivisionBaseResponse = {
   personalAssistant: [userBaseWithoutJoins],
   departments: [departmentBaseWithoutJoins],
   officeManager: [userBaseWithoutJoins],
+  assignmentsOnUserLevelCount: 3,
 };
 
 export const getDivisionsListResponse: IBaseResponseSample & {
