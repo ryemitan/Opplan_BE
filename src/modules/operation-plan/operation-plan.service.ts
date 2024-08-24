@@ -3,7 +3,6 @@ import {
   BadRequestException,
   ForbiddenException,
   forwardRef,
-  HttpException,
   Inject,
   Injectable,
   NotFoundException,
@@ -1282,13 +1281,49 @@ export class OperationPlanService {
       },
       version: 1,
     };
+    const divExample = {
+      children: [],
+      direction: 'ltr',
+      format: '',
+      indent: 0,
+      type: 'heading',
+      version: 1,
+      className: 'some',
+      tag: 'div',
+    };
+    const mainDiv = cloneDeep(divExample);
+
+    const titleDiv = cloneDeep(divExample);
+    titleDiv.children.push({
+      children: [
+        {
+          detail: 0,
+          format: 0,
+          mode: 'normal',
+          style: '',
+          text: document.title,
+          type: 'text',
+          version: 1,
+        },
+      ],
+      direction: 'ltr',
+      format: '',
+      indent: 0,
+      type: 'paragraph',
+      version: 1,
+      textFormat: 0,
+      textStyle: '',
+    });
+    mainDiv.children.push(titleDiv);
+
     const sectionsNames = Object.keys(document.sections);
 
     sectionsNames.forEach((sectionName) => {
+      const sectionDiv = cloneDeep(divExample);
       const section = document.sections[sectionName];
 
       if (section['title']) {
-        lexicalDocument.editorState.root.children.push({
+        sectionDiv.children.push({
           children: [
             {
               detail: 0,
@@ -1317,16 +1352,14 @@ export class OperationPlanService {
               .children;
           })
           .flat()
-          .forEach((el) => lexicalDocument.editorState.root.children.push(el));
+          .forEach((el) => sectionDiv.children.push(el));
       }
 
       if (section.table) {
-        lexicalDocument.editorState.root.children.push(
-          this.parseTable(section.table),
-        );
+        sectionDiv.children.push(this.parseTable(section.table));
       }
 
-      lexicalDocument.editorState.root.children.push({
+      sectionDiv.children.push({
         children: [],
         direction: 'ltr',
         format: '',
@@ -1336,7 +1369,11 @@ export class OperationPlanService {
         textFormat: 0,
         textStyle: '',
       });
+
+      mainDiv.children.push(sectionDiv);
     });
+
+    lexicalDocument.editorState.root.children.push(mainDiv);
 
     return JSON.stringify(lexicalDocument);
   }
