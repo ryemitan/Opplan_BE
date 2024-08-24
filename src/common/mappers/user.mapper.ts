@@ -36,7 +36,7 @@ export const mapUserUploadCSVFields = (
     const assignmentShortName: string = users[i]['Short Name'];
     const assignment: EUserAssignment =
       EUserAssignment[users[i].Assignment.toUpperCase()];
-    const role: EUserRoleCsv | ERole.STANDARD_USER = users[i].Role.length
+    const role: EUserRoleCsv | ERole.STANDARD_USER = users[i].Role?.length
       ? users[i].Role
       : ERole.STANDARD_USER;
     const mappedRole = mapUserRoleFromCSV(role);
