@@ -29,3 +29,9 @@ export enum ESectionContentType {
   SUBSECTION = 'subsection',
   DESCRIPTION = 'description',
 }
+
+export enum EOpPlanObjectivesType {
+  STRATEGIC_OBJECTIVE = 'strategical_objective',
+  DIVISIONAL_OBJECTIVE = 'divisional_objective',
+  DEPARTMENTAL_OBJECTIVE = 'departmental_objective',
+}
