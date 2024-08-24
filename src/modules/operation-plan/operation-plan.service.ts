@@ -1147,8 +1147,7 @@ export class OperationPlanService {
   async generatePDF(htmlString: string, filename: string) {
     try {
       const browser = await puppeteer.launch({
-        executablePath:
-          '/root/.cache/puppeteer/chrome/linux-127.0.6533.119/chrome-linux64/chrome',
+        executablePath: '/root/.cache/puppeteer/chrome',
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
       });
       const page = await browser.newPage();
@@ -1314,7 +1313,8 @@ export class OperationPlanService {
         const subSectionsNames = Object.keys(section.content);
         subSectionsNames
           .map((subSectionName) => {
-            return JSON.parse(section.content[subSectionName]).root.children;
+            return JSON.parse(section.content[subSectionName].value).root
+              .children;
           })
           .flat()
           .forEach((el) => lexicalDocument.editorState.root.children.push(el));
