@@ -907,10 +907,7 @@ export class OperationPlanService {
       const pdfBase64 = Buffer.from(pdfBuffer).toString('base64');
       return this.fileService.uploadBase64PDFToS3(pdfBase64, filename);
     } catch (error) {
-      throw new HttpException(
-        OPERATION_PLAN_ERROR_VOCABULARY.ERROR_WHILE_GENERATING_PDF,
-        500,
-      );
+      throw new HttpException(error?.response, error?.status || 500);
     }
   }
 
