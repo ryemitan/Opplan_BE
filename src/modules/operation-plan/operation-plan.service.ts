@@ -1087,17 +1087,21 @@ export class OperationPlanService {
     } as unknown as OperationPlan);
   }
 
-  async getOpPermissions(sessionUser: User) {
+  async getOpPermissions(sessionUser: User, action: EPermissionAction) {
     const opPlanPermissions: {
       [key in EOperationPlanEntityType]: {
         [key in EPermissionAction]?: number[];
       };
     } = {
       [EOperationPlanEntityType.DEPARTMENT]: {
-        [EPermissionAction.CREATE]: [],
+        [EPermissionAction.CREATE_OP_PLAN]: [],
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [],
       },
       [EOperationPlanEntityType.DIVISION]: {
-        [EPermissionAction.CREATE]: [],
+        [EPermissionAction.CREATE_OP_PLAN]: [],
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [],
       },
     };
 
@@ -1107,7 +1111,7 @@ export class OperationPlanService {
 
     const opPlanEntityIds = await this.getUserOPPermissions(
       sessionUser,
-      EPermissionAction.CREATE_OP_PLAN,
+      action,
     );
 
     if (
@@ -1117,13 +1121,9 @@ export class OperationPlanService {
       return opPlanPermissions;
     }
 
-    opPlanPermissions.Department[EPermissionAction.CREATE].push(
-      ...opPlanEntityIds.departmentIds,
-    );
+    opPlanPermissions.Department[action].push(...opPlanEntityIds.departmentIds);
 
-    opPlanPermissions.Division[EPermissionAction.CREATE].push(
-      ...opPlanEntityIds.divisionIds,
-    );
+    opPlanPermissions.Division[action].push(...opPlanEntityIds.divisionIds);
 
     return opPlanPermissions;
   }
