@@ -5,6 +5,8 @@ import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/oper
 import { IOperationPlanBaseResponse } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { EUserAssignmentForCSVUpload } from '@modules/user/enums/user-assignment.enum';
 
 export const OPPlanUser = {
   id: 3,
@@ -108,11 +110,15 @@ export const getOpPlanSettingResponse = {
   description: 'Get operation plan permissions',
   schema: {
     example: {
-      Department: {
-        CREATE: [1],
+      [EUserAssignmentForCSVUpload.DEPARTMENT]: {
+        [EPermissionAction.CREATE_OP_PLAN]: [],
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [9],
       },
-      Division: {
-        CREATE: [2],
+      [EUserAssignmentForCSVUpload.DIVISION]: {
+        [EPermissionAction.CREATE_OP_PLAN]: [],
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [8, 7],
       },
     },
   },
