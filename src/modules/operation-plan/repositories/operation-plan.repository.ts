@@ -83,7 +83,12 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         .sort(sort)
         .lean()
         .exec(),
-      this.operationPlanModel.countDocuments(filterObj).exec(),
+      this.operationPlanModel
+        .countDocuments({
+          ...filterObj,
+          $or: queryConditions,
+        })
+        .exec(),
     ]);
 
     return { rows, count };
