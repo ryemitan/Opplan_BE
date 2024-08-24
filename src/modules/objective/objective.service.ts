@@ -140,7 +140,28 @@ export class ObjectiveService {
       throw new NotFoundException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND.message);
     }
 
-    return foundObjective;
+    let hasAnOpPlan = false;
+
+    if (foundObjective.departments) {
+      foundObjective.departments.forEach((department) => {
+        if (department.hasAnOpPlan) {
+          hasAnOpPlan = true;
+        }
+      });
+    }
+
+    if (foundObjective.divisions && !hasAnOpPlan) {
+      foundObjective.divisions.forEach((division) => {
+        if (division.hasAnOpPlan) {
+          hasAnOpPlan = true;
+        }
+      });
+    }
+
+    return {
+      ...foundObjective,
+      hasAnOpPlan,
+    };
   }
 
   async updateTier1(
