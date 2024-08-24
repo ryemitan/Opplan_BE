@@ -59,7 +59,7 @@ export const validateCsvData = async <T extends object>(
   }
 
   for (const [index, rowData] of parsedData.entries()) {
-    if (!rowData['Role'].length) {
+    if (rowData['Role'] || !rowData['Role']?.length) {
       delete rowData['Role'];
     }
 
