@@ -873,7 +873,7 @@ export class OperationPlanService {
 
     const opPlanEntityIds = await this.getUserOPPermissions(
       user,
-      EPermissionAction.VIEW,
+      EPermissionAction.VIEW_OP_PLAN,
     );
     switch (operationPlan.entityType) {
       case EOperationPlanEntityType.DIVISION:
