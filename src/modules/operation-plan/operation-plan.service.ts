@@ -3,7 +3,6 @@ import {
   BadRequestException,
   ForbiddenException,
   forwardRef,
-  HttpException,
   Inject,
   Injectable,
   NotFoundException,
