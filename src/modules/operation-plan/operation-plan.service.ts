@@ -72,11 +72,25 @@ export class OperationPlanService {
           if (!hasAnOpPlan) {
             departmentIds.push(assignment.entityId);
           } else {
-            divisionIds.push(divisionId);
+            const { hasAnOpPlan: divisionHasOP } =
+              await this.divisionService.getHasAnOpPlanColumnValue(
+                assignment.entityId,
+              );
+
+            if (!divisionHasOP) {
+              divisionIds.push(divisionId);
+            }
           }
           break;
         case EUserAssignment.DIVISION:
-          divisionIds.push(assignment.entityId);
+          const { hasAnOpPlan: divisionHasOP } =
+            await this.divisionService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+
+          if (!divisionHasOP) {
+            divisionIds.push(assignment.entityId);
+          }
           break;
         case EUserAssignment.CLUSTER:
           break;
