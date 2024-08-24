@@ -212,52 +212,54 @@ export class ObjectiveRepository {
   }
 
   async findOne(id: number): Promise<IDbObjective> {
-    return (await this.objectiveModel.findOne({
-      attributes: [
-        'id',
-        'name',
-        'createdAt',
-        'updatedAt',
-      ] satisfies (keyof Objective)[],
-      include: [
-        {
-          model: AssessmentLevel,
-          as: 'tier',
-          attributes: [
-            'id',
-            'title',
-            'type',
-          ] satisfies (keyof AssessmentLevel)[],
-        },
-        {
-          model: Department,
-          as: 'departments',
-          required: false,
-          attributes: [
-            'id',
-            'shortName',
-            'hasAnOpPlan',
-          ] satisfies (keyof Department)[],
-          through: {
-            attributes: [],
+    return (
+      await this.objectiveModel.findOne({
+        attributes: [
+          'id',
+          'name',
+          'createdAt',
+          'updatedAt',
+        ] satisfies (keyof Objective)[],
+        include: [
+          {
+            model: AssessmentLevel,
+            as: 'tier',
+            attributes: [
+              'id',
+              'title',
+              'type',
+            ] satisfies (keyof AssessmentLevel)[],
           },
-        },
-        {
-          model: Division,
-          as: 'divisions',
-          required: false,
-          attributes: [
-            'id',
-            'shortName',
-            'hasAnOpPlan',
-          ] satisfies (keyof Division)[],
-          through: {
-            attributes: [],
+          {
+            model: Department,
+            as: 'departments',
+            required: false,
+            attributes: [
+              'id',
+              'shortName',
+              'hasAnOpPlan',
+            ] satisfies (keyof Department)[],
+            through: {
+              attributes: [],
+            },
           },
-        },
-      ],
-      where: { id },
-    })) as IDbObjective;
+          {
+            model: Division,
+            as: 'divisions',
+            required: false,
+            attributes: [
+              'id',
+              'shortName',
+              'hasAnOpPlan',
+            ] satisfies (keyof Division)[],
+            through: {
+              attributes: [],
+            },
+          },
+        ],
+        where: { id },
+      })
+    ).toJSON() as IDbObjective;
   }
 
   async delete(id: number): Promise<void> {
