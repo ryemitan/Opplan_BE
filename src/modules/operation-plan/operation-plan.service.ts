@@ -72,11 +72,25 @@ export class OperationPlanService {
           if (!hasAnOpPlan) {
             departmentIds.push(assignment.entityId);
           } else {
-            divisionIds.push(divisionId);
+            const { hasAnOpPlan: divisionHasOP } =
+              await this.divisionService.getHasAnOpPlanColumnValue(
+                assignment.entityId,
+              );
+
+            if (!divisionHasOP) {
+              divisionIds.push(divisionId);
+            }
           }
           break;
         case EUserAssignment.DIVISION:
-          divisionIds.push(assignment.entityId);
+          const { hasAnOpPlan: divisionHasOP } =
+            await this.divisionService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+
+          if (!divisionHasOP) {
+            divisionIds.push(assignment.entityId);
+          }
           break;
         case EUserAssignment.CLUSTER:
           break;
@@ -170,7 +184,7 @@ export class OperationPlanService {
         }
 
         if (canManipulateDep.length) {
-          divisionIds.push(...canManipulateDep);
+          departmentIds.push(...canManipulateDep);
         }
         break;
       case EPermissionAction.VIEW_OP_PLAN:
@@ -262,7 +276,7 @@ export class OperationPlanService {
         }
 
         if (canManipulateDep.length) {
-          divisionIds.push(...canManipulateDep);
+          departmentIds.push(...canManipulateDep);
         }
 
         break;
@@ -380,7 +394,7 @@ export class OperationPlanService {
         }
 
         if (canUpdateDep.length) {
-          divisionIds.push(...canUpdateDep);
+          departmentIds.push(...canUpdateDep);
         }
 
         const platformAdminReviewOP =
@@ -417,7 +431,7 @@ export class OperationPlanService {
         }
 
         if (canManipulateDep.length) {
-          divisionIds.push(...canManipulateDep);
+          departmentIds.push(...canManipulateDep);
         }
 
         break;
@@ -438,6 +452,42 @@ export class OperationPlanService {
 
     switch (action) {
       case EPermissionAction.VIEW_OP_PLAN:
+        for (const assignment of role.roleAssignments) {
+          switch (assignment.entityType) {
+            case EUserAssignment.DEPARTMENT:
+              const { hasAnOpPlan, divisionId } =
+                await this.departmentService.getHasAnOpPlanColumnValue(
+                  assignment.entityId,
+                );
+
+              if (hasAnOpPlan) {
+                departmentIds.push(assignment.entityId);
+              } else {
+                const { hasAnOpPlan: divisionHasOP } =
+                  await this.divisionService.getHasAnOpPlanColumnValue(
+                    divisionId,
+                  );
+
+                if (divisionHasOP) {
+                  divisionIds.push(divisionId);
+                }
+              }
+              break;
+            case EUserAssignment.DIVISION:
+              const { hasAnOpPlan: divisionHasOP } =
+                await this.divisionService.getHasAnOpPlanColumnValue(
+                  assignment.entityId,
+                );
+
+              if (divisionHasOP) {
+                divisionIds.push(assignment.entityId);
+              }
+              break;
+            case EUserAssignment.CLUSTER:
+              break;
+          }
+        }
+        break;
       case EPermissionAction.CREATE_OP_PLAN:
         const { canManipulateDiv, canManipulateDep } =
           await this.standardUserCreateOPLogic(role);
@@ -447,7 +497,7 @@ export class OperationPlanService {
         }
 
         if (canManipulateDep.length) {
-          divisionIds.push(...canManipulateDep);
+          departmentIds.push(...canManipulateDep);
         }
 
         break;
@@ -506,7 +556,7 @@ export class OperationPlanService {
         const result = await this.roleGroupThreePermissions(action, role);
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
-        break;
+        // break;
       }
 
       const groupPermissions = {
@@ -859,7 +909,7 @@ export class OperationPlanService {
 
     const opPlanEntityIds = await this.getUserOPPermissions(
       user,
-      EPermissionAction.VIEW,
+      EPermissionAction.VIEW_OP_PLAN,
     );
     switch (operationPlan.entityType) {
       case EOperationPlanEntityType.DIVISION:
