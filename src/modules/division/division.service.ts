@@ -281,6 +281,14 @@ export class DivisionService {
   }
 
   async getHasAnOpPlanColumnValue(id: number) {
-    return this.divisionRepository.getHasAnOpPlanColumn(id);
+    const result = await this.divisionRepository.getHasAnOpPlanColumn(id);
+    if (!result) {
+      return {
+        hasAnOpPlan: false,
+        departments: [],
+      };
+    }
+
+    return result;
   }
 }
