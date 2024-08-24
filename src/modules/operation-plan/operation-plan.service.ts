@@ -452,6 +452,42 @@ export class OperationPlanService {
 
     switch (action) {
       case EPermissionAction.VIEW_OP_PLAN:
+        for (const assignment of role.roleAssignments) {
+          switch (assignment.entityType) {
+            case EUserAssignment.DEPARTMENT:
+              const { hasAnOpPlan, divisionId } =
+                await this.departmentService.getHasAnOpPlanColumnValue(
+                  assignment.entityId,
+                );
+
+              if (hasAnOpPlan) {
+                departmentIds.push(assignment.entityId);
+              } else {
+                const { hasAnOpPlan: divisionHasOP } =
+                  await this.divisionService.getHasAnOpPlanColumnValue(
+                    divisionId,
+                  );
+
+                if (divisionHasOP) {
+                  divisionIds.push(divisionId);
+                }
+              }
+              break;
+            case EUserAssignment.DIVISION:
+              const { hasAnOpPlan: divisionHasOP } =
+                await this.divisionService.getHasAnOpPlanColumnValue(
+                  assignment.entityId,
+                );
+
+              if (divisionHasOP) {
+                divisionIds.push(assignment.entityId);
+              }
+              break;
+            case EUserAssignment.CLUSTER:
+              break;
+          }
+        }
+        break;
       case EPermissionAction.CREATE_OP_PLAN:
         const { canManipulateDiv, canManipulateDep } =
           await this.standardUserCreateOPLogic(role);
