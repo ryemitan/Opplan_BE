@@ -631,6 +631,7 @@ export class OperationPlanService {
     let sectionOneTitle: string;
     let sectionTwoTitle: string;
     let sectionThreeTitle: string;
+    let sectionStrategicObjectiveTitle: string;
     const sectionThreeTable: Table = {
       columns: [
         {
@@ -650,8 +651,8 @@ export class OperationPlanService {
     };
 
     let sectionFourTitle: string;
-    let sectionFiveTitle: string;
-    const sectionFiveTable: Table = {
+    let sectionManPowerResourcesTitle: string;
+    const sectionManPowerResourcesTable: Table = {
       columns: [
         {
           header: `${opPlanEntity.shortName}`,
@@ -687,7 +688,7 @@ export class OperationPlanService {
       data: [],
     };
 
-    const sectionSixTable: Table = {
+    const sectionRisksTable: Table = {
       columns: [
         {
           header: 'Risks',
@@ -726,7 +727,11 @@ export class OperationPlanService {
             : 'Departmental Goal';
         sectionThreeTitle = `${shortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${shortName}'s Operational Plan for ${opPlanYear}`;
-        sectionFiveTitle = `Resources needed to support ${shortName}'s ${opPlanYear} Operational Plan`;
+        sectionManPowerResourcesTitle = `Manpower Resources needed to support ${shortName}'s ${opPlanYear} Operational Plan`;
+        sectionStrategicObjectiveTitle =
+          type === EDepartmentType.MANAGEMENT_UNIT
+            ? 'Alignment (Mapping) of Enterprise Strategic Objective, Management Unit Strategic Objectives and Operational Level Action Plan'
+            : 'Alignment (Mapping) of Enterprise Strategic Objective, Departmental Strategic Objectives and Operational Level Action Plan';
         break;
       case EOperationPlanEntityType.DIVISION:
         const { shortName: divisionShortName, fullName: divisionFullName } =
@@ -737,7 +742,9 @@ export class OperationPlanService {
         sectionTwoTitle = 'Division Goal';
         sectionThreeTitle = `${divisionShortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${divisionShortName}'s Operational Plan for ${opPlanYear}`;
-        sectionFiveTitle = `Resources needed to support ${divisionShortName}'s ${opPlanYear} Operational Plan`;
+        sectionManPowerResourcesTitle = `Manpower Resources needed to support ${divisionShortName}'s ${opPlanYear} Operational Plan`;
+        sectionStrategicObjectiveTitle =
+          'Alignment (Mapping) of Enterprise Strategic Objective, Divisional Strategic Objectives and Operational Level Action Plan';
         break;
       default:
         break;
@@ -788,8 +795,12 @@ export class OperationPlanService {
           entities: null,
         },
         section5: {
-          title: sectionFiveTitle,
-          table: sectionFiveTable,
+          title: sectionStrategicObjectiveTitle,
+          entities: null,
+        },
+        section6: {
+          title: sectionManPowerResourcesTitle,
+          table: sectionManPowerResourcesTable,
           entities: [],
           content: [
             {
@@ -805,14 +816,14 @@ export class OperationPlanService {
             },
           ],
         },
-        section6: {
+        section7: {
           title: 'Budget',
           content: [],
           budget: '',
         },
-        section7: {
+        section8: {
           title: 'Risks and mitigants',
-          table: sectionSixTable,
+          table: sectionRisksTable,
           entities: null,
         },
       },
@@ -1459,10 +1470,23 @@ export class OperationPlanService {
         const subSectionsNames = Object.keys(section.content);
         subSectionsNames
           .map((subSectionName) => {
+            if (Object.keys(section.content[subSectionName]).length === 0) {
+              return [
+                {
+                  children: [],
+                  direction: 'ltr',
+                  format: '',
+                  indent: 0,
+                  type: 'paragraph',
+                  version: 1,
+                  textFormat: 0,
+                  textStyle: '',
+                },
+              ];
+            }
+
             if (section.content[subSectionName].type === 'subsection') {
-              const subSection = JSON.parse(
-                section.content[subSectionName].value,
-              );
+              const subSection = section.content[subSectionName].value;
               const subSectionTitle =
                 subSection.root.children[0].children[0].text;
               subSection.root.children[0].children[0].text = `${sectionIndex + 1}.${counter}. ${subSectionTitle}`;
@@ -1472,8 +1496,7 @@ export class OperationPlanService {
               return subSection.root.children;
             }
 
-            return JSON.parse(section.content[subSectionName].value).root
-              .children;
+            return section.content[subSectionName].value.root.children;
           })
           .flat()
           .forEach((el) => sectionDiv.children.push(el));

@@ -35,6 +35,7 @@ export class Step extends EntityBaseFormValues {
       targetDate: String,
       targetCurrency: Number,
       targetPercentage: Number,
+      targetNumber: Number,
       targetText: String,
     },
     _id: false,
