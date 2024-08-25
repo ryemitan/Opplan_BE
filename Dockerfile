@@ -10,9 +10,6 @@ RUN npm install -g @nestjs/cli
 
 RUN npm run build
 
-RUN ls -l /usr/lib/ | grep libnss
-
-
 
 # Use an afrexim hardened node image as a runtime image
 FROM public.ecr.aws/afreximbank/node-20:latest AS tooler
