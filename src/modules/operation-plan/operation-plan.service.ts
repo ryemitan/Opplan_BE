@@ -1494,20 +1494,25 @@ export class OperationPlanService {
             }
 
             if (section.content[subSectionName].type === 'subsection') {
-              const subSection = section.content[subSectionName].value;
-              const jsonSubsection = JSON.parse(subSection);
-
+              const subSection =
+                typeof section.content[subSectionName].value === 'string'
+                  ? JSON.parse(section.content[subSectionName].value)
+                  : section.content[subSectionName].value;
               const subSectionTitle =
-                jsonSubsection.root.children[0].children[0].text;
-
-              jsonSubsection.root.children[0].children[0].text = `${sectionIndex + 1}.${counter}. ${subSectionTitle}`;
+                subSection.root.children[0].children[0].text;
+              subSection.root.children[0].children[0].text = `${sectionIndex + 1}.${counter}. ${subSectionTitle}`;
 
               counter += 1;
-              return jsonSubsection.root.children;
+
+              return subSection.root.children;
             }
 
-            return JSON.parse(section.content[subSectionName].value).root
-              .children;
+            if (typeof section.content[subSectionName].value === 'string') {
+              return JSON.parse(section.content[subSectionName].value).root
+                .children;
+            }
+
+            return section.content[subSectionName].value.root.children;
           })
           .flat()
           .forEach((el) => sectionDiv.children.push(el));
