@@ -1180,12 +1180,6 @@ export class OperationPlanService {
         format: 'A4',
         printBackground: true,
         displayHeaderFooter: true,
-        headerTemplate: '<span></span>',
-        footerTemplate: `
-        <div style="font-size: 10px; width: 100%; text-align: center; margin-top: 10px;">
-          Page <span class="pageNumber"></span> of <span class="totalPages"></span>
-        </div>
-      `,
         margin: {
           top: '40px',
           bottom: '40px',
