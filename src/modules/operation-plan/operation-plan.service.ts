@@ -801,7 +801,7 @@ export class OperationPlanService {
         section5: {
           title: sectionStrategicObjectiveTitle,
           entities: null,
-          objectives: null,
+          objectives: [],
         },
         section6: {
           title: sectionManPowerResourcesTitle,
