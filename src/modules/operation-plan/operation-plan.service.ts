@@ -1301,7 +1301,52 @@ export class OperationPlanService {
     };
     const mainDiv = cloneDeep(divExample);
 
+    const firstPageDiv = cloneDeep(divExample);
     const titleDiv = cloneDeep(divExample);
+    const bankNameDiv = cloneDeep(divExample);
+    bankNameDiv.children.push({
+      altText: 'Logo',
+      caption: {
+        editorState: {
+          root: {
+            children: [],
+            direction: null,
+            format: '',
+            indent: 0,
+            type: 'root',
+            version: 1,
+          },
+        },
+      },
+      height: 0,
+      maxWidth: 500,
+      showCaption: false,
+      src: 'https://www-op-plan.develop.inpd.afreximbank.net/assets/AfLogo-Og8Ow9kX.png',
+      type: 'image',
+      version: 1,
+      width: 0,
+    });
+    bankNameDiv.children.push({
+      children: [
+        {
+          detail: 0,
+          format: 0,
+          mode: 'normal',
+          style: '',
+          text: "AFRICAN EXPORT-IMPORT BANK BANQUE AFRICAINE D'IMPORT-EXPORT (AFREXIMBANK)",
+          type: 'text',
+          version: 1,
+        },
+      ],
+      direction: 'ltr',
+      format: '',
+      indent: 0,
+      type: 'paragraph',
+      version: 1,
+      textFormat: 0,
+      textStyle: '',
+    });
+    firstPageDiv.children.push(bankNameDiv);
     titleDiv.children.push({
       children: [
         {
@@ -1322,7 +1367,8 @@ export class OperationPlanService {
       textFormat: 0,
       textStyle: '',
     });
-    mainDiv.children.push(titleDiv);
+    firstPageDiv.children.push(titleDiv);
+    mainDiv.children.push(firstPageDiv);
 
     const sectionsNames = Object.keys(document.sections);
 
