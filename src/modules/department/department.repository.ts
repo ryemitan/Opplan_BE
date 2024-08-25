@@ -55,13 +55,14 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
 
   async getHasAnOpPlanColumn(id: number): Promise<{
     hasAnOpPlan: boolean;
+    canHasAnOpPlan: boolean;
     divisionId: number;
   }> {
     return this.departmentModel.findOne({
       where: {
         id,
       },
-      attributes: ['hasAnOpPlan', 'divisionId'],
+      attributes: ['hasAnOpPlan', 'divisionId', 'canHasAnOpPlan'],
     });
   }
 

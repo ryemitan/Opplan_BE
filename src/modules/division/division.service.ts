@@ -285,6 +285,7 @@ export class DivisionService {
     if (!result) {
       return {
         hasAnOpPlan: false,
+        canHasAnOpPlan: true,
         departments: [],
       };
     }

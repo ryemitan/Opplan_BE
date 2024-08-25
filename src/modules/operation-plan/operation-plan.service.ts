@@ -63,31 +63,35 @@ export class OperationPlanService {
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
         case EUserAssignment.DEPARTMENT:
-          const { hasAnOpPlan, divisionId } =
+          const { hasAnOpPlan, divisionId, canHasAnOpPlan } =
             await this.departmentService.getHasAnOpPlanColumnValue(
               assignment.entityId,
             );
 
-          if (!hasAnOpPlan) {
+          if (!hasAnOpPlan && canHasAnOpPlan) {
             departmentIds.push(assignment.entityId);
           } else {
-            const { hasAnOpPlan: divisionHasOP } =
-              await this.divisionService.getHasAnOpPlanColumnValue(
-                assignment.entityId,
-              );
+            const {
+              hasAnOpPlan: divisionHasOP,
+              canHasAnOpPlan: divisionCanHasAnOpPlan,
+            } = await this.divisionService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
 
-            if (!divisionHasOP) {
+            if (!divisionHasOP && divisionCanHasAnOpPlan) {
               divisionIds.push(divisionId);
             }
           }
           break;
         case EUserAssignment.DIVISION:
-          const { hasAnOpPlan: divisionHasOP } =
-            await this.divisionService.getHasAnOpPlanColumnValue(
-              assignment.entityId,
-            );
+          const {
+            hasAnOpPlan: divisionHasOP,
+            canHasAnOpPlan: divisionCanHasOP,
+          } = await this.divisionService.getHasAnOpPlanColumnValue(
+            assignment.entityId,
+          );
 
-          if (!divisionHasOP) {
+          if (!divisionHasOP && divisionCanHasOP) {
             divisionIds.push(assignment.entityId);
           }
           break;
