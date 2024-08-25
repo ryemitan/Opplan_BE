@@ -20,9 +20,28 @@ WORKDIR /app
 # enable root access so libraries can write to system directories
 USER root
 
+RUN apk add --no-cache \
+    chromium \
+    nss \
+    freetype \
+    harfbuzz \
+    ca-certificates \
+    libx11 \
+    libxcomposite \
+    libxrandr \
+    libxcursor \
+    libxdamage \
+    libxi \
+    libxtst \
+    alsa-lib \
+    cups-libs \
+    dbus-libs \
+    ttf-dejavu \
+    fontconfig
+
 # Copy application files from build image
 COPY --from=builder /app .
-COPY --from=builder /root/.cache /root/.cache
+#COPY --from=builder /root/.cache /root/.cache
 
 # Expose the port the app runs on
 EXPOSE 8443
