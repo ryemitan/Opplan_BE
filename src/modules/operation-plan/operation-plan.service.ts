@@ -1465,7 +1465,7 @@ export class OperationPlanService {
         let counter = 1;
         const subSectionsNames = Object.keys(section.content);
         subSectionsNames
-          .map((subSectionName, subsectionIndex) => {
+          .map((subSectionName) => {
             if (section.content[subSectionName].type === 'subsection') {
               const subSection = JSON.parse(
                 section.content[subSectionName].value,
