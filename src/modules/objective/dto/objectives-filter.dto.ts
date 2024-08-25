@@ -1,6 +1,6 @@
-import { PaginationDto } from '@common/validation/common.dto';
+import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.dto';
 
-export class ObjectivesFilterDto extends PaginationDto {
+export class ObjectivesFilterDto extends GetObjectiveListDto {
   divisionIds?: number[];
   departmentIds?: number[];
 }

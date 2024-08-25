@@ -33,6 +33,7 @@ import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operati
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { UpdateOnEditOpFlagDto } from '@modules/operation-plan/dto/update-on-edit-op-flag.dto';
+import { GetOperationPlanPermissionsDto } from '@modules/operation-plan/dto/get-operation-plan-permissions.dto';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -97,8 +98,11 @@ export class OperationPlanController {
   @UseGuards(OktaAuthGuard)
   @Get('permissions/list')
   @ApiResponse(getOpPlanSettingResponse)
-  getOperationPermissions(@GetUser() user: User) {
-    return this.operationPlanService.getOpPermissions(user);
+  getOperationPermissions(
+    @Query() { action }: GetOperationPlanPermissionsDto,
+    @GetUser() user: User,
+  ) {
+    return this.operationPlanService.getOpPermissions(user, action);
   }
 
   @Patch(':id')

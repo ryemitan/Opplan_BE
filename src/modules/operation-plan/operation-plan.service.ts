@@ -63,31 +63,35 @@ export class OperationPlanService {
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
         case EUserAssignment.DEPARTMENT:
-          const { hasAnOpPlan, divisionId } =
+          const { hasAnOpPlan, divisionId, canHasAnOpPlan } =
             await this.departmentService.getHasAnOpPlanColumnValue(
               assignment.entityId,
             );
 
-          if (!hasAnOpPlan) {
+          if (!hasAnOpPlan && canHasAnOpPlan) {
             departmentIds.push(assignment.entityId);
           } else {
-            const { hasAnOpPlan: divisionHasOP } =
-              await this.divisionService.getHasAnOpPlanColumnValue(
-                assignment.entityId,
-              );
+            const {
+              hasAnOpPlan: divisionHasOP,
+              canHasAnOpPlan: divisionCanHasAnOpPlan,
+            } = await this.divisionService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
 
-            if (!divisionHasOP) {
+            if (!divisionHasOP && divisionCanHasAnOpPlan) {
               divisionIds.push(divisionId);
             }
           }
           break;
         case EUserAssignment.DIVISION:
-          const { hasAnOpPlan: divisionHasOP } =
-            await this.divisionService.getHasAnOpPlanColumnValue(
-              assignment.entityId,
-            );
+          const {
+            hasAnOpPlan: divisionHasOP,
+            canHasAnOpPlan: divisionCanHasOP,
+          } = await this.divisionService.getHasAnOpPlanColumnValue(
+            assignment.entityId,
+          );
 
-          if (!divisionHasOP) {
+          if (!divisionHasOP && divisionCanHasOP) {
             divisionIds.push(assignment.entityId);
           }
           break;
@@ -895,7 +899,11 @@ export class OperationPlanService {
       ...opPlanPreFieldData,
     });
 
-    const lexicalDocument = this.transformOpToLexicalJSON(result);
+    const stringifyResult = JSON.stringify(result);
+    const lexicalDocument = this.transformOpToLexicalJSON(stringifyResult, {
+      entityShortName: opPlanEntity.shortName,
+      entityFullName: opPlanEntity.fullName,
+    });
     await this.operationPlanRepository.update(result._id, {
       lexicalDocument,
     } as unknown as OperationPlan);
@@ -1058,7 +1066,7 @@ export class OperationPlanService {
 
   async updateOpPlan(id: string, data: ManipulateOperationPlanDto, user: User) {
     const { entityType, entityId } = data;
-    await this.getOpPlanEntity(entityType, entityId);
+    const opEntity = await this.getOpPlanEntity(entityType, entityId);
     await this.findOne(id, user);
 
     await this.checkOPermissions(
@@ -1092,23 +1100,30 @@ export class OperationPlanService {
       operationPlanFields,
     );
     const inputForTransform = JSON.stringify(result);
-    const lexicalDocument = this.transformOpToLexicalJSON(inputForTransform);
+    const lexicalDocument = this.transformOpToLexicalJSON(inputForTransform, {
+      entityShortName: opEntity.shortName,
+      entityFullName: opEntity.fullName,
+    });
     return this.operationPlanRepository.update(id, {
       lexicalDocument,
     } as unknown as OperationPlan);
   }
 
-  async getOpPermissions(sessionUser: User) {
+  async getOpPermissions(sessionUser: User, action: EPermissionAction) {
     const opPlanPermissions: {
       [key in EOperationPlanEntityType]: {
         [key in EPermissionAction]?: number[];
       };
     } = {
       [EOperationPlanEntityType.DEPARTMENT]: {
-        [EPermissionAction.CREATE]: [],
+        [EPermissionAction.CREATE_OP_PLAN]: [],
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [],
       },
       [EOperationPlanEntityType.DIVISION]: {
-        [EPermissionAction.CREATE]: [],
+        [EPermissionAction.CREATE_OP_PLAN]: [],
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [],
       },
     };
 
@@ -1118,7 +1133,7 @@ export class OperationPlanService {
 
     const opPlanEntityIds = await this.getUserOPPermissions(
       sessionUser,
-      EPermissionAction.CREATE_OP_PLAN,
+      action,
     );
 
     if (
@@ -1128,13 +1143,9 @@ export class OperationPlanService {
       return opPlanPermissions;
     }
 
-    opPlanPermissions.Department[EPermissionAction.CREATE].push(
-      ...opPlanEntityIds.departmentIds,
-    );
+    opPlanPermissions.Department[action].push(...opPlanEntityIds.departmentIds);
 
-    opPlanPermissions.Division[EPermissionAction.CREATE].push(
-      ...opPlanEntityIds.divisionIds,
-    );
+    opPlanPermissions.Division[action].push(...opPlanEntityIds.divisionIds);
 
     return opPlanPermissions;
   }
@@ -1159,7 +1170,6 @@ export class OperationPlanService {
   async generatePDF(htmlString: string, filename: string) {
     try {
       const browser = await puppeteer.launch({
-        executablePath: '/root/.cache/puppeteer/chrome',
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
       });
       const page = await browser.newPage();
@@ -1280,8 +1290,14 @@ export class OperationPlanService {
     return lexicalTable;
   }
 
-  private transformOpToLexicalJSON(input: string) {
-    const document = JSON.parse(input);
+  private transformOpToLexicalJSON(
+    input: string,
+    data: {
+      entityFullName: string;
+      entityShortName: string;
+    },
+  ) {
+    const document = JSON.parse(input) as OperationPlan;
     const lexicalDocument = {
       editorState: {
         root: {
@@ -1307,7 +1323,52 @@ export class OperationPlanService {
     };
     const mainDiv = cloneDeep(divExample);
 
+    const firstPageDiv = cloneDeep(divExample);
     const titleDiv = cloneDeep(divExample);
+    const bankNameDiv = cloneDeep(divExample);
+    bankNameDiv.children.push({
+      altText: 'Logo',
+      caption: {
+        editorState: {
+          root: {
+            children: [],
+            direction: null,
+            format: '',
+            indent: 0,
+            type: 'root',
+            version: 1,
+          },
+        },
+      },
+      height: 0,
+      maxWidth: 500,
+      showCaption: false,
+      src: 'https://www-op-plan.develop.inpd.afreximbank.net/assets/AfLogo-Og8Ow9kX.png',
+      type: 'image',
+      version: 1,
+      width: 0,
+    });
+    bankNameDiv.children.push({
+      children: [
+        {
+          detail: 0,
+          format: 0,
+          mode: 'normal',
+          style: '',
+          text: "AFRICAN EXPORT-IMPORT BANK BANQUE AFRICAINE D'IMPORT-EXPORT (AFREXIMBANK)",
+          type: 'text',
+          version: 1,
+        },
+      ],
+      direction: 'ltr',
+      format: '',
+      indent: 0,
+      type: 'paragraph',
+      version: 1,
+      textFormat: 0,
+      textStyle: '',
+    });
+    firstPageDiv.children.push(bankNameDiv);
     titleDiv.children.push({
       children: [
         {
@@ -1328,11 +1389,63 @@ export class OperationPlanService {
       textFormat: 0,
       textStyle: '',
     });
-    mainDiv.children.push(titleDiv);
+    firstPageDiv.children.push(titleDiv);
+    mainDiv.children.push(firstPageDiv);
+
+    const secondPageDiv = cloneDeep(divExample);
+    const entityTypeDiv = cloneDeep(divExample);
+    const entityNameDiv = cloneDeep(divExample);
+    const entityType =
+      document.entityType === EOperationPlanEntityType.DEPARTMENT
+        ? 'Departmental Operational Plan'
+        : ' Divisional Operational Plan';
+    entityTypeDiv.children.push({
+      children: [
+        {
+          detail: 0,
+          format: 0,
+          mode: 'normal',
+          style: '',
+          text: entityType,
+          type: 'text',
+          version: 1,
+        },
+      ],
+      direction: 'ltr',
+      format: '',
+      indent: 0,
+      type: 'paragraph',
+      version: 1,
+      textFormat: 0,
+      textStyle: '',
+    });
+    secondPageDiv.children.push(entityTypeDiv);
+    entityNameDiv.children.push({
+      children: [
+        {
+          detail: 0,
+          format: 0,
+          mode: 'normal',
+          style: '',
+          text: `${data.entityFullName} ${document.entityType} (${data.entityShortName})`,
+          type: 'text',
+          version: 1,
+        },
+      ],
+      direction: 'ltr',
+      format: '',
+      indent: 0,
+      type: 'paragraph',
+      version: 1,
+      textFormat: 0,
+      textStyle: '',
+    });
+    secondPageDiv.children.push(entityNameDiv);
+    mainDiv.children.push(secondPageDiv);
 
     const sectionsNames = Object.keys(document.sections);
 
-    sectionsNames.forEach((sectionName) => {
+    sectionsNames.forEach((sectionName, sectionIndex) => {
       const sectionDiv = cloneDeep(divExample);
       const section = document.sections[sectionName];
 
@@ -1344,7 +1457,7 @@ export class OperationPlanService {
               format: 0,
               mode: 'normal',
               style: '',
-              text: section['title'],
+              text: `${sectionIndex + 1}. ${section['title']}`,
               type: 'text',
               version: 1,
             },
@@ -1359,14 +1472,30 @@ export class OperationPlanService {
       }
 
       if (section.content) {
+        let counter = 1;
         const subSectionsNames = Object.keys(section.content);
         subSectionsNames
           .map((subSectionName) => {
+            if (section.content[subSectionName].type === 'subsection') {
+              const subSection = JSON.parse(
+                section.content[subSectionName].value,
+              );
+              const subSectionTitle =
+                subSection.root.children[0].children[0].text;
+              subSection.root.children[0].children[0].text = `${sectionIndex + 1}.${counter}. ${subSectionTitle}`;
+
+              counter += 1;
+
+              return subSection.root.children;
+            }
+
             return JSON.parse(section.content[subSectionName].value).root
               .children;
           })
           .flat()
           .forEach((el) => sectionDiv.children.push(el));
+
+        counter = 1;
       }
 
       if (section.table) {
