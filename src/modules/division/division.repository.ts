@@ -73,7 +73,7 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       where: {
         id,
       },
-      attributes: ['hasAnOpPlan'],
+      attributes: ['hasAnOpPlan', 'canHasAnOpPlan'],
       include: [
         {
           model: Department,

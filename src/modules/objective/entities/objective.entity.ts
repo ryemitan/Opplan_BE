@@ -4,6 +4,7 @@ import { IDbObjective } from '@modules/objective/interfaces/db-objective.interfa
 export class ObjectiveEntity {
   id: number;
   name: string;
+  hasAnOpPlan: boolean;
   tier: ObjectiveTierEntity;
   departments: ObjectiveDepartmentEntity[];
   divisions: ObjectiveDivisionEntity[];
@@ -14,6 +15,7 @@ export class ObjectiveEntity {
     id: number;
     name: string;
     tier: ObjectiveTierEntity;
+    hasAnOpPlan: boolean;
     departments: ObjectiveDepartmentEntity[];
     divisions: ObjectiveDivisionEntity[];
     createdAt: Date;
@@ -22,6 +24,7 @@ export class ObjectiveEntity {
     this.id = data.id;
     this.name = data.name;
     this.tier = data.tier;
+    this.hasAnOpPlan = data.hasAnOpPlan;
     this.departments = data.departments;
     this.divisions = data.divisions;
     this.createdAt = data.createdAt;
@@ -31,19 +34,32 @@ export class ObjectiveEntity {
   static fromDbObjective(dbObjective: IDbObjective): ObjectiveEntity {
     const { id, name, createdAt, updatedAt, tier, departments, divisions } =
       dbObjective;
+    let hasAnOpPlan = false;
+
+    const objectiveDepartments = departments.map((department) => {
+      if (department.hasAnOpPlan) {
+        hasAnOpPlan = true;
+      }
+      return new ObjectiveDepartmentEntity(department);
+    });
+
+    const objectiveDivisions = divisions.map((division) => {
+      if (division.hasAnOpPlan) {
+        hasAnOpPlan = true;
+      }
+
+      return new ObjectiveDepartmentEntity(division);
+    });
 
     return new ObjectiveEntity({
       id,
       name,
       createdAt,
       updatedAt,
+      hasAnOpPlan,
       tier: new ObjectiveTierEntity(tier),
-      departments: departments.map(
-        (department) => new ObjectiveDepartmentEntity(department),
-      ),
-      divisions: divisions.map(
-        (division) => new ObjectiveDepartmentEntity(division),
-      ),
+      departments: objectiveDepartments,
+      divisions: objectiveDivisions,
     });
   }
 }

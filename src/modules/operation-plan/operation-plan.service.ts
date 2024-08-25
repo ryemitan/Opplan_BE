@@ -63,31 +63,35 @@ export class OperationPlanService {
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
         case EUserAssignment.DEPARTMENT:
-          const { hasAnOpPlan, divisionId } =
+          const { hasAnOpPlan, divisionId, canHasAnOpPlan } =
             await this.departmentService.getHasAnOpPlanColumnValue(
               assignment.entityId,
             );
 
-          if (!hasAnOpPlan) {
+          if (!hasAnOpPlan && canHasAnOpPlan) {
             departmentIds.push(assignment.entityId);
           } else {
-            const { hasAnOpPlan: divisionHasOP } =
-              await this.divisionService.getHasAnOpPlanColumnValue(
-                assignment.entityId,
-              );
+            const {
+              hasAnOpPlan: divisionHasOP,
+              canHasAnOpPlan: divisionCanHasAnOpPlan,
+            } = await this.divisionService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
 
-            if (!divisionHasOP) {
+            if (!divisionHasOP && divisionCanHasAnOpPlan) {
               divisionIds.push(divisionId);
             }
           }
           break;
         case EUserAssignment.DIVISION:
-          const { hasAnOpPlan: divisionHasOP } =
-            await this.divisionService.getHasAnOpPlanColumnValue(
-              assignment.entityId,
-            );
+          const {
+            hasAnOpPlan: divisionHasOP,
+            canHasAnOpPlan: divisionCanHasOP,
+          } = await this.divisionService.getHasAnOpPlanColumnValue(
+            assignment.entityId,
+          );
 
-          if (!divisionHasOP) {
+          if (!divisionHasOP && divisionCanHasOP) {
             divisionIds.push(assignment.entityId);
           }
           break;
@@ -945,6 +949,7 @@ export class OperationPlanService {
       : null;
 
     return {
+      id: operationPlan._id,
       ...operationPlan,
       changedByUser,
       createdByUser,
@@ -1087,17 +1092,21 @@ export class OperationPlanService {
     } as unknown as OperationPlan);
   }
 
-  async getOpPermissions(sessionUser: User) {
+  async getOpPermissions(sessionUser: User, action: EPermissionAction) {
     const opPlanPermissions: {
       [key in EOperationPlanEntityType]: {
         [key in EPermissionAction]?: number[];
       };
     } = {
       [EOperationPlanEntityType.DEPARTMENT]: {
-        [EPermissionAction.CREATE]: [],
+        [EPermissionAction.CREATE_OP_PLAN]: [],
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [],
       },
       [EOperationPlanEntityType.DIVISION]: {
-        [EPermissionAction.CREATE]: [],
+        [EPermissionAction.CREATE_OP_PLAN]: [],
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [],
       },
     };
 
@@ -1107,7 +1116,7 @@ export class OperationPlanService {
 
     const opPlanEntityIds = await this.getUserOPPermissions(
       sessionUser,
-      EPermissionAction.CREATE_OP_PLAN,
+      action,
     );
 
     if (
@@ -1117,13 +1126,9 @@ export class OperationPlanService {
       return opPlanPermissions;
     }
 
-    opPlanPermissions.Department[EPermissionAction.CREATE].push(
-      ...opPlanEntityIds.departmentIds,
-    );
+    opPlanPermissions.Department[action].push(...opPlanEntityIds.departmentIds);
 
-    opPlanPermissions.Division[EPermissionAction.CREATE].push(
-      ...opPlanEntityIds.divisionIds,
-    );
+    opPlanPermissions.Division[action].push(...opPlanEntityIds.divisionIds);
 
     return opPlanPermissions;
   }

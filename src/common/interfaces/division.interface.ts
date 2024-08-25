@@ -48,6 +48,7 @@ export interface IDivisionByShortName {
 
 export interface IGetDivisionOPPlanColumnResponse {
   hasAnOpPlan: boolean;
+  canHasAnOpPlan: boolean;
   departments: {
     id: number;
   }[];
