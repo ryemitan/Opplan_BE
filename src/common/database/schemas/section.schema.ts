@@ -41,6 +41,7 @@ export class Section {
   @Prop({
     type: [StrategicObjectiveSchema],
     required: false,
+    default: null,
   })
   objectives?: Types.Array<StrategicObjective>;
 }
