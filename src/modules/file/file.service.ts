@@ -459,23 +459,27 @@ export class FileService {
   }
 
   async uploadBase64PDFToS3(base64Pdf: string, filename: string) {
-    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
-      const buffer = Buffer.from(base64Pdf, 'base64');
-      const fileName = `${filename}-${dayjs().format('DD-MM-YYYY_HH:mm:ss')}.pdf`;
-      const uploadParams = {
-        Bucket: this.appConfigService.awsS3PdfBucketNameOpPlan,
-        Key: fileName,
-        Body: buffer,
-        ContentEncoding: 'base64',
-        ContentType: 'application/pdf',
-      };
+    const buffer = Buffer.from(base64Pdf, 'base64');
+    const fileName = `${filename}-${dayjs().format('DD-MM-YYYY_HH:mm:ss')}.pdf`;
+    const uploadParams = {
+      Bucket: this.appConfigService.awsS3PdfBucketNameOpPlan,
+      Key: fileName,
+      Body: buffer,
+      ContentEncoding: 'base64',
+      ContentType: 'application/pdf',
+    };
 
-      const command = new PutObjectCommand(uploadParams);
-      await this.s3.send(command);
+    const uploadCommand = new PutObjectCommand(uploadParams);
+    await this.s3.send(uploadCommand);
 
-      return `https://${this.appConfigService.awsS3PdfBucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${fileName}`;
-    }
+    const downloadParams = {
+      Bucket: this.appConfigService.awsS3PdfBucketNameOpPlan,
+      Key: fileName,
+    };
 
-    return `https://${this.appConfigService.awsS3PdfBucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${new Date().getTime()}`;
+    const downloadCommand = new GetObjectCommand(downloadParams);
+    const response = await this.s3.send(downloadCommand);
+
+    return { stream: response.Body as Readable, fileName };
   }
 }
