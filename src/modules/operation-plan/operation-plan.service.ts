@@ -889,7 +889,10 @@ export class OperationPlanService {
     });
 
     const stringifyResult = JSON.stringify(result);
-    const lexicalDocument = this.transformOpToLexicalJSON(stringifyResult);
+    const lexicalDocument = this.transformOpToLexicalJSON(stringifyResult, {
+      entityShortName: 'SN',
+      entityFullName: 'Some Name',
+    });
     await this.operationPlanRepository.update(result._id, {
       lexicalDocument,
     } as unknown as OperationPlan);
@@ -1086,7 +1089,10 @@ export class OperationPlanService {
       operationPlanFields,
     );
     const inputForTransform = JSON.stringify(result);
-    const lexicalDocument = this.transformOpToLexicalJSON(inputForTransform);
+    const lexicalDocument = this.transformOpToLexicalJSON(inputForTransform, {
+      entityShortName: 'SN',
+      entityFullName: 'Some Name',
+    });
     return this.operationPlanRepository.update(id, {
       lexicalDocument,
     } as unknown as OperationPlan);
@@ -1274,8 +1280,14 @@ export class OperationPlanService {
     return lexicalTable;
   }
 
-  private transformOpToLexicalJSON(input: string) {
-    const document = JSON.parse(input);
+  private transformOpToLexicalJSON(
+    input: string,
+    data: {
+      entityFullName: string;
+      entityShortName: string;
+    },
+  ) {
+    const document = JSON.parse(input) as OperationPlan;
     const lexicalDocument = {
       editorState: {
         root: {
@@ -1369,6 +1381,57 @@ export class OperationPlanService {
     });
     firstPageDiv.children.push(titleDiv);
     mainDiv.children.push(firstPageDiv);
+
+    const secondPageDiv = cloneDeep(divExample);
+    const entityTypeDiv = cloneDeep(divExample);
+    const entityNameDiv = cloneDeep(divExample);
+    const entityType =
+      document.entityType === EOperationPlanEntityType.DEPARTMENT
+        ? 'Departmental Operational Plan'
+        : ' Divisional Operational Plan';
+    entityTypeDiv.children.push({
+      children: [
+        {
+          detail: 0,
+          format: 0,
+          mode: 'normal',
+          style: '',
+          text: entityType,
+          type: 'text',
+          version: 1,
+        },
+      ],
+      direction: 'ltr',
+      format: '',
+      indent: 0,
+      type: 'paragraph',
+      version: 1,
+      textFormat: 0,
+      textStyle: '',
+    });
+    secondPageDiv.children.push(entityTypeDiv);
+    entityNameDiv.children.push({
+      children: [
+        {
+          detail: 0,
+          format: 0,
+          mode: 'normal',
+          style: '',
+          text: `${data.entityFullName} ${document.entityType} (${data.entityShortName})`,
+          type: 'text',
+          version: 1,
+        },
+      ],
+      direction: 'ltr',
+      format: '',
+      indent: 0,
+      type: 'paragraph',
+      version: 1,
+      textFormat: 0,
+      textStyle: '',
+    });
+    secondPageDiv.children.push(entityNameDiv);
+    mainDiv.children.push(secondPageDiv);
 
     const sectionsNames = Object.keys(document.sections);
 
