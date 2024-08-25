@@ -1,3 +1,5 @@
+import { ENodeEnv } from '@common/enums/node-env.enum';
+import { AppConfigService } from '@modules/app-config/app-config.service';
 import { generatePdfDto } from '@modules/operation-plan/dto/generate-pdf.dto';
 import {
   Body,
@@ -8,6 +10,7 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -34,11 +37,15 @@ import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { UpdateOnEditOpFlagDto } from '@modules/operation-plan/dto/update-on-edit-op-flag.dto';
 import { GetOperationPlanPermissionsDto } from '@modules/operation-plan/dto/get-operation-plan-permissions.dto';
+import { Response } from 'express';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
 export class OperationPlanController {
-  constructor(protected readonly operationPlanService: OperationPlanService) {}
+  constructor(
+    protected readonly operationPlanService: OperationPlanService,
+    private readonly config: AppConfigService,
+  ) {}
 
   @Post()
   @UseGuards(OktaAuthGuard)
@@ -124,10 +131,19 @@ export class OperationPlanController {
 
   @Post('pdf/generate')
   @CheckPermission(EPermissionAction.GENERATE_OP_PLAN_PDF, 'OP')
-  async generatePDF(@Body() data: generatePdfDto) {
-    return this.operationPlanService.generatePDF(
-      data.htmlString,
-      data.filename,
-    );
+  async generatePDF(@Body() data: generatePdfDto, @Res() res: Response) {
+    if (this.config.appEnv !== ENodeEnv.LOCAL) {
+      const { stream, fileName } = await this.operationPlanService.generatePDF(
+        data.htmlString,
+        data.filename,
+      );
+
+      res.header('Content-Type', 'application/pdf');
+      res.header('Content-Disposition', `attachment; filename=${fileName}`);
+
+      stream.pipe(res);
+    } else {
+      res.send();
+    }
   }
 }
