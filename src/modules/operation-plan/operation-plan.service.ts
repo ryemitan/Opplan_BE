@@ -780,23 +780,28 @@ export class OperationPlanService {
             },
           ],
           entities: null,
+          objectives: null,
         },
         section2: {
           title: sectionTwoTitle,
           entities: null,
+          objectives: null,
         },
         section3: {
           title: sectionThreeTitle,
           table: sectionThreeTable,
           entities: null,
+          objectives: null,
         },
         section4: {
           title: sectionFourTitle,
           entities: null,
+          objectives: null,
         },
         section5: {
           title: sectionStrategicObjectiveTitle,
           entities: null,
+          objectives: [],
         },
         section6: {
           title: sectionManPowerResourcesTitle,
@@ -815,16 +820,19 @@ export class OperationPlanService {
               value: createDescriptionObject(),
             },
           ],
+          objectives: null,
         },
         section7: {
           title: 'Budget',
           content: [],
           budget: '',
+          objectives: null,
         },
         section8: {
           title: 'Risks and mitigants',
           table: sectionRisksTable,
           entities: null,
+          objectives: null,
         },
       },
     };
