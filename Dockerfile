@@ -10,6 +10,8 @@ RUN npm install -g @nestjs/cli
 
 RUN npm run build
 
+RUN ls -l /usr/lib/ | grep libnss
+
 
 
 # Use an afrexim hardened node image as a runtime image
@@ -23,7 +25,7 @@ USER root
 
 # Copy application files from build image
 COPY --from=builder /app .
-RUN node node_modules/puppeteer/install.mjs
+COPY --from=builder /root/.cache /root/.cache
 
 # Expose the port the app runs on
 EXPOSE 8443
