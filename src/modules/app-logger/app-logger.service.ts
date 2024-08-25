@@ -1,9 +1,9 @@
-import { SeqTransport } from '@datalust/winston-seq';
+// import { SeqTransport } from '@datalust/winston-seq';
 import { createLogger, Logger, transports } from 'winston';
 import { Injectable, LoggerService } from '@nestjs/common';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import loggerConfiguration from '@modules/app-logger/logger-configuration';
-import { ENodeEnv } from '@common/enums/node-env.enum';
+// import { ENodeEnv } from '@common/enums/node-env.enum';
 
 @Injectable()
 export class AppLogger implements LoggerService {
@@ -16,17 +16,17 @@ export class AppLogger implements LoggerService {
       transports: [new transports.Console(loggerConfiguration.local())],
     });
 
-    if (this.config.appEnv !== ENodeEnv.LOCAL) {
-      this.winston.clear();
-      this.winston.add(
-        new SeqTransport(
-          loggerConfiguration.server({
-            apiKey: this.config.seqApiKey,
-            serverUrl: this.config.seqServerUrl,
-          }),
-        ),
-      );
-    }
+    // if (this.config.appEnv !== ENodeEnv.LOCAL) {
+    //   this.winston.clear();
+    //   this.winston.add(
+    //     new SeqTransport(
+    //       loggerConfiguration.server({
+    //         apiKey: this.config.seqApiKey,
+    //         serverUrl: this.config.seqServerUrl,
+    //       }),
+    //     ),
+    //   );
+    // }
   }
 
   private readonly winston: Logger;
