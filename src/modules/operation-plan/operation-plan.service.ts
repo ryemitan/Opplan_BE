@@ -792,7 +792,7 @@ export class OperationPlanService {
         },
         section4: {
           title: sectionFourTitle,
-          entities: [],
+          entities: null,
         },
         section5: {
           title: sectionStrategicObjectiveTitle,
