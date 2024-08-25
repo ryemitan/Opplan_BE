@@ -1486,7 +1486,10 @@ export class OperationPlanService {
             }
 
             if (section.content[subSectionName].type === 'subsection') {
-              const subSection = section.content[subSectionName].value;
+              const subSection =
+                typeof section.content[subSectionName].value === 'string'
+                  ? JSON.parse(section.content[subSectionName].value)
+                  : section.content[subSectionName].value;
               const subSectionTitle =
                 subSection.root.children[0].children[0].text;
               subSection.root.children[0].children[0].text = `${sectionIndex + 1}.${counter}. ${subSectionTitle}`;
@@ -1494,6 +1497,11 @@ export class OperationPlanService {
               counter += 1;
 
               return subSection.root.children;
+            }
+
+            if (typeof section.content[subSectionName].value === 'string') {
+              return JSON.parse(section.content[subSectionName].value).root
+                .children;
             }
 
             return section.content[subSectionName].value.root.children;
