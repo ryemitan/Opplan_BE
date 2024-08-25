@@ -796,7 +796,7 @@ export class OperationPlanService {
         },
         section5: {
           title: sectionStrategicObjectiveTitle,
-          entities: [],
+          entities: null,
         },
         section6: {
           title: sectionManPowerResourcesTitle,
@@ -1470,10 +1470,23 @@ export class OperationPlanService {
         const subSectionsNames = Object.keys(section.content);
         subSectionsNames
           .map((subSectionName) => {
+            if (Object.keys(section.content[subSectionName]).length === 0) {
+              return [
+                {
+                  children: [],
+                  direction: 'ltr',
+                  format: '',
+                  indent: 0,
+                  type: 'paragraph',
+                  version: 1,
+                  textFormat: 0,
+                  textStyle: '',
+                },
+              ];
+            }
+
             if (section.content[subSectionName].type === 'subsection') {
-              const subSection = JSON.parse(
-                section.content[subSectionName].value,
-              );
+              const subSection = section.content[subSectionName].value;
               const subSectionTitle =
                 subSection.root.children[0].children[0].text;
               subSection.root.children[0].children[0].text = `${sectionIndex + 1}.${counter}. ${subSectionTitle}`;
@@ -1483,8 +1496,7 @@ export class OperationPlanService {
               return subSection.root.children;
             }
 
-            return JSON.parse(section.content[subSectionName].value).root
-              .children;
+            return section.content[subSectionName].value.root.children;
           })
           .flat()
           .forEach((el) => sectionDiv.children.push(el));
