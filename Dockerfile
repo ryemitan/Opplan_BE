@@ -24,7 +24,6 @@ USER root
 # Copy application files from build image
 COPY --from=builder /app .
 RUN node node_modules/puppeteer/install.mjs
-COPY --from=builder /root/.cache /root/.cache
 
 # Expose the port the app runs on
 EXPOSE 8443

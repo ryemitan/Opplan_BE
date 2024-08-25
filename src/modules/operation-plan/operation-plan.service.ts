@@ -888,7 +888,8 @@ export class OperationPlanService {
       ...opPlanPreFieldData,
     });
 
-    const lexicalDocument = this.transformOpToLexicalJSON(result);
+    const stringifyResult = JSON.stringify(result);
+    const lexicalDocument = this.transformOpToLexicalJSON(stringifyResult);
     await this.operationPlanRepository.update(result._id, {
       lexicalDocument,
     } as unknown as OperationPlan);
