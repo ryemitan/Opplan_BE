@@ -1495,16 +1495,19 @@ export class OperationPlanService {
 
             if (section.content[subSectionName].type === 'subsection') {
               const subSection = section.content[subSectionName].value;
+              const jsonSubsection = JSON.parse(subSection);
+
               const subSectionTitle =
-                subSection.root.children[0].children[0].text;
-              subSection.root.children[0].children[0].text = `${sectionIndex + 1}.${counter}. ${subSectionTitle}`;
+                jsonSubsection.root.children[0].children[0].text;
+
+              jsonSubsection.root.children[0].children[0].text = `${sectionIndex + 1}.${counter}. ${subSectionTitle}`;
 
               counter += 1;
-
-              return subSection.root.children;
+              return jsonSubsection.root.children;
             }
 
-            return section.content[subSectionName].value.root.children;
+            return JSON.parse(section.content[subSectionName].value).root
+              .children;
           })
           .flat()
           .forEach((el) => sectionDiv.children.push(el));
