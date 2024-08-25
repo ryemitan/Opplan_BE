@@ -1159,7 +1159,6 @@ export class OperationPlanService {
   async generatePDF(htmlString: string, filename: string) {
     try {
       const browser = await puppeteer.launch({
-        executablePath: '/root/.cache/puppeteer/chrome',
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
       });
       const page = await browser.newPage();
