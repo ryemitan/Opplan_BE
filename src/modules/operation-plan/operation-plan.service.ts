@@ -1435,7 +1435,7 @@ export class OperationPlanService {
 
     const sectionsNames = Object.keys(document.sections);
 
-    sectionsNames.forEach((sectionName) => {
+    sectionsNames.forEach((sectionName, sectionIndex) => {
       const sectionDiv = cloneDeep(divExample);
       const section = document.sections[sectionName];
 
@@ -1447,7 +1447,7 @@ export class OperationPlanService {
               format: 0,
               mode: 'normal',
               style: '',
-              text: section['title'],
+              text: `${sectionIndex + 1}. ${section['title']}`,
               type: 'text',
               version: 1,
             },
@@ -1462,14 +1462,30 @@ export class OperationPlanService {
       }
 
       if (section.content) {
+        let counter = 1;
         const subSectionsNames = Object.keys(section.content);
         subSectionsNames
-          .map((subSectionName) => {
+          .map((subSectionName, subsectionIndex) => {
+            if (section.content[subSectionName].type === 'subsection') {
+              const subSection = JSON.parse(
+                section.content[subSectionName].value,
+              );
+              const subSectionTitle =
+                subSection.root.children[0].children[0].text;
+              subSection.root.children[0].children[0].text = `${sectionIndex + 1}.${counter}. ${subSectionTitle}`;
+
+              counter += 1;
+
+              return subSection.root.children;
+            }
+
             return JSON.parse(section.content[subSectionName].value).root
               .children;
           })
           .flat()
           .forEach((el) => sectionDiv.children.push(el));
+
+        counter = 1;
       }
 
       if (section.table) {
