@@ -2,7 +2,7 @@ import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Objective } from '@common/database/models/objective.model';
 import { CreateObjectiveDto } from '@modules/objective/dto/create/create-objective.dto';
-import { Op, Transaction } from 'sequelize';
+import { literal, Op, Transaction } from 'sequelize';
 import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
 import { Sequelize } from 'sequelize-typescript';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
@@ -141,9 +141,17 @@ export class ObjectiveRepository {
   async findMany(
     filter: ObjectivesFilterDto,
   ): Promise<IPaginationOutput<IDbObjective>> {
-    const { divisionIds, departmentIds, page, limit } = filter;
+    const { divisionIds, departmentIds, page, limit, search, tierId } = filter;
 
-    const whereCondition: Record<string, any> = {};
+    let whereCondition: Record<string, any> = {};
+
+    if (search) {
+      const searchObject = {
+        [Op.like]: literal(`LOWER("name") LIKE ('%${search}%')`),
+      };
+
+      whereCondition = { ...searchObject };
+    }
 
     if (divisionIds?.length || departmentIds?.length) {
       const objectiveIds = await this.getObjectiveIdsByDivisionsAndDepartments(
@@ -167,11 +175,13 @@ export class ObjectiveRepository {
         {
           model: AssessmentLevel,
           as: 'tier',
+          required: true,
           attributes: [
             'id',
             'title',
             'type',
           ] satisfies (keyof AssessmentLevel)[],
+          where: tierId ? { id: tierId } : {},
         },
         {
           model: Department,
@@ -201,6 +211,7 @@ export class ObjectiveRepository {
         },
       ],
       distinct: true,
+      subQuery: false,
       where: whereCondition,
       offset: (page - 1) * limit,
       limit,
