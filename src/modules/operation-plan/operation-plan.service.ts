@@ -890,8 +890,8 @@ export class OperationPlanService {
 
     const stringifyResult = JSON.stringify(result);
     const lexicalDocument = this.transformOpToLexicalJSON(stringifyResult, {
-      entityShortName: 'SN',
-      entityFullName: 'Some Name',
+      entityShortName: opPlanEntity.shortName,
+      entityFullName: opPlanEntity.fullName,
     });
     await this.operationPlanRepository.update(result._id, {
       lexicalDocument,
@@ -1055,7 +1055,7 @@ export class OperationPlanService {
 
   async updateOpPlan(id: string, data: ManipulateOperationPlanDto, user: User) {
     const { entityType, entityId } = data;
-    await this.getOpPlanEntity(entityType, entityId);
+    const opEntity = await this.getOpPlanEntity(entityType, entityId);
     await this.findOne(id, user);
 
     await this.checkOPermissions(
@@ -1090,8 +1090,8 @@ export class OperationPlanService {
     );
     const inputForTransform = JSON.stringify(result);
     const lexicalDocument = this.transformOpToLexicalJSON(inputForTransform, {
-      entityShortName: 'SN',
-      entityFullName: 'Some Name',
+      entityShortName: opEntity.shortName,
+      entityFullName: opEntity.fullName,
     });
     return this.operationPlanRepository.update(id, {
       lexicalDocument,
