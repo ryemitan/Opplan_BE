@@ -41,7 +41,7 @@ RUN apk add --no-cache \
 
 # Copy application files from build image
 COPY --from=builder /app .
-#COPY --from=builder /root/.cache /root/.cache
+COPY --from=builder /root/.cache /root/.cache
 
 # Expose the port the app runs on
 EXPOSE 8443
