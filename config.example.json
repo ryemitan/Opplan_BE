@@ -31,6 +31,7 @@
   "aws": {
     "s3": {
       "opPlanBucketName": "test",
+      "opPlanPdfBucketName": "test",
       "usersBulkUploadTemplateBucketName": "test",
       "usersBulkUploadTemplateFileName": "users-upload-template.csv"
     },

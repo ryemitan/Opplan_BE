@@ -463,7 +463,7 @@ export class FileService {
       const buffer = Buffer.from(base64Pdf, 'base64');
       const fileName = `${filename}-${dayjs().format('DD-MM-YYYY_HH:mm:ss')}.pdf`;
       const uploadParams = {
-        Bucket: process.env.S3_BUCKET_NAME,
+        Bucket: this.appConfigService.awsS3PdfBucketNameOpPlan,
         Key: fileName,
         Body: buffer,
         ContentEncoding: 'base64',
@@ -473,9 +473,9 @@ export class FileService {
       const command = new PutObjectCommand(uploadParams);
       await this.s3.send(command);
 
-      return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${fileName}`;
+      return `https://${this.appConfigService.awsS3PdfBucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${fileName}`;
     }
 
-    return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${new Date().getTime()}`;
+    return `https://${this.appConfigService.awsS3PdfBucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${new Date().getTime()}`;
   }
 }
