@@ -14,7 +14,6 @@ import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { DivisionService } from '@modules/division/division.service';
 import { ObjectiveRepository } from '@modules/objective/repositories/objective.repository';
 import { CreateObjectiveDto } from '@modules/objective/dto/create/create-objective.dto';
-import { PaginationDto } from '@common/validation/common.dto';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
 import { ObjectivesFilterDto } from '@modules/objective/dto/objectives-filter.dto';
@@ -22,6 +21,8 @@ import { DepartmentService } from '@modules/department/department.service';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
 import { IDbObjective } from '@modules/objective/interfaces/db-objective.interface';
 import { UpdateObjectiveTier1Dto } from '@modules/objective/dto/update/create-objective-tier-1.dto';
+import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.dto';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 
 @Injectable()
 export class ObjectiveService {
@@ -97,15 +98,30 @@ export class ObjectiveService {
   }
 
   async findMany(
-    filter: PaginationDto,
+    filter: GetObjectiveListDto,
     userRoles: UserRole[],
   ): Promise<PaginationOutputEntity<ObjectiveEntity>> {
     const isExecutiveOrPlatformAdmin =
       this.checkIfExecutiveOrPlatformAdministrator(userRoles);
 
+    const entityFilter: ObjectivesFilterDto = { ...filter };
+
+    if (filter.entityType) {
+      switch (filter.entityType) {
+        case EOperationPlanEntityType.DIVISION:
+          entityFilter.divisionIds = [filter.entityId];
+          break;
+        case EOperationPlanEntityType.DEPARTMENT:
+          entityFilter.departmentIds = [filter.entityId];
+          break;
+        default:
+          break;
+      }
+    }
+
     if (isExecutiveOrPlatformAdmin) {
       return await this.objectiveRepository
-        .findMany(filter)
+        .findMany(entityFilter)
         .then(({ count, rows }) => ({
           count,
           rows: rows.map((row) => ObjectiveEntity.fromDbObjective(row)),
@@ -122,6 +138,31 @@ export class ObjectiveService {
       divisionIds: [...allowedDivisionIds],
       departmentIds: [...allowedDepartmentIds],
     };
+
+    if (filter.entityType) {
+      switch (filter.entityType) {
+        case EOperationPlanEntityType.DIVISION:
+          if (!Array.from(allowedDivisionIds).includes(filter.entityId)) {
+            return {
+              rows: [],
+              count: 0,
+            };
+          }
+          repositoryFilter.divisionIds = [filter.entityId];
+          break;
+        case EOperationPlanEntityType.DEPARTMENT:
+          if (!Array.from(allowedDepartmentIds).includes(filter.entityId)) {
+            return {
+              rows: [],
+              count: 0,
+            };
+          }
+          repositoryFilter.departmentIds = [filter.entityId];
+          break;
+        default:
+          break;
+      }
+    }
 
     return await this.objectiveRepository
       .findMany(repositoryFilter)
