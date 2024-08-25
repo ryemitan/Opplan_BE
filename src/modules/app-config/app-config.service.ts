@@ -73,6 +73,10 @@ export class AppConfigService {
     return this.configService.get<string>('aws.s3.opPlanBucketName');
   }
 
+  get awsS3PdfBucketNameOpPlan(): string {
+    return this.configService.get<string>('aws.s3.opPlanPdfBucketName');
+  }
+
   get awsS3BucketNameUsersUploadBulkTemplate(): string {
     return this.configService.get<string>(
       'aws.s3.usersBulkUploadTemplateBucketName',
