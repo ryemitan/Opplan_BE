@@ -581,8 +581,8 @@ export class OperationPlanService {
     }
 
     return {
-      departmentIds: Array.from(new Set(departmentIds)),
-      divisionIds: Array.from(new Set(divisionIds)),
+      departmentIds: Array.from(new Set(departmentIds)).filter((item) => item),
+      divisionIds: Array.from(new Set(divisionIds)).filter((item) => item),
     };
   }
 
