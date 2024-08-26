@@ -28,6 +28,19 @@ export class ManipulateOperationPlanDto extends CreateOperationPlanDto {
             value: 'test',
           },
         ],
+        objectives: [
+          {
+            type: 'strategic_objective',
+            item: { id: 2, name: 'test objective' },
+            children: [
+              {
+                type: 'divisional_objective',
+                item: { id: 3, name: 'test divisional objective' },
+                activityId: 4,
+              },
+            ],
+          },
+        ],
       },
       section2: {
         title: 'test',

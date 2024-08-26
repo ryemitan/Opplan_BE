@@ -10,6 +10,7 @@ import {
   ContentSchema,
   Content,
 } from '@common/database/schemas/content.schema';
+import { StrategicObjective } from '@common/database/schemas/strategic.objective.schema';
 
 @Schema({ _id: false })
 export class Section {
@@ -33,6 +34,13 @@ export class Section {
     required: false,
   })
   budget?: string;
+
+  @Prop({
+    type: [Object],
+    required: false,
+    default: null,
+  })
+  objectives?: Types.Array<StrategicObjective>;
 }
 
 export const SectionSchema = SchemaFactory.createForClass(Section);

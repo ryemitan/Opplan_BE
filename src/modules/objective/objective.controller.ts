@@ -23,12 +23,12 @@ import { CreateObjectiveTier1Dto } from '@modules/objective/dto/create/create-ob
 import { CreateObjectiveTier175Dto } from '@modules/objective/dto/create/create-objective-tier-1-75.dto';
 import { CreateObjectiveTier2Dto } from '@modules/objective/dto/create/create-objective-tier-2.dto';
 import { ApiTags } from '@nestjs/swagger';
-import { PaginationDto } from '@common/validation/common.dto';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
 import { ApiPagePaginatedRes } from '@common/open-api/decorators/api-page-pagineted-res.decorator';
 import { ApiHttpExceptionRes } from '@common/open-api/decorators/api-http-exception-response.decorator';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
+import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.dto';
 
 @ApiTags('Objective')
 @Controller('objective')
@@ -107,7 +107,7 @@ export class ObjectiveController {
   @CheckPermission(EPermissionAction.MANIPULATE_OBJECTIVE, 'Objective')
   async findMany(
     @GetUser() user: User,
-    @Query() filter: PaginationDto,
+    @Query() filter: GetObjectiveListDto,
   ): Promise<PaginationOutputEntity<ObjectiveEntity>> {
     return await this.objectiveService.findMany(filter, user.roles);
   }
