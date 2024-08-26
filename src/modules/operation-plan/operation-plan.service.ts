@@ -795,7 +795,7 @@ export class OperationPlanService {
         },
         section4: {
           title: sectionFourTitle,
-          entities: null,
+          entities: [],
           objectives: null,
         },
         section5: {
