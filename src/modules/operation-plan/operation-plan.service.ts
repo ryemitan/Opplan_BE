@@ -1112,9 +1112,16 @@ export class OperationPlanService {
       entityShortName: opEntity.shortName,
       entityFullName: opEntity.fullName,
     });
-    return this.operationPlanRepository.update(id, {
+
+    await this.operationPlanRepository.update(id, {
       lexicalDocument,
     } as unknown as OperationPlan);
+    const updatedOP = await this.operationPlanRepository.findOne(id);
+
+    return {
+      id: updatedOP._id,
+      ...updatedOpPlan,
+    };
   }
 
   async getOpPermissions(sessionUser: User, action: EPermissionAction) {
