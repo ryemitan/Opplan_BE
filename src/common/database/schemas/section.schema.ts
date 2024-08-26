@@ -10,10 +10,7 @@ import {
   ContentSchema,
   Content,
 } from '@common/database/schemas/content.schema';
-import {
-  StrategicObjective,
-  StrategicObjectiveSchema,
-} from '@common/database/schemas/strategic.objective.schema';
+import { StrategicObjective } from '@common/database/schemas/strategic.objective.schema';
 
 @Schema({ _id: false })
 export class Section {
@@ -39,7 +36,7 @@ export class Section {
   budget?: string;
 
   @Prop({
-    type: [StrategicObjectiveSchema],
+    type: [Object],
     required: false,
     default: null,
   })
