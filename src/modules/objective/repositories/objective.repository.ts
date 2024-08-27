@@ -140,6 +140,7 @@ export class ObjectiveRepository {
 
   async findMany(
     filter: ObjectivesFilterDto,
+    assessmentLevelId?: number,
   ): Promise<IPaginationOutput<IDbObjective>> {
     const { divisionIds, departmentIds, page, limit, search, tierId } = filter;
 
@@ -164,6 +165,16 @@ export class ObjectiveRepository {
       };
     }
 
+    const whereConditionAssessmentLevel: Record<string, any> = {};
+
+    if (tierId) {
+      whereConditionAssessmentLevel.id = tierId;
+    }
+
+    if (!tierId && assessmentLevelId) {
+      whereConditionAssessmentLevel.id = assessmentLevelId;
+    }
+
     return (await Objective.findAndCountAll({
       attributes: [
         'id',
@@ -181,7 +192,7 @@ export class ObjectiveRepository {
             'title',
             'type',
           ] satisfies (keyof AssessmentLevel)[],
-          where: tierId ? { id: tierId } : {},
+          where: whereConditionAssessmentLevel,
         },
         {
           model: Department,

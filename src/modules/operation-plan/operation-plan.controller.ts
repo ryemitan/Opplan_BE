@@ -38,6 +38,11 @@ import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { UpdateOnEditOpFlagDto } from '@modules/operation-plan/dto/update-on-edit-op-flag.dto';
 import { GetOperationPlanPermissionsDto } from '@modules/operation-plan/dto/get-operation-plan-permissions.dto';
 import { Response } from 'express';
+import { GetObjectivesByOpDto } from '@modules/operation-plan/dto/get-objectives-by-op.dto';
+import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
+import { ApiPagePaginatedRes } from '@common/open-api/decorators/api-page-pagineted-res.decorator';
+import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities-by-op.dto';
+import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -145,5 +150,37 @@ export class OperationPlanController {
     } else {
       res.send();
     }
+  }
+
+  @Get('/available/objectives/:id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @ApiPagePaginatedRes(ObjectiveEntity)
+  findAvailableObjectives(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
+    @Query() getObjectivesByOpDto: GetObjectivesByOpDto,
+  ): Promise<{ rows: ObjectiveEntity[]; count: number }> {
+    return this.operationPlanService.getAvailableObjectivesByOP(
+      idDto.id,
+      getObjectivesByOpDto,
+      user,
+    );
+  }
+
+  @Get('/available/activities/:id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @ApiPagePaginatedRes(ActivityEntity)
+  findAvailableActivities(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
+    @Query() getActivitiesByOpDto: GetActivitiesByOpDto,
+  ): Promise<{ rows: ActivityEntity[]; count: number }> {
+    return this.operationPlanService.getAvailableActivitiesByOP(
+      idDto.id,
+      getActivitiesByOpDto,
+      user,
+    );
   }
 }

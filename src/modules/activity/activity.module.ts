@@ -17,5 +17,6 @@ import { ActivityToDivision } from '@common/database/models/activities-to-divisi
   ],
   controllers: [ActivityController],
   providers: [ActivityService, ActivityRepository],
+  exports: [ActivityService],
 })
 export class ActivityModule {}
