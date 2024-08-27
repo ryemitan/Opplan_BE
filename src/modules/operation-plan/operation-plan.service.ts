@@ -42,6 +42,18 @@ import { Cron } from '@nestjs/schedule';
 import { cloneDeep } from 'lodash';
 import puppeteer from 'puppeteer';
 import { EDepartmentType } from '@common/enums/department';
+import { GetObjectivesByOpDto } from '@modules/operation-plan/dto/get-objectives-by-op.dto';
+import { ObjectiveService } from '@modules/objective/objective.service';
+import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
+import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
+import {
+  EAssessmentLevelOP,
+  EAssessmentLevelType,
+} from '@common/enums/assessment-level.enum';
+import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities-by-op.dto';
+import { ActivityService } from '@modules/activity/activity.service';
+import { ActivityEntity } from '@modules/activity/entities/activity.entity';
+import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
 
 @Injectable()
 export class OperationPlanService {
@@ -54,6 +66,9 @@ export class OperationPlanService {
     private readonly divisionService: DivisionService,
     private readonly userService: UserService,
     private readonly fileService: FileService,
+    private readonly objectiveService: ObjectiveService,
+    private readonly assessmentLevelService: AssessmentLevelService,
+    private readonly activityService: ActivityService,
   ) {}
 
   async standardUserCreateOPLogic(role: UserRole) {
@@ -925,18 +940,24 @@ export class OperationPlanService {
     };
   }
 
-  async findOne(id: string, user: User) {
-    const operationPlan = await this.operationPlanRepository.findOne(id);
-    if (!operationPlan) {
+  async getOPById(id: string, throwError = true): Promise<OperationPlan> {
+    const op = await this.operationPlanRepository.findOne(id);
+    if (!op && throwError) {
       throw new NotFoundException(
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
       );
     }
 
+    return op;
+  }
+
+  async findOne(id: string, user: User) {
+    const operationPlan = await this.getOPById(id, true);
     const opPlanEntityIds = await this.getUserOPPermissions(
       user,
       EPermissionAction.VIEW_OP_PLAN,
     );
+
     switch (operationPlan.entityType) {
       case EOperationPlanEntityType.DIVISION:
         if (!opPlanEntityIds.divisionIds.includes(operationPlan.entityId)) {
@@ -1052,6 +1073,103 @@ export class OperationPlanService {
       rows: opPlanWithRelations,
       count: operationPlan.count,
     };
+  }
+
+  async getAvailableObjectivesByOP(
+    opId: string,
+    getObjectivesByOpDto: GetObjectivesByOpDto,
+    user: User,
+  ): Promise<{ rows: ObjectiveEntity[]; count: number }> {
+    const { showMainTierObjectives, ...filters } = getObjectivesByOpDto;
+    const op = await this.getOPById(opId, true);
+
+    if (showMainTierObjectives) {
+      const { id: assessmentLevelId } =
+        await this.assessmentLevelService.findOneByTypeAndTitle(
+          EAssessmentLevelType.OBJECTIVE,
+          EAssessmentLevelOP.TIER_1,
+        );
+      return this.objectiveService.findAllWithoutRestrictions(
+        filters,
+        assessmentLevelId,
+      );
+    }
+
+    const { departmentIds, divisionIds } = await this.getUserOPPermissions(
+      user,
+      EPermissionAction.VIEW_OP_PLAN,
+    );
+
+    switch (op.entityType) {
+      case EOperationPlanEntityType.DEPARTMENT:
+        if (!departmentIds.length) {
+          return {
+            count: 0,
+            rows: [],
+          };
+        }
+        return this.objectiveService.findAllWithoutRestrictions({
+          departmentIds,
+          ...filters,
+        });
+      case EOperationPlanEntityType.DIVISION:
+        if (!divisionIds.length) {
+          return {
+            count: 0,
+            rows: [],
+          };
+        }
+        return this.objectiveService.findAllWithoutRestrictions({
+          divisionIds,
+          ...filters,
+        });
+      default:
+        break;
+    }
+  }
+
+  async getAvailableActivitiesByOP(
+    opId: string,
+    getActivitiesByOpDto: GetActivitiesByOpDto,
+    user: User,
+  ): Promise<{ rows: ActivityEntity[]; count: number }> {
+    const op = await this.getOPById(opId, true);
+
+    const { departmentIds, divisionIds } = await this.getUserOPPermissions(
+      user,
+      EPermissionAction.VIEW_OP_PLAN,
+    );
+
+    switch (op.entityType) {
+      case EOperationPlanEntityType.DEPARTMENT:
+        if (!departmentIds.length || !departmentIds.includes(op.entityId)) {
+          return {
+            count: 0,
+            rows: [],
+          };
+        }
+
+        return this.activityService.findManyByOP({
+          responsibleEntityType: EResponsibleEntityType.DEPARTMENT,
+          responsibleEntityId: op.entityId,
+          ...getActivitiesByOpDto,
+        });
+      case EOperationPlanEntityType.DIVISION:
+        if (!divisionIds.length || !divisionIds.includes(op.entityId)) {
+          return {
+            count: 0,
+            rows: [],
+          };
+        }
+
+        return this.activityService.findManyByOP({
+          responsibleEntityType: EResponsibleEntityType.DIVISION,
+          responsibleEntityId: op.entityId,
+          ...getActivitiesByOpDto,
+        });
+      default:
+        break;
+    }
   }
 
   async removeUnusedOpPlanImages(
@@ -1505,6 +1623,11 @@ export class OperationPlanService {
                 typeof section.content[subSectionName].value === 'string'
                   ? JSON.parse(section.content[subSectionName].value)
                   : section.content[subSectionName].value;
+
+              if (!subSection.root.children[0].children.length) {
+                return subSection.root.children;
+              }
+
               const subSectionTitle =
                 subSection.root.children[0].children[0].text;
               subSection.root.children[0].children[0].text = `${sectionIndex + 1}.${counter}. ${subSectionTitle}`;
