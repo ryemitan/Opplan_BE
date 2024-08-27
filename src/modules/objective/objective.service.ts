@@ -97,6 +97,15 @@ export class ObjectiveService {
     await this.objectiveRepository.create(CreateObjectiveDto.fromTier2Dto(dto));
   }
 
+  async findAllWithoutRestrictions(entityFilter: ObjectivesFilterDto) {
+    return this.objectiveRepository
+      .findMany(entityFilter)
+      .then(({ count, rows }) => ({
+        count,
+        rows: rows.map((row) => ObjectiveEntity.fromDbObjective(row)),
+      }));
+  }
+
   async findMany(
     filter: GetObjectiveListDto,
     userRoles: UserRole[],
@@ -120,12 +129,7 @@ export class ObjectiveService {
     }
 
     if (isExecutiveOrPlatformAdmin) {
-      return await this.objectiveRepository
-        .findMany(entityFilter)
-        .then(({ count, rows }) => ({
-          count,
-          rows: rows.map((row) => ObjectiveEntity.fromDbObjective(row)),
-        }));
+      return this.findAllWithoutRestrictions(entityFilter);
     }
 
     const [allowedDivisionIds, allowedDepartmentIds] = await Promise.all([
