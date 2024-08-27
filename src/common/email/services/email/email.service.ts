@@ -61,7 +61,7 @@ export class EmailService {
       });
 
       return {
-        subject: 'OP Plan is ready for review',
+        subject: `Request for Review of ${data.operationPlanName}`,
         body,
       };
     }
@@ -75,7 +75,7 @@ export class EmailService {
       });
 
       return {
-        subject: 'OP Plan is approved',
+        subject: `${data.operationPlanName} Is Cleared`,
         body,
       };
     }
@@ -90,7 +90,7 @@ export class EmailService {
       });
 
       return {
-        subject: 'OP Plan is rejected',
+        subject: `${data.operationPlanName} Requires Revision`,
         body,
       };
     }
