@@ -50,7 +50,7 @@ export class DepartmentController {
 
   @Get('/')
   @ApiResponse(getDepartmentListResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department')
+  @CheckPermission(EPermissionAction.VIEW_DEPARTMENT, 'Department')
   findAll(
     @Query() paginationDto: GetAllDepartmentsDto,
   ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
@@ -60,7 +60,7 @@ export class DepartmentController {
   @Get(':id')
   @ApiResponse(getDepartmentResponse)
   @ApiResponse(departmentNotFoundResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department')
+  @CheckPermission(EPermissionAction.VIEW_DEPARTMENT, 'Department')
   findById(@Param() idDto: IdDtoPG): Promise<TDepartmentResponse> {
     return this.departmentService.findById(idDto.id);
   }
