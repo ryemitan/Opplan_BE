@@ -10,7 +10,10 @@ import {
 } from './dto/create-activity.dto';
 import { ActivityRepository } from '@modules/activity/repositories/activity-repository';
 import { EActivityResponsibleType } from '@modules/activity/enums/activity-responsible-type.enum';
-import { EActivityType } from '@common/enums/activity-type.enum';
+import {
+  EActivityType,
+  EResponsibleEntityType,
+} from '@common/enums/activity-type.enum';
 import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { GetActivitiesFilterDto } from '@modules/activity/dto/get-activities-filter.dto';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
@@ -52,6 +55,24 @@ export class ActivityService {
   async findMany(
     filter: GetActivitiesFilterDto,
   ): Promise<IPaginationOutput<ActivityEntity>> {
+    const { rows, count } =
+      await this.activityRepository.getFullActivities(filter);
+
+    return {
+      count,
+      rows: rows.map((activityFromDb) =>
+        ActivityEntity.fromFullDbActivity(activityFromDb),
+      ),
+    };
+  }
+
+  async findManyByOP(filter: {
+    type?: EActivityType;
+    search?: string;
+    exclude?: number[];
+    responsibleEntityType: EResponsibleEntityType;
+    responsibleEntityId: number;
+  }): Promise<IPaginationOutput<ActivityEntity>> {
     const { rows, count } =
       await this.activityRepository.getFullActivities(filter);
 

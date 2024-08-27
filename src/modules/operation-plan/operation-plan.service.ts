@@ -50,6 +50,10 @@ import {
   EAssessmentLevelOP,
   EAssessmentLevelType,
 } from '@common/enums/assessment-level.enum';
+import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities-by-op.dto';
+import { ActivityService } from '@modules/activity/activity.service';
+import { ActivityEntity } from '@modules/activity/entities/activity.entity';
+import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
 
 @Injectable()
 export class OperationPlanService {
@@ -64,6 +68,7 @@ export class OperationPlanService {
     private readonly fileService: FileService,
     private readonly objectiveService: ObjectiveService,
     private readonly assessmentLevelService: AssessmentLevelService,
+    private readonly activityService: ActivityService,
   ) {}
 
   async standardUserCreateOPLogic(role: UserRole) {
@@ -1117,6 +1122,50 @@ export class OperationPlanService {
         return this.objectiveService.findAllWithoutRestrictions({
           divisionIds,
           ...filters,
+        });
+      default:
+        break;
+    }
+  }
+
+  async getAvailableActivitiesByOP(
+    opId: string,
+    getActivitiesByOpDto: GetActivitiesByOpDto,
+    user: User,
+  ): Promise<{ rows: ActivityEntity[]; count: number }> {
+    const op = await this.getOPById(opId, true);
+
+    const { departmentIds, divisionIds } = await this.getUserOPPermissions(
+      user,
+      EPermissionAction.VIEW_OP_PLAN,
+    );
+
+    switch (op.entityType) {
+      case EOperationPlanEntityType.DEPARTMENT:
+        if (!departmentIds.length || !departmentIds.includes(op.entityId)) {
+          return {
+            count: 0,
+            rows: [],
+          };
+        }
+
+        return this.activityService.findManyByOP({
+          responsibleEntityType: EResponsibleEntityType.DEPARTMENT,
+          responsibleEntityId: op.entityId,
+          ...getActivitiesByOpDto,
+        });
+      case EOperationPlanEntityType.DIVISION:
+        if (!divisionIds.length || !divisionIds.includes(op.entityId)) {
+          return {
+            count: 0,
+            rows: [],
+          };
+        }
+
+        return this.activityService.findManyByOP({
+          responsibleEntityType: EResponsibleEntityType.DIVISION,
+          responsibleEntityId: op.entityId,
+          ...getActivitiesByOpDto,
         });
       default:
         break;

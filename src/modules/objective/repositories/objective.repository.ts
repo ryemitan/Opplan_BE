@@ -165,7 +165,7 @@ export class ObjectiveRepository {
       };
     }
 
-    let whereConditionAssessmentLevel: Record<string, any> = {};
+    const whereConditionAssessmentLevel: Record<string, any> = {};
 
     if (tierId) {
       whereConditionAssessmentLevel.id = tierId;

@@ -19,6 +19,7 @@ import {
 import { OperationPlanImageRepository } from '@modules/operation-plan/repositories/operation-plan-image.repository';
 import { ObjectiveModule } from '@modules/objective/objective.module';
 import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
+import { ActivityModule } from '@modules/activity/activity.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { AssessmentLevelModule } from '@modules/assessment-level/assessment.leve
     forwardRef(() => OperationalPlanReviewModule),
     ObjectiveModule,
     AssessmentLevelModule,
+    ActivityModule,
   ],
   providers: [
     OperationPlanRepository,
