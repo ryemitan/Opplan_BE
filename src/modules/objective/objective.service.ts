@@ -89,9 +89,7 @@ export class ObjectiveService {
         [ERole.PLATFORM_ADMINISTRATOR, ERole.EXECUTIVE].includes(role.role),
       )
     ) {
-      const isAllowedToCreate =
-        this.checkIfExecutiveOrPlatformAdministrator(userRoles) &&
-        (await this.checkIfAllDepartmentsAllowed(departmentIds, userRoles));
+      const isAllowedToCreate = await this.checkIfAllDepartmentsAllowed(departmentIds, userRoles);
 
       if (!isAllowedToCreate) {
         throw new ForbiddenException(

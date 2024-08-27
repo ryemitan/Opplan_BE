@@ -32,10 +32,19 @@ export const defineAbility = (user: User) => {
     can(EPermissionAction.MANIPULATE_DIVISION, 'Division');
   }
 
+  if (user.roles.some((el) => [ERole.PLATFORM_ADMINISTRATOR, ERole.MANAGING_DIRECTOR].includes(el.role))) {
+    can(EPermissionAction.VIEW_DIVISION, 'Division');
+  }
+
   // Department
   if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
     can(EPermissionAction.MANIPULATE_DEPARTMENT, 'Department');
   }
+
+  if (user.roles.some((el) => [ERole.PLATFORM_ADMINISTRATOR, ERole.MANAGING_DIRECTOR].includes(el.role))) {
+    can(EPermissionAction.VIEW_DEPARTMENT, 'Department');
+  }
+
 
   // Unit
   if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
