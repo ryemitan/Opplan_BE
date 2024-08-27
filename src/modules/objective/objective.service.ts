@@ -84,14 +84,20 @@ export class ObjectiveService {
     await this.validateNameUniqueForCreate(name);
     await this.validateDepartmentsExistence(departmentIds);
 
-    const isAllowedToCreate =
-      this.checkIfExecutiveOrPlatformAdministrator(userRoles) &&
-      (await this.checkIfAllDepartmentsAllowed(departmentIds, userRoles));
+    if (
+      !userRoles.some((role) =>
+        [ERole.PLATFORM_ADMINISTRATOR, ERole.EXECUTIVE].includes(role.role),
+      )
+    ) {
+      const isAllowedToCreate =
+        this.checkIfExecutiveOrPlatformAdministrator(userRoles) &&
+        (await this.checkIfAllDepartmentsAllowed(departmentIds, userRoles));
 
-    if (!isAllowedToCreate) {
-      throw new ForbiddenException(
-        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_2_OBJECTIVE.message,
-      );
+      if (!isAllowedToCreate) {
+        throw new ForbiddenException(
+          OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_2_OBJECTIVE.message,
+        );
+      }
     }
 
     await this.objectiveRepository.create(CreateObjectiveDto.fromTier2Dto(dto));
@@ -487,8 +493,10 @@ export class ObjectiveService {
 
     for (const { role, roleAssignments } of userRoles) {
       if (
-        role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT ||
-        role === ERole.DEPARTMENT_ADMINISTRATOR
+        [
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ERole.DEPARTMENT_ADMINISTRATOR,
+        ].includes(role)
       ) {
         for (const { entityType, entityId } of roleAssignments) {
           if (entityType === EUserAssignment.DEPARTMENT) {
