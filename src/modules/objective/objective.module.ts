@@ -25,5 +25,6 @@ import { ObjectiveToDepartment } from '@common/database/models/objectives-to-dep
   ],
   controllers: [ObjectiveController],
   providers: [ObjectiveService, ObjectiveRepository],
+  exports: [ObjectiveService],
 })
 export class ObjectiveModule {}

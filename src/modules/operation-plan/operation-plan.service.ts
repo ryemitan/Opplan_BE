@@ -42,6 +42,9 @@ import { Cron } from '@nestjs/schedule';
 import { cloneDeep } from 'lodash';
 import puppeteer from 'puppeteer';
 import { EDepartmentType } from '@common/enums/department';
+import { GetObjectivesByOpDto } from '@modules/operation-plan/dto/get-objectives-by-op.dto';
+import { ObjectiveService } from '@modules/objective/objective.service';
+import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
 
 @Injectable()
 export class OperationPlanService {
@@ -54,6 +57,7 @@ export class OperationPlanService {
     private readonly divisionService: DivisionService,
     private readonly userService: UserService,
     private readonly fileService: FileService,
+    private readonly objectiveService: ObjectiveService,
   ) {}
 
   async standardUserCreateOPLogic(role: UserRole) {
@@ -925,18 +929,24 @@ export class OperationPlanService {
     };
   }
 
-  async findOne(id: string, user: User) {
-    const operationPlan = await this.operationPlanRepository.findOne(id);
-    if (!operationPlan) {
+  async getOPById(id: string, throwError = true): Promise<OperationPlan> {
+    const op = await this.operationPlanRepository.findOne(id);
+    if (!op && throwError) {
       throw new NotFoundException(
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
       );
     }
 
+    return op;
+  }
+
+  async findOne(id: string, user: User) {
+    const operationPlan = await this.getOPById(id, true);
     const opPlanEntityIds = await this.getUserOPPermissions(
       user,
       EPermissionAction.VIEW_OP_PLAN,
     );
+
     switch (operationPlan.entityType) {
       case EOperationPlanEntityType.DIVISION:
         if (!opPlanEntityIds.divisionIds.includes(operationPlan.entityId)) {
@@ -1052,6 +1062,41 @@ export class OperationPlanService {
       rows: opPlanWithRelations,
       count: operationPlan.count,
     };
+  }
+
+  async getAvailableObjectivesByOP(
+    opId: string,
+    getObjectivesByOpDto: GetObjectivesByOpDto,
+    user: User,
+  ): Promise<{ rows: ObjectiveEntity[]; count: number }> {
+    const op = await this.getOPById(opId, true);
+
+    const { departmentIds, divisionIds } = await this.getUserOPPermissions(
+      user,
+      EPermissionAction.VIEW_OP_PLAN,
+    );
+
+    if (divisionIds.length && departmentIds.length) {
+      return {
+        count: 0,
+        rows: [],
+      };
+    }
+
+    switch (op.entityType) {
+      case EOperationPlanEntityType.DEPARTMENT:
+        return this.objectiveService.findAllWithoutRestrictions({
+          departmentIds,
+          ...getObjectivesByOpDto,
+        });
+      case EOperationPlanEntityType.DIVISION:
+        return this.objectiveService.findAllWithoutRestrictions({
+          divisionIds,
+          ...getObjectivesByOpDto,
+        });
+      default:
+        break;
+    }
   }
 
   async removeUnusedOpPlanImages(
