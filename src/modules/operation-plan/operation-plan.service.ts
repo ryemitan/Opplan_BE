@@ -1623,6 +1623,11 @@ export class OperationPlanService {
                 typeof section.content[subSectionName].value === 'string'
                   ? JSON.parse(section.content[subSectionName].value)
                   : section.content[subSectionName].value;
+
+              if (!subSection.root.children[0].children.length) {
+                return subSection.root.children;
+              }
+
               const subSectionTitle =
                 subSection.root.children[0].children[0].text;
               subSection.root.children[0].children[0].text = `${sectionIndex + 1}.${counter}. ${subSectionTitle}`;
