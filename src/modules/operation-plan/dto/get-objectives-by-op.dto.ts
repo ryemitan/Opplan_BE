@@ -1,6 +1,12 @@
 import { PaginationDto } from '@common/validation/common.dto';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsInt, IsNotEmpty, IsOptional, MinLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  MinLength,
+} from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 
 export class GetObjectivesByOpDto extends PaginationDto {
@@ -24,4 +30,16 @@ export class GetObjectivesByOpDto extends PaginationDto {
   @Type(() => Number)
   @IsInt()
   tierId?: number;
+
+  @ApiProperty({
+    example: 'true',
+    description: 'true/false',
+    required: false,
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === 'true' || value === 'false' ? value === 'true' : value,
+  )
+  @IsBoolean()
+  showMainTierObjectives?: boolean;
 }

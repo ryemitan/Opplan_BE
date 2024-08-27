@@ -1069,30 +1069,40 @@ export class OperationPlanService {
     getObjectivesByOpDto: GetObjectivesByOpDto,
     user: User,
   ): Promise<{ rows: ObjectiveEntity[]; count: number }> {
+    const { showMainTierObjectives, ...filters } = getObjectivesByOpDto;
     const op = await this.getOPById(opId, true);
+
+    if (showMainTierObjectives) {
+      return this.objectiveService.findAllWithoutRestrictions(filters);
+    }
 
     const { departmentIds, divisionIds } = await this.getUserOPPermissions(
       user,
       EPermissionAction.VIEW_OP_PLAN,
     );
 
-    if (divisionIds.length && departmentIds.length) {
-      return {
-        count: 0,
-        rows: [],
-      };
-    }
-
     switch (op.entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
+        if (!departmentIds.length) {
+          return {
+            count: 0,
+            rows: [],
+          };
+        }
         return this.objectiveService.findAllWithoutRestrictions({
           departmentIds,
-          ...getObjectivesByOpDto,
+          ...filters,
         });
       case EOperationPlanEntityType.DIVISION:
+        if (!divisionIds.length) {
+          return {
+            count: 0,
+            rows: [],
+          };
+        }
         return this.objectiveService.findAllWithoutRestrictions({
           divisionIds,
-          ...getObjectivesByOpDto,
+          ...filters,
         });
       default:
         break;
