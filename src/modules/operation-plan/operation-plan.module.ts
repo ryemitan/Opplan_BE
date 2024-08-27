@@ -18,6 +18,7 @@ import {
 } from '@common/database/schemas/operation-plan-image.schema';
 import { OperationPlanImageRepository } from '@modules/operation-plan/repositories/operation-plan-image.repository';
 import { ObjectiveModule } from '@modules/objective/objective.module';
+import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { ObjectiveModule } from '@modules/objective/objective.module';
     FileModule,
     forwardRef(() => OperationalPlanReviewModule),
     ObjectiveModule,
+    AssessmentLevelModule,
   ],
   providers: [
     OperationPlanRepository,
