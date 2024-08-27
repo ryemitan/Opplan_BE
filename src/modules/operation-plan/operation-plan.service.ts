@@ -45,6 +45,11 @@ import { EDepartmentType } from '@common/enums/department';
 import { GetObjectivesByOpDto } from '@modules/operation-plan/dto/get-objectives-by-op.dto';
 import { ObjectiveService } from '@modules/objective/objective.service';
 import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
+import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
+import {
+  EAssessmentLevelOP,
+  EAssessmentLevelType,
+} from '@common/enums/assessment-level.enum';
 
 @Injectable()
 export class OperationPlanService {
@@ -58,6 +63,7 @@ export class OperationPlanService {
     private readonly userService: UserService,
     private readonly fileService: FileService,
     private readonly objectiveService: ObjectiveService,
+    private readonly assessmentLevelService: AssessmentLevelService,
   ) {}
 
   async standardUserCreateOPLogic(role: UserRole) {
@@ -1073,7 +1079,15 @@ export class OperationPlanService {
     const op = await this.getOPById(opId, true);
 
     if (showMainTierObjectives) {
-      return this.objectiveService.findAllWithoutRestrictions(filters);
+      const { id: assessmentLevelId } =
+        await this.assessmentLevelService.findOneByTypeAndTitle(
+          EAssessmentLevelType.OBJECTIVE,
+          EAssessmentLevelOP.TIER_1,
+        );
+      return this.objectiveService.findAllWithoutRestrictions(
+        filters,
+        assessmentLevelId,
+      );
     }
 
     const { departmentIds, divisionIds } = await this.getUserOPPermissions(

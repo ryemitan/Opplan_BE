@@ -3,7 +3,10 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Transaction } from 'sequelize';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
-import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
+import {
+  EAssessmentLevelOP,
+  EAssessmentLevelType,
+} from '@common/enums/assessment-level.enum';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 
 @Injectable()
@@ -22,6 +25,20 @@ export class AssessmentLevelRepository extends PostgresAbstractRepository<Assess
     return this.assessmentLevel.findAndCountAll({
       where: {
         type,
+      },
+      transaction,
+    });
+  }
+
+  async findOneByTypeAndTitle(
+    type: EAssessmentLevelType,
+    title: EAssessmentLevelOP,
+    transaction?: Transaction,
+  ): Promise<AssessmentLevel> {
+    return this.assessmentLevel.findOne({
+      where: {
+        type,
+        title,
       },
       transaction,
     });

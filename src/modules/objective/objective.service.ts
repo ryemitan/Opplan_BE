@@ -97,9 +97,12 @@ export class ObjectiveService {
     await this.objectiveRepository.create(CreateObjectiveDto.fromTier2Dto(dto));
   }
 
-  async findAllWithoutRestrictions(entityFilter: ObjectivesFilterDto) {
+  async findAllWithoutRestrictions(
+    entityFilter: ObjectivesFilterDto,
+    assessmentLevelId?: number,
+  ) {
     return this.objectiveRepository
-      .findMany(entityFilter)
+      .findMany(entityFilter, assessmentLevelId)
       .then(({ count, rows }) => ({
         count,
         rows: rows.map((row) => ObjectiveEntity.fromDbObjective(row)),
