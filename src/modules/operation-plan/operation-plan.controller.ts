@@ -48,8 +48,6 @@ import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities
 import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { TDepartmentResponse } from '@common/types/department.types';
-import { GetAllDivisionsDto } from '@modules/division/dto/division.dto';
-import { TDivisionResponse } from '@common/types/division.types';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
