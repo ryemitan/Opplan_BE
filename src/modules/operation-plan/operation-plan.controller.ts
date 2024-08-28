@@ -16,7 +16,10 @@ import {
 import { ApiBearerAuth, ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
-import { departmentNotFoundResponse } from '@common/response-samples/department.response';
+import {
+  departmentNotFoundResponse,
+  getDepartmentListResponse,
+} from '@common/response-samples/department.response';
 import { IdDtoMongo } from '@common/validation/common.dto';
 import {
   createOperationPlanResponse,
@@ -45,8 +48,6 @@ import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities
 import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { TDepartmentResponse } from '@common/types/department.types';
-import { GetAllDivisionsDto } from '@modules/division/dto/division.dto';
-import { TDivisionResponse } from '@common/types/division.types';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -188,30 +189,18 @@ export class OperationPlanController {
     );
   }
 
-  @Get('/available/department')
+  @Get('/available/department/:id')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
-  @ApiPagePaginatedRes(ActivityEntity)
+  @ApiResponse(getDepartmentListResponse)
   findAvailableDepartments(
     @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
     @Query() getAllDepartmentsDto: GetAllDepartmentsDto,
   ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
     return this.operationPlanService.getAvailableDepartmentsByOP(
+      idDto.id,
       getAllDepartmentsDto,
-      user,
-    );
-  }
-
-  @Get('/available/division')
-  @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
-  @ApiPagePaginatedRes(ActivityEntity)
-  findAvailableDivisions(
-    @GetUser() user: User,
-    @Query() getAllDivisionsDto: GetAllDivisionsDto,
-  ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    return this.operationPlanService.getAvailableDivisionsByOP(
-      getAllDivisionsDto,
       user,
     );
   }
