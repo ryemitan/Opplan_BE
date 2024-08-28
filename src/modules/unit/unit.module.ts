@@ -22,5 +22,6 @@ import { ManagementUnitModule } from '@modules/management-unit/management-unit.m
   ],
   controllers: [UnitController],
   providers: [UnitService, UnitRepository],
+  exports: [UnitService],
 })
 export class UnitModule {}

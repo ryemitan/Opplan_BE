@@ -16,7 +16,10 @@ import {
 import { ApiBearerAuth, ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
-import { departmentNotFoundResponse } from '@common/response-samples/department.response';
+import {
+  departmentNotFoundResponse,
+  getDepartmentListResponse,
+} from '@common/response-samples/department.response';
 import { IdDtoMongo } from '@common/validation/common.dto';
 import {
   createOperationPlanResponse,
@@ -43,6 +46,12 @@ import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
 import { ApiPagePaginatedRes } from '@common/open-api/decorators/api-page-pagineted-res.decorator';
 import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities-by-op.dto';
 import { ActivityEntity } from '@modules/activity/entities/activity.entity';
+import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
+import { TDepartmentResponse } from '@common/types/department.types';
+import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
+import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
+import { Unit } from '@common/database/models/unit.model';
+import { getUnitByEntityTypeResponse } from '@common/response-samples/unit.response';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -182,5 +191,32 @@ export class OperationPlanController {
       getActivitiesByOpDto,
       user,
     );
+  }
+
+  @Get('/available/department/:id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @ApiResponse(getDepartmentListResponse)
+  findAvailableDepartments(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
+    @Query() getAllDepartmentsDto: GetAllDepartmentsDto,
+  ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
+    return this.operationPlanService.getAvailableDepartmentsByOP(
+      idDto.id,
+      getAllDepartmentsDto,
+      user,
+    );
+  }
+
+  @Get('/available/unit')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @ApiResponse(getUnitByEntityTypeResponse)
+  findAvailableUnits(
+    @GetUser() user: User,
+    @Query() getOpUnitsDto: GetOpUnitsDto,
+  ): Promise<PaginationOutputEntity<Unit>> {
+    return this.operationPlanService.getAvailableUnits(getOpUnitsDto, user);
   }
 }
