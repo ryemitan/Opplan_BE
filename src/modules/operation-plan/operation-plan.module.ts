@@ -20,6 +20,7 @@ import { OperationPlanImageRepository } from '@modules/operation-plan/repositori
 import { ObjectiveModule } from '@modules/objective/objective.module';
 import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
 import { ActivityModule } from '@modules/activity/activity.module';
+import { UnitModule } from '@modules/unit/unit.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { ActivityModule } from '@modules/activity/activity.module';
     ObjectiveModule,
     AssessmentLevelModule,
     ActivityModule,
+    UnitModule,
   ],
   providers: [
     OperationPlanRepository,

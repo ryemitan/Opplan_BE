@@ -55,6 +55,10 @@ import { ActivityService } from '@modules/activity/activity.service';
 import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
+import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
+import { UnitService } from '@modules/unit/unit.service';
+import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
+import { Unit } from '@common/database/models/unit.model';
 
 @Injectable()
 export class OperationPlanService {
@@ -70,6 +74,7 @@ export class OperationPlanService {
     private readonly objectiveService: ObjectiveService,
     private readonly assessmentLevelService: AssessmentLevelService,
     private readonly activityService: ActivityService,
+    private readonly unitService: UnitService,
   ) {}
 
   async standardUserCreateOPLogic(role: UserRole) {
@@ -1324,6 +1329,39 @@ export class OperationPlanService {
       entityIdsArr,
       op.entityId,
     );
+  }
+
+  async getAvailableUnits(
+    getOpUnitsDto: GetOpUnitsDto,
+    user: User,
+  ): Promise<PaginationOutputEntity<Unit>> {
+    const { entityId, ...filter } = getOpUnitsDto;
+
+    const { divisionIds, departmentIds } =
+      (await this.getUserOPUpdatePermissions(user)) as IOPEntityIds;
+
+    switch (getOpUnitsDto.entityType) {
+      case EOperationPlanEntityType.DIVISION:
+        if (!divisionIds.includes(entityId)) {
+          return {
+            rows: [],
+            count: 0,
+          };
+        }
+        break;
+      case EOperationPlanEntityType.DEPARTMENT:
+        if (!departmentIds.includes(entityId)) {
+          return {
+            rows: [],
+            count: 0,
+          };
+        }
+        break;
+      default:
+        break;
+    }
+
+    return this.unitService.findManyByEntityType(filter, entityId);
   }
 
   async removeUnusedOpPlanImages(
