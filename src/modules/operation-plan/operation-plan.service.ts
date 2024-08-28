@@ -54,6 +54,7 @@ import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities
 import { ActivityService } from '@modules/activity/activity.service';
 import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
+import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 
 @Injectable()
 export class OperationPlanService {
@@ -280,6 +281,70 @@ export class OperationPlanService {
   }
 
   // ERole.MANAGING_DIRECTOR && DIVISION_ADMINISTRATOR
+  async roleGroupTwoUpdatePermissions(role: UserRole) {
+    const updateDivisionIds: number[] = [];
+    const updateDepartmentIds: number[] = [];
+
+    const opPlanStatuses =
+      role.role === ERole.MANAGING_DIRECTOR
+        ? [EOperationPlanStatus.DRAFT, EOperationPlanStatus.DIVISION_REVIEW]
+        : [EOperationPlanStatus.DRAFT];
+
+    for (const assignment of role.roleAssignments) {
+      switch (assignment.entityType) {
+        case EUserAssignment.DIVISION:
+          const { departments } =
+            await this.divisionService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+          const draftDivisionOP =
+            await this.operationPlanRepository.getOPbyEntityEndStatuses(
+              [assignment.entityId],
+              EOperationPlanEntityType.DIVISION,
+              opPlanStatuses,
+            );
+
+          if (draftDivisionOP) {
+            updateDivisionIds.push(assignment.entityId);
+          }
+
+          if (
+            departments &&
+            departments.length &&
+            role.role !== ERole.DEPARTMENT_ADMINISTRATOR
+          ) {
+            const departmentIdsFromDb = departments.map(
+              (department) => department.id,
+            );
+
+            const draftDepartmentOPs =
+              await this.operationPlanRepository.getOPbyEntityEndStatuses(
+                departmentIdsFromDb,
+                EOperationPlanEntityType.DEPARTMENT,
+                role.role === ERole.MANAGING_DIRECTOR
+                  ? [EOperationPlanStatus.DIVISION_REVIEW]
+                  : [EOperationPlanStatus.DRAFT],
+              );
+
+            if (draftDepartmentOPs && draftDepartmentOPs.length) {
+              draftDepartmentOPs.forEach((op) =>
+                updateDepartmentIds.push(op.entityId),
+              );
+            }
+          }
+          break;
+        default:
+          break;
+      }
+    }
+
+    return {
+      updateDivisionIds,
+      updateDepartmentIds,
+    };
+  }
+
+  // ERole.MANAGING_DIRECTOR && DIVISION_ADMINISTRATOR
   async roleGroupTwoPermissions(action: EPermissionAction, role: UserRole) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
@@ -320,58 +385,11 @@ export class OperationPlanService {
         }
         break;
       case EPermissionAction.UPDATE_OP_PLAN:
-        const opPlanStatuses =
-          role.role === ERole.MANAGING_DIRECTOR
-            ? [EOperationPlanStatus.DRAFT, EOperationPlanStatus.DIVISION_REVIEW]
-            : [EOperationPlanStatus.DRAFT];
+        const { updateDivisionIds, updateDepartmentIds } =
+          await this.roleGroupTwoUpdatePermissions(role);
 
-        for (const assignment of role.roleAssignments) {
-          switch (assignment.entityType) {
-            case EUserAssignment.DIVISION:
-              const { departments } =
-                await this.divisionService.getHasAnOpPlanColumnValue(
-                  assignment.entityId,
-                );
-              const draftDivisionOP =
-                await this.operationPlanRepository.getOPbyEntityEndStatuses(
-                  [assignment.entityId],
-                  EOperationPlanEntityType.DIVISION,
-                  opPlanStatuses,
-                );
-
-              if (draftDivisionOP) {
-                divisionIds.push(assignment.entityId);
-              }
-
-              if (
-                departments &&
-                departments.length &&
-                role.role !== ERole.DEPARTMENT_ADMINISTRATOR
-              ) {
-                const departmentIds = departments.map(
-                  (department) => department.id,
-                );
-
-                const draftDepartmentOPs =
-                  await this.operationPlanRepository.getOPbyEntityEndStatuses(
-                    departmentIds,
-                    EOperationPlanEntityType.DEPARTMENT,
-                    role.role === ERole.MANAGING_DIRECTOR
-                      ? [EOperationPlanStatus.DIVISION_REVIEW]
-                      : [EOperationPlanStatus.DRAFT],
-                  );
-
-                if (draftDepartmentOPs && draftDepartmentOPs.length) {
-                  draftDepartmentOPs.forEach((op) =>
-                    departmentIds.push(op.entityId),
-                  );
-                }
-              }
-              break;
-            default:
-              break;
-          }
-        }
+        departmentIds.push(...updateDepartmentIds);
+        divisionIds.push(...updateDivisionIds);
         break;
     }
 
@@ -599,6 +617,54 @@ export class OperationPlanService {
       departmentIds: Array.from(new Set(departmentIds)).filter((item) => item),
       divisionIds: Array.from(new Set(divisionIds)).filter((item) => item),
     };
+  }
+
+  async getUserOPUpdatePermissions(
+    user: User,
+    assignment: EUserAssignment,
+  ): Promise<number[]> {
+    const departmentIds: number[] = [];
+    const divisionIds: number[] = [];
+    for (const role of user.roles) {
+      if ([ERole.PLATFORM_ADMINISTRATOR, ERole.EXECUTIVE].includes(role.role)) {
+        const result = await this.roleGroupThreePermissions(
+          EPermissionAction.UPDATE_OP_PLAN,
+          role,
+        );
+        departmentIds.push(...result.departmentIds);
+        divisionIds.push(...result.divisionIds);
+      }
+
+      const groupPermissions = {
+        [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]:
+          this.roleGroupOnePermissions,
+        [ERole.DEPARTMENT_ADMINISTRATOR]: this.roleGroupOnePermissions,
+        [ERole.MANAGING_DIRECTOR]: this.roleGroupTwoPermissions,
+        [ERole.DIVISION_ADMINISTRATOR]: this.roleGroupTwoPermissions,
+        [ERole.STANDARD_USER]: this.roleGroupFourPermissions,
+      };
+
+      const getPermissions = groupPermissions[role.role];
+      if (getPermissions) {
+        const result = await getPermissions.call(
+          this,
+          EPermissionAction.UPDATE_OP_PLAN,
+          role,
+        );
+
+        departmentIds.push(...result.departmentIds);
+        divisionIds.push(...result.divisionIds);
+      }
+    }
+
+    switch (assignment) {
+      case EUserAssignment.DIVISION:
+        return Array.from(new Set(divisionIds)).filter((item) => item);
+      case EUserAssignment.DEPARTMENT:
+        return Array.from(new Set(departmentIds)).filter((item) => item);
+      default:
+        return [];
+    }
   }
 
   async getOpPlanEntity(
@@ -1170,6 +1236,44 @@ export class OperationPlanService {
       default:
         break;
     }
+  }
+
+  async getAvailableDepartmentsByOP(
+    paginationDto: GetAllDepartmentsDto,
+    user: User,
+  ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
+    const entityIdsArr = await this.getUserOPUpdatePermissions(
+      user,
+      EUserAssignment.DEPARTMENT,
+    );
+
+    if (!entityIdsArr.length) {
+      return {
+        rows: [],
+        count: 0,
+      };
+    }
+
+    return this.departmentService.findAllByIdsArr(paginationDto, entityIdsArr);
+  }
+
+  async getAvailableDivisionsByOP(
+    paginationDto: GetAllDepartmentsDto,
+    user: User,
+  ): Promise<{ rows: TDivisionResponse[]; count: number }> {
+    const entityIdsArr = await this.getUserOPUpdatePermissions(
+      user,
+      EUserAssignment.DIVISION,
+    );
+
+    if (!entityIdsArr.length) {
+      return {
+        rows: [],
+        count: 0,
+      };
+    }
+
+    return this.divisionService.findAllByIdsArr(paginationDto, entityIdsArr);
   }
 
   async removeUnusedOpPlanImages(

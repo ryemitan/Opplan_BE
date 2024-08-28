@@ -4,6 +4,7 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { Department } from '@common/database/models/department.model';
 import { Op, Transaction } from 'sequelize';
 import { IDepartmentByShortName } from '@common/interfaces/department.interface';
+import { DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
 
 @Injectable()
 export class DepartmentRepository extends PostgresAbstractRepository<Department> {
@@ -69,17 +70,17 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
   async findAndCountAllDepartments(data: {
     page?: number;
     limit?: number;
-    include?: object[];
-    order?: [string, 'ASC' | 'DESC'][];
     transaction?: Transaction;
     search?: string;
+    idsArr?: number[];
   }): Promise<{ rows: Department[]; count: number }> {
-    const { page, limit, order, search, include, transaction } = data;
+    const { page, limit, search, transaction, idsArr } = data;
     const offset = (page - 1) * limit;
 
     const where: {
       shortName?: string;
       fullName?: string;
+      id?: object;
     } = {};
 
     if (search) {
@@ -89,14 +90,20 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       ];
     }
 
+    if (idsArr && idsArr.length) {
+      where.id = {
+        [Op.in]: idsArr,
+      };
+    }
+
     return this.departmentModel.findAndCountAll({
       where: where ? where : {},
-      order: order ? order : [['createdAt', 'DESC']],
+      order: [['createdAt', 'DESC']],
       distinct: true,
       limit,
       offset,
       transaction,
-      include,
+      include: DEPARTMENT_RELATIONS,
     });
   }
 }

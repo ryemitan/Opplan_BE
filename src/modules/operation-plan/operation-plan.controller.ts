@@ -43,6 +43,10 @@ import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
 import { ApiPagePaginatedRes } from '@common/open-api/decorators/api-page-pagineted-res.decorator';
 import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities-by-op.dto';
 import { ActivityEntity } from '@modules/activity/entities/activity.entity';
+import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
+import { TDepartmentResponse } from '@common/types/department.types';
+import { GetAllDivisionsDto } from '@modules/division/dto/division.dto';
+import { TDivisionResponse } from '@common/types/division.types';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -180,6 +184,34 @@ export class OperationPlanController {
     return this.operationPlanService.getAvailableActivitiesByOP(
       idDto.id,
       getActivitiesByOpDto,
+      user,
+    );
+  }
+
+  @Get('/available/department')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @ApiPagePaginatedRes(ActivityEntity)
+  findAvailableDepartments(
+    @GetUser() user: User,
+    @Query() getAllDepartmentsDto: GetAllDepartmentsDto,
+  ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
+    return this.operationPlanService.getAvailableDepartmentsByOP(
+      getAllDepartmentsDto,
+      user,
+    );
+  }
+
+  @Get('/available/division')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @ApiPagePaginatedRes(ActivityEntity)
+  findAvailableDivisions(
+    @GetUser() user: User,
+    @Query() getAllDivisionsDto: GetAllDivisionsDto,
+  ): Promise<{ rows: TDivisionResponse[]; count: number }> {
+    return this.operationPlanService.getAvailableDivisionsByOP(
+      getAllDivisionsDto,
       user,
     );
   }
