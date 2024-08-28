@@ -3,12 +3,12 @@ import { IsString } from 'class-validator';
 
 export class generatePdfDto {
   @ApiProperty({
-    example: '<html lang="en"></html>',
-    description: 'Operational plan HTML',
+    example: '507f1f77bcf86cd799439011',
+    description: 'Operational plan ID',
     required: true,
   })
   @IsString()
-  htmlString: string;
+  documentId: string;
 
   @ApiProperty({
     example: 'generate-op',
