@@ -122,7 +122,10 @@ export class OperationPlanService {
     };
   }
 
-  async standardUserUpdateOPLogic(role: UserRole) {
+  async standardUserUpdateOPLogic(
+    role: UserRole,
+    hasOpFlacCheckNeeded: boolean,
+  ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
 
@@ -133,6 +136,8 @@ export class OperationPlanService {
             await this.departmentService.getHasAnOpPlanColumnValue(
               assignment.entityId,
             );
+
+          let hasDivisionOP = false;
 
           if (hasAnOpPlan) {
             const draftDepartmentOP =
@@ -154,9 +159,19 @@ export class OperationPlanService {
               );
 
             if (draftDivisionOP) {
+              hasDivisionOP = true;
               divisionIds.push(divisionId);
             }
           }
+
+          if (!hasOpFlacCheckNeeded && !hasAnOpPlan) {
+            departmentIds.push(assignment.entityId);
+          }
+
+          if (!hasOpFlacCheckNeeded && !hasDivisionOP) {
+            divisionIds.push(divisionId);
+          }
+
           break;
         case EUserAssignment.DIVISION:
           const { hasAnOpPlan: divisionHasAnOpPlan } =
@@ -189,7 +204,11 @@ export class OperationPlanService {
   }
 
   // HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT && DEPARTMENT_ADMINISTRATOR
-  async roleGroupOnePermissions(action: EPermissionAction, role: UserRole) {
+  async roleGroupOnePermissions(
+    action: EPermissionAction,
+    role: UserRole,
+    hasOpFlacCheckNeeded = true,
+  ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
 
@@ -243,6 +262,8 @@ export class OperationPlanService {
                   assignment.entityId,
                 );
 
+              let hasDivisionOP = false;
+
               if (hasAnOpPlan) {
                 const draftDepartmentOP =
                   await this.operationPlanRepository.getOPbyEntityEndStatuses(
@@ -263,9 +284,19 @@ export class OperationPlanService {
                   );
 
                 if (draftDivisionOP) {
+                  hasDivisionOP = true;
                   divisionIds.push(divisionId);
                 }
               }
+
+              if (!hasOpFlacCheckNeeded && !hasAnOpPlan) {
+                departmentIds.push(assignment.entityId);
+              }
+
+              if (!hasOpFlacCheckNeeded && !hasDivisionOP) {
+                divisionIds.push(divisionId);
+              }
+
               break;
             default:
               break;
@@ -281,7 +312,10 @@ export class OperationPlanService {
   }
 
   // ERole.MANAGING_DIRECTOR && DIVISION_ADMINISTRATOR
-  async roleGroupTwoUpdatePermissions(role: UserRole) {
+  async roleGroupTwoUpdatePermissions(
+    role: UserRole,
+    hasOpFlacCheckNeeded = true,
+  ) {
     const updateDivisionIds: number[] = [];
     const updateDepartmentIds: number[] = [];
 
@@ -304,7 +338,7 @@ export class OperationPlanService {
               opPlanStatuses,
             );
 
-          if (draftDivisionOP) {
+          if (draftDivisionOP || !hasOpFlacCheckNeeded) {
             updateDivisionIds.push(assignment.entityId);
           }
 
@@ -326,6 +360,10 @@ export class OperationPlanService {
                   : [EOperationPlanStatus.DRAFT],
               );
 
+            if (!hasOpFlacCheckNeeded) {
+              updateDepartmentIds.push(...departmentIdsFromDb);
+            }
+
             if (draftDepartmentOPs && draftDepartmentOPs.length) {
               draftDepartmentOPs.forEach((op) =>
                 updateDepartmentIds.push(op.entityId),
@@ -345,7 +383,11 @@ export class OperationPlanService {
   }
 
   // ERole.MANAGING_DIRECTOR && DIVISION_ADMINISTRATOR
-  async roleGroupTwoPermissions(action: EPermissionAction, role: UserRole) {
+  async roleGroupTwoPermissions(
+    action: EPermissionAction,
+    role: UserRole,
+    hasOpFlacCheckNeeded = true,
+  ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
 
@@ -386,7 +428,7 @@ export class OperationPlanService {
         break;
       case EPermissionAction.UPDATE_OP_PLAN:
         const { updateDivisionIds, updateDepartmentIds } =
-          await this.roleGroupTwoUpdatePermissions(role);
+          await this.roleGroupTwoUpdatePermissions(role, hasOpFlacCheckNeeded);
 
         departmentIds.push(...updateDepartmentIds);
         divisionIds.push(...updateDivisionIds);
@@ -400,7 +442,11 @@ export class OperationPlanService {
   }
 
   // ERole.PLATFORM_ADMINISTRATOR && ERole.EXECUTIVE
-  async roleGroupThreePermissions(action: EPermissionAction, role: UserRole) {
+  async roleGroupThreePermissions(
+    action: EPermissionAction,
+    role: UserRole,
+    hasOpFlacCheckNeeded = true,
+  ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
 
@@ -423,7 +469,7 @@ export class OperationPlanService {
         }
 
         const { canUpdateDep, canUpdateDiv } =
-          await this.standardUserUpdateOPLogic(role);
+          await this.standardUserUpdateOPLogic(role, hasOpFlacCheckNeeded);
 
         if (canUpdateDiv.length) {
           divisionIds.push(...canUpdateDiv);
@@ -482,7 +528,11 @@ export class OperationPlanService {
   }
 
   // ERole.STANDARD_USER
-  async roleGroupFourPermissions(action: EPermissionAction, role: UserRole) {
+  async roleGroupFourPermissions(
+    action: EPermissionAction,
+    role: UserRole,
+    hasOpFlacCheckNeeded = true,
+  ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
 
@@ -539,7 +589,7 @@ export class OperationPlanService {
         break;
       case EPermissionAction.UPDATE_OP_PLAN:
         const { canUpdateDep, canUpdateDiv } =
-          await this.standardUserUpdateOPLogic(role);
+          await this.standardUserUpdateOPLogic(role, hasOpFlacCheckNeeded);
 
         if (canUpdateDiv.length) {
           divisionIds.push(...canUpdateDiv);
@@ -621,8 +671,8 @@ export class OperationPlanService {
 
   async getUserOPUpdatePermissions(
     user: User,
-    assignment: EUserAssignment,
-  ): Promise<number[]> {
+    assignment?: EUserAssignment,
+  ): Promise<number[] | IOPEntityIds> {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
     for (const role of user.roles) {
@@ -630,6 +680,7 @@ export class OperationPlanService {
         const result = await this.roleGroupThreePermissions(
           EPermissionAction.UPDATE_OP_PLAN,
           role,
+          false,
         );
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
@@ -650,11 +701,21 @@ export class OperationPlanService {
           this,
           EPermissionAction.UPDATE_OP_PLAN,
           role,
+          false,
         );
 
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
       }
+    }
+
+    if (!assignment) {
+      return {
+        divisionIds: Array.from(new Set(divisionIds)).filter((item) => item),
+        departmentIds: Array.from(new Set(departmentIds)).filter(
+          (item) => item,
+        ),
+      };
     }
 
     switch (assignment) {
@@ -1160,11 +1221,8 @@ export class OperationPlanService {
         assessmentLevelId,
       );
     }
-
-    const { departmentIds, divisionIds } = await this.getUserOPPermissions(
-      user,
-      EPermissionAction.VIEW_OP_PLAN,
-    );
+    const { divisionIds, departmentIds } =
+      (await this.getUserOPUpdatePermissions(user)) as IOPEntityIds;
 
     switch (op.entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
@@ -1200,11 +1258,8 @@ export class OperationPlanService {
     user: User,
   ): Promise<{ rows: ActivityEntity[]; count: number }> {
     const op = await this.getOPById(opId, true);
-
-    const { departmentIds, divisionIds } = await this.getUserOPPermissions(
-      user,
-      EPermissionAction.VIEW_OP_PLAN,
-    );
+    const { divisionIds, departmentIds } =
+      (await this.getUserOPUpdatePermissions(user)) as IOPEntityIds;
 
     switch (op.entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
@@ -1239,13 +1294,23 @@ export class OperationPlanService {
   }
 
   async getAvailableDepartmentsByOP(
+    opId: string,
     paginationDto: GetAllDepartmentsDto,
     user: User,
   ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
-    const entityIdsArr = await this.getUserOPUpdatePermissions(
+    const op = await this.getOPById(opId, true);
+
+    if (op.entityType !== EOperationPlanEntityType.DIVISION) {
+      return {
+        rows: [],
+        count: 0,
+      };
+    }
+
+    const entityIdsArr = (await this.getUserOPUpdatePermissions(
       user,
       EUserAssignment.DEPARTMENT,
-    );
+    )) as number[];
 
     if (!entityIdsArr.length) {
       return {
@@ -1254,26 +1319,11 @@ export class OperationPlanService {
       };
     }
 
-    return this.departmentService.findAllByIdsArr(paginationDto, entityIdsArr);
-  }
-
-  async getAvailableDivisionsByOP(
-    paginationDto: GetAllDepartmentsDto,
-    user: User,
-  ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    const entityIdsArr = await this.getUserOPUpdatePermissions(
-      user,
-      EUserAssignment.DIVISION,
+    return this.departmentService.findAllByIdsArrAndDivision(
+      paginationDto,
+      entityIdsArr,
+      op.entityId,
     );
-
-    if (!entityIdsArr.length) {
-      return {
-        rows: [],
-        count: 0,
-      };
-    }
-
-    return this.divisionService.findAllByIdsArr(paginationDto, entityIdsArr);
   }
 
   async removeUnusedOpPlanImages(

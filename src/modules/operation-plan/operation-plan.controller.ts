@@ -16,7 +16,10 @@ import {
 import { ApiBearerAuth, ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
-import { departmentNotFoundResponse } from '@common/response-samples/department.response';
+import {
+  departmentNotFoundResponse,
+  getDepartmentListResponse,
+} from '@common/response-samples/department.response';
 import { IdDtoMongo } from '@common/validation/common.dto';
 import {
   createOperationPlanResponse,
@@ -188,30 +191,18 @@ export class OperationPlanController {
     );
   }
 
-  @Get('/available/department')
+  @Get('/available/department/:id')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
-  @ApiPagePaginatedRes(ActivityEntity)
+  @ApiResponse(getDepartmentListResponse)
   findAvailableDepartments(
     @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
     @Query() getAllDepartmentsDto: GetAllDepartmentsDto,
   ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
     return this.operationPlanService.getAvailableDepartmentsByOP(
+      idDto.id,
       getAllDepartmentsDto,
-      user,
-    );
-  }
-
-  @Get('/available/division')
-  @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
-  @ApiPagePaginatedRes(ActivityEntity)
-  findAvailableDivisions(
-    @GetUser() user: User,
-    @Query() getAllDivisionsDto: GetAllDivisionsDto,
-  ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    return this.operationPlanService.getAvailableDivisionsByOP(
-      getAllDivisionsDto,
       user,
     );
   }

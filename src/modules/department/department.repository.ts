@@ -73,14 +73,17 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
     transaction?: Transaction;
     search?: string;
     idsArr?: number[];
+    divisionId?: number;
   }): Promise<{ rows: Department[]; count: number }> {
-    const { page, limit, search, transaction, idsArr } = data;
+    const { page, limit, search, transaction, idsArr, divisionId } = data;
     const offset = (page - 1) * limit;
 
     const where: {
       shortName?: string;
       fullName?: string;
       id?: object;
+      divisionId?: number;
+      hasAnOpPlan?: boolean;
     } = {};
 
     if (search) {
@@ -94,6 +97,11 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       where.id = {
         [Op.in]: idsArr,
       };
+    }
+
+    if (divisionId) {
+      where.divisionId = divisionId;
+      where.hasAnOpPlan = false;
     }
 
     return this.departmentModel.findAndCountAll({
