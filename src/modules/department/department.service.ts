@@ -113,13 +113,15 @@ export class DepartmentService {
     };
   }
 
-  async findAllByIdsArr(
+  async findAllByIdsArrAndDivision(
     paginationDto: GetAllDepartmentsDto,
     idsArr: number[],
+    divisionId: number,
   ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
     const result = await this.departmentRepository.findAndCountAllDepartments({
       ...paginationDto,
       idsArr,
+      divisionId,
     });
 
     return {
