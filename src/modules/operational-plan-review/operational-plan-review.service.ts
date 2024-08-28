@@ -73,7 +73,7 @@ export class OperationalPlanReviewService {
           type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
           data: {
             operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
           },
         },
         null,
@@ -91,7 +91,7 @@ export class OperationalPlanReviewService {
           type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
           data: {
             operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
           },
         },
         null,
@@ -162,7 +162,7 @@ export class OperationalPlanReviewService {
           type: EmailTemplateType.OP_IS_APPROVED,
           data: {
             operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
             approverFirstName: user.firstName,
             approverLastName: user.lastName,
           },
@@ -223,7 +223,7 @@ export class OperationalPlanReviewService {
               type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
               data: {
                 operationPlanName: document.title,
-                operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
+                operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
               },
             },
             transaction,
@@ -254,7 +254,7 @@ export class OperationalPlanReviewService {
             type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
             data: {
               operationPlanName: document.title,
-              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
             },
           },
           transaction,
@@ -308,7 +308,7 @@ export class OperationalPlanReviewService {
             type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
             data: {
               operationPlanName: document.title,
-              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
             },
           },
           transaction,
@@ -563,7 +563,7 @@ export class OperationalPlanReviewService {
         type: EmailTemplateType.OP_IS_REJECTED,
         data: {
           operationPlanName: document.title,
-          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
+          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
           approverFirstName: sessionUser.firstName,
           approverLastName: sessionUser.lastName,
           feedbackContent: reviewFeedback,
@@ -579,7 +579,7 @@ export class OperationalPlanReviewService {
           type: EmailTemplateType.OP_IS_REJECTED,
           data: {
             operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
             approverFirstName: sessionUser.firstName,
             approverLastName: sessionUser.lastName,
             feedbackContent: reviewFeedback,
@@ -640,7 +640,7 @@ export class OperationalPlanReviewService {
         type: EmailTemplateType.OP_IS_REJECTED,
         data: {
           operationPlanName: document.title,
-          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
+          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
           approverFirstName: sessionUser.firstName,
           approverLastName: sessionUser.lastName,
           feedbackContent: reviewFeedback,
@@ -670,7 +670,7 @@ export class OperationalPlanReviewService {
         type: EmailTemplateType.OP_IS_REJECTED,
         data: {
           operationPlanName: document.title,
-          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/edit`,
+          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
           approverFirstName: sessionUser.firstName,
           approverLastName: sessionUser.lastName,
           feedbackContent: reviewFeedback,
