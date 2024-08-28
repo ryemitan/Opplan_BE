@@ -84,6 +84,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       id?: object;
       divisionId?: number;
       hasAnOpPlan?: boolean;
+      canHasAnOpPlan?: boolean;
     } = {};
 
     if (search) {
@@ -102,6 +103,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
     if (divisionId) {
       where.divisionId = divisionId;
       where.hasAnOpPlan = false;
+      where.canHasAnOpPlan = false;
     }
 
     return this.departmentModel.findAndCountAll({
