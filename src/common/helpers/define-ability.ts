@@ -15,6 +15,16 @@ export const defineAbility = (user: User) => {
   // User
   if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
     can(EPermissionAction.MANIPULATE_USER, 'User');
+    can(EPermissionAction.READ_USER, 'User');
+  }
+  if (
+    user.roles.some(
+      (el) =>
+        el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT ||
+        el.role === ERole.MANAGING_DIRECTOR,
+    )
+  ) {
+    can(EPermissionAction.READ_USER, 'User');
   }
 
   // Job Title
