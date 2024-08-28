@@ -98,8 +98,6 @@ export class DivisionService {
   ): Promise<{ rows: TDivisionResponse[]; count: number }> {
     const result = await this.divisionRepository.findAndCountAllDivisions({
       ...paginationDto,
-      include: DIVISION_RELATIONS,
-      order: [['createdAt', 'DESC']],
     });
 
     return {
@@ -254,6 +252,21 @@ export class DivisionService {
     transaction?: Transaction,
   ): Promise<IDivisionByShortName[]> {
     return this.divisionRepository.findByShortNames(shortNamesArr, transaction);
+  }
+
+  async findAllByIdsArr(
+    paginationDto: GetAllDivisionsDto,
+    idsArr: number[],
+  ): Promise<{ rows: TDivisionResponse[]; count: number }> {
+    const result = await this.divisionRepository.findAndCountAllDivisions({
+      ...paginationDto,
+      idsArr,
+    });
+
+    return {
+      rows: divisionMapper(result.rows),
+      count: result.count,
+    };
   }
 
   async findAllDepartmentIdsForDivisions(

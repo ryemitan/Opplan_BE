@@ -9,6 +9,7 @@ import {
 } from '@common/interfaces/division.interface';
 import { Department } from '@common/database/models/department.model';
 import { Sequelize } from 'sequelize-typescript';
+import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
 
 @Injectable()
 export class DivisionRepository extends PostgresAbstractRepository<Division> {
@@ -106,16 +107,16 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     page?: number;
     limit?: number;
     search?: string;
-    include?: object[];
-    order?: [string, 'ASC' | 'DESC'][];
     transaction?: Transaction;
+    idsArr?: number[];
   }): Promise<{ rows: Division[]; count: number }> {
-    const { page, limit, order, search, include, transaction } = data;
+    const { page, limit, search, idsArr, transaction } = data;
     const offset = (page - 1) * limit;
 
     const where: {
       shortName?: string;
       fullName?: string;
+      id?: object;
     } = {};
 
     if (search) {
@@ -125,14 +126,20 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       ];
     }
 
+    if (idsArr && idsArr.length) {
+      where.id = {
+        [Op.in]: idsArr,
+      };
+    }
+
     return this.divisionModel.findAndCountAll({
       where: where ? where : {},
-      order: order ? order : [['createdAt', 'DESC']],
+      order: [['createdAt', 'DESC']],
       distinct: true,
       limit,
       offset,
       transaction,
-      include,
+      include: DIVISION_RELATIONS,
     });
   }
 }
