@@ -50,7 +50,7 @@ export class DivisionController {
 
   @Get('/')
   @ApiResponse(getDivisionsListResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
+  @CheckPermission(EPermissionAction.VIEW_DIVISION, 'Division')
   findAll(
     @Query() paginationDto: GetAllDivisionsDto,
   ): Promise<{ rows: TDivisionResponse[]; count: number }> {
@@ -60,7 +60,7 @@ export class DivisionController {
   @Get(':id')
   @ApiResponse(getDivisionResponse)
   @ApiResponse(divisionNotFoundResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
+  @CheckPermission(EPermissionAction.VIEW_DIVISION, 'Division')
   findById(@Param() idDto: IdDtoPG): Promise<TDivisionResponse> {
     return this.divisionService.findById(idDto.id);
   }
