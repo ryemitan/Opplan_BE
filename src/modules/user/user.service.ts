@@ -37,6 +37,7 @@ import {
   IUserByEmployeeId,
   IUserToSave,
 } from '@common/interfaces/user.interface';
+import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
 
 @Injectable()
 export class UserService {
@@ -100,44 +101,60 @@ export class UserService {
     }
   }
 
-  async findAll(data: GetUserDto) {
-    const { search, isActive } = data;
-    let where = { isActive: typeof isActive !== 'boolean' ? true : isActive };
+  // TODO add Redis caching
+  sortAndPaginateUsers(
+    users: User[],
+    sortEntityType: EResponsibleEntityType,
+    sortEntityId: number,
+    page = 1,
+    limit = 10,
+  ) {
+    const sortedUsers = users.sort((userA, userB) => {
+      const hasTypeA = userA.roles.some((role) =>
+        role.roleAssignments.some(
+          (assign) =>
+            assign.entityType === sortEntityType.toLowerCase() &&
+            (!sortEntityId || assign.entityId === sortEntityId),
+        ),
+      );
 
-    if (search) {
-      const searchObject = {
-        [Op.or]: [
-          { [Op.like]: literal(`LOWER("firstName") LIKE '%${search}%'`) },
-          { [Op.like]: literal(`LOWER("lastName") LIKE '%${search}%'`) },
-        ],
-      };
+      const hasTypeB = userB.roles.some((role) =>
+        role.roleAssignments.some(
+          (assign) =>
+            assign.entityType === sortEntityType.toLowerCase() &&
+            (!sortEntityId || assign.entityId === sortEntityId),
+        ),
+      );
 
-      where = { ...where, ...searchObject };
-    }
-
-    const result = await this.userRepository.findAndCountAll({
-      where,
-      page: data.page,
-      limit: data.limit,
-      order: [['firstName', 'ASC']],
-      include: [
-        {
-          model: UserRole,
-          as: 'roles',
-          required: true,
-          include: {
-            model: RoleAssignment,
-            required: true,
-            include: [Department, Division, Cluster],
-          },
-        },
-        {
-          model: JobTitle,
-          as: 'jobTitle',
-          required: true,
-        },
-      ],
+      if (hasTypeA && !hasTypeB) {
+        return -1;
+      } else if (!hasTypeA && hasTypeB) {
+        return 1;
+      } else {
+        return 0;
+      }
     });
+
+    const startIndex = (page - 1) * limit;
+    return sortedUsers.slice(startIndex, startIndex + limit);
+  }
+
+  async findAll(data: GetUserDto) {
+    const result = await this.userRepository.findAndCountAllUsers(data);
+    const { sortEntityType, sortEntityId, page, limit } = data;
+
+    if (sortEntityType || sortEntityId) {
+      const sortedUsers = this.sortAndPaginateUsers(
+        result.rows,
+        sortEntityType,
+        sortEntityId,
+        page,
+        limit,
+      );
+
+      result.rows.length = 0;
+      result.rows.push(...sortedUsers);
+    }
 
     return {
       count: result.count,
