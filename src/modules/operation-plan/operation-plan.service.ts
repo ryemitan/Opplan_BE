@@ -1,3 +1,6 @@
+import { TEMPORARY_TOKENS } from '@common/constanst/constants';
+import { generateRandomString } from '@common/helpers/generateRandomString';
+import { AppConfigService } from '@modules/app-config/app-config.service';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import {
   BadRequestException,
@@ -75,6 +78,7 @@ export class OperationPlanService {
     private readonly assessmentLevelService: AssessmentLevelService,
     private readonly activityService: ActivityService,
     private readonly unitService: UnitService,
+    private readonly config: AppConfigService,
   ) {}
 
   async standardUserCreateOPLogic(role: UserRole) {
@@ -1492,14 +1496,33 @@ export class OperationPlanService {
     );
   }
 
-  async generatePDF(htmlString: string, filename: string) {
+  async generatePDF(documentId: string, filename: string) {
     try {
+      const tempToken = generateRandomString(25);
+      TEMPORARY_TOKENS.set(tempToken, tempToken);
+
       const browser = await puppeteer.launch({
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
       });
       const page = await browser.newPage();
+      await page.setRequestInterception(true);
+      page.on('request', (request) => {
+        if (request.url().includes('/v1/operation-plan/')) {
+          const headers = request.headers();
+          headers['Authorization'] = `Bearer ${tempToken}`;
+          request.continue({ headers });
+        } else {
+          request.continue();
+        }
+      });
 
-      await page.setContent(htmlString);
+      const clientUrl = this.config.clientUrl;
+      await page.goto(
+        `${clientUrl}/operational-plans/${documentId}/pdf-generation-preview`,
+        {
+          waitUntil: 'networkidle2',
+        },
+      );
 
       const pdfBuffer = await page.pdf({
         format: 'A4',
@@ -1512,6 +1535,8 @@ export class OperationPlanService {
       });
 
       await browser.close();
+
+      TEMPORARY_TOKENS.delete(tempToken);
 
       const pdfBase64 = Buffer.from(pdfBuffer).toString('base64');
       return this.fileService.uploadBase64PDFToS3(pdfBase64, filename);
