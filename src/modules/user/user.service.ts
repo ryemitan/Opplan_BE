@@ -23,7 +23,7 @@ import { ICreateUserRequest } from '@modules/user/interfaces/user.interface';
 import { UserRepository } from '@modules/user/user.repository';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
 import { InjectModel } from '@nestjs/sequelize';
-import { literal, Op, Transaction } from 'sequelize';
+import { Transaction } from 'sequelize';
 import { GetUserDto } from '@modules/user/dto/get-user.dto';
 import { Sequelize } from 'sequelize-typescript';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
