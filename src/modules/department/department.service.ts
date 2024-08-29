@@ -103,9 +103,8 @@ export class DepartmentService {
   async findAll(
     paginationDto: GetAllDepartmentsDto,
   ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
-    const result = await this.departmentRepository.findAndCountAllDepartments({
-      ...paginationDto,
-    });
+    const result =
+      await this.departmentRepository.findAndCountAllDepartments(paginationDto);
 
     return {
       rows: departmentMapper(result.rows),
