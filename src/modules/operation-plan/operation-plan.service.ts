@@ -1527,7 +1527,6 @@ export class OperationPlanService {
       const pdfBuffer = await page.pdf({
         format: 'A4',
         printBackground: true,
-        displayHeaderFooter: true,
         margin: {
           top: '40px',
           bottom: '40px',
