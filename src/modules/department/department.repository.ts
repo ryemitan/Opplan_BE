@@ -5,7 +5,6 @@ import { Department } from '@common/database/models/department.model';
 import { Op, Transaction } from 'sequelize';
 import { IDepartmentByShortName } from '@common/interfaces/department.interface';
 import { DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
-import { Sequelize } from 'sequelize-typescript';
 import { Objective } from '@common/database/models/objective.model';
 
 @Injectable()
@@ -13,7 +12,6 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
   constructor(
     @InjectModel(Department)
     private readonly departmentModel: typeof Department,
-    private sequelize: Sequelize,
   ) {
     super(departmentModel);
   }
