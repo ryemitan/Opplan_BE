@@ -5,6 +5,7 @@ import { Department } from '@common/database/models/department.model';
 import { Op, Transaction } from 'sequelize';
 import { IDepartmentByShortName } from '@common/interfaces/department.interface';
 import { DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
+import { Objective } from '@common/database/models/objective.model';
 
 @Injectable()
 export class DepartmentRepository extends PostgresAbstractRepository<Department> {
@@ -74,8 +75,10 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
     search?: string;
     idsArr?: number[];
     divisionId?: number;
+    tierId?: number;
   }): Promise<{ rows: Department[]; count: number }> {
-    const { page, limit, search, transaction, idsArr, divisionId } = data;
+    const { page, limit, search, transaction, idsArr, divisionId, tierId } =
+      data;
     const offset = (page - 1) * limit;
 
     const where: {
@@ -85,6 +88,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       divisionId?: number;
       hasAnOpPlan?: boolean;
       canHasAnOpPlan?: boolean;
+      tierId?: number;
     } = {};
 
     if (search) {
@@ -106,6 +110,19 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       where.canHasAnOpPlan = false;
     }
 
+    const include: object[] = [...DEPARTMENT_RELATIONS];
+
+    if (tierId) {
+      include.push({
+        model: Objective,
+        as: 'objectives',
+        required: true,
+        where: {
+          tierId,
+        },
+      });
+    }
+
     return this.departmentModel.findAndCountAll({
       where: where ? where : {},
       order: [['createdAt', 'DESC']],
@@ -113,7 +130,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       limit,
       offset,
       transaction,
-      include: DEPARTMENT_RELATIONS,
+      include,
     });
   }
 }

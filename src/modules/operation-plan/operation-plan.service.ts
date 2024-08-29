@@ -605,7 +605,7 @@ export class OperationPlanService {
         }
 
         if (canUpdateDep.length) {
-          divisionIds.push(...canUpdateDep);
+          departmentIds.push(...canUpdateDep);
         }
         break;
     }

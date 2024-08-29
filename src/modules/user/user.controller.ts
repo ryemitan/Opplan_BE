@@ -60,7 +60,7 @@ export class UserController {
   @ApiResponse(getUsersResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
+  @CheckPermission(EPermissionAction.READ_USER, 'User')
   async findAllUsers(@Query() data: GetUserDto) {
     return this.usersService.findAll(data);
   }
