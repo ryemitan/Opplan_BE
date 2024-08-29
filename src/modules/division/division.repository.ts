@@ -10,6 +10,7 @@ import {
 import { Department } from '@common/database/models/department.model';
 import { Sequelize } from 'sequelize-typescript';
 import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
+import { Objective } from '@common/database/models/objective.model';
 
 @Injectable()
 export class DivisionRepository extends PostgresAbstractRepository<Division> {
@@ -109,14 +110,16 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     search?: string;
     transaction?: Transaction;
     idsArr?: number[];
+    tierId?: number;
   }): Promise<{ rows: Division[]; count: number }> {
-    const { page, limit, search, idsArr, transaction } = data;
+    const { page, limit, search, idsArr, tierId, transaction } = data;
     const offset = (page - 1) * limit;
 
     const where: {
       shortName?: string;
       fullName?: string;
       id?: object;
+      tierId?: number;
     } = {};
 
     if (search) {
@@ -132,6 +135,19 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       };
     }
 
+    const include: object[] = [...DIVISION_RELATIONS];
+
+    if (tierId) {
+      include.push({
+        model: Objective,
+        as: 'objectives',
+        required: true,
+        where: {
+          tierId,
+        },
+      });
+    }
+
     return this.divisionModel.findAndCountAll({
       where: where ? where : {},
       order: [['createdAt', 'DESC']],
@@ -139,7 +155,7 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       limit,
       offset,
       transaction,
-      include: DIVISION_RELATIONS,
+      include,
     });
   }
 }

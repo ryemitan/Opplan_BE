@@ -4,6 +4,7 @@ import { OperationalPlanReview } from '@common/database/models/operational-plan-
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import {
   BelongsTo,
+  BelongsToMany,
   Column,
   ForeignKey,
   HasMany,
@@ -14,6 +15,8 @@ import { Cluster } from '@common/database/models/cluster.model';
 import { EDepartmentType } from '@common/enums/department';
 import { Division } from '@common/database/models/division.model';
 import { Unit } from '@common/database/models/unit.model';
+import { ObjectiveToDepartment } from '@common/database/models/objectives-to-departments.model';
+import { Objective } from '@common/database/models/objective.model';
 
 @Table({ tableName: 'department' })
 export class Department extends Model {
@@ -66,4 +69,7 @@ export class Department extends Model {
 
   @HasMany(() => Unit)
   units: Unit[];
+
+  @BelongsToMany(() => Objective, () => ObjectiveToDepartment)
+  objectives: Objective[];
 }

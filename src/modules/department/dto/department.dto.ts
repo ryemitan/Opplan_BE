@@ -99,7 +99,17 @@ export class CreateDepartmentDto {
   officeManager: number[];
 }
 
-export class GetAllDepartmentsDto extends GetAllClustersDto {}
+export class GetAllDepartmentsDto extends GetAllClustersDto {
+  @ApiProperty({
+    example: 5,
+    description: 'tier id',
+    required: false,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  tierId?: number;
+}
 
 export class UpdateDepartmentDto {
   @ApiProperty({

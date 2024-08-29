@@ -96,9 +96,8 @@ export class DivisionService {
   async findAll(
     paginationDto: GetAllDivisionsDto,
   ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    const result = await this.divisionRepository.findAndCountAllDivisions({
-      ...paginationDto,
-    });
+    const result =
+      await this.divisionRepository.findAndCountAllDivisions(paginationDto);
 
     return {
       rows: divisionMapper(result.rows),

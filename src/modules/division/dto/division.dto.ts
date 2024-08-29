@@ -80,7 +80,17 @@ export class CreateDivisionDto {
   officeManager: number[];
 }
 
-export class GetAllDivisionsDto extends GetAllClustersDto {}
+export class GetAllDivisionsDto extends GetAllClustersDto {
+  @ApiProperty({
+    example: 5,
+    description: 'tier id',
+    required: false,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  tierId?: number;
+}
 
 export class UpdateDivisionDto {
   @ApiProperty({
