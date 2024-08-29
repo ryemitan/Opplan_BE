@@ -48,6 +48,8 @@ export const defineAbility = (user: User) => {
         ERole.PLATFORM_ADMINISTRATOR,
         ERole.MANAGING_DIRECTOR,
         ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        ERole.DIVISION_ADMINISTRATOR,
+        ERole.EXECUTIVE,
       ].includes(el.role),
     )
   ) {
@@ -65,6 +67,8 @@ export const defineAbility = (user: User) => {
         ERole.PLATFORM_ADMINISTRATOR,
         ERole.MANAGING_DIRECTOR,
         ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        ERole.DIVISION_ADMINISTRATOR,
+        ERole.EXECUTIVE,
       ].includes(el.role),
     )
   ) {
