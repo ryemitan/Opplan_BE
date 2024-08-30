@@ -3,7 +3,7 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op, Transaction } from 'sequelize';
+import { literal, Op, Transaction } from 'sequelize';
 import { UserRole } from '@common/database/models/user-role.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { Division } from '@common/database/models/division.model';
@@ -14,6 +14,9 @@ import {
   IUserByEmail,
   IUserByEmployeeId,
 } from '@common/interfaces/user.interface';
+import { GetUserDto } from '@modules/user/dto/get-user.dto';
+import { Cluster } from '@common/database/models/cluster.model';
+import { JobTitle } from '@common/database/models/job-title.model';
 
 @Injectable()
 export class UserRepository extends PostgresAbstractRepository<User> {
@@ -142,6 +145,75 @@ export class UserRepository extends PostgresAbstractRepository<User> {
         },
       ],
       transaction,
+    });
+  }
+
+  async findAndCountAllUsers(
+    data: GetUserDto,
+    transaction?: Transaction,
+  ): Promise<{ rows: User[]; count: number }> {
+    const { search, isActive, limit, page, sortEntityType } = data;
+    const offset = (page - 1) * limit;
+    let where = { isActive: typeof isActive !== 'boolean' ? true : isActive };
+
+    if (search) {
+      const searchObject = {
+        [Op.or]: [
+          { [Op.like]: literal(`LOWER("firstName") LIKE '%${search}%'`) },
+          { [Op.like]: literal(`LOWER("lastName") LIKE '%${search}%'`) },
+        ],
+      };
+
+      where = { ...where, ...searchObject };
+    }
+
+    const order = [];
+    if (sortEntityType) {
+      order.push([
+        { model: UserRole, as: 'roles' },
+        { model: RoleAssignment, as: 'roleAssignments' },
+        'entityType',
+        'ASC',
+      ]);
+    }
+
+    return this.userModel.findAndCountAll({
+      where: where ? where : {},
+      distinct: true,
+      limit,
+      offset,
+      transaction,
+      order: order.length ? order : [['firstName', 'ASC']],
+      include: [
+        {
+          model: UserRole,
+          as: 'roles',
+          required: true,
+          include: [
+            {
+              model: RoleAssignment,
+              required: true,
+              as: 'roleAssignments',
+              include: [
+                {
+                  model: Department,
+                  as: 'department',
+                },
+                {
+                  model: Division,
+                  as: 'division',
+                },
+                Cluster,
+              ],
+            },
+          ],
+        },
+        {
+          model: JobTitle,
+          as: 'jobTitle',
+          required: true,
+        },
+      ],
     });
   }
 }

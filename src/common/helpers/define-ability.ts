@@ -48,6 +48,9 @@ export const defineAbility = (user: User) => {
         ERole.PLATFORM_ADMINISTRATOR,
         ERole.MANAGING_DIRECTOR,
         ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        ERole.DIVISION_ADMINISTRATOR,
+        ERole.DEPARTMENT_ADMINISTRATOR,
+        ERole.EXECUTIVE,
       ].includes(el.role),
     )
   ) {
@@ -65,6 +68,9 @@ export const defineAbility = (user: User) => {
         ERole.PLATFORM_ADMINISTRATOR,
         ERole.MANAGING_DIRECTOR,
         ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        ERole.DIVISION_ADMINISTRATOR,
+        ERole.DEPARTMENT_ADMINISTRATOR,
+        ERole.EXECUTIVE,
       ].includes(el.role),
     )
   ) {
@@ -124,6 +130,24 @@ export const defineAbility = (user: User) => {
     )
   ) {
     can(EPermissionAction.CREATE_OP_PLAN, 'OP');
+  }
+
+  // Activity
+  if (
+    user.roles.some((el) =>
+      [
+        ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        ERole.DEPARTMENT_ADMINISTRATOR,
+        ERole.MANAGING_DIRECTOR,
+        ERole.DIVISION_ADMINISTRATOR,
+        ERole.EXECUTIVE,
+        ERole.DELEGATED_AUTHORITY,
+        ERole.PERSONAL_ASSISTANT,
+        ERole.PLATFORM_ADMINISTRATOR,
+      ].includes(el.role),
+    )
+  ) {
+    can(EPermissionAction.MANIPULATE_ACTIVITY, 'Activity');
   }
 
   // Operational plan review

@@ -143,12 +143,12 @@ export class OperationPlanController {
     );
   }
 
-  @Post('pdf/generate')
+  @Get('pdf/generate')
   @CheckPermission(EPermissionAction.GENERATE_OP_PLAN_PDF, 'OP')
-  async generatePDF(@Body() data: generatePdfDto, @Res() res: Response) {
+  async generatePDF(@Query() data: generatePdfDto, @Res() res: Response) {
     if (this.config.appEnv !== ENodeEnv.LOCAL) {
       const { stream, fileName } = await this.operationPlanService.generatePDF(
-        data.htmlString,
+        data.documentId,
         data.filename,
       );
 

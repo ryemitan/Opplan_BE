@@ -1,8 +1,12 @@
+import { TEMPORARY_TOKENS } from '@common/constanst/constants';
+import { generateRandomString } from '@common/helpers/generateRandomString';
+import { AppConfigService } from '@modules/app-config/app-config.service';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import {
   BadRequestException,
   ForbiddenException,
   forwardRef,
+  HttpException,
   Inject,
   Injectable,
   NotFoundException,
@@ -75,6 +79,7 @@ export class OperationPlanService {
     private readonly assessmentLevelService: AssessmentLevelService,
     private readonly activityService: ActivityService,
     private readonly unitService: UnitService,
+    private readonly config: AppConfigService,
   ) {}
 
   async standardUserCreateOPLogic(role: UserRole) {
@@ -234,12 +239,12 @@ export class OperationPlanService {
         for (const assignment of role.roleAssignments) {
           switch (assignment.entityType) {
             case EUserAssignment.DEPARTMENT:
-              const { hasAnOpPlan, divisionId } =
+              const { hasAnOpPlan, divisionId, canHasAnOpPlan } =
                 await this.departmentService.getHasAnOpPlanColumnValue(
                   assignment.entityId,
                 );
 
-              if (hasAnOpPlan) {
+              if (hasAnOpPlan || canHasAnOpPlan) {
                 departmentIds.push(assignment.entityId);
               } else {
                 divisionIds.push(divisionId);
@@ -546,12 +551,12 @@ export class OperationPlanService {
         for (const assignment of role.roleAssignments) {
           switch (assignment.entityType) {
             case EUserAssignment.DEPARTMENT:
-              const { hasAnOpPlan, divisionId } =
+              const { hasAnOpPlan, divisionId, canHasAnOpPlan } =
                 await this.departmentService.getHasAnOpPlanColumnValue(
                   assignment.entityId,
                 );
 
-              if (hasAnOpPlan) {
+              if (hasAnOpPlan || canHasAnOpPlan) {
                 departmentIds.push(assignment.entityId);
               } else {
                 const { hasAnOpPlan: divisionHasOP } =
@@ -1383,55 +1388,59 @@ export class OperationPlanService {
   }
 
   async updateOpPlan(id: string, data: ManipulateOperationPlanDto, user: User) {
-    const { entityType, entityId } = data;
-    const opEntity = await this.getOpPlanEntity(entityType, entityId);
-    await this.findOne(id, user);
+    try {
+      const { entityType, entityId } = data;
+      const opEntity = await this.getOpPlanEntity(entityType, entityId);
+      await this.findOne(id, user);
 
-    await this.checkOPermissions(
-      user,
-      entityId,
-      entityType,
-      EPermissionAction.UPDATE_OP_PLAN,
-    );
-
-    const { updatedOpPlan, newImageUrls } =
-      await this.fileService.processObjectAndUploadImages(
-        data as unknown as Partial<OperationPlan>,
+      await this.checkOPermissions(
+        user,
+        entityId,
+        entityType,
+        EPermissionAction.UPDATE_OP_PLAN,
       );
-    await this.removeUnusedOpPlanImages(newImageUrls, id);
 
-    const operationPlanFields = {
-      ...updatedOpPlan,
-      changedByUser: user.id,
-    } as unknown as OperationPlan;
+      const { updatedOpPlan, newImageUrls } =
+        await this.fileService.processObjectAndUploadImages(
+          data as unknown as Partial<OperationPlan>,
+        );
+      await this.removeUnusedOpPlanImages(newImageUrls, id);
 
-    await this.operationPlanImageRepository.insertMany(
-      newImageUrls.map((url) => {
-        return {
-          url,
-          operationPlanId: id,
-        } as OperationPlanImage;
-      }),
-    );
-    const result = await this.operationPlanRepository.update(
-      id,
-      operationPlanFields,
-    );
-    const inputForTransform = JSON.stringify(result);
-    const lexicalDocument = this.transformOpToLexicalJSON(inputForTransform, {
-      entityShortName: opEntity.shortName,
-      entityFullName: opEntity.fullName,
-    });
+      const operationPlanFields = {
+        ...updatedOpPlan,
+        changedByUser: user.id,
+      } as unknown as OperationPlan;
 
-    await this.operationPlanRepository.update(id, {
-      lexicalDocument,
-    } as unknown as OperationPlan);
-    const updatedOP = await this.operationPlanRepository.findOne(id);
+      await this.operationPlanImageRepository.insertMany(
+        newImageUrls.map((url) => {
+          return {
+            url,
+            operationPlanId: id,
+          } as OperationPlanImage;
+        }),
+      );
+      const result = await this.operationPlanRepository.update(
+        id,
+        operationPlanFields,
+      );
+      const inputForTransform = JSON.stringify(result);
+      const lexicalDocument = this.transformOpToLexicalJSON(inputForTransform, {
+        entityShortName: opEntity.shortName,
+        entityFullName: opEntity.fullName,
+      });
 
-    return {
-      id: updatedOP._id,
-      ...updatedOpPlan,
-    };
+      await this.operationPlanRepository.update(id, {
+        lexicalDocument,
+      } as unknown as OperationPlan);
+      const updatedOP = await this.operationPlanRepository.findOne(id);
+
+      return {
+        id: updatedOP._id,
+        ...updatedOpPlan,
+      };
+    } catch (error) {
+      throw new HttpException(error?.response, error?.status || 500);
+    }
   }
 
   async getOpPermissions(sessionUser: User, action: EPermissionAction) {
@@ -1492,19 +1501,37 @@ export class OperationPlanService {
     );
   }
 
-  async generatePDF(htmlString: string, filename: string) {
+  async generatePDF(documentId: string, filename: string) {
     try {
+      const tempToken = generateRandomString(25);
+      TEMPORARY_TOKENS.set(tempToken, tempToken);
+
       const browser = await puppeteer.launch({
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
       });
       const page = await browser.newPage();
+      await page.setRequestInterception(true);
+      page.on('request', (request) => {
+        if (request.url().includes('/v1/operation-plan/')) {
+          const headers = request.headers();
+          headers['Authorization'] = `Bearer ${tempToken}`;
+          request.continue({ headers });
+        } else {
+          request.continue();
+        }
+      });
 
-      await page.setContent(htmlString);
+      const clientUrl = this.config.clientUrl;
+      await page.goto(
+        `${clientUrl}/operational-plans/${documentId}/pdf-generation-preview`,
+        {
+          waitUntil: 'networkidle2',
+        },
+      );
 
       const pdfBuffer = await page.pdf({
         format: 'A4',
         printBackground: true,
-        displayHeaderFooter: true,
         margin: {
           top: '40px',
           bottom: '40px',
@@ -1512,6 +1539,8 @@ export class OperationPlanService {
       });
 
       await browser.close();
+
+      TEMPORARY_TOKENS.delete(tempToken);
 
       const pdfBase64 = Buffer.from(pdfBuffer).toString('base64');
       return this.fileService.uploadBase64PDFToS3(pdfBase64, filename);
