@@ -6,6 +6,7 @@ import {
   BadRequestException,
   ForbiddenException,
   forwardRef,
+  HttpException,
   Inject,
   Injectable,
   NotFoundException,
@@ -1387,55 +1388,59 @@ export class OperationPlanService {
   }
 
   async updateOpPlan(id: string, data: ManipulateOperationPlanDto, user: User) {
-    const { entityType, entityId } = data;
-    const opEntity = await this.getOpPlanEntity(entityType, entityId);
-    await this.findOne(id, user);
+    try {
+      const { entityType, entityId } = data;
+      const opEntity = await this.getOpPlanEntity(entityType, entityId);
+      await this.findOne(id, user);
 
-    await this.checkOPermissions(
-      user,
-      entityId,
-      entityType,
-      EPermissionAction.UPDATE_OP_PLAN,
-    );
-
-    const { updatedOpPlan, newImageUrls } =
-      await this.fileService.processObjectAndUploadImages(
-        data as unknown as Partial<OperationPlan>,
+      await this.checkOPermissions(
+        user,
+        entityId,
+        entityType,
+        EPermissionAction.UPDATE_OP_PLAN,
       );
-    await this.removeUnusedOpPlanImages(newImageUrls, id);
 
-    const operationPlanFields = {
-      ...updatedOpPlan,
-      changedByUser: user.id,
-    } as unknown as OperationPlan;
+      const { updatedOpPlan, newImageUrls } =
+        await this.fileService.processObjectAndUploadImages(
+          data as unknown as Partial<OperationPlan>,
+        );
+      await this.removeUnusedOpPlanImages(newImageUrls, id);
 
-    await this.operationPlanImageRepository.insertMany(
-      newImageUrls.map((url) => {
-        return {
-          url,
-          operationPlanId: id,
-        } as OperationPlanImage;
-      }),
-    );
-    const result = await this.operationPlanRepository.update(
-      id,
-      operationPlanFields,
-    );
-    const inputForTransform = JSON.stringify(result);
-    const lexicalDocument = this.transformOpToLexicalJSON(inputForTransform, {
-      entityShortName: opEntity.shortName,
-      entityFullName: opEntity.fullName,
-    });
+      const operationPlanFields = {
+        ...updatedOpPlan,
+        changedByUser: user.id,
+      } as unknown as OperationPlan;
 
-    await this.operationPlanRepository.update(id, {
-      lexicalDocument,
-    } as unknown as OperationPlan);
-    const updatedOP = await this.operationPlanRepository.findOne(id);
+      await this.operationPlanImageRepository.insertMany(
+        newImageUrls.map((url) => {
+          return {
+            url,
+            operationPlanId: id,
+          } as OperationPlanImage;
+        }),
+      );
+      const result = await this.operationPlanRepository.update(
+        id,
+        operationPlanFields,
+      );
+      const inputForTransform = JSON.stringify(result);
+      const lexicalDocument = this.transformOpToLexicalJSON(inputForTransform, {
+        entityShortName: opEntity.shortName,
+        entityFullName: opEntity.fullName,
+      });
 
-    return {
-      id: updatedOP._id,
-      ...updatedOpPlan,
-    };
+      await this.operationPlanRepository.update(id, {
+        lexicalDocument,
+      } as unknown as OperationPlan);
+      const updatedOP = await this.operationPlanRepository.findOne(id);
+
+      return {
+        id: updatedOP._id,
+        ...updatedOpPlan,
+      };
+    } catch (error) {
+      throw new HttpException(error?.response, error?.status || 500);
+    }
   }
 
   async getOpPermissions(sessionUser: User, action: EPermissionAction) {
