@@ -6,6 +6,7 @@ import { SequelizeModule } from '@nestjs/sequelize';
 import { Activity } from '@common/database/models/activity.model';
 import { ActivityToDepartment } from '@common/database/models/activities-to-departments.model';
 import { ActivityToDivision } from '@common/database/models/activities-to-divisions.model';
+import { UserModule } from '@modules/user/user.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { ActivityToDivision } from '@common/database/models/activities-to-divisi
       ActivityToDepartment,
       ActivityToDivision,
     ]),
+    UserModule,
   ],
   controllers: [ActivityController],
   providers: [ActivityService, ActivityRepository],
