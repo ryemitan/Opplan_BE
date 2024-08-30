@@ -43,14 +43,10 @@ export class ObjectiveService {
     await this.validateNameUniqueForCreate(dto.name);
 
     // Role check
-    const isExecutiveOrPlatformAdmin =
-      this.checkIfExecutiveOrPlatformAdministrator(userRoles);
-
-    if (!isExecutiveOrPlatformAdmin) {
-      throw new ForbiddenException(
-        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_1_OBJECTIVE.message,
-      );
-    }
+    await this.checkPermissions({
+      tier: EAssessmentLevelIdObjective.TIER_1,
+      userRoles,
+    });
 
     await this.objectiveRepository.create(CreateObjectiveDto.fromTier1Dto(dto));
   }
@@ -64,15 +60,11 @@ export class ObjectiveService {
     await this.validateNameUniqueForCreate(name);
     await this.validateDivisionExistence(divisionIds);
 
-    const isAllowedToCreate =
-      this.checkIfExecutiveOrPlatformAdministrator(userRoles) ||
-      this.checkIfAllDivisionsAllowed(divisionIds, userRoles);
-
-    if (!isAllowedToCreate) {
-      throw new ForbiddenException(
-        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_1_75_OBJECTIVE.message,
-      );
-    }
+    await this.checkPermissions({
+      userRoles,
+      divisionIds,
+      tier: EAssessmentLevelIdObjective.TIER_175,
+    });
 
     await this.objectiveRepository.create(
       CreateObjectiveDto.fromTier175Dto(dto),
@@ -88,22 +80,11 @@ export class ObjectiveService {
     await this.validateNameUniqueForCreate(name);
     await this.validateDepartmentsExistence(departmentIds);
 
-    if (
-      !userRoles.some((role) =>
-        [ERole.PLATFORM_ADMINISTRATOR, ERole.EXECUTIVE].includes(role.role),
-      )
-    ) {
-      const isAllowedToCreate = await this.checkIfAllDepartmentsAllowed(
-        departmentIds,
-        userRoles,
-      );
-
-      if (!isAllowedToCreate) {
-        throw new ForbiddenException(
-          OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_2_OBJECTIVE.message,
-        );
-      }
-    }
+    await this.checkPermissions({
+      userRoles,
+      departmentIds,
+      tier: EAssessmentLevelIdObjective.TIER_2,
+    });
 
     await this.objectiveRepository.create(CreateObjectiveDto.fromTier2Dto(dto));
   }
@@ -539,8 +520,8 @@ export class ObjectiveService {
   private async checkPermissions(data: {
     tier: EAssessmentLevelIdObjective;
     userRoles: UserRole[];
-    divisionIds: number[];
-    departmentIds: number[];
+    divisionIds?: number[];
+    departmentIds?: number[];
   }) {
     if (data.tier === EAssessmentLevelIdObjective.TIER_1) {
       const isExecutive = data.userRoles.some(
