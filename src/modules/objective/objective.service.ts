@@ -560,7 +560,7 @@ export class ObjectiveService {
         data.userRoles.forEach((userRole) => {
           userRole.roleAssignments.forEach((assignment) => {
             if (assignment.entityType === EUserAssignment.DIVISION) {
-              userDivisionsIds.push(assignment.id);
+              userDivisionsIds.push(assignment.entityId);
             }
           });
         });
@@ -600,7 +600,7 @@ export class ObjectiveService {
         data.userRoles.forEach((userRole) => {
           userRole.roleAssignments.forEach((assignment) => {
             if (assignment.entityType === EUserAssignment.DEPARTMENT) {
-              userDepartmentIds.push(assignment.id);
+              userDepartmentIds.push(assignment.entityId);
             }
           });
         });
@@ -624,7 +624,7 @@ export class ObjectiveService {
         data.userRoles.forEach((userRole) => {
           userRole.roleAssignments.forEach((assignment) => {
             if (assignment.entityType === EUserAssignment.DIVISION) {
-              userDivisionsIds.push(assignment.id);
+              userDivisionsIds.push(assignment.entityId);
             }
           });
         });
