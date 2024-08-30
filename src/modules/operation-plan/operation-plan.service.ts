@@ -15,10 +15,7 @@ import { OperationPlanRepository } from '@modules/operation-plan/repositories/op
 import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
 import { DepartmentService } from '@modules/department/department.service';
 import { DivisionService } from '@modules/division/division.service';
-import {
-  EOperationPlanEntityType,
-  ESectionContentType,
-} from '@common/enums/operation-plan.enum';
+import { EOperationPlanEntityType, ESectionContentType } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { TDepartmentResponse } from '@common/types/department.types';
@@ -50,10 +47,7 @@ import { GetObjectivesByOpDto } from '@modules/operation-plan/dto/get-objectives
 import { ObjectiveService } from '@modules/objective/objective.service';
 import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
 import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
-import {
-  EAssessmentLevelOP,
-  EAssessmentLevelType,
-} from '@common/enums/assessment-level.enum';
+import { EAssessmentLevelOP, EAssessmentLevelType } from '@common/enums/assessment-level.enum';
 import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities-by-op.dto';
 import { ActivityService } from '@modules/activity/activity.service';
 import { ActivityEntity } from '@modules/activity/entities/activity.entity';
@@ -1334,6 +1328,10 @@ export class OperationPlanService {
       entityIdsArr,
       op.entityId,
     );
+  }
+
+  async getAvailableAssessmentLevels(user: User) {
+    return this.assessmentLevelService.findAllByType(EAssessmentLevelType.OP);
   }
 
   async getAvailableUnits(
