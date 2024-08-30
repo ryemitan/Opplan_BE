@@ -1,9 +1,12 @@
+import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { DepartmentRepository } from '@modules/department/department.repository';
 import {
   BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Op } from 'sequelize';
 import { UpdateObjectiveDto } from './dto/update/update-objective.dto';
 import { UserRole } from '@common/database/models/user-role.model';
 import { CreateObjectiveTier1Dto } from '@modules/objective/dto/create/create-objective-tier-1.dto';
@@ -30,6 +33,7 @@ export class ObjectiveService {
     private objectiveRepository: ObjectiveRepository,
     private divisionService: DivisionService,
     private departmentService: DepartmentService,
+    private readonly departmentRepository: DepartmentRepository,
   ) {}
 
   async createTier1(
@@ -530,5 +534,138 @@ export class ObjectiveService {
     return await this.divisionService.findAllDepartmentIdsForDivisions(
       divisionIds,
     );
+  }
+
+  private async checkPermissions(data: {
+    tier: EAssessmentLevelIdObjective;
+    userRoles: UserRole[];
+    divisionIds: number[];
+    departmentIds: number[];
+  }) {
+    if (data.tier === EAssessmentLevelIdObjective.TIER_1) {
+      const isExecutive = data.userRoles.some(
+        (userRole) => userRole.role === ERole.EXECUTIVE,
+      );
+      const isPlatformAdmin = data.userRoles.some(
+        (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
+      );
+
+      if (isExecutive || isPlatformAdmin) return;
+
+      throw new ForbiddenException(
+        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_1_OBJECTIVE.message,
+      );
+    }
+
+    if (data.tier === EAssessmentLevelIdObjective.TIER_175) {
+      const isExecutive = data.userRoles.some(
+        (userRole) => userRole.role === ERole.EXECUTIVE,
+      );
+      const isPlatformAdmin = data.userRoles.some(
+        (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
+      );
+
+      if (isExecutive || isPlatformAdmin) return;
+
+      const isManagingDirector = data.userRoles.some(
+        (userRole) => userRole.role === ERole.MANAGING_DIRECTOR,
+      );
+      const isDivisionAdmin = data.userRoles.some(
+        (userRole) => userRole.role === ERole.DIVISION_ADMINISTRATOR,
+      );
+
+      if (isManagingDirector || isDivisionAdmin) {
+        const userDivisionsIds: number[] = [];
+        data.userRoles.forEach((userRole) => {
+          userRole.roleAssignments.forEach((assignment) => {
+            if (assignment.entityType === EUserAssignment.DIVISION) {
+              userDivisionsIds.push(assignment.id);
+            }
+          });
+        });
+
+        const divisionsAreValid = data.divisionIds.every((divisionId) =>
+          userDivisionsIds.includes(divisionId),
+        );
+
+        if (divisionsAreValid) return;
+      }
+
+      throw new ForbiddenException(
+        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_1_75_OBJECTIVE.message,
+      );
+    }
+
+    if (data.tier === EAssessmentLevelIdObjective.TIER_2) {
+      const isExecutive = data.userRoles.some(
+        (userRole) => userRole.role === ERole.EXECUTIVE,
+      );
+      const isPlatformAdmin = data.userRoles.some(
+        (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
+      );
+
+      if (isExecutive || isPlatformAdmin) return;
+
+      const isHeadOfDepartment = data.userRoles.some(
+        (userRole) =>
+          userRole.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+      );
+      const isDepartmentAdmin = data.userRoles.some(
+        (userRole) => userRole.role === ERole.DEPARTMENT_ADMINISTRATOR,
+      );
+
+      if (isHeadOfDepartment || isDepartmentAdmin) {
+        const userDepartmentIds: number[] = [];
+        data.userRoles.forEach((userRole) => {
+          userRole.roleAssignments.forEach((assignment) => {
+            if (assignment.entityType === EUserAssignment.DEPARTMENT) {
+              userDepartmentIds.push(assignment.id);
+            }
+          });
+        });
+
+        const departmentsAreValid = data.departmentIds.every((departmentId) =>
+          userDepartmentIds.includes(departmentId),
+        );
+
+        if (departmentsAreValid) return;
+      }
+
+      const isManagingDirector = data.userRoles.some(
+        (userRole) => userRole.role === ERole.MANAGING_DIRECTOR,
+      );
+      const isDivisionAdmin = data.userRoles.some(
+        (userRole) => userRole.role === ERole.DIVISION_ADMINISTRATOR,
+      );
+
+      if (isManagingDirector || isDivisionAdmin) {
+        const userDivisionsIds: number[] = [];
+        data.userRoles.forEach((userRole) => {
+          userRole.roleAssignments.forEach((assignment) => {
+            if (assignment.entityType === EUserAssignment.DIVISION) {
+              userDivisionsIds.push(assignment.id);
+            }
+          });
+        });
+
+        const userDepartmentIds: number[] = (
+          await this.departmentRepository.findAll(null, {
+            divisionId: {
+              [Op.in]: userDivisionsIds,
+            },
+          })
+        ).map((department) => department.id);
+
+        const departmentsAreValid = data.departmentIds.every((departmentId) =>
+          userDepartmentIds.includes(departmentId),
+        );
+
+        if (departmentsAreValid) return;
+      }
+
+      throw new ForbiddenException(
+        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_2_OBJECTIVE.message,
+      );
+    }
   }
 }
