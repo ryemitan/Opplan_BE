@@ -212,14 +212,10 @@ export class ObjectiveService {
     await this.validateNameUniqueForUpdate(dto.name, id);
 
     // Role check
-    const isExecutiveOrPlatformAdmin =
-      this.checkIfExecutiveOrPlatformAdministrator(userRoles);
-
-    if (!isExecutiveOrPlatformAdmin) {
-      throw new ForbiddenException(
-        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_UPDATE_TIER_1_OBJECTIVE.message,
-      );
-    }
+    await this.checkPermissions({
+      tier: EAssessmentLevelIdObjective.TIER_1,
+      userRoles,
+    });
 
     await this.validateIfExists(id);
 
@@ -239,18 +235,11 @@ export class ObjectiveService {
     await this.validateNameUniqueForUpdate(name, id);
     await this.validateDivisionExistence(divisionIds);
 
-    const isExecutiveOrPlatformAdmin =
-      this.checkIfExecutiveOrPlatformAdministrator(userRoles);
-
-    const isAllowedToCreate =
-      isExecutiveOrPlatformAdmin ||
-      this.checkIfAllDivisionsAllowed(divisionIds, userRoles);
-
-    if (!isAllowedToCreate) {
-      throw new ForbiddenException(
-        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_UPDATE_TIER_1_75_OBJECTIVE.message,
-      );
-    }
+    await this.checkPermissions({
+      userRoles,
+      divisionIds,
+      tier: EAssessmentLevelIdObjective.TIER_175,
+    });
 
     await this.validateIfExists(id);
 
@@ -270,18 +259,11 @@ export class ObjectiveService {
     await this.validateNameUniqueForUpdate(name, id);
     await this.validateDepartmentsExistence(departmentIds);
 
-    const isExecutiveOrPlatformAdmin =
-      this.checkIfExecutiveOrPlatformAdministrator(userRoles);
-
-    const isAllowedToCreate =
-      isExecutiveOrPlatformAdmin &&
-      (await this.checkIfAllDepartmentsAllowed(departmentIds, userRoles));
-
-    if (!isAllowedToCreate) {
-      throw new ForbiddenException(
-        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_UPDATE_TIER_2_OBJECTIVE.message,
-      );
-    }
+    await this.checkPermissions({
+      userRoles,
+      departmentIds,
+      tier: EAssessmentLevelIdObjective.TIER_2,
+    });
 
     await this.validateIfExists(id);
 
@@ -400,53 +382,6 @@ export class ObjectiveService {
     if (foundDepartmentsCount < departmentIds.length) {
       throw new BadRequestException(
         OBJECTIVE_ERROR_VOCABULARY.SOME_DIVISIONS_NOT_EXISTS.message,
-      );
-    }
-
-    return true;
-  }
-
-  private async checkIfAllDepartmentsAllowed(
-    departmentIds: number[],
-    userRoles: UserRole[],
-  ): Promise<boolean> {
-    const allowedDepartmentIds = await this.getAllowedDepartmentIds(userRoles);
-
-    const notAllowedDepartmentIds: number[] = [];
-
-    for (const departmentId of departmentIds) {
-      if (!allowedDepartmentIds.has(departmentId)) {
-        notAllowedDepartmentIds.push(departmentId);
-      }
-    }
-
-    if (notAllowedDepartmentIds.length) {
-      throw new BadRequestException(
-        `The department ids is not allowed: [${notAllowedDepartmentIds.join(', ')}]`,
-      );
-    }
-
-    return true;
-  }
-
-  // Check if mentioned divisions is allowed for the user roles
-  private checkIfAllDivisionsAllowed(
-    divisionIds: number[],
-    userRoles: UserRole[],
-  ): boolean {
-    const allowedDivisionIds = this.getAllowedDivisionIds(userRoles);
-
-    const notAllowedDivisionIds: number[] = [];
-
-    for (const divisionId of divisionIds) {
-      if (!allowedDivisionIds.has(divisionId)) {
-        notAllowedDivisionIds.push(divisionId);
-      }
-    }
-
-    if (notAllowedDivisionIds.length) {
-      throw new BadRequestException(
-        `The divisions ids is not allowed: [${notAllowedDivisionIds.join(', ')}]`,
       );
     }
 
