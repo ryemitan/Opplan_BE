@@ -51,7 +51,7 @@ export class OktaAuthGuard implements CanActivate {
       this.config.oktaAudience,
     );
 
-    console.log(' >>>> payload ------------------------> ', payload);
+    // console.log(' >>>> payload ------------------------> ', payload);
     
     /*const user = await this.userRepository.findOneByEmail({
       email: payload.claims.sub,
