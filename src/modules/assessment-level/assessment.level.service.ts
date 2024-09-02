@@ -2,7 +2,7 @@ import { Transaction } from 'sequelize';
 import { Injectable } from '@nestjs/common';
 import { AssessmentLevelRepository } from '@modules/assessment-level/assessment.level.repository';
 import {
-  EAssessmentLevelObjective,
+  EAssessmentLevelIdObjective,
   EAssessmentLevelOP,
   EAssessmentLevelType,
 } from '@common/enums/assessment-level.enum';
@@ -27,13 +27,13 @@ export class AssessmentLevelService {
     const accessToAssessmentLevels: AssessmentLevel[] = [];
 
     const tierOne = assessmentLevels.find(
-      (level) => level.title === EAssessmentLevelObjective.TIER_1,
+      (level) => level.id === EAssessmentLevelIdObjective.TIER_1,
     );
     const tierOnePointSeventyFive = assessmentLevels.find(
-      (level) => level.title === EAssessmentLevelObjective.TIER_175,
+      (level) => level.id === EAssessmentLevelIdObjective.TIER_175,
     );
     const tierTwo = assessmentLevels.find(
-      (level) => level.title === EAssessmentLevelObjective.TIER_2,
+      (level) => level.id === EAssessmentLevelIdObjective.TIER_2,
     );
 
     for (const role of user.roles) {
