@@ -1,5 +1,5 @@
 import { Transaction } from 'sequelize';
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { AssessmentLevelRepository } from '@modules/assessment-level/assessment.level.repository';
 import {
   EAssessmentLevelIdObjective,
@@ -10,6 +10,7 @@ import { AssessmentLevel } from '@common/database/models/assessment-level.model'
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { User } from '@common/database/models/user.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
+import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error.vocabulary';
 
 @Injectable()
 export class AssessmentLevelService {
@@ -87,5 +88,22 @@ export class AssessmentLevelService {
       title,
       transaction,
     );
+  }
+
+  async findOneById(
+    id: number,
+    throwError = true,
+    transaction?: Transaction,
+  ): Promise<AssessmentLevel> {
+    const assessmentLevel = await this.assessmentLevelRepository.findOne(
+      id,
+      transaction,
+    );
+
+    if (!assessmentLevel && throwError) {
+      throw new NotFoundException(COMMON_ERROR_VOCABULARY.ENTITY_NOT_FOUND);
+    }
+
+    return assessmentLevel;
   }
 }
