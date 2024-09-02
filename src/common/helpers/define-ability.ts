@@ -87,6 +87,11 @@ export const defineAbility = (user: User) => {
     can(EPermissionAction.MANIPULATE_OBJECTIVE, 'Objective');
   }
 
+  // assessment-level
+  if (user.roles.some((el) => isAllowedToManipulateObjectives(el.role))) {
+    can(EPermissionAction.MANIPULATE_ASSESSMENT_LEVEL, 'assessment-level');
+  }
+
   // Operational plan
   if (
     user.roles.some(

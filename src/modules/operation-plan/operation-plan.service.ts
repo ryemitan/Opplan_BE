@@ -1336,6 +1336,20 @@ export class OperationPlanService {
     );
   }
 
+  async getAvailableAssessmentLevels(user: User) {
+    const { divisionIds, departmentIds } =
+      (await this.getUserOPUpdatePermissions(user)) as IOPEntityIds;
+
+    if (!divisionIds.length && !departmentIds.length) {
+      return {
+        rows: [],
+        count: 0,
+      };
+    }
+
+    return this.assessmentLevelService.findAllByTypeOP(EAssessmentLevelType.OP);
+  }
+
   async getAvailableUnits(
     getOpUnitsDto: GetOpUnitsDto,
     user: User,
