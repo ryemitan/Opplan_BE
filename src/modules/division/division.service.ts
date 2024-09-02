@@ -23,6 +23,9 @@ import {
 } from '@common/interfaces/division.interface';
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
 import { UserRoleService } from '@modules/user-role/user-role.service';
+import { User } from '@common/database/models/user.model';
+import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
 
 @Injectable()
 export class DivisionService {
@@ -33,6 +36,7 @@ export class DivisionService {
     private readonly sequelize: Sequelize,
     private readonly managementUnitService: ManagementUnitService,
     private readonly userRoleService: UserRoleService,
+    private readonly assessmentLevelService: AssessmentLevelService,
   ) {}
 
   async create(createClusterReq: IManipulateDivisionRequest): Promise<void> {
@@ -93,9 +97,82 @@ export class DivisionService {
     }
   }
 
+  async getDivisionViewPermissionsByTierId(tierId: number, user: User) {
+    const divisionIds: number[] = [];
+    let canGetAllDivisions: boolean = false;
+
+    if (tierId) {
+      const assessmentLevel = await this.assessmentLevelService.findOneById(
+        tierId,
+        true,
+      );
+
+      for (const role of user.roles) {
+        if (
+          [ERole.EXECUTIVE, ERole.PLATFORM_ADMINISTRATOR].includes(role.role) &&
+          assessmentLevel.id === EAssessmentLevelIdObjective.TIER_1
+        ) {
+          canGetAllDivisions = true;
+          break;
+        }
+
+        if (
+          [ERole.MANAGING_DIRECTOR, ERole.DIVISION_ADMINISTRATOR].includes(
+            role.role,
+          )
+        ) {
+          for (const assignment of role.roleAssignments) {
+            switch (assignment.entityType) {
+              case EUserAssignment.DIVISION:
+                if (
+                  assessmentLevel.id === EAssessmentLevelIdObjective.TIER_175
+                ) {
+                  divisionIds.push(assignment.entityId);
+                }
+                break;
+              default:
+                break;
+            }
+          }
+        }
+      }
+    }
+
+    return {
+      divisionIds,
+      canGetAllDivisions,
+    };
+  }
+
   async findAll(
     paginationDto: GetAllDivisionsDto,
+    user: User,
   ): Promise<{ rows: TDivisionResponse[]; count: number }> {
+    const { tierId } = paginationDto;
+
+    if (tierId) {
+      const { divisionIds, canGetAllDivisions } =
+        await this.getDivisionViewPermissionsByTierId(tierId, user);
+
+      if (!divisionIds.length && !canGetAllDivisions) {
+        return {
+          rows: [],
+          count: 0,
+        };
+      }
+
+      const result = await this.divisionRepository.findAndCountAllDivisions({
+        ...paginationDto,
+        idsArr: divisionIds,
+        canGetAllDivisions,
+      });
+
+      return {
+        rows: divisionMapper(result.rows),
+        count: result.count,
+      };
+    }
+
     const result =
       await this.divisionRepository.findAndCountAllDivisions(paginationDto);
 

@@ -8,6 +8,7 @@ import { ClusterModule } from '@modules/cluster/cluster.module';
 import { DivisionController } from '@modules/division/division.controller';
 import { ManagementUnitModule } from '@modules/management-unit/management-unit.module';
 import { UserRoleModule } from '@modules/user-role/user-role.module';
+import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { UserRoleModule } from '@modules/user-role/user-role.module';
     ClusterModule,
     ManagementUnitModule,
     UserRoleModule,
+    AssessmentLevelModule,
   ],
   providers: [DivisionRepository, DivisionService],
   controllers: [DivisionController],
