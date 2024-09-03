@@ -22,4 +22,8 @@ export const ACTIVITY_ERROR_VOCABULARY = {
     error_code: 26,
     message: 'Activity not found',
   },
+  ACTIVITY_CAN_BE_DELETED: {
+    error_code: 71,
+    message: 'Activity can not be deleted because it used in OP',
+  },
 } as const satisfies IErrorVocabulary;

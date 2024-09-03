@@ -17,6 +17,7 @@ import { DepartmentService } from '@modules/department/department.service';
 import { DivisionService } from '@modules/division/division.service';
 import {
   EOperationPlanEntityType,
+  EOperationPlanSubsectionEntityType,
   ESectionContentType,
 } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
@@ -63,6 +64,7 @@ import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
 import { UnitService } from '@modules/unit/unit.service';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { Unit } from '@common/database/models/unit.model';
+import { Sequelize } from 'sequelize-typescript';
 
 @Injectable()
 export class OperationPlanService {
@@ -80,6 +82,7 @@ export class OperationPlanService {
     private readonly activityService: ActivityService,
     private readonly unitService: UnitService,
     private readonly config: AppConfigService,
+    private readonly sequelize: Sequelize,
   ) {}
 
   async standardUserCreateOPLogic(role: UserRole) {
@@ -1401,7 +1404,32 @@ export class OperationPlanService {
     }
   }
 
+  findEntityIds(
+    data: ManipulateOperationPlanDto,
+    entityType: EOperationPlanSubsectionEntityType,
+  ): number[] {
+    const activityIds = [];
+
+    function recurse(obj) {
+      if (Array.isArray(obj)) {
+        obj.forEach((item) => recurse(item));
+      } else if (typeof obj === 'object' && obj !== null) {
+        if (obj.type === entityType && obj.item && obj.item.id) {
+          activityIds.push(obj.item.id);
+        }
+
+        Object.keys(obj).forEach((key) => {
+          recurse(obj[key]);
+        });
+      }
+    }
+
+    recurse(data);
+    return activityIds;
+  }
+
   async updateOpPlan(id: string, data: ManipulateOperationPlanDto, user: User) {
+    const transaction = await this.sequelize.transaction();
     try {
       const { entityType, entityId } = data;
       const opEntity = await this.getOpPlanEntity(entityType, entityId);
@@ -1448,11 +1476,32 @@ export class OperationPlanService {
       } as unknown as OperationPlan);
       const updatedOP = await this.operationPlanRepository.findOne(id);
 
+      await this.activityService.unAssignActivitiesFromOP(
+        id,
+        null,
+        transaction,
+      );
+
+      const usedActivities = this.findEntityIds(
+        data,
+        EOperationPlanSubsectionEntityType.ACTIVITY,
+      );
+
+      if (usedActivities.length) {
+        await this.activityService.assignActivityToOP(
+          usedActivities,
+          updatedOP._id.toString(),
+          transaction,
+        );
+      }
+
+      await transaction.commit();
       return {
         id: updatedOP._id,
         ...updatedOpPlan,
       };
     } catch (error) {
+      await transaction.rollback();
       throw new HttpException(error?.response, error?.status || 500);
     }
   }
