@@ -19,10 +19,15 @@ import { GetActivitiesFilterDto } from '@modules/activity/dto/get-activities-fil
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.error.vocabulary';
 import { UpdateActivityDto } from '@modules/activity/dto/update-activity.dto';
+import { ActivityToOperationPlansRepository } from '@modules/activity/repositories/activity-to-operation-plans-repository';
+import { Transaction } from 'sequelize/types';
 
 @Injectable()
 export class ActivityService {
-  constructor(private activityRepository: ActivityRepository) {}
+  constructor(
+    private activityRepository: ActivityRepository,
+    private activityToOperationPlansRepository: ActivityToOperationPlansRepository,
+  ) {}
 
   async create(dto: CreateActivityDto) {
     const { name, type, parentId, responsibleList } = dto;
@@ -127,9 +132,57 @@ export class ActivityService {
     });
   }
 
+  async assignActivityToOP(
+    activityIds: number[],
+    operationPlanId: string,
+    transaction?: Transaction,
+  ) {
+    const data = activityIds.map((id) => {
+      return {
+        activityId: id,
+        operationPlanId,
+      };
+    });
+
+    await this.activityToOperationPlansRepository.bulkCreate(data, transaction);
+  }
+
+  async unAssignActivitiesFromOP(
+    operationPlanId: string,
+    activitiesIdArr?: number[],
+    transaction?: Transaction,
+  ) {
+    await this.activityToOperationPlansRepository.unassignActivityFromOP(
+      operationPlanId,
+      activitiesIdArr,
+      transaction,
+    );
+  }
+
+  async checkIsActivityAssignedToOP(
+    activityId: number,
+    transaction?: Transaction,
+  ) {
+    const assignedActivity =
+      await this.activityToOperationPlansRepository.findOneById(
+        activityId,
+        transaction,
+      );
+
+    return !!assignedActivity;
+  }
+
   async delete(id: number): Promise<void> {
     // Check if exist
     await this.findOne(id);
+
+    const isAssigned = await this.checkIsActivityAssignedToOP(id);
+
+    if (isAssigned) {
+      throw new BadRequestException(
+        ACTIVITY_ERROR_VOCABULARY.ACTIVITY_CAN_BE_DELETED,
+      );
+    }
 
     return await this.activityRepository.delete(id);
   }

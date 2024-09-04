@@ -16,6 +16,7 @@ import { UniqueShortNames } from '@common/database/models/unique-short-names.mod
 import { Objective } from '@common/database/models/objective.model';
 import { ObjectiveToDepartment } from '@common/database/models/objectives-to-departments.model';
 import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
+import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
 
 export const databaseModels = [
   User,
@@ -36,4 +37,5 @@ export const databaseModels = [
   Objective,
   ObjectiveToDepartment,
   ObjectiveToDivision,
+  ActivitiesToOperationPlans,
 ];
