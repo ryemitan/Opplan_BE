@@ -21,12 +21,14 @@ import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.e
 import { UpdateActivityDto } from '@modules/activity/dto/update-activity.dto';
 import { ActivityToOperationPlansRepository } from '@modules/activity/repositories/activity-to-operation-plans-repository';
 import { Transaction } from 'sequelize/types';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @Injectable()
 export class ActivityService {
   constructor(
     private activityRepository: ActivityRepository,
     private activityToOperationPlansRepository: ActivityToOperationPlansRepository,
+    private logger: AppLogger,
   ) {}
 
   async create(dto: CreateActivityDto) {
@@ -102,6 +104,10 @@ export class ActivityService {
     return ActivityEntity.fromFullDbActivity(activityFromDb);
   }
 
+  async findManyByIds(ids: number[]) {
+    return this.activityRepository.findAllByIds(ids);
+  }
+
   async update(id: number, dto: UpdateActivityDto): Promise<void> {
     // Check if exist
     await this.findOne(id);
@@ -144,7 +150,19 @@ export class ActivityService {
       };
     });
 
-    await this.activityToOperationPlansRepository.bulkCreate(data, transaction);
+    const activitiesInDb = await this.findManyByIds(activityIds);
+
+    if (activityIds.length === activitiesInDb.length) {
+      await this.activityToOperationPlansRepository.bulkCreate(
+        data,
+        transaction,
+      );
+    } else {
+      this.logger.error('Failed to assign activity', {
+        activityIds,
+        operationPlanId,
+      });
+    }
   }
 
   async unAssignActivitiesFromOP(

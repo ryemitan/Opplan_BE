@@ -1433,6 +1433,32 @@ export class OperationPlanService {
     return activityIds;
   }
 
+  getObjectiveItemsId(data: ManipulateOperationPlanDto) {
+    const ids: number[] = [];
+
+    function recurse(obj) {
+      if (Array.isArray(obj)) {
+        obj.forEach((item) => recurse(item));
+      } else if (typeof obj === 'object' && obj !== null) {
+        if (obj.objectives && Array.isArray(obj.objectives)) {
+          obj.objectives.forEach((objective) => {
+            if (objective.item && objective.item.id) {
+              ids.push(objective.item.id);
+            }
+            recurse(objective.children);
+          });
+        }
+
+        Object.keys(obj).forEach((key) => {
+          recurse(obj[key]);
+        });
+      }
+    }
+
+    recurse(data);
+    return ids;
+  }
+
   async updateOpPlan(id: string, data: ManipulateOperationPlanDto, user: User) {
     const transaction = await this.sequelize.transaction();
     try {
@@ -1495,6 +1521,22 @@ export class OperationPlanService {
       if (usedActivities.length) {
         await this.activityService.assignActivityToOP(
           usedActivities,
+          updatedOP._id.toString(),
+          transaction,
+        );
+      }
+
+      await this.objectiveService.unAssignObjectiveFromOP(
+        id,
+        null,
+        transaction,
+      );
+
+      const usedObjectives = this.getObjectiveItemsId(data);
+
+      if (usedObjectives.length) {
+        await this.objectiveService.assignObjectiveToOP(
+          usedObjectives,
           updatedOP._id.toString(),
           transaction,
         );

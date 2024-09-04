@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Op } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { UpdateObjectiveDto } from './dto/update/update-objective.dto';
 import { UserRole } from '@common/database/models/user-role.model';
 import { CreateObjectiveTier1Dto } from '@modules/objective/dto/create/create-objective-tier-1.dto';
@@ -26,6 +26,9 @@ import { IDbObjective } from '@modules/objective/interfaces/db-objective.interfa
 import { UpdateObjectiveTier1Dto } from '@modules/objective/dto/update/create-objective-tier-1.dto';
 import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.dto';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import { ObjectivesToOperationPlansRepository } from '@modules/objective/repositories/objectives-to-operation-plans.repository';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.error.vocabulary';
 
 @Injectable()
 export class ObjectiveService {
@@ -34,7 +37,64 @@ export class ObjectiveService {
     private divisionService: DivisionService,
     private departmentService: DepartmentService,
     private readonly departmentRepository: DepartmentRepository,
+    private readonly objectivesToOperationPlansRepository: ObjectivesToOperationPlansRepository,
+    private logger: AppLogger,
   ) {}
+
+  async findManyByIds(ids: number[]) {
+    return this.objectiveRepository.findAllByIds(ids);
+  }
+
+  async assignObjectiveToOP(
+    objectiveIds: number[],
+    operationPlanId: string,
+    transaction?: Transaction,
+  ) {
+    const data = objectiveIds.map((objectiveId) => {
+      return {
+        objectiveId,
+        operationPlanId,
+      };
+    });
+
+    const objectivesInDb = await this.findManyByIds(objectiveIds);
+    if (objectivesInDb.length === objectiveIds.length) {
+      await this.objectivesToOperationPlansRepository.bulkCreate(
+        data,
+        transaction,
+      );
+    } else {
+      this.logger.error('Failed to assign objective', {
+        objectiveIds,
+        operationPlanId,
+      });
+    }
+  }
+
+  async unAssignObjectiveFromOP(
+    operationPlanId: string,
+    objectiveIdsArr?: number[],
+    transaction?: Transaction,
+  ) {
+    await this.objectivesToOperationPlansRepository.unassignObjectiveFromOP(
+      operationPlanId,
+      objectiveIdsArr,
+      transaction,
+    );
+  }
+
+  async checkIsObjectiveAssignedToOP(
+    objectiveId: number,
+    transaction?: Transaction,
+  ) {
+    const assignedObjective =
+      await this.objectivesToOperationPlansRepository.findOneById(
+        objectiveId,
+        transaction,
+      );
+
+    return !!assignedObjective;
+  }
 
   async createTier1(
     dto: CreateObjectiveTier1Dto,
@@ -276,6 +336,14 @@ export class ObjectiveService {
   async delete(id: number, userRoles: UserRole[]): Promise<void> {
     // Check if exists
     await this.findOne(id, userRoles);
+
+    const isAssigned = await this.checkIsObjectiveAssignedToOP(id);
+
+    if (isAssigned) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CAN_NOT_BE_DELETED,
+      );
+    }
 
     await this.objectiveRepository.delete(id);
   }

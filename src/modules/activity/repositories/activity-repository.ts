@@ -316,4 +316,16 @@ export class ActivityRepository {
   async delete(id: number): Promise<void> {
     await this.activityModel.destroy({ where: { id } });
   }
+
+  async findAllByIds(ids: number[], transaction?: Transaction) {
+    return this.activityModel.findAll({
+      where: {
+        id: {
+          [Op.in]: ids,
+        },
+      },
+      attributes: ['id', 'name'],
+      transaction,
+    });
+  }
 }
