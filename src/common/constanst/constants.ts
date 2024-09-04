@@ -7,4 +7,4 @@ export const AWS_REGION = process.env.AWS_REGION || 'eu-west-1';
 
 export const TEMPORARY_TOKENS = new Map();
 
-export const MAX_JSON_PAYLOAD_SIZE_MB = '20mb';
+export const MAX_JSON_PAYLOAD_SIZE_MB = '10mb';
