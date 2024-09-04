@@ -834,13 +834,18 @@ export class OperationPlanService {
           accessorKey: 'totalNext',
           size: 219.5,
         },
+      ],
+      data: [
         {
-          header: `Total Number of ${opPlanEntity.shortName} STAFF`,
-          accessorKey: 'totalNumberOfSTAFF',
-          size: 400,
+          shortName: opPlanEntity.shortName,
+          currentStaff: '',
+          total: '',
+          requiredAdditional: '',
+          totalNext: '',
+          totalNumberOfSTAFF: '',
+          nonEditableKeys: ['shortName'],
         },
       ],
-      data: [],
     };
 
     const sectionRisksTable: Table = {
