@@ -15,6 +15,7 @@ import { IFullDbActivity } from '@modules/activity/interfaces/full-db-activity.i
 import { IUpdateActivityDbInput } from '@modules/activity/interfaces/update-activity-db-input.interface';
 import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
 import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
+import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 
 @Injectable()
 export class ActivityRepository {
@@ -71,12 +72,11 @@ export class ActivityRepository {
     const transaction = await this.sequelize.transaction({
       isolationLevel: ISOLATION_LEVELS.READ_COMMITTED,
     });
-
     try {
       const { name, type, parentId, departmentIds, divisionIds } = data;
 
       await this.activityModel.update(
-        { name, type, parentId },
+        removeEmptyValuesFromObject({ name, type, parentId }),
         { where: { id }, transaction },
       );
 
@@ -85,28 +85,42 @@ export class ActivityRepository {
         where: { activityId: id },
         transaction,
       });
-      // Add connections
-      await this.activityToDepartmentModel.bulkCreate(
-        departmentIds.map((departmentId) => ({
-          departmentId,
-          activityId: id,
-        })),
-        { transaction },
+
+      const filteredDepartmentIds = departmentIds.filter(
+        (departmentId) => departmentId,
       );
+
+      if (filteredDepartmentIds.length) {
+        // Add connections
+        await this.activityToDepartmentModel.bulkCreate(
+          filteredDepartmentIds.map((departmentId) => ({
+            departmentId,
+            activityId: id,
+          })),
+          { transaction },
+        );
+      }
 
       // Delete connections
       await this.activityToDivisionModel.destroy({
         where: { activityId: id },
         transaction,
       });
-      // Add connections
-      await this.activityToDivisionModel.bulkCreate(
-        divisionIds.map((divisionId) => ({
-          divisionId,
-          activityId: id,
-        })),
-        { transaction },
+
+      const filteredDivisionIds = divisionIds.filter(
+        (divisionId) => divisionId,
       );
+
+      if (filteredDivisionIds.length) {
+        // Add connections
+        await this.activityToDivisionModel.bulkCreate(
+          filteredDivisionIds.map((divisionId) => ({
+            divisionId,
+            activityId: id,
+          })),
+          { transaction },
+        );
+      }
 
       await transaction.commit();
     } catch (err) {
