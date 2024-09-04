@@ -837,7 +837,7 @@ export class OperationPlanService {
       ],
       data: [
         {
-          shortName: opPlanEntity.shortName,
+          shortName: `Total Number of ${opPlanEntity.shortName} STAFF`,
           currentStaff: '',
           total: '',
           requiredAdditional: '',
