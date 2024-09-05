@@ -29,6 +29,19 @@ export class ObjectiveRepository {
     private logger: AppLogger,
   ) {}
 
+  async findAllByIds(ids: number[], transaction?: Transaction) {
+    return this.objectiveModel.findAll({
+      where: {
+        id: {
+          [Op.in]: ids,
+        },
+      },
+      attributes: ['id', 'name'],
+      transaction,
+      logging: true,
+    });
+  }
+
   async create(dto: CreateObjectiveDto): Promise<void> {
     const transaction = await this.sequelize.transaction({
       isolationLevel: ISOLATION_LEVELS.READ_COMMITTED,
