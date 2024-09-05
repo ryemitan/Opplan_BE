@@ -25,6 +25,7 @@ export class RoleAssignmentRepository extends PostgresAbstractRepository<RoleAss
       where: {
         entityId,
         entityType,
+        isMainAssignment: true,
       },
       attributes: ['id', 'roleId'],
       transaction,
