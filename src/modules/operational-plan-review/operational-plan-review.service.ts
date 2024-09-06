@@ -606,7 +606,10 @@ export class OperationalPlanReviewService {
             {
               model: RoleAssignment,
               required: true,
-              where: { entityId: review.entityId },
+              where: {
+                entityId: review.entityId,
+                entityType: review.entityType,
+              },
             },
           ],
         },
@@ -657,7 +660,10 @@ export class OperationalPlanReviewService {
             {
               model: RoleAssignment,
               required: true,
-              where: { entityId: review.entityId },
+              where: {
+                entityId: review.entityId,
+                entityType: review.entityType,
+              },
             },
           ],
         },
