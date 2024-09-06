@@ -109,8 +109,7 @@ export class DivisionService {
 
       for (const role of user.roles) {
         if (
-          [ERole.EXECUTIVE, ERole.PLATFORM_ADMINISTRATOR].includes(role.role) &&
-          assessmentLevel.id === EAssessmentLevelIdObjective.TIER_1
+          [ERole.EXECUTIVE, ERole.PLATFORM_ADMINISTRATOR].includes(role.role)
         ) {
           canGetAllDivisions = true;
           break;
