@@ -1220,6 +1220,10 @@ export class OperationPlanService {
     };
   }
 
+  async findAllOPTitlesByIds(opIds: string[]) {
+    return this.operationPlanRepository.getAllOPTitlesByIds(opIds);
+  }
+
   async getAvailableObjectivesByOP(
     opId: string,
     getObjectivesByOpDto: GetObjectivesByOpDto,
