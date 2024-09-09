@@ -4,4 +4,7 @@ import { Column, Model, Table } from 'sequelize-typescript';
 export class TargetType extends Model {
   @Column({ unique: true })
   title: string;
+
+  @Column({ unique: false })
+  dataType: string;
 }
