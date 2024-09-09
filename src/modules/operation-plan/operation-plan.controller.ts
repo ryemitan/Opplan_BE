@@ -52,6 +52,9 @@ import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { Unit } from '@common/database/models/unit.model';
 import { getUnitByEntityTypeResponse } from '@common/response-samples/unit.response';
+import { getAssessmentLevelListResponse } from '@common/response-samples/assessment-level.response';
+import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
+import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -218,5 +221,15 @@ export class OperationPlanController {
     @Query() getOpUnitsDto: GetOpUnitsDto,
   ): Promise<PaginationOutputEntity<Unit>> {
     return this.operationPlanService.getAvailableUnits(getOpUnitsDto, user);
+  }
+
+  @Get('/available/assessment-level')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @ApiResponse(getAssessmentLevelListResponse)
+  findAvailableAssessmentLevels(
+    @GetUser() user: User,
+  ): Promise<IPaginationOutput<AssessmentLevel>> {
+    return this.operationPlanService.getAvailableAssessmentLevels(user);
   }
 }

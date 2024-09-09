@@ -17,7 +17,7 @@ export class Table {
   columns: Column[];
 
   @Prop({ type: [Map], of: String })
-  data: Record<string, string>[];
+  data: Record<string, string | string[]>[];
 }
 
 export const TableSchema = SchemaFactory.createForClass(Table);

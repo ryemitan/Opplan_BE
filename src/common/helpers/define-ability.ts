@@ -87,6 +87,11 @@ export const defineAbility = (user: User) => {
     can(EPermissionAction.MANIPULATE_OBJECTIVE, 'Objective');
   }
 
+  // assessment-level
+  if (user.roles.some((el) => isAllowedToManipulateObjectives(el.role))) {
+    can(EPermissionAction.MANIPULATE_ASSESSMENT_LEVEL, 'assessment-level');
+  }
+
   // Operational plan
   if (
     user.roles.some(
@@ -148,6 +153,27 @@ export const defineAbility = (user: User) => {
     )
   ) {
     can(EPermissionAction.MANIPULATE_ACTIVITY, 'Activity');
+  }
+
+  const measureAccess = [
+    ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+    ERole.DEPARTMENT_ADMINISTRATOR,
+    ERole.PERSONAL_ASSISTANT,
+    ERole.MANAGING_DIRECTOR,
+    ERole.DIVISION_ADMINISTRATOR,
+    ERole.EXECUTIVE,
+    ERole.DELEGATED_AUTHORITY,
+    ERole.PLATFORM_ADMINISTRATOR,
+  ];
+
+  // Target type
+  if (user.roles.some((el) => measureAccess.includes(el.role))) {
+    can(EPermissionAction.VIEW_TARGET_TYPE, 'TargetType');
+  }
+
+  // Measure
+  if (user.roles.some((el) => measureAccess.includes(el.role))) {
+    can(EPermissionAction.MANIPULATE_MEASURE, 'Measure');
   }
 
   // Operational plan review
