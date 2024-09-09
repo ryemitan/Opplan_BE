@@ -101,6 +101,20 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec();
   }
 
+  async getAllOPTitlesByIds(opPlanIds: string[]) {
+    return this.operationPlanModel
+      .find(
+        {
+          _id: {
+            $in: opPlanIds,
+          },
+        },
+        { title: 1 },
+      )
+      .lean()
+      .exec();
+  }
+
   async getOPbyEntityEndStatuses(
     entityIds: number[],
     entityType: EOperationPlanEntityType,
