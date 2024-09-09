@@ -7,7 +7,7 @@ import { MeasureRepository } from '@modules/measure/repositories/measure.reposit
 import { MeasureController } from '@modules/measure/measure.controller';
 import { TargetTypeModule } from '@modules/target-type/target-type.module';
 import { MeasureToOperationPlan } from '@common/database/models/measure-to-operation-plan.model';
-import { MeasureToOperationPlansRepository } from '@modules/measure/repositories/measure-to-operation-plan-repository';
+import { OperationPlanToMeasureModule } from '@modules/operation-plan-to-measure/operation-plan-to-measure.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
 
 @Module({
@@ -15,13 +15,10 @@ import { OperationPlanModule } from '@modules/operation-plan/operation-plan.modu
     SequelizeModule.forFeature([Measure, MeasureToOperationPlan]),
     UserModule,
     TargetTypeModule,
+    OperationPlanToMeasureModule,
     OperationPlanModule,
   ],
-  providers: [
-    MeasureService,
-    MeasureRepository,
-    MeasureToOperationPlansRepository,
-  ],
+  providers: [MeasureService, MeasureRepository],
   controllers: [MeasureController],
   exports: [MeasureService],
 })

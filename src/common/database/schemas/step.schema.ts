@@ -5,6 +5,10 @@ import {
   EOperationPlanSubsectionEntityType,
   StepEntityTargetType,
 } from '@common/enums/operation-plan.enum';
+import {
+  Measure,
+  MeasureSchema,
+} from '@common/database/schemas/measure.schema';
 
 @Schema({ _id: false })
 export class Step extends EntityBaseFormValues {
@@ -23,8 +27,8 @@ export class Step extends EntityBaseFormValues {
   @Prop()
   timeline?: number;
 
-  @Prop()
-  measure?: string;
+  @Prop({ type: MeasureSchema, required: false })
+  measure?: Measure;
 
   @Prop()
   tracking?: string;
