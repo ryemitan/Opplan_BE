@@ -2,6 +2,7 @@ import { EActivityType } from '@common/enums/activity-type.enum';
 import { IFullDbActivity } from '@modules/activity/interfaces/full-db-activity.interface';
 import { plainToInstance } from 'class-transformer';
 import { EActivityResponsibleType } from '@modules/activity/enums/activity-responsible-type.enum';
+import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
 
 export class ActivityEntity {
   id: number;
@@ -13,13 +14,17 @@ export class ActivityEntity {
 
   static fromFullDbActivity(fullDbActivity: IFullDbActivity): ActivityEntity {
     const responsibleList: ActivityResponsibleEntity[] = [];
-    const { parent, responsibleDivisions, responsibleDepartments } =
-      fullDbActivity;
+    const {
+      parent,
+      responsibleDivisions,
+      responsibleDepartments,
+      activitiesToOperationPlans,
+    } = fullDbActivity;
     let hasAnOpPlan = false;
 
     if (responsibleDepartments && responsibleDepartments.length) {
       for (const responsibleDepartment of responsibleDepartments) {
-        if (responsibleDepartment.hasAnOpPlan) {
+        if (activitiesToOperationPlans && activitiesToOperationPlans.length) {
           hasAnOpPlan = true;
         }
 
@@ -35,7 +40,7 @@ export class ActivityEntity {
 
     if (responsibleDivisions && responsibleDivisions.length) {
       for (const responsibleDivision of responsibleDivisions) {
-        if (responsibleDivision.hasAnOpPlan) {
+        if (activitiesToOperationPlans && activitiesToOperationPlans.length) {
           hasAnOpPlan = true;
         }
 
@@ -71,4 +76,5 @@ export class ActivityResponsibleEntity {
   id: number;
   type: EActivityResponsibleType;
   name: string;
+  activitiesToOperationPlans?: ActivitiesToOperationPlans[];
 }

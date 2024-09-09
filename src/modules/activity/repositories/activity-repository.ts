@@ -16,6 +16,7 @@ import { IUpdateActivityDbInput } from '@modules/activity/interfaces/update-acti
 import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
 import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
+import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
 
 @Injectable()
 export class ActivityRepository {
@@ -210,6 +211,10 @@ export class ActivityRepository {
         model: Activity,
         as: 'parent',
         required: false,
+      },
+      {
+        model: ActivitiesToOperationPlans,
+        as: 'activitiesToOperationPlans',
       },
     ];
 
