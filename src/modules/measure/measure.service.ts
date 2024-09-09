@@ -10,15 +10,15 @@ import { MEASURE_ERROR_VOCABULARY } from '@common/error-vocabularies/measure.err
 import { Measure } from '@common/database/models/measure.model';
 import { ManipulateMeasureDto } from '@modules/measure/dto/manipulate-measure.dto';
 import { TargetTypeService } from '@modules/target-type/target-type.service';
-import { MeasureToOperationPlansRepository } from '@modules/measure/repositories/measure-to-operation-plan-repository';
+import { OperationPlanToMeasureService } from '@modules/operation-plan-to-measure/operation-plan-to-measure.service';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 
 @Injectable()
 export class MeasureService {
   constructor(
     private readonly measureRepository: MeasureRepository,
-    private readonly measureToOperationPlansRepository: MeasureToOperationPlansRepository,
     private readonly targetTypeService: TargetTypeService,
+    private readonly operationPlanToMeasureService: OperationPlanToMeasureService,
     private readonly operationPlanService: OperationPlanService,
   ) {}
 
@@ -71,7 +71,7 @@ export class MeasureService {
     if (measureName !== measureFromDb.measureName) {
       await this.findByName(measureName, true);
       const measureUsedInOP =
-        await this.measureToOperationPlansRepository.findOneById(id);
+        await this.operationPlanToMeasureService.getById(id);
 
       if (measureUsedInOP) {
         delete manipulateMeasureDto.measureName;
@@ -85,11 +85,11 @@ export class MeasureService {
 
   async deleteById(id: number): Promise<number> {
     await this.findById(id, true);
-    const measureUsedInOPs =
-      await this.measureToOperationPlansRepository.findAllById(id);
+    const measureToOPArr =
+      await this.operationPlanToMeasureService.getAllById(id);
 
-    if (measureUsedInOPs.length) {
-      const opIds = measureUsedInOPs.map((op) => op.operationPlanId);
+    if (measureToOPArr.length) {
+      const opIds = measureToOPArr.map((op) => op.operationPlanId);
       const opNames =
         await this.operationPlanService.findAllOPTitlesByIds(opIds);
 
