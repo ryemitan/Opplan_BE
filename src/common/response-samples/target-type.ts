@@ -6,6 +6,7 @@ import { TARGET_TYPE_ERROR_VOCABULARY } from '@common/error-vocabularies/target-
 export const targetTypeBase = {
   id: 1,
   title: 'date',
+  dataType: 'date',
   createdAt: new Date(),
   updatedAt: new Date(),
 };
