@@ -3,6 +3,7 @@ import {
   BelongsToMany,
   Column,
   ForeignKey,
+  HasMany,
   HasOne,
   Model,
   Table,
@@ -13,6 +14,7 @@ import { ActivityToDepartment } from '@common/database/models/activities-to-depa
 import { Division } from '@common/database/models/division.model';
 import { ActivityToDivision } from '@common/database/models/activities-to-divisions.model';
 import { InferAttributes, InferCreationAttributes } from 'sequelize';
+import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
 
 @Table({ tableName: 'activity' })
 export class Activity extends Model<
@@ -40,4 +42,7 @@ export class Activity extends Model<
 
   @HasOne(() => Activity, { foreignKey: 'parentId', as: 'child' })
   child?: Activity;
+
+  @HasMany(() => ActivitiesToOperationPlans)
+  activitiesToOperationPlans: ActivitiesToOperationPlans[];
 }
