@@ -15,6 +15,7 @@ import { IPaginationOutput } from '@common/interfaces/pagination-output.interfac
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 import { IDbObjective } from '@modules/objective/interfaces/db-objective.interface';
 import { UpdateObjectiveDto } from '@modules/objective/dto/update/update-objective.dto';
+import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 
 @Injectable()
 export class ObjectiveRepository {
@@ -196,6 +197,10 @@ export class ObjectiveRepository {
         'updatedAt',
       ] satisfies (keyof Objective)[],
       include: [
+        {
+          model: ObjectivesToOperationPlans,
+          as: 'objectivesToOperationPlans',
+        },
         {
           model: AssessmentLevel,
           as: 'tier',
