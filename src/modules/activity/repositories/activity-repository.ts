@@ -156,6 +156,10 @@ export class ActivityRepository {
       ] satisfies (keyof Activity)[],
       include: [
         {
+          model: ActivitiesToOperationPlans,
+          as: 'activitiesToOperationPlans',
+        },
+        {
           model: Department,
           as: 'responsibleDepartments',
           required: false,

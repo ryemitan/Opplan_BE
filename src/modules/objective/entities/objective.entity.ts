@@ -32,22 +32,25 @@ export class ObjectiveEntity {
   }
 
   static fromDbObjective(dbObjective: IDbObjective): ObjectiveEntity {
-    const { id, name, createdAt, updatedAt, tier, departments, divisions } =
-      dbObjective;
-    let hasAnOpPlan = false;
+    const {
+      id,
+      name,
+      createdAt,
+      updatedAt,
+      tier,
+      departments,
+      divisions,
+      objectivesToOperationPlans,
+    } = dbObjective;
+    const hasAnOpPlan = !!(
+      objectivesToOperationPlans && objectivesToOperationPlans.length
+    );
 
     const objectiveDepartments = departments.map((department) => {
-      if (department.hasAnOpPlan) {
-        hasAnOpPlan = true;
-      }
       return new ObjectiveDepartmentEntity(department);
     });
 
     const objectiveDivisions = divisions.map((division) => {
-      if (division.hasAnOpPlan) {
-        hasAnOpPlan = true;
-      }
-
       return new ObjectiveDepartmentEntity(division);
     });
 

@@ -3,6 +3,7 @@ import {
   BelongsToMany,
   Column,
   ForeignKey,
+  HasMany,
   Model,
   Table,
 } from 'sequelize-typescript';
@@ -12,6 +13,7 @@ import { Department } from '@common/database/models/department.model';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 import { ObjectiveToDepartment } from '@common/database/models/objectives-to-departments.model';
 import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
+import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 
 @Table({ tableName: 'objective' })
 export class Objective extends Model<
@@ -32,4 +34,7 @@ export class Objective extends Model<
 
   @BelongsToMany(() => Division, () => ObjectiveToDivision)
   divisions: Division[];
+
+  @HasMany(() => ObjectivesToOperationPlans)
+  objectivesToOperationPlans: ObjectivesToOperationPlans[];
 }
