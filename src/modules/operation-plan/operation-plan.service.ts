@@ -160,7 +160,7 @@ export class OperationPlanService {
                 [EOperationPlanStatus.DRAFT],
               );
 
-            if (draftDepartmentOP) {
+            if (draftDepartmentOP && draftDepartmentOP.length) {
               departmentIds.push(assignment.entityId);
             }
           } else {
@@ -171,7 +171,7 @@ export class OperationPlanService {
                 [EOperationPlanStatus.DRAFT],
               );
 
-            if (draftDivisionOP) {
+            if (draftDivisionOP && draftDivisionOP.length) {
               hasDivisionOP = true;
               divisionIds.push(divisionId);
             }
@@ -200,7 +200,7 @@ export class OperationPlanService {
                 [EOperationPlanStatus.DRAFT],
               );
 
-            if (draftDivisionOP) {
+            if (draftDivisionOP && draftDivisionOP.length) {
               divisionIds.push(assignment.entityId);
             }
           }
@@ -285,7 +285,7 @@ export class OperationPlanService {
                     opPlanStatuses,
                   );
 
-                if (draftDepartmentOP) {
+                if (draftDepartmentOP && draftDepartmentOP.length) {
                   departmentIds.push(assignment.entityId);
                 }
               } else {
@@ -296,7 +296,7 @@ export class OperationPlanService {
                     opPlanStatuses,
                   );
 
-                if (draftDivisionOP) {
+                if (draftDivisionOP && draftDivisionOP.length) {
                   hasDivisionOP = true;
                   divisionIds.push(divisionId);
                 }
@@ -351,7 +351,10 @@ export class OperationPlanService {
               opPlanStatuses,
             );
 
-          if (draftDivisionOP || !hasOpFlacCheckNeeded) {
+          if (
+            (draftDivisionOP && draftDivisionOP.length) ||
+            !hasOpFlacCheckNeeded
+          ) {
             updateDivisionIds.push(assignment.entityId);
           }
 
