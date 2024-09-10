@@ -20,14 +20,12 @@ export class ActivityEntity {
       responsibleDepartments,
       activitiesToOperationPlans,
     } = fullDbActivity;
-    let hasAnOpPlan = false;
+    const hasAnOpPlan = !!(
+      activitiesToOperationPlans && activitiesToOperationPlans.length
+    );
 
     if (responsibleDepartments && responsibleDepartments.length) {
       for (const responsibleDepartment of responsibleDepartments) {
-        if (activitiesToOperationPlans && activitiesToOperationPlans.length) {
-          hasAnOpPlan = true;
-        }
-
         responsibleList.push(
           plainToInstance(ActivityResponsibleEntity, {
             id: responsibleDepartment.id,
@@ -40,10 +38,6 @@ export class ActivityEntity {
 
     if (responsibleDivisions && responsibleDivisions.length) {
       for (const responsibleDivision of responsibleDivisions) {
-        if (activitiesToOperationPlans && activitiesToOperationPlans.length) {
-          hasAnOpPlan = true;
-        }
-
         responsibleList.push(
           plainToInstance(ActivityResponsibleEntity, {
             id: responsibleDivision.id,
