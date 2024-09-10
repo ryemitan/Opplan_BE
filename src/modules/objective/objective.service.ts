@@ -28,7 +28,6 @@ import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.d
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { ObjectivesToOperationPlansRepository } from '@modules/objective/repositories/objectives-to-operation-plans.repository';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
-import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.error.vocabulary';
 
 @Injectable()
 export class ObjectiveService {
