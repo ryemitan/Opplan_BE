@@ -1,5 +1,8 @@
-import { Types } from 'mongoose';
 import { Prop } from '@nestjs/mongoose';
+import {
+  AssessmentLevel,
+  AssessmentLevelSchema,
+} from '@common/database/schemas/assessmentLevel.schema';
 
 export class EntityWithName {
   @Prop({ required: true })
@@ -16,6 +19,6 @@ export class EntityBaseFormValues {
   @Prop({ required: false })
   budget?: number;
 
-  @Prop({ type: [Types.ObjectId], ref: 'EntityWithTitle', required: false })
-  assessmentLevel?: Types.Array<Types.ObjectId>;
+  @Prop({ type: [AssessmentLevelSchema], required: false })
+  assessmentLevel?: AssessmentLevel[];
 }
