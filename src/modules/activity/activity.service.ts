@@ -112,7 +112,7 @@ export class ActivityService {
 
   async update(id: number, dto: UpdateActivityDto): Promise<void> {
     // Check if exist
-    await this.findOne(id);
+    const activity = await this.findOne(id);
     const { name, type, parentId, responsibleList } = dto;
 
     const foundActivity =
@@ -139,17 +139,19 @@ export class ActivityService {
       divisionIds,
     });
 
-    const activityInOP =
-      await this.activityToOperationPlansRepository.findAllCombinationsByActivityId(
-        id,
-      );
+    if (name && activity.name !== name) {
+      const activityInOP =
+        await this.activityToOperationPlansRepository.findAllCombinationsByActivityId(
+          id,
+        );
 
-    if (activityInOP.length) {
-      const updatedActivity = await this.activityRepository.findOneById(id);
-      await this.operationPlanComponentService.updateOPActivity(
-        activityInOP,
-        updatedActivity,
-      );
+      if (activityInOP.length) {
+        const updatedActivity = await this.activityRepository.findOneById(id);
+        await this.operationPlanComponentService.updateOPActivity(
+          activityInOP,
+          updatedActivity,
+        );
+      }
     }
   }
 
