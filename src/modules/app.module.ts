@@ -33,6 +33,7 @@ import { AWS_REGION } from '@common/constanst/constants';
 import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
 import { ObjectiveModule } from '@modules/objective/objective.module';
 import { ScheduleModule } from '@nestjs/schedule';
+import { OperationPlanComponentModule } from '@modules/operation-plan-components/operation-plan-component.module';
 
 @Module({
   imports: [
@@ -132,6 +133,7 @@ import { ScheduleModule } from '@nestjs/schedule';
     ReviewFeedbackModule,
     AssessmentLevelModule,
     ObjectiveModule,
+    OperationPlanComponentModule,
   ],
 })
 export class AppModule {}

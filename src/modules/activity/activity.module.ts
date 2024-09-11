@@ -9,6 +9,7 @@ import { ActivityToDivision } from '@common/database/models/activities-to-divisi
 import { UserModule } from '@modules/user/user.module';
 import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
 import { ActivityToOperationPlansRepository } from '@modules/activity/repositories/activity-to-operation-plans-repository';
+import { OperationPlanComponentModule } from '@modules/operation-plan-components/operation-plan-component.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { ActivityToOperationPlansRepository } from '@modules/activity/repositori
       ActivitiesToOperationPlans,
     ]),
     UserModule,
+    OperationPlanComponentModule,
   ],
   controllers: [ActivityController],
   providers: [

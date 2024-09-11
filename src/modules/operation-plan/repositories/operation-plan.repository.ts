@@ -19,19 +19,6 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     super(operationPlanModel);
   }
 
-  async findOneByEntityId(
-    entityId: number,
-    entityType: EOperationPlanEntityType,
-  ) {
-    return this.operationPlanModel
-      .findOne({
-        entityId,
-        entityType,
-      })
-      .lean()
-      .exec();
-  }
-
   async findAndCountAllOpPlans(
     filter: EOperationPlanFilter,
     opPlanEntityIds: IOPEntityIds,
@@ -135,6 +122,17 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
         { entityId: 1, entityType: 1, _id: 1, status: 1 },
       )
+      .lean()
+      .exec();
+  }
+
+  async findAllByIdsArr(opIds: string[]) {
+    return this.operationPlanModel
+      .find({
+        _id: {
+          $in: opIds,
+        },
+      })
       .lean()
       .exec();
   }
