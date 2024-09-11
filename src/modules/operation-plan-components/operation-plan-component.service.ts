@@ -5,6 +5,8 @@ import { EActivityType } from '@common/enums/activity-type.enum';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { Activity } from '@common/database/models/activity.model';
 import { Section } from '@common/database/schemas/section.schema';
+import { Objective } from '@common/database/models/objective.model';
+import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 
 @Injectable()
 export class OperationPlanComponentService {
@@ -53,6 +55,54 @@ export class OperationPlanComponentService {
     return recurse(data.sections);
   }
 
+  updateObjectiveNamesWithCycleCheck(
+    data: OperationPlan,
+    objectiveToUpdate: Objective,
+  ): Map<string, Section> {
+    const seenObjects = new WeakSet();
+
+    function recurse(obj) {
+      if (obj !== null && typeof obj === 'object') {
+        if (seenObjects.has(obj)) {
+          return obj;
+        }
+        seenObjects.add(obj);
+      }
+
+      if (Array.isArray(obj)) {
+        return obj.map((item) => recurse(item));
+      } else if (typeof obj === 'object' && obj !== null) {
+        if (typeof obj.toObject === 'function') {
+          obj = obj.toObject();
+        }
+
+        if (Array.isArray(obj.objectives)) {
+          obj.objectives = obj.objectives.map((objective) => {
+            if (
+              objective.item &&
+              objective.item.id === objectiveToUpdate.id &&
+              objective.item.name !== objectiveToUpdate.name
+            ) {
+              objective.item.name = objectiveToUpdate.name;
+            }
+            return objective;
+          });
+        }
+
+        const updatedObj = {};
+        Object.keys(obj).forEach((key) => {
+          updatedObj[key] = recurse(obj[key]);
+        });
+
+        return updatedObj;
+      }
+
+      return obj;
+    }
+
+    return recurse(data.sections);
+  }
+
   async updateOPActivity(
     activityInOP: ActivitiesToOperationPlans[],
     updatedActivity: Activity,
@@ -72,6 +122,38 @@ export class OperationPlanComponentService {
       const updatedOP = this.updateActivityNamesWithCycleCheck(
         OP,
         updatedActivity,
+      );
+
+      await this.operationPlanService.updateOpAndRelatedEntity(
+        OP._id as string,
+        {
+          ...OP,
+          sections: updatedOP,
+        },
+        OP.changedByUser,
+      );
+    }
+  }
+
+  async updateOPObjective(
+    objectiveInOP: ObjectivesToOperationPlans[],
+    updatedObjective: Objective,
+  ) {
+    const opPlanIds = objectiveInOP.map(
+      (objective) => objective.operationPlanId,
+    );
+
+    if (!opPlanIds.length) {
+      return;
+    }
+
+    const OPArr = (await this.operationPlanService.findAllByIds(
+      opPlanIds,
+    )) as unknown as OperationPlan[];
+    for (const OP of OPArr) {
+      const updatedOP = this.updateObjectiveNamesWithCycleCheck(
+        OP,
+        updatedObjective,
       );
 
       await this.operationPlanService.updateOpAndRelatedEntity(

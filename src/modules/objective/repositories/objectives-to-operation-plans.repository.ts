@@ -46,4 +46,16 @@ export class ObjectivesToOperationPlansRepository extends PostgresAbstractReposi
       transaction,
     });
   }
+
+  async findAllCombinationsByObjectiveId(
+    objectiveId: number,
+    transaction?: Transaction,
+  ) {
+    return this.objectivesToOperationPlansModel.findAll({
+      where: {
+        objectiveId,
+      },
+      transaction,
+    });
+  }
 }
