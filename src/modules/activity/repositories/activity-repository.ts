@@ -337,4 +337,13 @@ export class ActivityRepository {
       transaction,
     });
   }
+
+  async findOneById(id: number, transaction?: Transaction) {
+    return this.activityModel.findOne({
+      where: {
+        id,
+      },
+      transaction,
+    });
+  }
 }

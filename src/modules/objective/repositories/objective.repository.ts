@@ -152,6 +152,12 @@ export class ObjectiveRepository {
     })) as { id: number } | null;
   }
 
+  async findById(id: number) {
+    return this.objectiveModel.findOne({
+      where: { id },
+    });
+  }
+
   async findMany(
     filter: ObjectivesFilterDto,
     assessmentLevelId?: number,

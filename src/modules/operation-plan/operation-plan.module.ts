@@ -44,6 +44,6 @@ import { UnitModule } from '@modules/unit/unit.module';
     OperationPlanImageRepository,
   ],
   controllers: [OperationPlanController],
-  exports: [OperationPlanRepository],
+  exports: [OperationPlanRepository, OperationPlanService],
 })
 export class OperationPlanModule {}

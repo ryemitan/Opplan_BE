@@ -12,6 +12,7 @@ import { ObjectiveToDivision } from '@common/database/models/objectives-to-divis
 import { ObjectiveToDepartment } from '@common/database/models/objectives-to-departments.model';
 import { ObjectivesToOperationPlansRepository } from '@modules/objective/repositories/objectives-to-operation-plans.repository';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
+import { OperationPlanComponentModule } from '@modules/operation-plan-components/operation-plan-component.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { ObjectivesToOperationPlans } from '@common/database/models/objectives-t
     UserModule,
     DepartmentModule,
     DivisionModule,
+    OperationPlanComponentModule,
   ],
   controllers: [ObjectiveController],
   providers: [

@@ -22,6 +22,7 @@ import { UpdateActivityDto } from '@modules/activity/dto/update-activity.dto';
 import { ActivityToOperationPlansRepository } from '@modules/activity/repositories/activity-to-operation-plans-repository';
 import { Transaction } from 'sequelize/types';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
 
 @Injectable()
 export class ActivityService {
@@ -29,6 +30,7 @@ export class ActivityService {
     private activityRepository: ActivityRepository,
     private activityToOperationPlansRepository: ActivityToOperationPlansRepository,
     private logger: AppLogger,
+    private operationPlanComponentService: OperationPlanComponentService,
   ) {}
 
   async create(dto: CreateActivityDto) {
@@ -110,7 +112,7 @@ export class ActivityService {
 
   async update(id: number, dto: UpdateActivityDto): Promise<void> {
     // Check if exist
-    await this.findOne(id);
+    const activity = await this.findOne(id);
     const { name, type, parentId, responsibleList } = dto;
 
     const foundActivity =
@@ -136,6 +138,21 @@ export class ActivityService {
       departmentIds,
       divisionIds,
     });
+
+    if (name && activity.name !== name) {
+      const activityInOP =
+        await this.activityToOperationPlansRepository.findAllCombinationsByActivityId(
+          id,
+        );
+
+      if (activityInOP.length) {
+        const updatedActivity = await this.activityRepository.findOneById(id);
+        await this.operationPlanComponentService.updateOPActivity(
+          activityInOP,
+          updatedActivity,
+        );
+      }
+    }
   }
 
   async assignActivityToOP(

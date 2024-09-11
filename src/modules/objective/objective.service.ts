@@ -28,7 +28,8 @@ import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.d
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { ObjectivesToOperationPlansRepository } from '@modules/objective/repositories/objectives-to-operation-plans.repository';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
-import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.error.vocabulary';
+import { Objective } from '@common/database/models/objective.model';
+import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
 
 @Injectable()
 export class ObjectiveService {
@@ -38,6 +39,7 @@ export class ObjectiveService {
     private departmentService: DepartmentService,
     private readonly departmentRepository: DepartmentRepository,
     private readonly objectivesToOperationPlansRepository: ObjectivesToOperationPlansRepository,
+    private readonly operationPlanComponentService: OperationPlanComponentService,
     private logger: AppLogger,
   ) {}
 
@@ -264,6 +266,31 @@ export class ObjectiveService {
     };
   }
 
+  async updateObjectiveInOP(
+    dto:
+      | UpdateObjectiveTier1Dto
+      | CreateObjectiveTier175Dto
+      | CreateObjectiveTier2Dto,
+    objective: Objective,
+  ) {
+    if (dto.name && objective.name !== dto.name) {
+      const objectiveInOP =
+        await this.objectivesToOperationPlansRepository.findAllCombinationsByObjectiveId(
+          objective.id,
+        );
+
+      if (objectiveInOP.length) {
+        const updatedObjective = await this.objectiveRepository.findById(
+          objective.id,
+        );
+        await this.operationPlanComponentService.updateOPObjective(
+          objectiveInOP,
+          updatedObjective,
+        );
+      }
+    }
+  }
+
   async updateTier1(
     id: number,
     dto: UpdateObjectiveTier1Dto,
@@ -277,12 +304,13 @@ export class ObjectiveService {
       userRoles,
     });
 
-    await this.validateIfExists(id);
-
+    const objective = await this.validateIfExists(id);
     await this.objectiveRepository.update(
       id,
       UpdateObjectiveDto.fromTier1Dto(dto),
     );
+
+    await this.updateObjectiveInOP(dto, objective);
   }
 
   async updateTier175(
@@ -301,12 +329,13 @@ export class ObjectiveService {
       tier: EAssessmentLevelIdObjective.TIER_175,
     });
 
-    await this.validateIfExists(id);
-
+    const objective = await this.validateIfExists(id);
     await this.objectiveRepository.update(
       id,
       UpdateObjectiveDto.fromTier175Dto(dto),
     );
+
+    await this.updateObjectiveInOP(dto, objective);
   }
 
   async updateTier2(
@@ -325,12 +354,13 @@ export class ObjectiveService {
       tier: EAssessmentLevelIdObjective.TIER_2,
     });
 
-    await this.validateIfExists(id);
+    const objective = await this.validateIfExists(id);
 
     await this.objectiveRepository.update(
       id,
       UpdateObjectiveDto.fromTier2Dto(dto),
     );
+    await this.updateObjectiveInOP(dto, objective);
   }
 
   async delete(id: number, userRoles: UserRole[]): Promise<void> {
@@ -414,14 +444,14 @@ export class ObjectiveService {
     return true;
   }
 
-  private async validateIfExists(id: number): Promise<boolean> {
-    const foundObjective = await this.objectiveRepository.findOne(id);
+  private async validateIfExists(id: number): Promise<Objective> {
+    const foundObjective = await this.objectiveRepository.findById(id);
 
     if (!foundObjective) {
       throw new NotFoundException('Not found objective');
     }
 
-    return true;
+    return foundObjective;
   }
 
   private async validateDivisionExistence(
