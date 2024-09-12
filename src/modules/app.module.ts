@@ -36,6 +36,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { TargetTypeModule } from '@modules/target-type/target-type.module';
 import { MeasureModule } from '@modules/measure/measure.module';
 import { OperationPlanToMeasureModule } from '@modules/operation-plan-to-measure/operation-plan-to-measure.module';
+import { OperationPlanComponentModule } from '@modules/operation-plan-components/operation-plan-component.module';
 
 @Module({
   imports: [
@@ -138,6 +139,7 @@ import { OperationPlanToMeasureModule } from '@modules/operation-plan-to-measure
     TargetTypeModule,
     MeasureModule,
     OperationPlanToMeasureModule,
+    OperationPlanComponentModule,
   ],
 })
 export class AppModule {}

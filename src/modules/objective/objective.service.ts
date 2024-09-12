@@ -28,6 +28,9 @@ import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.d
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { ObjectivesToOperationPlansRepository } from '@modules/objective/repositories/objectives-to-operation-plans.repository';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { Objective } from '@common/database/models/objective.model';
+import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class ObjectiveService {
@@ -37,6 +40,7 @@ export class ObjectiveService {
     private departmentService: DepartmentService,
     private readonly departmentRepository: DepartmentRepository,
     private readonly objectivesToOperationPlansRepository: ObjectivesToOperationPlansRepository,
+    private readonly operationPlanComponentService: OperationPlanComponentService,
     private logger: AppLogger,
   ) {}
 
@@ -68,6 +72,99 @@ export class ObjectiveService {
         operationPlanId,
       });
     }
+  }
+
+  async updateObjective(
+    id: number,
+    user: User,
+    updateObjectiveDto: UpdateObjectiveDto,
+  ) {
+    const { roles } = user;
+    const { tierId, name, divisionIds, departmentIds } = updateObjectiveDto;
+
+    const objective = await this.objectiveRepository.findById(id);
+
+    if (!objective) {
+      throw new BadRequestException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND);
+    }
+
+    const objectiveInOPs =
+      await this.objectivesToOperationPlansRepository.findAllCombinationsByObjectiveId(
+        id,
+      );
+
+    if (objectiveInOPs.length) {
+      const objectiveDepartmentIds = objective.departments.map(
+        (department) => department.id,
+      );
+      const objectiveDivisionIds = objective.divisions.map(
+        (division) => division.id,
+      );
+
+      if (
+        name !== objective.name ||
+        objective.tierId !== tierId ||
+        (objectiveDepartmentIds.length &&
+          !objectiveDepartmentIds.every((objectiveId) =>
+            departmentIds.includes(objectiveId),
+          )) ||
+        (objectiveDivisionIds.length &&
+          !objectiveDivisionIds.every((objectiveId) =>
+            divisionIds.includes(objectiveId),
+          ))
+      ) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CAN_NOT_BE_UPDATED,
+        );
+      }
+    }
+
+    if (tierId === EAssessmentLevelIdObjective.TIER_1) {
+      return this.updateTier1(
+        id,
+        new CreateObjectiveTier1Dto(name),
+        roles,
+        objective,
+      );
+    }
+
+    if (tierId === EAssessmentLevelIdObjective.TIER_175) {
+      if (!divisionIds) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.DIVISION_IDS_SHOULD_BE_SET_FOR_TIER_1_75.message,
+        );
+      }
+
+      if (divisionIds) {
+        return this.updateTier175(
+          id,
+          new CreateObjectiveTier175Dto(name, divisionIds),
+          roles,
+          objective,
+        );
+      }
+    }
+
+    if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+      if (!departmentIds) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.DEPARTMENT_IDS_SHOULD_BE_SET_FOR_TIER_2.message,
+        );
+      }
+
+      if (departmentIds) {
+        return this.updateTier2(
+          id,
+          new CreateObjectiveTier2Dto(name, departmentIds),
+          roles,
+          objective,
+        );
+      }
+    }
+
+    throw new BadRequestException(
+      OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+    );
   }
 
   async unAssignObjectiveFromOP(
@@ -239,34 +336,54 @@ export class ObjectiveService {
       throw new NotFoundException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND.message);
     }
 
-    let hasAnOpPlan = false;
-
-    if (foundObjective.departments) {
-      foundObjective.departments.forEach((department) => {
-        if (department.hasAnOpPlan) {
-          hasAnOpPlan = true;
-        }
-      });
-    }
-
-    if (foundObjective.divisions && !hasAnOpPlan) {
-      foundObjective.divisions.forEach((division) => {
-        if (division.hasAnOpPlan) {
-          hasAnOpPlan = true;
-        }
-      });
+    const opTitles: string[] = [];
+    if (foundObjective.objectivesToOperationPlans.length) {
+      opTitles.push(
+        ...(await this.operationPlanComponentService.getOPTitlesByIds(
+          foundObjective.objectivesToOperationPlans.map(
+            (objectiveToOP) => objectiveToOP.operationPlanId,
+          ),
+        )),
+      );
     }
 
     return {
       ...foundObjective,
-      hasAnOpPlan,
+      hasAnOpPlan: !!opTitles.length,
+      opTitles,
     };
+  }
+
+  async updateObjectiveInOP(
+    dto:
+      | UpdateObjectiveTier1Dto
+      | CreateObjectiveTier175Dto
+      | CreateObjectiveTier2Dto,
+    objective: Objective,
+  ) {
+    if (dto.name && objective.name !== dto.name) {
+      const objectiveInOP =
+        await this.objectivesToOperationPlansRepository.findAllCombinationsByObjectiveId(
+          objective.id,
+        );
+
+      if (objectiveInOP.length) {
+        const updatedObjective = await this.objectiveRepository.findById(
+          objective.id,
+        );
+        await this.operationPlanComponentService.updateOPObjective(
+          objectiveInOP,
+          updatedObjective,
+        );
+      }
+    }
   }
 
   async updateTier1(
     id: number,
     dto: UpdateObjectiveTier1Dto,
     userRoles: UserRole[],
+    objective: Objective,
   ): Promise<void> {
     await this.validateNameUniqueForUpdate(dto.name, id);
 
@@ -276,18 +393,19 @@ export class ObjectiveService {
       userRoles,
     });
 
-    await this.validateIfExists(id);
-
     await this.objectiveRepository.update(
       id,
       UpdateObjectiveDto.fromTier1Dto(dto),
     );
+
+    await this.updateObjectiveInOP(dto, objective);
   }
 
   async updateTier175(
     id: number,
     dto: CreateObjectiveTier175Dto,
     userRoles: UserRole[],
+    objective: Objective,
   ): Promise<void> {
     const { divisionIds, name } = dto;
 
@@ -300,18 +418,19 @@ export class ObjectiveService {
       tier: EAssessmentLevelIdObjective.TIER_175,
     });
 
-    await this.validateIfExists(id);
-
     await this.objectiveRepository.update(
       id,
       UpdateObjectiveDto.fromTier175Dto(dto),
     );
+
+    await this.updateObjectiveInOP(dto, objective);
   }
 
   async updateTier2(
     id: number,
     dto: CreateObjectiveTier2Dto,
     userRoles: UserRole[],
+    objective: Objective,
   ): Promise<void> {
     const { departmentIds, name } = dto;
 
@@ -324,12 +443,11 @@ export class ObjectiveService {
       tier: EAssessmentLevelIdObjective.TIER_2,
     });
 
-    await this.validateIfExists(id);
-
     await this.objectiveRepository.update(
       id,
       UpdateObjectiveDto.fromTier2Dto(dto),
     );
+    await this.updateObjectiveInOP(dto, objective);
   }
 
   async delete(id: number, userRoles: UserRole[]): Promise<void> {
@@ -408,16 +526,6 @@ export class ObjectiveService {
       throw new BadRequestException(
         OBJECTIVE_ERROR_VOCABULARY.NAME_IS_NOT_UNIQUE.message,
       );
-    }
-
-    return true;
-  }
-
-  private async validateIfExists(id: number): Promise<boolean> {
-    const foundObjective = await this.objectiveRepository.findOne(id);
-
-    if (!foundObjective) {
-      throw new NotFoundException('Not found objective');
     }
 
     return true;

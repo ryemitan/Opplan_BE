@@ -1234,6 +1234,10 @@ export class OperationPlanService {
     return this.operationPlanRepository.getAllOPTitlesByIds(opIds);
   }
 
+  async findAllByIds(opIdsArr: string[]) {
+    return this.operationPlanRepository.findAllByIdsArr(opIdsArr);
+  }
+
   async getAvailableObjectivesByOP(
     opId: string,
     getObjectivesByOpDto: GetObjectivesByOpDto,
@@ -1516,11 +1520,42 @@ export class OperationPlanService {
     return Array.from(ids) as number[];
   }
 
+  async updateOpAndRelatedEntity(
+    id: string,
+    updatedOpPlan: Partial<OperationPlan> | OperationPlan,
+    changedByUser: number,
+  ): Promise<OperationPlan> {
+    const opEntity = await this.getOpPlanEntity(
+      updatedOpPlan.entityType,
+      updatedOpPlan.entityId,
+    );
+
+    const operationPlanFields = {
+      ...updatedOpPlan,
+      changedByUser,
+    } as unknown as OperationPlan;
+
+    const result = await this.operationPlanRepository.update(
+      id,
+      operationPlanFields,
+    );
+    const inputForTransform = JSON.stringify(result);
+    const lexicalDocument = this.transformOpToLexicalJSON(inputForTransform, {
+      entityShortName: opEntity.shortName,
+      entityFullName: opEntity.fullName,
+    });
+
+    await this.operationPlanRepository.update(id, {
+      lexicalDocument,
+    } as unknown as OperationPlan);
+
+    return this.operationPlanRepository.findOne(id);
+  }
+
   async updateOpPlan(id: string, data: ManipulateOperationPlanDto, user: User) {
     const transaction = await this.sequelize.transaction();
     try {
       const { entityType, entityId } = data;
-      const opEntity = await this.getOpPlanEntity(entityType, entityId);
       await this.findOne(id, user);
 
       await this.checkOPermissions(
@@ -1534,13 +1569,8 @@ export class OperationPlanService {
         await this.fileService.processObjectAndUploadImages(
           data as unknown as Partial<OperationPlan>,
         );
+
       await this.removeUnusedOpPlanImages(newImageUrls, id);
-
-      const operationPlanFields = {
-        ...updatedOpPlan,
-        changedByUser: user.id,
-      } as unknown as OperationPlan;
-
       await this.operationPlanImageRepository.insertMany(
         newImageUrls.map((url) => {
           return {
@@ -1549,20 +1579,12 @@ export class OperationPlanService {
           } as OperationPlanImage;
         }),
       );
-      const result = await this.operationPlanRepository.update(
-        id,
-        operationPlanFields,
-      );
-      const inputForTransform = JSON.stringify(result);
-      const lexicalDocument = this.transformOpToLexicalJSON(inputForTransform, {
-        entityShortName: opEntity.shortName,
-        entityFullName: opEntity.fullName,
-      });
 
-      await this.operationPlanRepository.update(id, {
-        lexicalDocument,
-      } as unknown as OperationPlan);
-      const updatedOP = await this.operationPlanRepository.findOne(id);
+      const updatedOP = await this.updateOpAndRelatedEntity(
+        id,
+        updatedOpPlan,
+        user.id,
+      );
 
       await this.activityService.unAssignActivitiesFromOP(
         id,
@@ -2074,5 +2096,10 @@ export class OperationPlanService {
     lexicalDocument.editorState.root.children.push(mainDiv);
 
     return JSON.stringify(lexicalDocument);
+  }
+
+  async getOPTitlesArr(opIds: string[]) {
+    const opPlans = await this.operationPlanRepository.getOPTitles(opIds);
+    return opPlans.map((op) => op.title);
   }
 }

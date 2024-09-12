@@ -46,4 +46,16 @@ export class ActivityToOperationPlansRepository extends PostgresAbstractReposito
       transaction,
     });
   }
+
+  async findAllCombinationsByActivityId(
+    activityId: number,
+    transaction?: Transaction,
+  ) {
+    return this.activitiesToOperationPlansModel.findAll({
+      where: {
+        activityId,
+      },
+      transaction,
+    });
+  }
 }
