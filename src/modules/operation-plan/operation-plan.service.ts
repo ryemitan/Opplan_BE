@@ -65,6 +65,11 @@ import { UnitService } from '@modules/unit/unit.service';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { Unit } from '@common/database/models/unit.model';
 import { Sequelize } from 'sequelize-typescript';
+import { PaginationDto } from '@common/validation/common.dto';
+import { InjectModel } from '@nestjs/sequelize';
+import { Measure } from '@common/database/models/measure.model';
+import { TargetType } from '@common/database/models/target-type.model';
+import { OperationPlanToMeasureService } from '@modules/operation-plan-to-measure/operation-plan-to-measure.service';
 
 @Injectable()
 export class OperationPlanService {
@@ -83,6 +88,8 @@ export class OperationPlanService {
     private readonly unitService: UnitService,
     private readonly config: AppConfigService,
     private readonly sequelize: Sequelize,
+    private readonly operationPlanToMeasureService: OperationPlanToMeasureService,
+    @InjectModel(Measure) private readonly measureModel: typeof Measure,
   ) {}
 
   async standardUserCreateOPLogic(role: UserRole) {
@@ -1223,6 +1230,10 @@ export class OperationPlanService {
     };
   }
 
+  async findAllOPTitlesByIds(opIds: string[]) {
+    return this.operationPlanRepository.getAllOPTitlesByIds(opIds);
+  }
+
   async findAllByIds(opIdsArr: string[]) {
     return this.operationPlanRepository.findAllByIdsArr(opIdsArr);
   }
@@ -1365,6 +1376,23 @@ export class OperationPlanService {
     return this.assessmentLevelService.findAllByTypeOP(EAssessmentLevelType.OP);
   }
 
+  async getMeasuresList(paginationDto: PaginationDto) {
+    const { page, limit } = paginationDto;
+    const offset = (page - 1) * limit;
+
+    return this.measureModel.findAndCountAll({
+      order: [['measureName', 'ASC']],
+      limit,
+      offset,
+      include: [
+        {
+          model: TargetType,
+          as: 'targetType',
+        },
+      ],
+    });
+  }
+
   async getAvailableUnits(
     getOpUnitsDto: GetOpUnitsDto,
     user: User,
@@ -1466,6 +1494,32 @@ export class OperationPlanService {
     return ids;
   }
 
+  collectMeasureIds(obj) {
+    const ids = new Set();
+
+    function recursiveCollect(o) {
+      if (o && typeof o === 'object') {
+        if (o.measure && o.measure.id) {
+          ids.add(o.measure.id);
+        }
+
+        if (Array.isArray(o)) {
+          o.forEach((item) => recursiveCollect(item));
+        } else {
+          for (const key in o) {
+            if (o.hasOwnProperty(key)) {
+              recursiveCollect(o[key]);
+            }
+          }
+        }
+      }
+    }
+
+    recursiveCollect(obj);
+
+    return Array.from(ids) as number[];
+  }
+
   async updateOpAndRelatedEntity(
     id: string,
     updatedOpPlan: Partial<OperationPlan> | OperationPlan,
@@ -1562,6 +1616,21 @@ export class OperationPlanService {
       if (usedObjectives.length) {
         await this.objectiveService.assignObjectiveToOP(
           usedObjectives,
+          updatedOP._id.toString(),
+          transaction,
+        );
+      }
+
+      await this.operationPlanToMeasureService.unassignMeasureFromOP(
+        id,
+        null,
+        transaction,
+      );
+      const usedMeasures = this.collectMeasureIds(data);
+
+      if (usedMeasures.length) {
+        await this.operationPlanToMeasureService.assignMeasureToOP(
+          usedMeasures,
           updatedOP._id.toString(),
           transaction,
         );

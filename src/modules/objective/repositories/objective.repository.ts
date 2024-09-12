@@ -39,7 +39,6 @@ export class ObjectiveRepository {
       },
       attributes: ['id', 'name'],
       transaction,
-      logging: true,
     });
   }
 

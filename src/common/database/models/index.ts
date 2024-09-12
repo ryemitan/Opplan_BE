@@ -18,6 +18,9 @@ import { ObjectiveToDepartment } from '@common/database/models/objectives-to-dep
 import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
 import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
+import { TargetType } from '@common/database/models/target-type.model';
+import { Measure } from '@common/database/models/measure.model';
+import { MeasureToOperationPlan } from '@common/database/models/measure-to-operation-plan.model';
 
 export const databaseModels = [
   User,
@@ -40,4 +43,7 @@ export const databaseModels = [
   ObjectiveToDivision,
   ActivitiesToOperationPlans,
   ObjectivesToOperationPlans,
+  TargetType,
+  Measure,
+  MeasureToOperationPlan,
 ];
