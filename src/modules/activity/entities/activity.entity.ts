@@ -11,6 +11,7 @@ export class ActivityEntity {
   hasAnOpPlan: boolean;
   responsibleList: ActivityResponsibleEntity[];
   parent: ActivityEntity | null;
+  opTitles?: string[];
 
   static fromFullDbActivity(fullDbActivity: IFullDbActivity): ActivityEntity {
     const responsibleList: ActivityResponsibleEntity[] = [];

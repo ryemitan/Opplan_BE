@@ -2028,4 +2028,9 @@ export class OperationPlanService {
 
     return JSON.stringify(lexicalDocument);
   }
+
+  async getOPTitlesArr(opIds: string[]) {
+    const opPlans = await this.operationPlanRepository.getOPTitles(opIds);
+    return opPlans.map((op) => op.title);
+  }
 }
