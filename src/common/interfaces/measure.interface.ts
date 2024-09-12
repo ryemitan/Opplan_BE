@@ -9,4 +9,6 @@ export interface IMeasureBase {
   createdAt: Date;
   updatedAt: Date;
   targetType: ITargetTypeBase;
+  hasOpPlan: boolean;
+  opTitles?: string[];
 }

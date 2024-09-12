@@ -13,6 +13,7 @@ export const measureBase: IMeasureBase = {
   createdAt: new Date(),
   updatedAt: new Date(),
   targetType: targetTypeBase,
+  hasOpPlan: false,
 };
 
 export const createMeasureResponse: IBaseResponseSample = {
@@ -46,7 +47,7 @@ export const getMeasureResponse: IBaseResponseSample & {
   status: 200,
   description: 'Get measure',
   schema: {
-    example: measureBase,
+    example: { ...measureBase, opTitles: ['test'] },
   },
 };
 

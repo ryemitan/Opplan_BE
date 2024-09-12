@@ -12,6 +12,12 @@ import { ManipulateMeasureDto } from '@modules/measure/dto/manipulate-measure.dt
 import { TargetTypeService } from '@modules/target-type/target-type.service';
 import { OperationPlanToMeasureService } from '@modules/operation-plan-to-measure/operation-plan-to-measure.service';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
+import {
+  TMeasureWithHasOPFlag,
+  TMeasureWithOPTitles,
+} from '@common/types/measure.types';
+import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
+import { MeasureToOperationPlan } from '@common/database/models/measure-to-operation-plan.model';
 
 @Injectable()
 export class MeasureService {
@@ -20,6 +26,7 @@ export class MeasureService {
     private readonly targetTypeService: TargetTypeService,
     private readonly operationPlanToMeasureService: OperationPlanToMeasureService,
     private readonly operationPlanService: OperationPlanService,
+    private readonly operationPlanComponentService: OperationPlanComponentService,
   ) {}
 
   async findByName(measureName: string, throwError = false): Promise<Measure> {
@@ -43,22 +50,51 @@ export class MeasureService {
 
   async findAll(
     paginationDto: PaginationDto,
-  ): Promise<{ rows: Measure[]; count: number }> {
-    return this.measureRepository.findAndCountAllMeasures(paginationDto);
+  ): Promise<{ rows: TMeasureWithHasOPFlag[]; count: number }> {
+    const { rows, count } =
+      await this.measureRepository.findAndCountAllMeasures(paginationDto);
+
+    return {
+      rows: rows.map((measure) => {
+        const { measureToOperationPlan, ...measureRest } = measure.toJSON();
+        return {
+          ...measureRest,
+          hasOpPlan: !!measureToOperationPlan?.length,
+        };
+      }),
+      count,
+    };
   }
 
   async findById(
     id: number,
     throwError = true,
     transaction?: Transaction,
-  ): Promise<Measure> {
+  ): Promise<TMeasureWithOPTitles> {
     const measure = await this.measureRepository.findOne(id, transaction);
 
     if (!measure && throwError) {
       throw new NotFoundException(MEASURE_ERROR_VOCABULARY.NOT_FOUND);
     }
+    const { measureToOperationPlan, ...measureRest } = measure.toJSON();
 
-    return measure;
+    const opTitles: string[] = [];
+    if (measureToOperationPlan && measureToOperationPlan.length) {
+      opTitles.push(
+        ...(await this.operationPlanComponentService.getOPTitlesByIds(
+          measureToOperationPlan.map(
+            (measureWithOP: MeasureToOperationPlan) =>
+              measureWithOP.operationPlanId,
+          ),
+        )),
+      );
+    }
+
+    return {
+      ...measureRest,
+      hasOpPlan: !!measureToOperationPlan?.length,
+      opTitles,
+    };
   }
 
   async updateById(

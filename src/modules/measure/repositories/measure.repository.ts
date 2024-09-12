@@ -6,6 +6,7 @@ import { Measure } from '@common/database/models/measure.model';
 import { ManipulateMeasureDto } from '@modules/measure/dto/manipulate-measure.dto';
 import { Sequelize } from 'sequelize-typescript';
 import { TargetType } from '@common/database/models/target-type.model';
+import { MeasureToOperationPlan } from '@common/database/models/measure-to-operation-plan.model';
 
 @Injectable()
 export class MeasureRepository extends PostgresAbstractRepository<Measure> {
@@ -27,6 +28,10 @@ export class MeasureRepository extends PostgresAbstractRepository<Measure> {
         {
           model: TargetType,
           as: 'targetType',
+        },
+        {
+          model: MeasureToOperationPlan,
+          as: 'measureToOperationPlan',
         },
       ],
     });
@@ -80,6 +85,10 @@ export class MeasureRepository extends PostgresAbstractRepository<Measure> {
         {
           model: TargetType,
           as: 'targetType',
+        },
+        {
+          model: MeasureToOperationPlan,
+          as: 'measureToOperationPlan',
         },
       ],
       transaction,

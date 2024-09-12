@@ -27,6 +27,10 @@ import {
   updateMeasureResponse,
 } from '@common/response-samples/measure';
 import { Measure } from '@common/database/models/measure.model';
+import {
+  TMeasureWithHasOPFlag,
+  TMeasureWithOPTitles,
+} from '@common/types/measure.types';
 
 @ApiTags('Measure')
 @Controller('measure')
@@ -50,7 +54,7 @@ export class MeasureController {
   @CheckPermission(EPermissionAction.MANIPULATE_MEASURE, 'Measure')
   findAll(
     @Query() paginationDto: PaginationDto,
-  ): Promise<{ rows: Measure[]; count: number }> {
+  ): Promise<{ rows: TMeasureWithHasOPFlag[]; count: number }> {
     return this.measureService.findAll(paginationDto);
   }
 
@@ -59,7 +63,7 @@ export class MeasureController {
   @ApiResponse(getMeasureResponse)
   @ApiResponse(measureNotFoundResponse)
   @CheckPermission(EPermissionAction.MANIPULATE_MEASURE, 'Measure')
-  findById(@Param() idDto: IdDtoPG): Promise<Measure> {
+  findById(@Param() idDto: IdDtoPG): Promise<TMeasureWithOPTitles> {
     return this.measureService.findById(idDto.id);
   }
 
