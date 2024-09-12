@@ -23,4 +23,5 @@ export interface IDbObjective {
   objectivesToOperationPlans?: ObjectivesToOperationPlans[];
   createdAt: Date;
   updatedAt: Date;
+  opTitles?: string[];
 }
