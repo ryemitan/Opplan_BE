@@ -137,6 +137,20 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec();
   }
 
+  async getOPTitles(ids: string[]) {
+    return (await this.operationPlanModel
+      .find(
+        {
+          _id: {
+            $in: ids,
+          },
+        },
+        { title: 1 },
+      )
+      .lean()
+      .exec()) as unknown as { title: string }[];
+  }
+
   async updateOnEditFlag(
     id: string,
     onEdit: boolean,

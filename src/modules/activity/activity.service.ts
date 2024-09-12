@@ -103,7 +103,23 @@ export class ActivityService {
       );
     }
 
-    return ActivityEntity.fromFullDbActivity(activityFromDb);
+    const activity = ActivityEntity.fromFullDbActivity(activityFromDb);
+    const opTitles: string[] = [];
+
+    if (activityFromDb.activitiesToOperationPlans.length) {
+      opTitles.push(
+        ...(await this.operationPlanComponentService.getOPTitlesByIds(
+          activityFromDb.activitiesToOperationPlans.map(
+            (activityToOP) => activityToOP.operationPlanId,
+          ),
+        )),
+      );
+    }
+
+    return {
+      ...activity,
+      opTitles,
+    };
   }
 
   async findManyByIds(ids: number[]) {

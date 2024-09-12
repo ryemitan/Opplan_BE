@@ -166,4 +166,8 @@ export class OperationPlanComponentService {
       );
     }
   }
+
+  async getOPTitlesByIds(ids: string[]) {
+    return this.operationPlanService.getOPTitlesArr(ids);
+  }
 }
