@@ -1,9 +1,9 @@
 import { Column, ForeignKey, Model, Table } from 'sequelize-typescript';
-import { Objective } from '@common/database/models/objective.model';
+import { Measure } from '@common/database/models/measure.model';
 
 @Table({ tableName: 'measure_to_operation_plan' })
 export class MeasureToOperationPlan extends Model {
-  @ForeignKey(() => Objective)
+  @ForeignKey(() => Measure)
   @Column({ allowNull: false })
   measureId: number;
 

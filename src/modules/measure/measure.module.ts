@@ -9,6 +9,7 @@ import { TargetTypeModule } from '@modules/target-type/target-type.module';
 import { MeasureToOperationPlan } from '@common/database/models/measure-to-operation-plan.model';
 import { OperationPlanToMeasureModule } from '@modules/operation-plan-to-measure/operation-plan-to-measure.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
+import { OperationPlanComponentModule } from '@modules/operation-plan-components/operation-plan-component.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { OperationPlanModule } from '@modules/operation-plan/operation-plan.modu
     TargetTypeModule,
     OperationPlanToMeasureModule,
     OperationPlanModule,
+    OperationPlanComponentModule,
   ],
   providers: [MeasureService, MeasureRepository],
   controllers: [MeasureController],

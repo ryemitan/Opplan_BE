@@ -2,10 +2,12 @@ import {
   BelongsTo,
   Column,
   ForeignKey,
+  HasMany,
   Model,
   Table,
 } from 'sequelize-typescript';
 import { TargetType } from '@common/database/models/target-type.model';
+import { MeasureToOperationPlan } from '@common/database/models/measure-to-operation-plan.model';
 
 @Table({ tableName: 'measure' })
 export class Measure extends Model {
@@ -24,4 +26,7 @@ export class Measure extends Model {
 
   @BelongsTo(() => TargetType)
   targetType: TargetType;
+
+  @HasMany(() => MeasureToOperationPlan)
+  measureToOperationPlan: MeasureToOperationPlan[];
 }
