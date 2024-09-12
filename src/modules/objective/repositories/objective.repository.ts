@@ -155,6 +155,16 @@ export class ObjectiveRepository {
   async findById(id: number) {
     return this.objectiveModel.findOne({
       where: { id },
+      include: [
+        {
+          model: Division,
+          as: 'divisions',
+        },
+        {
+          model: Department,
+          as: 'departments',
+        },
+      ],
     });
   }
 

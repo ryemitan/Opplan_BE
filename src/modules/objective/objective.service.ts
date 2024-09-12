@@ -30,6 +30,7 @@ import { ObjectivesToOperationPlansRepository } from '@modules/objective/reposit
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { Objective } from '@common/database/models/objective.model';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class ObjectiveService {
@@ -71,6 +72,99 @@ export class ObjectiveService {
         operationPlanId,
       });
     }
+  }
+
+  async updateObjective(
+    id: number,
+    user: User,
+    updateObjectiveDto: UpdateObjectiveDto,
+  ) {
+    const { roles } = user;
+    const { tierId, name, divisionIds, departmentIds } = updateObjectiveDto;
+
+    const objective = await this.objectiveRepository.findById(id);
+
+    if (!objective) {
+      throw new BadRequestException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND);
+    }
+
+    const objectiveInOPs =
+      await this.objectivesToOperationPlansRepository.findAllCombinationsByObjectiveId(
+        id,
+      );
+
+    if (objectiveInOPs.length) {
+      const objectiveDepartmentIds = objective.departments.map(
+        (department) => department.id,
+      );
+      const objectiveDivisionIds = objective.divisions.map(
+        (division) => division.id,
+      );
+
+      if (
+        name !== objective.name ||
+        objective.tierId !== tierId ||
+        (objectiveDepartmentIds.length &&
+          !objectiveDepartmentIds.every((objectiveId) =>
+            departmentIds.includes(objectiveId),
+          )) ||
+        (objectiveDivisionIds.length &&
+          !objectiveDivisionIds.every((objectiveId) =>
+            divisionIds.includes(objectiveId),
+          ))
+      ) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CAN_NOT_BE_UPDATED,
+        );
+      }
+    }
+
+    if (tierId === EAssessmentLevelIdObjective.TIER_1) {
+      return this.updateTier1(
+        id,
+        new CreateObjectiveTier1Dto(name),
+        roles,
+        objective,
+      );
+    }
+
+    if (tierId === EAssessmentLevelIdObjective.TIER_175) {
+      if (!divisionIds) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.DIVISION_IDS_SHOULD_BE_SET_FOR_TIER_1_75.message,
+        );
+      }
+
+      if (divisionIds) {
+        return this.updateTier175(
+          id,
+          new CreateObjectiveTier175Dto(name, divisionIds),
+          roles,
+          objective,
+        );
+      }
+    }
+
+    if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+      if (!departmentIds) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.DEPARTMENT_IDS_SHOULD_BE_SET_FOR_TIER_2.message,
+        );
+      }
+
+      if (departmentIds) {
+        return this.updateTier2(
+          id,
+          new CreateObjectiveTier2Dto(name, departmentIds),
+          roles,
+          objective,
+        );
+      }
+    }
+
+    throw new BadRequestException(
+      OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+    );
   }
 
   async unAssignObjectiveFromOP(
@@ -295,6 +389,7 @@ export class ObjectiveService {
     id: number,
     dto: UpdateObjectiveTier1Dto,
     userRoles: UserRole[],
+    objective: Objective,
   ): Promise<void> {
     await this.validateNameUniqueForUpdate(dto.name, id);
 
@@ -304,7 +399,6 @@ export class ObjectiveService {
       userRoles,
     });
 
-    const objective = await this.validateIfExists(id);
     await this.objectiveRepository.update(
       id,
       UpdateObjectiveDto.fromTier1Dto(dto),
@@ -317,6 +411,7 @@ export class ObjectiveService {
     id: number,
     dto: CreateObjectiveTier175Dto,
     userRoles: UserRole[],
+    objective: Objective,
   ): Promise<void> {
     const { divisionIds, name } = dto;
 
@@ -329,7 +424,6 @@ export class ObjectiveService {
       tier: EAssessmentLevelIdObjective.TIER_175,
     });
 
-    const objective = await this.validateIfExists(id);
     await this.objectiveRepository.update(
       id,
       UpdateObjectiveDto.fromTier175Dto(dto),
@@ -342,6 +436,7 @@ export class ObjectiveService {
     id: number,
     dto: CreateObjectiveTier2Dto,
     userRoles: UserRole[],
+    objective: Objective,
   ): Promise<void> {
     const { departmentIds, name } = dto;
 
@@ -353,8 +448,6 @@ export class ObjectiveService {
       departmentIds,
       tier: EAssessmentLevelIdObjective.TIER_2,
     });
-
-    const objective = await this.validateIfExists(id);
 
     await this.objectiveRepository.update(
       id,
@@ -442,16 +535,6 @@ export class ObjectiveService {
     }
 
     return true;
-  }
-
-  private async validateIfExists(id: number): Promise<Objective> {
-    const foundObjective = await this.objectiveRepository.findById(id);
-
-    if (!foundObjective) {
-      throw new NotFoundException('Not found objective');
-    }
-
-    return foundObjective;
   }
 
   private async validateDivisionExistence(

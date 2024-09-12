@@ -69,4 +69,8 @@ export const OBJECTIVE_ERROR_VOCABULARY = {
     error_code: 72,
     message: 'Objective can not be deleted because it used in OP',
   },
+  OBJECTIVE_CAN_NOT_BE_UPDATED: {
+    error_code: 75,
+    message: 'Objective can not be updated because it used in OP',
+  },
 } as const satisfies IErrorVocabulary;
