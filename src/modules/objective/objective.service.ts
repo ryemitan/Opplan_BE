@@ -336,27 +336,21 @@ export class ObjectiveService {
       throw new NotFoundException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND.message);
     }
 
-    let hasAnOpPlan = false;
-
-    if (foundObjective.departments) {
-      foundObjective.departments.forEach((department) => {
-        if (department.hasAnOpPlan) {
-          hasAnOpPlan = true;
-        }
-      });
-    }
-
-    if (foundObjective.divisions && !hasAnOpPlan) {
-      foundObjective.divisions.forEach((division) => {
-        if (division.hasAnOpPlan) {
-          hasAnOpPlan = true;
-        }
-      });
+    const opTitles: string[] = [];
+    if (foundObjective.objectivesToOperationPlans.length) {
+      opTitles.push(
+        ...(await this.operationPlanComponentService.getOPTitlesByIds(
+          foundObjective.objectivesToOperationPlans.map(
+            (objectiveToOP) => objectiveToOP.operationPlanId,
+          ),
+        )),
+      );
     }
 
     return {
       ...foundObjective,
-      hasAnOpPlan,
+      hasAnOpPlan: !!opTitles.length,
+      opTitles,
     };
   }
 
