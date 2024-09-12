@@ -83,6 +83,11 @@ export class ObjectiveService {
     const { tierId, name, divisionIds, departmentIds } = updateObjectiveDto;
 
     const objective = await this.objectiveRepository.findById(id);
+
+    if (!objective) {
+      throw new BadRequestException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND);
+    }
+
     const objectiveInOPs =
       await this.objectivesToOperationPlansRepository.findAllCombinationsByObjectiveId(
         id,
@@ -530,16 +535,6 @@ export class ObjectiveService {
     }
 
     return true;
-  }
-
-  private async validateIfExists(id: number): Promise<Objective> {
-    const foundObjective = await this.objectiveRepository.findById(id);
-
-    if (!foundObjective) {
-      throw new NotFoundException('Not found objective');
-    }
-
-    return foundObjective;
   }
 
   private async validateDivisionExistence(
