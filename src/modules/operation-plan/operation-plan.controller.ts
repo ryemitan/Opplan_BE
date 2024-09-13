@@ -95,7 +95,7 @@ export class OperationPlanController {
   findAll(
     @GetUser() user: User,
     @Query() operationalPlanListDto: GetOperationPlanListDto,
-  ): Promise<{ rows: Department[]; count: number }> {
+  ) {
     return this.operationPlanService.findAll(operationalPlanListDto, user);
   }
 
