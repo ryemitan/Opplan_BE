@@ -20,7 +20,7 @@ import {
   departmentNotFoundResponse,
   getDepartmentListResponse,
 } from '@common/response-samples/department.response';
-import { IdDtoMongo } from '@common/validation/common.dto';
+import { IdDtoMongo, PaginationDto } from '@common/validation/common.dto';
 import {
   createOperationPlanResponse,
   getOperationPlanResponse,
@@ -55,6 +55,8 @@ import { getUnitByEntityTypeResponse } from '@common/response-samples/unit.respo
 import { getAssessmentLevelListResponse } from '@common/response-samples/assessment-level.response';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
+import { getMeasuresListResponse } from '@common/response-samples/measure';
+import { Measure } from '@common/database/models/measure.model';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -234,5 +236,15 @@ export class OperationPlanController {
     @GetUser() user: User,
   ): Promise<IPaginationOutput<AssessmentLevel>> {
     return this.operationPlanService.getAvailableAssessmentLevels(user);
+  }
+
+  @Get('/available/measure')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @ApiResponse(getMeasuresListResponse)
+  getMeasureList(
+    @Query() paginationDto: PaginationDto,
+  ): Promise<{ rows: Measure[]; count: number }> {
+    return this.operationPlanService.getMeasuresList(paginationDto);
   }
 }

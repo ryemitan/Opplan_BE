@@ -21,9 +21,13 @@ import { ObjectiveModule } from '@modules/objective/objective.module';
 import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
 import { ActivityModule } from '@modules/activity/activity.module';
 import { UnitModule } from '@modules/unit/unit.module';
+import { SequelizeModule } from '@nestjs/sequelize';
+import { Measure } from '@common/database/models/measure.model';
+import { OperationPlanToMeasureModule } from '@modules/operation-plan-to-measure/operation-plan-to-measure.module';
 
 @Module({
   imports: [
+    SequelizeModule.forFeature([Measure]),
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
       { name: OperationPlanImage.name, schema: OperationPlanImageSchema },
@@ -37,6 +41,7 @@ import { UnitModule } from '@modules/unit/unit.module';
     AssessmentLevelModule,
     ActivityModule,
     UnitModule,
+    OperationPlanToMeasureModule,
   ],
   providers: [
     OperationPlanRepository,
