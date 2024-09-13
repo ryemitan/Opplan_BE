@@ -38,6 +38,8 @@ import {
   IUserToSave,
 } from '@common/interfaces/user.interface';
 import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
+import { IUserRoleAssignment } from '@common/interfaces/role-assingment.interface';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 
 @Injectable()
 export class UserService {
@@ -727,5 +729,23 @@ export class UserService {
         }
         break;
     }
+  }
+
+  getUserAssignmentsForOp(user: User) {
+    const roleAssignments: IUserRoleAssignment[] = [];
+
+    user.roles.forEach((role) => {
+      role.roleAssignments.forEach((assignment) => {
+        if (assignment && assignment.entityType !== EUserAssignment.CLUSTER) {
+          roleAssignments.push({
+            entityId: assignment.entityId,
+            entityType:
+              assignment.entityType as unknown as EOperationPlanEntityType,
+          });
+        }
+      });
+    });
+
+    return roleAssignments;
   }
 }

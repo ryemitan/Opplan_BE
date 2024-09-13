@@ -70,6 +70,7 @@ import { InjectModel } from '@nestjs/sequelize';
 import { Measure } from '@common/database/models/measure.model';
 import { TargetType } from '@common/database/models/target-type.model';
 import { OperationPlanToMeasureService } from '@modules/operation-plan-to-measure/operation-plan-to-measure.service';
+import { IUserRoleAssignment } from '@common/interfaces/role-assingment.interface';
 
 @Injectable()
 export class OperationPlanService {
@@ -1262,8 +1263,40 @@ export class OperationPlanService {
     };
   }
 
+  sortByPriority(
+    records: OperationPlan[],
+    priorityList: IUserRoleAssignment[],
+    operationalPlanListDto: GetOperationPlanListDto,
+  ): OperationPlan[] {
+    const { limit, page } = operationalPlanListDto;
+    const startIndex = (page - 1) * limit;
+
+    return records
+      .sort((a, b) => {
+        const aInPriority = priorityList.some(
+          (p) =>
+            p.entityType.toLowerCase() === a.entityType.toLowerCase() &&
+            p.entityId === a.entityId,
+        );
+        const bInPriority = priorityList.some(
+          (p) =>
+            p.entityType.toLowerCase() === b.entityType.toLowerCase() &&
+            p.entityId === b.entityId,
+        );
+
+        if (aInPriority === bInPriority) {
+          return 0;
+        }
+
+        if (aInPriority) return -1;
+
+        return 1;
+      })
+      .slice(startIndex, startIndex + limit);
+  }
+
   async findAll(operationalPlanListDto: GetOperationPlanListDto, user: User) {
-    const { limit, page, opPlanFilter } = operationalPlanListDto;
+    const { opPlanFilter } = operationalPlanListDto;
 
     const opPlanEntityIds = await this.getUserOPPermissions(
       user,
@@ -1280,24 +1313,27 @@ export class OperationPlanService {
       };
     }
 
-    const operationPlan =
+    const { rows, count } =
       await this.operationPlanRepository.findAndCountAllOpPlans(
         opPlanFilter,
         opPlanEntityIds,
         {
-          page,
-          limit,
-          sort: { createdAt: -1 },
+          sort: { title: 1 },
         },
       );
 
-    if (!operationPlan.count) {
-      return operationPlan;
+    if (!count) {
+      return rows;
     }
 
+    const sortedOP = this.sortByPriority(
+      rows as unknown as OperationPlan[],
+      this.userService.getUserAssignmentsForOp(user),
+      operationalPlanListDto,
+    );
     const opPlanWithRelations = [];
 
-    for (const opPlan of operationPlan.rows) {
+    for (const opPlan of sortedOP) {
       const operationPlanEntity = await this.getOpPlanEntity(
         opPlan.entityType,
         opPlan.entityId,
@@ -1330,7 +1366,7 @@ export class OperationPlanService {
 
     return {
       rows: opPlanWithRelations,
-      count: operationPlan.count,
+      count,
     };
   }
 
