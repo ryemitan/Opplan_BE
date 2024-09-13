@@ -125,10 +125,13 @@ export class OperationPlanController {
   @Get('permissions/list')
   @ApiResponse(getOpPlanSettingResponse)
   getOperationPermissions(
-    @Query() { action }: GetOperationPlanPermissionsDto,
+    @Query() { actions }: GetOperationPlanPermissionsDto,
     @GetUser() user: User,
   ) {
-    return this.operationPlanService.getOpPermissions(user, action);
+    return this.operationPlanService.getOPPermissionsByActionsArray(
+      user,
+      actions,
+    );
   }
 
   @Patch(':id')
