@@ -10,15 +10,18 @@ export class GetOperationPlanPermissionsDto {
       EPermissionAction.CREATE_OP_PLAN,
       EPermissionAction.VIEW_OP_PLAN,
       EPermissionAction.UPDATE_OP_PLAN,
+      EPermissionAction.REQUEST_DOCUMENT_REVIEW,
     ],
   })
   @IsEnum([
     EPermissionAction.CREATE_OP_PLAN,
     EPermissionAction.VIEW_OP_PLAN,
     EPermissionAction.UPDATE_OP_PLAN,
+    EPermissionAction.REQUEST_DOCUMENT_REVIEW,
   ])
   action:
     | EPermissionAction.CREATE_OP_PLAN
     | EPermissionAction.UPDATE_OP_PLAN
-    | EPermissionAction.VIEW_OP_PLAN;
+    | EPermissionAction.VIEW_OP_PLAN
+    | EPermissionAction.REQUEST_DOCUMENT_REVIEW;
 }

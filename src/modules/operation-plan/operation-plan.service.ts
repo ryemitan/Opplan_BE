@@ -85,6 +85,18 @@ export class OperationPlanService {
     private readonly sequelize: Sequelize,
   ) {}
 
+  async getOPByStatusAndEntityId(
+    status: EOperationPlanStatus,
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+  ) {
+    return this.operationPlanRepository.getOPStatusAndId(
+      status,
+      entityId,
+      entityType,
+    );
+  }
+
   async standardUserCreateOPLogic(role: UserRole) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
@@ -132,6 +144,72 @@ export class OperationPlanService {
     return {
       canManipulateDiv: divisionIds,
       canManipulateDep: departmentIds,
+    };
+  }
+
+  async standardUserSendOPToReviewLogic(role: UserRole) {
+    const departmentIds: number[] = [];
+    const divisionIds: number[] = [];
+
+    for (const assignment of role.roleAssignments) {
+      switch (assignment.entityType) {
+        case EUserAssignment.DEPARTMENT:
+          const { hasAnOpPlan, divisionId } =
+            await this.departmentService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+
+          if (hasAnOpPlan) {
+            const op = await this.getOPByStatusAndEntityId(
+              EOperationPlanStatus.DRAFT,
+              assignment.entityId,
+              EOperationPlanEntityType.DEPARTMENT,
+            );
+
+            if (op) {
+              departmentIds.push(assignment.entityId);
+            }
+          } else {
+            const { hasAnOpPlan: divisionHasOP } =
+              await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
+
+            if (divisionHasOP) {
+              const op = await this.getOPByStatusAndEntityId(
+                EOperationPlanStatus.DRAFT,
+                divisionId,
+                EOperationPlanEntityType.DIVISION,
+              );
+
+              if (op) {
+                divisionIds.push(divisionId);
+              }
+            }
+          }
+          break;
+        case EUserAssignment.DIVISION:
+          const { hasAnOpPlan: divisionHasOP } =
+            await this.divisionService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+
+          if (divisionHasOP) {
+            const op = await this.getOPByStatusAndEntityId(
+              EOperationPlanStatus.DRAFT,
+              assignment.entityId,
+              EOperationPlanEntityType.DIVISION,
+            );
+
+            if (op) {
+              divisionIds.push(assignment.entityId);
+            }
+          }
+          break;
+      }
+    }
+
+    return {
+      canSendToReviewDiv: divisionIds,
+      canSendToReviewDep: departmentIds,
     };
   }
 
@@ -226,6 +304,19 @@ export class OperationPlanService {
     const divisionIds: number[] = [];
 
     switch (action) {
+      case EPermissionAction.REQUEST_DOCUMENT_REVIEW:
+        const { canSendToReviewDiv, canSendToReviewDep } =
+          await this.standardUserSendOPToReviewLogic(role);
+
+        if (canSendToReviewDiv.length) {
+          divisionIds.push(...canSendToReviewDiv);
+        }
+
+        if (canSendToReviewDep.length) {
+          departmentIds.push(...canSendToReviewDep);
+        }
+
+        break;
       case EPermissionAction.CREATE_OP_PLAN:
         const { canManipulateDiv, canManipulateDep } =
           await this.standardUserCreateOPLogic(role);
@@ -553,6 +644,19 @@ export class OperationPlanService {
     const divisionIds: number[] = [];
 
     switch (action) {
+      case EPermissionAction.REQUEST_DOCUMENT_REVIEW:
+        const { canSendToReviewDiv, canSendToReviewDep } =
+          await this.standardUserSendOPToReviewLogic(role);
+
+        if (canSendToReviewDiv.length) {
+          divisionIds.push(...canSendToReviewDiv);
+        }
+
+        if (canSendToReviewDep.length) {
+          departmentIds.push(...canSendToReviewDep);
+        }
+
+        break;
       case EPermissionAction.VIEW_OP_PLAN:
         for (const assignment of role.roleAssignments) {
           switch (assignment.entityType) {
@@ -1588,11 +1692,13 @@ export class OperationPlanService {
         [EPermissionAction.CREATE_OP_PLAN]: [],
         [EPermissionAction.UPDATE_OP_PLAN]: [],
         [EPermissionAction.VIEW_OP_PLAN]: [],
+        [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
       },
       [EOperationPlanEntityType.DIVISION]: {
         [EPermissionAction.CREATE_OP_PLAN]: [],
         [EPermissionAction.UPDATE_OP_PLAN]: [],
         [EPermissionAction.VIEW_OP_PLAN]: [],
+        [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
       },
     };
 
