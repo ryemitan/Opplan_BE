@@ -20,5 +20,5 @@ export class EntityBaseFormValues {
   budget?: number;
 
   @Prop({ type: [AssessmentLevelSchema], required: false })
-  assessmentLevel?: AssessmentLevel[];
+  tier?: AssessmentLevel[];
 }
