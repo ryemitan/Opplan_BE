@@ -151,6 +151,24 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec()) as unknown as { title: string }[];
   }
 
+  async getOPStatusAndId(
+    status: EOperationPlanStatus,
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+  ) {
+    return (await this.operationPlanModel
+      .find(
+        {
+          status,
+          entityId,
+          entityType,
+        },
+        { _id: 1, status: 1 },
+      )
+      .lean()
+      .exec()) as unknown as { _id: string; status: EOperationPlanStatus };
+  }
+
   async updateOnEditFlag(
     id: string,
     onEdit: boolean,

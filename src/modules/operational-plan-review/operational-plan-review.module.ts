@@ -6,16 +6,16 @@ import { OperationalPlanReviewRepository } from '@modules/operational-plan-revie
 import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
 import { ReviewFeedbackModule } from '@modules/review-feedback/review-feedback.module';
 import { UserModule } from '@modules/user/user.module';
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { SequelizeModule } from '@nestjs/sequelize';
 
 @Module({
   imports: [
     SequelizeModule.forFeature([OperationalPlanReview]),
     UserModule,
-    OperationPlanModule,
     ReviewFeedbackModule,
     DepartmentModule,
+    forwardRef(() => OperationPlanModule),
   ],
   providers: [OperationalPlanReviewService, OperationalPlanReviewRepository],
   controllers: [OperationalPlanReviewController],
