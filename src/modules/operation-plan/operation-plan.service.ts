@@ -1725,6 +1725,38 @@ export class OperationPlanService {
     return opPlanPermissions;
   }
 
+  async getOPPermissionsByActionsArray(
+    sessionUser: User,
+    actions: EPermissionAction[],
+  ) {
+    const opPlanPermissions: {
+      [key in EOperationPlanEntityType]: {
+        [key in EPermissionAction]?: number[];
+      };
+    } = {
+      [EOperationPlanEntityType.DEPARTMENT]: {
+        [EPermissionAction.CREATE_OP_PLAN]: [],
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [],
+        [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+      },
+      [EOperationPlanEntityType.DIVISION]: {
+        [EPermissionAction.CREATE_OP_PLAN]: [],
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [],
+        [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+      },
+    };
+
+    for (const action of actions) {
+      const result = await this.getOpPermissions(sessionUser, action);
+      opPlanPermissions.Division[action].push(...result.Division[action]);
+      opPlanPermissions.Department[action].push(...result.Department[action]);
+    }
+
+    return opPlanPermissions;
+  }
+
   async updateOnEditFlag(
     id: string,
     onEdit: boolean,
