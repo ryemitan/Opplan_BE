@@ -65,9 +65,17 @@ export class AssessmentLevelService {
       }
     }
 
+    const tierIds = [];
+    const result = accessToAssessmentLevels.filter((tier) => {
+      if (!tierIds.includes(tier.id)) {
+        tierIds.push(tier.id);
+        return true;
+      }
+    });
+
     return {
-      rows: accessToAssessmentLevels,
-      count: accessToAssessmentLevels.length,
+      rows: result,
+      count: result.length,
     };
   }
 
