@@ -182,7 +182,8 @@ export const defineAbility = (user: User) => {
       (el) =>
         el.role === ERole.PLATFORM_ADMINISTRATOR ||
         el.role === ERole.MANAGING_DIRECTOR ||
-        el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT ||
+        el.role === ERole.EXECUTIVE,
     )
   ) {
     can(EPermissionAction.CAN_APPROVE_DOCUMENT_REVIEW, 'OperationalPlanReview');

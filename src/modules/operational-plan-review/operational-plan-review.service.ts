@@ -1,4 +1,3 @@
-import { Department } from '@common/database/models/department.model';
 import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { UserRole } from '@common/database/models/user-role.model';
@@ -60,9 +59,7 @@ export class OperationalPlanReviewService {
     const existedReview = await this.operationalPlanReviewRepository.findAll(
       null,
       {
-        entityType: document.entityType,
         documentId: documentId,
-        entityId: document.entityId,
         isClosed: false,
         status: {
           [Op.ne]: EOperationalPlanReviewStatus.REJECTED,
@@ -125,11 +122,14 @@ export class OperationalPlanReviewService {
       );
     }
 
+    const reviewStage =
+      document.entityType === EOperationPlanEntityType.DEPARTMENT
+        ? EOperationalPlanReviewStage.DEPARTMENT_REVIEW
+        : EOperationalPlanReviewStage.DIVISION_REVIEW;
     return this.operationalPlanReviewRepository.create({
       documentId,
+      reviewStage,
       requesterId: user.id,
-      entityType: document.entityType,
-      entityId: document.entityId,
     });
   }
 
@@ -149,7 +149,6 @@ export class OperationalPlanReviewService {
           status: EOperationalPlanReviewStatus.PENDING,
           isClosed: false,
         },
-        include: [Department],
         throwError: true,
         transaction,
       });
@@ -167,10 +166,11 @@ export class OperationalPlanReviewService {
       const nextStage = await this.getNextReviewStage(review);
       const documentStatus = await this.getDocumentStatus(nextStage);
 
-      if (nextStage.isFinalReview) {
-        // Mark document as approved
+      if (nextStage.stage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW) {
         // Create new version of document
-      } else {
+      }
+
+      if (!nextStage.isFinalReview) {
         await this.operationalPlanReviewRepository.create(
           {
             requesterId: user.id,
@@ -187,6 +187,7 @@ export class OperationalPlanReviewService {
       } as unknown as OperationPlan);
 
       await this.sendApproveNotifications(review);
+      await transaction.commit();
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(
@@ -343,15 +344,15 @@ export class OperationalPlanReviewService {
   }
 
   async sendApproveNotifications(review: OperationalPlanReview) {
-    await this.emailService.sendEmail([], {
-      type: EmailTemplateType.OP_IS_APPROVED,
-      data: {
-        operationPlanName: document.title,
-        operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${123}/review`,
-        approverFirstName: 'user.firstName',
-        approverLastName: 'user.lastName',
-      },
-    });
+    // await this.emailService.sendEmail([], {
+    //   type: EmailTemplateType.OP_IS_APPROVED,
+    //   data: {
+    //     operationPlanName: 'document.title',
+    //     operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${123}/review`,
+    //     approverFirstName: 'user.firstName',
+    //     approverLastName: 'user.lastName',
+    //   },
+    // });
   }
 
   // async rejectOpReview(documentId: string, user: User, feedback?: string) {
