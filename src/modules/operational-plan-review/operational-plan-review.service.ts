@@ -17,7 +17,6 @@ import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/e
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
 import { ReviewFeedbackService } from '@modules/review-feedback/review-feedback.service';
 import { ERole } from '@modules/user-role/enums/role.enum';
-import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { UserRepository } from '@modules/user/user.repository';
 import {
   BadRequestException,
@@ -31,6 +30,9 @@ import { Sequelize } from 'sequelize-typescript';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error.vocabulary';
+import { EOperationalPlanReviewStage } from '@modules/operational-plan-review/enums/operational-plan-review-stage.enum';
+import { IGetDocumentStatusInput } from '@modules/operational-plan-review/interfaces/get-document-status-input.interface';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -152,563 +154,558 @@ export class OperationalPlanReviewService {
         transaction,
       });
 
-      if (review.isFinalReview) {
-        const userHasAccess = user.roles.some(
-          (el) => el.role === ERole.PLATFORM_ADMINISTRATOR,
-        );
+      await this.checkIfUserCanApproveOp(review, user);
 
-        if (!userHasAccess) {
-          throw new BadRequestException(
-            OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_PLATFORM_ADMIN_CAN_APPROVE,
-          );
-        }
+      await review.update(
+        {
+          reviewerId: user.id,
+          status: EOperationalPlanReviewStatus.APPROVED,
+        },
+        { transaction },
+      );
 
-        await review.update(
+      const nextStage = await this.getNextReviewStage(review);
+      const documentStatus = await this.getDocumentStatus(nextStage);
+
+      if (nextStage.isFinalReview) {
+        // Mark document as approved
+        // Create new version of document
+      } else {
+        await this.operationalPlanReviewRepository.create(
           {
-            status: EOperationalPlanReviewStatus.APPROVED,
+            requesterId: user.id,
+            previousReviewId: review.id,
+            reviewStage: nextStage.stage,
+            documentId: review.documentId,
           },
-          { transaction },
+          transaction,
         );
-
-        await this.operationPlanRepository.update(document._id, {
-          status: EOperationPlanStatus.APPROVED,
-        } as unknown as OperationPlan);
-
-        const { headsOfDepartment, managingDirectors } =
-          await this.getTopManagersByDocument(document);
-        const emails = [];
-
-        headsOfDepartment.forEach((user) => emails.push(user.email));
-        managingDirectors.forEach((user) => emails.push(user.email));
-
-        const uniqueEmails = [...new Set(emails)];
-
-        await this.emailService.sendEmail(uniqueEmails, {
-          type: EmailTemplateType.OP_IS_APPROVED,
-          data: {
-            operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-            approverFirstName: user.firstName,
-            approverLastName: user.lastName,
-          },
-        });
-
-        await transaction.commit();
-
-        return review;
       }
 
-      if (review.entityType === EOperationPlanEntityType.DEPARTMENT) {
-        const userHasAccess = user.roles.some((el) => {
+      await this.operationPlanRepository.update(document._id, {
+        status: documentStatus,
+      } as unknown as OperationPlan);
+
+      await this.sendApproveNotifications(review);
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response || error?.message,
+        error?.status || 500,
+      );
+    }
+  }
+
+  async checkIfUserCanApproveOp(review: OperationalPlanReview, user: User) {
+    const document = await this.operationPlanRepository.findOne(
+      review.documentId,
+    );
+
+    let divisionId: number;
+    let departmentId: number;
+
+    if (document.entityType === EOperationPlanEntityType.DIVISION) {
+      divisionId = document.entityId;
+    }
+
+    if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
+      departmentId = document.entityId;
+      const department = await this.departmentRepository.findOne(
+        document.entityId,
+      );
+      divisionId = department.divisionId;
+    }
+
+    switch (review.reviewStage) {
+      case EOperationalPlanReviewStage.DEPARTMENT_REVIEW:
+        const userHasAccessToDepartment = user.roles.some((el) => {
           const fitRole =
             el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT;
           const fitAssignment = el.roleAssignments.some((assigment) => {
             return (
-              assigment.entityId === review.entityId &&
-              assigment.entityType.toLowerCase() ===
-                review.entityType.toLowerCase()
+              assigment.entityId === departmentId &&
+              assigment.entityType === EUserAssignment.DEPARTMENT
             );
           });
 
           return fitRole && fitAssignment;
         });
 
-        if (!userHasAccess) {
+        if (!userHasAccessToDepartment) {
           throw new BadRequestException(
             OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_HEAD_OF_DEPARTMENT_CAN_APPROVE,
           );
         }
 
-        await review.update(
-          {
-            status: EOperationalPlanReviewStatus.APPROVED,
-          },
-          { transaction },
-        );
-
-        if (!review.department.divisionId) {
-          const result = await this.operationalPlanReviewRepository.create(
-            {
-              documentId: review.documentId,
-              requesterId: user.id,
-              linkedReviewId: review.id,
-              entityType: review.entityType,
-              entityId: review.entityId,
-              isFinalReview: true,
-            },
-            transaction,
-          );
-
-          await this.operationPlanRepository.update(document._id, {
-            status: EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
-          } as unknown as OperationPlan);
-
-          await this.notifyPlatformAdministrator(
-            {
-              type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-              data: {
-                operationPlanName: document.title,
-                operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-              },
-            },
-            transaction,
-          );
-
-          await transaction.commit();
-          return result;
-        }
-
-        const result = await this.operationalPlanReviewRepository.create(
-          {
-            documentId: review.documentId,
-            requesterId: user.id,
-            linkedReviewId: review.id,
-            entityType: EOperationPlanEntityType.DIVISION,
-            entityId: review.department.divisionId,
-          },
-          transaction,
-        );
-
-        await this.operationPlanRepository.update(document._id, {
-          status: EOperationPlanStatus.DIVISION_REVIEW,
-        } as unknown as OperationPlan);
-
-        await this.notifyManagingDirector(
-          review.department.divisionId,
-          {
-            type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-            data: {
-              operationPlanName: document.title,
-              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-            },
-          },
-          transaction,
-        );
-
-        await transaction.commit();
-        return result;
-      }
-
-      if (review.entityType === EOperationPlanEntityType.DIVISION) {
-        const userHasAccess = user.roles.some((el) => {
+        break;
+      case EOperationalPlanReviewStage.DIVISION_REVIEW:
+        const userHasAccessToDivision = user.roles.some((el) => {
           const fitRole = el.role === ERole.MANAGING_DIRECTOR;
           const fitAssignment = el.roleAssignments.some((assigment) => {
             return (
-              assigment.entityId === review.entityId &&
-              assigment.entityType.toLowerCase() ===
-                review.entityType.toLowerCase()
+              assigment.entityId === divisionId &&
+              assigment.entityType === EUserAssignment.DIVISION
             );
           });
 
           return fitRole && fitAssignment;
         });
 
-        if (!userHasAccess) {
+        if (!userHasAccessToDivision) {
           throw new BadRequestException(
             OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_MANAGING_DIRECTOR_CAN_APPROVE,
           );
         }
 
-        await review.update(
-          {
-            status: EOperationalPlanReviewStatus.APPROVED,
-          },
-          { transaction },
+        break;
+      case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
+        const userIsPlatformAdmin = user.roles.some(
+          (el) => el.role === ERole.PLATFORM_ADMINISTRATOR,
         );
 
-        const result = await this.operationalPlanReviewRepository.create(
-          {
-            documentId: review.documentId,
-            requesterId: user.id,
-            linkedReviewId: review.id,
-            entityType: review.entityType,
-            entityId: review.entityId,
-            isFinalReview: true,
-          },
-          transaction,
-        );
-
-        await this.notifyPlatformAdministrator(
-          {
-            type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-            data: {
-              operationPlanName: document.title,
-              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-            },
-          },
-          transaction,
-        );
-
-        await this.operationPlanRepository.update(document._id, {
-          status: EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
-        } as unknown as OperationPlan);
-
-        await transaction.commit();
-        return result;
-      }
-
-      return review;
-    } catch (error) {
-      await transaction.rollback();
-      throw new HttpException(
-        error?.response || error?.message,
-        error?.status || 500,
-      );
-    }
-  }
-
-  async rejectOpReview(documentId: string, user: User, feedback?: string) {
-    const document = await this.operationPlanRepository.findOne(documentId);
-    if (!document) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
-      );
-    }
-
-    const review = await this.operationalPlanReviewRepository.findReview({
-      where: {
-        documentId,
-        status: EOperationalPlanReviewStatus.PENDING,
-        isClosed: false,
-      },
-      include: [Department],
-      throwError: true,
-    });
-
-    if (review.isFinalReview) {
-      const userHasAccess = user.roles.some(
-        (el) => el.role === ERole.PLATFORM_ADMINISTRATOR,
-      );
-
-      if (!userHasAccess) {
-        throw new BadRequestException(
-          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_PLATFORM_ADMIN_CAN_REJECT,
-        );
-      }
-    } else if (review.entityType === EOperationPlanEntityType.DIVISION) {
-      const userHasAccess = user.roles.some((el) => {
-        const fitAssignment = el.roleAssignments.some((assigment) => {
-          return (
-            assigment.entityId === review.entityId &&
-            assigment.entityType.toLowerCase() ===
-              review.entityType.toLowerCase()
-          );
-        });
-        const fitRole = el.role === ERole.MANAGING_DIRECTOR;
-
-        return fitRole && fitAssignment;
-      });
-
-      if (!userHasAccess) {
-        throw new BadRequestException(
-          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_MANAGING_DIRECTOR_CAN_REJECT,
-        );
-      }
-    } else if (review.entityType === EOperationPlanEntityType.DEPARTMENT) {
-      const userHasAccess = user.roles.some((el) => {
-        const fitAssignment = el.roleAssignments.some((assigment) => {
-          return (
-            assigment.entityId === review.entityId &&
-            assigment.entityType.toLowerCase() ===
-              review.entityType.toLowerCase()
-          );
-        });
-        const fitRole = el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT;
-
-        return fitRole && fitAssignment;
-      });
-
-      if (!userHasAccess) {
-        throw new BadRequestException(
-          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_HEAD_OF_DEPARTMENT_CAN_REJECT,
-        );
-      }
-    }
-
-    const transaction = await this.sequelize.transaction();
-    try {
-      await review.update(
-        {
-          status: EOperationalPlanReviewStatus.REJECTED,
-          isClosed: !review.linkedReviewId,
-        },
-        { transaction },
-      );
-
-      if (!review.linkedReviewId) {
-        await this.operationPlanRepository.update(document._id, {
-          status: EOperationPlanStatus.DRAFT,
-        } as unknown as OperationPlan);
-
-        if (feedback) {
-          await this.reviewFeedbackService.addFeedback(
-            review.id,
-            user.id,
-            feedback,
-            transaction,
+        if (!userIsPlatformAdmin) {
+          throw new BadRequestException(
+            OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_PLATFORM_ADMIN_CAN_APPROVE,
           );
         }
 
-        await this.sendRejectNotification(review, document, feedback, user);
-
-        await transaction.commit();
-        return review;
-      }
-
-      const linkedReview =
-        await this.operationalPlanReviewRepository.findReview({
-          where: { id: review.linkedReviewId },
-          transaction,
-        });
-
-      await linkedReview.update(
-        { status: EOperationalPlanReviewStatus.PENDING },
-        { transaction },
-      );
-
-      switch (linkedReview.entityType) {
-        case EOperationPlanEntityType.DEPARTMENT:
-          await this.operationPlanRepository.update(document._id, {
-            status: EOperationPlanStatus.DEPARTMENT_REVIEW,
-          } as unknown as OperationPlan);
-          break;
-        case EOperationPlanEntityType.DIVISION:
-          await this.operationPlanRepository.update(document._id, {
-            status: EOperationPlanStatus.DIVISION_REVIEW,
-          } as unknown as OperationPlan);
-          break;
-      }
-
-      if (feedback) {
-        await this.reviewFeedbackService.addFeedback(
-          review.id,
-          user.id,
-          feedback,
-          transaction,
+        break;
+      case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
+        const userIsExecutive = user.roles.some(
+          (el) => el.role === ERole.EXECUTIVE,
         );
-      }
 
-      await this.sendRejectNotification(review, document, feedback, user);
+        if (!userIsExecutive) {
+          throw new BadRequestException(
+            OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_EXECUTIVE_CAN_APPROVE,
+          );
+        }
 
-      await transaction.commit();
-      return review;
-    } catch (error) {
-      await transaction.rollback();
-      throw new HttpException(
-        error?.response || error?.message,
-        error?.status || 500,
-      );
+        break;
     }
   }
 
+  async getNextReviewStage(review: OperationalPlanReview) {
+    const document = await this.operationPlanRepository.findOne(
+      review.documentId,
+    );
+
+    switch (review.reviewStage) {
+      case EOperationalPlanReviewStage.DEPARTMENT_REVIEW:
+        const department = await this.departmentRepository.findOne(
+          document.entityId,
+        );
+
+        if (department.divisionId) {
+          return {
+            stage: EOperationalPlanReviewStage.DIVISION_REVIEW,
+            isFinalReview: false,
+          };
+        }
+
+        return {
+          stage: EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW,
+          isFinalReview: false,
+        };
+      case EOperationalPlanReviewStage.DIVISION_REVIEW:
+        return {
+          stage: EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW,
+          isFinalReview: false,
+        };
+      case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
+        return {
+          stage: EOperationalPlanReviewStage.EXECUTIVE_REVIEW,
+          isFinalReview: false,
+        };
+      case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
+        return {
+          stage: null,
+          isFinalReview: true,
+        };
+    }
+  }
+
+  async getDocumentStatus(data: IGetDocumentStatusInput) {
+    if (data.isFinalReview) {
+      return EOperationPlanStatus.APPROVED;
+    }
+
+    switch (data.stage) {
+      case EOperationalPlanReviewStage.DEPARTMENT_REVIEW:
+        return EOperationPlanStatus.DEPARTMENT_REVIEW;
+      case EOperationalPlanReviewStage.DIVISION_REVIEW:
+        return EOperationPlanStatus.DIVISION_REVIEW;
+      case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
+        return EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW;
+      case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
+        return EOperationPlanStatus.EXECUTIVE_REVIEW;
+    }
+  }
+
+  async sendApproveNotifications(review: OperationalPlanReview) {
+    await this.emailService.sendEmail([], {
+      type: EmailTemplateType.OP_IS_APPROVED,
+      data: {
+        operationPlanName: document.title,
+        operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${123}/review`,
+        approverFirstName: 'user.firstName',
+        approverLastName: 'user.lastName',
+      },
+    });
+  }
+
+  // async rejectOpReview(documentId: string, user: User, feedback?: string) {
+  //   const document = await this.operationPlanRepository.findOne(documentId);
+  //   if (!document) {
+  //     throw new BadRequestException(
+  //       OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+  //     );
+  //   }
+  //
+  //   const review = await this.operationalPlanReviewRepository.findReview({
+  //     where: {
+  //       documentId,
+  //       status: EOperationalPlanReviewStatus.PENDING,
+  //       isClosed: false,
+  //     },
+  //     include: [Department],
+  //     throwError: true,
+  //   });
+  //
+  //   if (review.isFinalReview) {
+  //     const userHasAccess = user.roles.some(
+  //       (el) => el.role === ERole.PLATFORM_ADMINISTRATOR,
+  //     );
+  //
+  //     if (!userHasAccess) {
+  //       throw new BadRequestException(
+  //         OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_PLATFORM_ADMIN_CAN_REJECT,
+  //       );
+  //     }
+  //   } else if (review.entityType === EOperationPlanEntityType.DIVISION) {
+  //     const userHasAccess = user.roles.some((el) => {
+  //       const fitAssignment = el.roleAssignments.some((assigment) => {
+  //         return (
+  //           assigment.entityId === review.entityId &&
+  //           assigment.entityType.toLowerCase() ===
+  //             review.entityType.toLowerCase()
+  //         );
+  //       });
+  //       const fitRole = el.role === ERole.MANAGING_DIRECTOR;
+  //
+  //       return fitRole && fitAssignment;
+  //     });
+  //
+  //     if (!userHasAccess) {
+  //       throw new BadRequestException(
+  //         OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_MANAGING_DIRECTOR_CAN_REJECT,
+  //       );
+  //     }
+  //   } else if (review.entityType === EOperationPlanEntityType.DEPARTMENT) {
+  //     const userHasAccess = user.roles.some((el) => {
+  //       const fitAssignment = el.roleAssignments.some((assigment) => {
+  //         return (
+  //           assigment.entityId === review.entityId &&
+  //           assigment.entityType.toLowerCase() ===
+  //             review.entityType.toLowerCase()
+  //         );
+  //       });
+  //       const fitRole = el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT;
+  //
+  //       return fitRole && fitAssignment;
+  //     });
+  //
+  //     if (!userHasAccess) {
+  //       throw new BadRequestException(
+  //         OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_HEAD_OF_DEPARTMENT_CAN_REJECT,
+  //       );
+  //     }
+  //   }
+  //
+  //   const transaction = await this.sequelize.transaction();
+  //   try {
+  //     await review.update(
+  //       {
+  //         status: EOperationalPlanReviewStatus.REJECTED,
+  //         isClosed: !review.linkedReviewId,
+  //       },
+  //       { transaction },
+  //     );
+  //
+  //     if (!review.linkedReviewId) {
+  //       await this.operationPlanRepository.update(document._id, {
+  //         status: EOperationPlanStatus.DRAFT,
+  //       } as unknown as OperationPlan);
+  //
+  //       if (feedback) {
+  //         await this.reviewFeedbackService.addFeedback(
+  //           review.id,
+  //           user.id,
+  //           feedback,
+  //           transaction,
+  //         );
+  //       }
+  //
+  //       await this.sendRejectNotification(review, document, feedback, user);
+  //
+  //       await transaction.commit();
+  //       return review;
+  //     }
+  //
+  //     const linkedReview =
+  //       await this.operationalPlanReviewRepository.findReview({
+  //         where: { id: review.linkedReviewId },
+  //         transaction,
+  //       });
+  //
+  //     await linkedReview.update(
+  //       { status: EOperationalPlanReviewStatus.PENDING },
+  //       { transaction },
+  //     );
+  //
+  //     switch (linkedReview.entityType) {
+  //       case EOperationPlanEntityType.DEPARTMENT:
+  //         await this.operationPlanRepository.update(document._id, {
+  //           status: EOperationPlanStatus.DEPARTMENT_REVIEW,
+  //         } as unknown as OperationPlan);
+  //         break;
+  //       case EOperationPlanEntityType.DIVISION:
+  //         await this.operationPlanRepository.update(document._id, {
+  //           status: EOperationPlanStatus.DIVISION_REVIEW,
+  //         } as unknown as OperationPlan);
+  //         break;
+  //     }
+  //
+  //     if (feedback) {
+  //       await this.reviewFeedbackService.addFeedback(
+  //         review.id,
+  //         user.id,
+  //         feedback,
+  //         transaction,
+  //       );
+  //     }
+  //
+  //     await this.sendRejectNotification(review, document, feedback, user);
+  //
+  //     await transaction.commit();
+  //     return review;
+  //   } catch (error) {
+  //     await transaction.rollback();
+  //     throw new HttpException(
+  //       error?.response || error?.message,
+  //       error?.status || 500,
+  //     );
+  //   }
+  // }
+  //
   async getByOpPlanId(documentId: string) {
     return this.operationalPlanReviewRepository.findByDocumentId(documentId);
   }
-
-  private async getTopManagersByDocument(document: OperationPlan) {
-    let headsOfDepartment: User[] = [];
-    let managingDirectors: User[] = [];
-
-    if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
-      const department = await this.departmentRepository.findOne(
-        document.entityId,
-      );
-      headsOfDepartment = await this.userRepository.findAll(null, {}, [
-        {
-          model: UserRole,
-          required: true,
-          where: { role: ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT },
-          include: [
-            {
-              model: RoleAssignment,
-              required: true,
-              where: { entityId: document.entityId },
-            },
-          ],
-        },
-      ]);
-
-      if (department.divisionId) {
-        managingDirectors = await this.userRepository.findAll(null, {}, [
-          {
-            model: UserRole,
-            required: true,
-            where: { role: ERole.MANAGING_DIRECTOR },
-            include: [
-              {
-                model: RoleAssignment,
-                required: true,
-                where: { entityId: department.divisionId },
-              },
-            ],
-          },
-        ]);
-      }
-    } else {
-      managingDirectors = await this.userRepository.findAll(null, {}, [
-        {
-          model: UserRole,
-          required: true,
-          where: { role: ERole.MANAGING_DIRECTOR },
-          include: [
-            {
-              model: RoleAssignment,
-              required: true,
-              where: { entityId: document.entityId },
-            },
-          ],
-        },
-      ]);
-    }
-
-    return {
-      managingDirectors,
-      headsOfDepartment,
-    };
-  }
-
-  private async sendRejectNotification(
-    review: OperationalPlanReview,
-    document: OperationPlan,
-    reviewFeedback: string,
-    sessionUser: User,
-  ) {
-    const { headsOfDepartment, managingDirectors } =
-      await this.getTopManagersByDocument(document);
-
-    if (review.isFinalReview) {
-      const emails = [];
-
-      headsOfDepartment.forEach((user) => emails.push(user.email));
-      managingDirectors.forEach((user) => emails.push(user.email));
-
-      const uniqueEmails = [...new Set(emails)];
-
-      return this.emailService.sendEmail(uniqueEmails, {
-        type: EmailTemplateType.OP_IS_REJECTED,
-        data: {
-          operationPlanName: document.title,
-          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-          approverFirstName: sessionUser.firstName,
-          approverLastName: sessionUser.lastName,
-          feedbackContent: reviewFeedback,
-        },
-      });
-    }
-
-    if (review.entityType === EOperationPlanEntityType.DIVISION) {
-      if (review.linkedReviewId) {
-        const emails = headsOfDepartment.map((user) => user.email);
-
-        return this.emailService.sendEmail(emails, {
-          type: EmailTemplateType.OP_IS_REJECTED,
-          data: {
-            operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-            approverFirstName: sessionUser.firstName,
-            approverLastName: sessionUser.lastName,
-            feedbackContent: reviewFeedback,
-          },
-        });
-      }
-
-      const departmentsIds = (
-        await this.departmentRepository.findAll(
-          null,
-          {
-            divisionId: review.entityId,
-            hasAnOpPlan: false,
-          },
-          [],
-        )
-      ).map((department) => department.id);
-
-      const divisionUsers = await this.userRepository.findAll(null, {}, [
-        {
-          model: UserRole,
-          required: true,
-          include: [
-            {
-              model: RoleAssignment,
-              required: true,
-              where: {
-                entityId: review.entityId,
-                entityType: review.entityType,
-              },
-            },
-          ],
-        },
-      ]);
-      const departmentUsers = await this.userRepository.findAll(null, {}, [
-        {
-          model: UserRole,
-          required: true,
-          include: [
-            {
-              model: RoleAssignment,
-              required: true,
-              where: {
-                entityId: {
-                  [Op.in]: departmentsIds,
-                },
-                entityType: EUserAssignment.DEPARTMENT,
-              },
-            },
-          ],
-        },
-      ]);
-      const emails = [];
-      divisionUsers.forEach((user) => emails.push(user.email));
-      departmentUsers.forEach((user) => emails.push(user.email));
-      const uniqueEmails = emails.filter(
-        (email) => email !== sessionUser.email,
-      );
-
-      return this.emailService.sendEmail(uniqueEmails, {
-        type: EmailTemplateType.OP_IS_REJECTED,
-        data: {
-          operationPlanName: document.title,
-          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-          approverFirstName: sessionUser.firstName,
-          approverLastName: sessionUser.lastName,
-          feedbackContent: reviewFeedback,
-        },
-      });
-    }
-
-    if (review.entityType === EOperationPlanEntityType.DEPARTMENT) {
-      const departmentUsers = await this.userRepository.findAll(null, {}, [
-        {
-          model: UserRole,
-          required: true,
-          include: [
-            {
-              model: RoleAssignment,
-              required: true,
-              where: {
-                entityId: review.entityId,
-                entityType: review.entityType,
-              },
-            },
-          ],
-        },
-      ]);
-      const emails = departmentUsers
-        .map((user) => user.email)
-        .filter((email) => email !== sessionUser.email);
-
-      return this.emailService.sendEmail(emails, {
-        type: EmailTemplateType.OP_IS_REJECTED,
-        data: {
-          operationPlanName: document.title,
-          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-          approverFirstName: sessionUser.firstName,
-          approverLastName: sessionUser.lastName,
-          feedbackContent: reviewFeedback,
-        },
-      });
-    }
-  }
+  //
+  // private async getTopManagersByDocument(document: OperationPlan) {
+  //   let headsOfDepartment: User[] = [];
+  //   let managingDirectors: User[] = [];
+  //
+  //   if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
+  //     const department = await this.departmentRepository.findOne(
+  //       document.entityId,
+  //     );
+  //     headsOfDepartment = await this.userRepository.findAll(null, {}, [
+  //       {
+  //         model: UserRole,
+  //         required: true,
+  //         where: { role: ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT },
+  //         include: [
+  //           {
+  //             model: RoleAssignment,
+  //             required: true,
+  //             where: { entityId: document.entityId },
+  //           },
+  //         ],
+  //       },
+  //     ]);
+  //
+  //     if (department.divisionId) {
+  //       managingDirectors = await this.userRepository.findAll(null, {}, [
+  //         {
+  //           model: UserRole,
+  //           required: true,
+  //           where: { role: ERole.MANAGING_DIRECTOR },
+  //           include: [
+  //             {
+  //               model: RoleAssignment,
+  //               required: true,
+  //               where: { entityId: department.divisionId },
+  //             },
+  //           ],
+  //         },
+  //       ]);
+  //     }
+  //   } else {
+  //     managingDirectors = await this.userRepository.findAll(null, {}, [
+  //       {
+  //         model: UserRole,
+  //         required: true,
+  //         where: { role: ERole.MANAGING_DIRECTOR },
+  //         include: [
+  //           {
+  //             model: RoleAssignment,
+  //             required: true,
+  //             where: { entityId: document.entityId },
+  //           },
+  //         ],
+  //       },
+  //     ]);
+  //   }
+  //
+  //   return {
+  //     managingDirectors,
+  //     headsOfDepartment,
+  //   };
+  // }
+  //
+  // private async sendRejectNotification(
+  //   review: OperationalPlanReview,
+  //   document: OperationPlan,
+  //   reviewFeedback: string,
+  //   sessionUser: User,
+  // ) {
+  //   const { headsOfDepartment, managingDirectors } =
+  //     await this.getTopManagersByDocument(document);
+  //
+  //   if (review.isFinalReview) {
+  //     const emails = [];
+  //
+  //     headsOfDepartment.forEach((user) => emails.push(user.email));
+  //     managingDirectors.forEach((user) => emails.push(user.email));
+  //
+  //     const uniqueEmails = [...new Set(emails)];
+  //
+  //     return this.emailService.sendEmail(uniqueEmails, {
+  //       type: EmailTemplateType.OP_IS_REJECTED,
+  //       data: {
+  //         operationPlanName: document.title,
+  //         operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+  //         approverFirstName: sessionUser.firstName,
+  //         approverLastName: sessionUser.lastName,
+  //         feedbackContent: reviewFeedback,
+  //       },
+  //     });
+  //   }
+  //
+  //   if (review.entityType === EOperationPlanEntityType.DIVISION) {
+  //     if (review.linkedReviewId) {
+  //       const emails = headsOfDepartment.map((user) => user.email);
+  //
+  //       return this.emailService.sendEmail(emails, {
+  //         type: EmailTemplateType.OP_IS_REJECTED,
+  //         data: {
+  //           operationPlanName: document.title,
+  //           operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+  //           approverFirstName: sessionUser.firstName,
+  //           approverLastName: sessionUser.lastName,
+  //           feedbackContent: reviewFeedback,
+  //         },
+  //       });
+  //     }
+  //
+  //     const departmentsIds = (
+  //       await this.departmentRepository.findAll(
+  //         null,
+  //         {
+  //           divisionId: review.entityId,
+  //           hasAnOpPlan: false,
+  //         },
+  //         [],
+  //       )
+  //     ).map((department) => department.id);
+  //
+  //     const divisionUsers = await this.userRepository.findAll(null, {}, [
+  //       {
+  //         model: UserRole,
+  //         required: true,
+  //         include: [
+  //           {
+  //             model: RoleAssignment,
+  //             required: true,
+  //             where: {
+  //               entityId: review.entityId,
+  //               entityType: review.entityType,
+  //             },
+  //           },
+  //         ],
+  //       },
+  //     ]);
+  //     const departmentUsers = await this.userRepository.findAll(null, {}, [
+  //       {
+  //         model: UserRole,
+  //         required: true,
+  //         include: [
+  //           {
+  //             model: RoleAssignment,
+  //             required: true,
+  //             where: {
+  //               entityId: {
+  //                 [Op.in]: departmentsIds,
+  //               },
+  //               entityType: EUserAssignment.DEPARTMENT,
+  //             },
+  //           },
+  //         ],
+  //       },
+  //     ]);
+  //     const emails = [];
+  //     divisionUsers.forEach((user) => emails.push(user.email));
+  //     departmentUsers.forEach((user) => emails.push(user.email));
+  //     const uniqueEmails = emails.filter(
+  //       (email) => email !== sessionUser.email,
+  //     );
+  //
+  //     return this.emailService.sendEmail(uniqueEmails, {
+  //       type: EmailTemplateType.OP_IS_REJECTED,
+  //       data: {
+  //         operationPlanName: document.title,
+  //         operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+  //         approverFirstName: sessionUser.firstName,
+  //         approverLastName: sessionUser.lastName,
+  //         feedbackContent: reviewFeedback,
+  //       },
+  //     });
+  //   }
+  //
+  //   if (review.entityType === EOperationPlanEntityType.DEPARTMENT) {
+  //     const departmentUsers = await this.userRepository.findAll(null, {}, [
+  //       {
+  //         model: UserRole,
+  //         required: true,
+  //         include: [
+  //           {
+  //             model: RoleAssignment,
+  //             required: true,
+  //             where: {
+  //               entityId: review.entityId,
+  //               entityType: review.entityType,
+  //             },
+  //           },
+  //         ],
+  //       },
+  //     ]);
+  //     const emails = departmentUsers
+  //       .map((user) => user.email)
+  //       .filter((email) => email !== sessionUser.email);
+  //
+  //     return this.emailService.sendEmail(emails, {
+  //       type: EmailTemplateType.OP_IS_REJECTED,
+  //       data: {
+  //         operationPlanName: document.title,
+  //         operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+  //         approverFirstName: sessionUser.firstName,
+  //         approverLastName: sessionUser.lastName,
+  //         feedbackContent: reviewFeedback,
+  //       },
+  //     });
+  //   }
+  // }
 
   private async notifyHeadOfDepartment(
     departmentId: number,
@@ -760,20 +757,20 @@ export class OperationalPlanReviewService {
     await this.emailService.sendEmail(emails, payload);
   }
 
-  private async notifyPlatformAdministrator(
-    payload: TEmailPayload,
-    transaction: Transaction,
-  ) {
-    const emails = (
-      await this.userRepository.findAll(transaction, {}, [
-        {
-          model: UserRole,
-          required: true,
-          where: { role: ERole.PLATFORM_ADMINISTRATOR },
-        },
-      ])
-    ).map((user) => user.email);
-
-    await this.emailService.sendEmail(emails, payload);
-  }
+  // private async notifyPlatformAdministrator(
+  //   payload: TEmailPayload,
+  //   transaction: Transaction,
+  // ) {
+  //   const emails = (
+  //     await this.userRepository.findAll(transaction, {}, [
+  //       {
+  //         model: UserRole,
+  //         required: true,
+  //         where: { role: ERole.PLATFORM_ADMINISTRATOR },
+  //       },
+  //     ])
+  //   ).map((user) => user.email);
+  //
+  //   await this.emailService.sendEmail(emails, payload);
+  // }
 }

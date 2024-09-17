@@ -25,6 +25,10 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     error_code: 37,
     message: 'Only managing director can approve review',
   },
+  ONLY_EXECUTIVE_CAN_APPROVE: {
+    error_code: 77,
+    message: 'Only executive can approve review',
+  },
   ONLY_PLATFORM_ADMIN_CAN_REJECT: {
     error_code: 34,
     message: 'Only platform administrator can reject review',

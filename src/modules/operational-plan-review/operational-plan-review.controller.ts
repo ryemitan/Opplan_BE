@@ -90,11 +90,11 @@ export class OperationalPlanReviewController {
     @Param() data: OpReviewDto,
     @Body() feedbackData: ReviewFeedbackDto,
   ) {
-    return this.operationalPlanReviewService.rejectOpReview(
-      data.documentId,
-      user,
-      feedbackData.feedback,
-    );
+    // return this.operationalPlanReviewService.rejectOpReview(
+    //   data.documentId,
+    //   user,
+    //   feedbackData.feedback,
+    // );
   }
 
   @Get('/feedback/:documentId')
