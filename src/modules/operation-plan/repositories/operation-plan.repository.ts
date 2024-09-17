@@ -66,7 +66,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           $or: queryConditions,
         })
         .skip((page - 1) * limit)
-        .limit(limit ? limit : 10)
+        .limit(limit ? limit : null)
         .sort(sort)
         .lean()
         .exec(),
