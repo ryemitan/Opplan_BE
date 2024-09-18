@@ -197,6 +197,73 @@ export class OperationalPlanReviewService {
     }
   }
 
+  async rejectOpReview(documentId: string, user: User, feedback?: string) {
+    const transaction = await this.sequelize.transaction();
+    const document = await this.operationPlanRepository.findOne(documentId);
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+      );
+    }
+
+    try {
+      const review = await this.operationalPlanReviewRepository.findReview({
+        where: {
+          documentId,
+          status: EOperationalPlanReviewStatus.PENDING,
+          isClosed: false,
+        },
+        throwError: true,
+      });
+
+      await this.checkIfUserCanApproveRejectOp(review, user, 'reject');
+      await review.update(
+        {
+          status: EOperationalPlanReviewStatus.REJECTED,
+          isClosed: !review.previousReviewId,
+        },
+        { transaction },
+      );
+
+      if (feedback) {
+        await this.reviewFeedbackService.addFeedback(
+          review.id,
+          user.id,
+          feedback,
+          transaction,
+        );
+      }
+
+      if (review.previousReviewId) {
+        const linkedReview =
+          await this.operationalPlanReviewRepository.findReview({
+            where: { id: review.previousReviewId },
+            transaction,
+          });
+
+        await linkedReview.update(
+          { status: EOperationalPlanReviewStatus.PENDING },
+          { transaction },
+        );
+      }
+
+      const documentStatus = await this.getPreviousDocumentStatus(document);
+      await this.operationPlanRepository.update(document._id, {
+        status: documentStatus,
+      } as unknown as OperationPlan);
+
+      // await this.sendRejectNotification(review, document, feedback, user);
+
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response || error?.message,
+        error?.status || 500,
+      );
+    }
+  }
+
   async checkIfUserCanApproveRejectOp(
     review: OperationalPlanReview,
     user: User,
@@ -415,73 +482,6 @@ export class OperationalPlanReviewService {
     //     approverLastName: 'user.lastName',
     //   },
     // });
-  }
-
-  async rejectOpReview(documentId: string, user: User, feedback?: string) {
-    const transaction = await this.sequelize.transaction();
-    const document = await this.operationPlanRepository.findOne(documentId);
-    if (!document) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
-      );
-    }
-
-    try {
-      const review = await this.operationalPlanReviewRepository.findReview({
-        where: {
-          documentId,
-          status: EOperationalPlanReviewStatus.PENDING,
-          isClosed: false,
-        },
-        throwError: true,
-      });
-
-      await this.checkIfUserCanApproveRejectOp(review, user, 'reject');
-      await review.update(
-        {
-          status: EOperationalPlanReviewStatus.REJECTED,
-          isClosed: !review.previousReviewId,
-        },
-        { transaction },
-      );
-
-      if (feedback) {
-        await this.reviewFeedbackService.addFeedback(
-          review.id,
-          user.id,
-          feedback,
-          transaction,
-        );
-      }
-
-      if (review.previousReviewId) {
-        const linkedReview =
-          await this.operationalPlanReviewRepository.findReview({
-            where: { id: review.previousReviewId },
-            transaction,
-          });
-
-        await linkedReview.update(
-          { status: EOperationalPlanReviewStatus.PENDING },
-          { transaction },
-        );
-      }
-
-      const documentStatus = await this.getPreviousDocumentStatus(document);
-      await this.operationPlanRepository.update(document._id, {
-        status: documentStatus,
-      } as unknown as OperationPlan);
-
-      // await this.sendRejectNotification(review, document, feedback, user);
-
-      await transaction.commit();
-    } catch (error) {
-      await transaction.rollback();
-      throw new HttpException(
-        error?.response || error?.message,
-        error?.status || 500,
-      );
-    }
   }
 
   async getByOpPlanId(documentId: string) {
