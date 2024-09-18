@@ -166,11 +166,10 @@ export class OperationalPlanReviewService {
       const nextStage = await this.getNextReviewStage(review);
       const documentStatus = await this.getNextDocumentStatus(nextStage);
 
-      if (nextStage.stage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW) {
-        // Create new version of document
-      }
-
-      if (!nextStage.isFinalReview) {
+      if (
+        !nextStage.isFinalReview ||
+        nextStage.stage !== EOperationalPlanReviewStage.EXECUTIVE_REVIEW
+      ) {
         await this.operationalPlanReviewRepository.create(
           {
             requesterId: user.id,
@@ -434,7 +433,7 @@ export class OperationalPlanReviewService {
       case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
         return EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW;
       case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
-        return EOperationPlanStatus.EXECUTIVE_REVIEW;
+        return EOperationPlanStatus.CLEARED;
     }
   }
 
