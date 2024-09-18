@@ -41,4 +41,8 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     error_code: 36,
     message: 'Only managing director can reject review',
   },
+  ONLY_EXECUTIVE_CAN_REJECT: {
+    error_code: 78,
+    message: 'Only executive can reject review',
+  },
 } as const satisfies IErrorVocabulary;
