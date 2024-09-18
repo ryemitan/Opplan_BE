@@ -7,7 +7,7 @@ import {
   SectionSchema,
 } from '@common/database/schemas/section.schema';
 
-@Schema({ collection: 'OperationPlan', timestamps: true })
+@Schema({ collection: 'operationplan', timestamps: true })
 export class OperationPlan extends Document {
   @Prop({ required: true })
   entityType: EOperationPlanEntityType;
