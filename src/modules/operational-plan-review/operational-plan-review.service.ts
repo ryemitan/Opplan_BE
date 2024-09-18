@@ -167,7 +167,7 @@ export class OperationalPlanReviewService {
       const documentStatus = await this.getNextDocumentStatus(nextStage);
 
       if (
-        !nextStage.isFinalReview ||
+        !nextStage.isFinalReview &&
         nextStage.stage !== EOperationalPlanReviewStage.EXECUTIVE_REVIEW
       ) {
         await this.operationalPlanReviewRepository.create(
