@@ -1620,6 +1620,13 @@ export class OperationPlanService {
             if (objective.item && objective.item.id) {
               ids.push(objective.item.id);
             }
+            if (objective.children && Array.isArray(objective.children)) {
+              objective.children.forEach((child) => {
+                if (child && child.item && child.item.id) {
+                  ids.push(child.item.id);
+                }
+              });
+            }
             recurse(objective.children);
           });
         }
