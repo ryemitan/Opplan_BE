@@ -52,6 +52,25 @@ export class OperationalPlanReviewController {
     );
   }
 
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(baseOperationPlanResponse)
+  @ApiResponse(operationalPlanNotFound)
+  @CheckPermission(
+    EPermissionAction.REQUEST_EXECUTIVE_REVIEW,
+    'OperationalPlanReview',
+  )
+  @Post('/request/executive/:documentId')
+  async createExecutiveReviewRequest(
+    @Param() data: OpReviewDto,
+    @GetUser() user: User,
+  ) {
+    return this.operationalPlanReviewService.requestExecutiveReview(
+      data.documentId,
+      user,
+    );
+  }
+
   @Post('/approve/:documentId')
   @CheckPermission(
     EPermissionAction.CAN_APPROVE_DOCUMENT_REVIEW,

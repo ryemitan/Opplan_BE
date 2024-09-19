@@ -45,4 +45,8 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     error_code: 78,
     message: 'Only executive can reject review',
   },
+  USER_CANNOT_REQUEST_EXECUTIVE_REVIEW: {
+    error_code: 79,
+    message: 'User cannot request executive review',
+  },
 } as const satisfies IErrorVocabulary;

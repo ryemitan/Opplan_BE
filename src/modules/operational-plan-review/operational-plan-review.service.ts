@@ -263,6 +263,56 @@ export class OperationalPlanReviewService {
     }
   }
 
+  async requestExecutiveReview(documentId: string, user: User) {
+    const transaction = await this.sequelize.transaction();
+    const document = await this.operationPlanRepository.findOne(documentId);
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+      );
+    }
+
+    await this.checkIfUserCanRequestExecutiveReview(document, user);
+
+    try {
+      const review = await this.operationalPlanReviewRepository.findReview({
+        where: {
+          documentId,
+          isClosed: false,
+          status: EOperationalPlanReviewStatus.APPROVED,
+          reviewStage:
+            EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW,
+        },
+        throwError: true,
+        transaction,
+      });
+
+      await this.operationalPlanReviewRepository.create(
+        {
+          requesterId: user.id,
+          previousReviewId: review.id,
+          documentId: review.documentId,
+          reviewStage: EOperationalPlanReviewStage.EXECUTIVE_REVIEW,
+        },
+        transaction,
+      );
+
+      await this.operationPlanRepository.update(document._id, {
+        status: EOperationPlanStatus.EXECUTIVE_REVIEW,
+      } as unknown as OperationPlan);
+
+      // Send notification
+
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response || error?.message,
+        error?.status || 500,
+      );
+    }
+  }
+
   async checkIfUserCanApproveRejectOp(
     review: OperationalPlanReview,
     user: User,
@@ -377,6 +427,89 @@ export class OperationalPlanReviewService {
         }
 
         break;
+    }
+  }
+
+  async checkIfUserCanRequestExecutiveReview(
+    document: OperationPlan,
+    user: User,
+  ) {
+    const isPlatformAdmin = user.roles.some(
+      (el) => el.role === ERole.PLATFORM_ADMINISTRATOR,
+    );
+    if (isPlatformAdmin) return;
+
+    let divisionId: number;
+    let departmentId: number;
+
+    if (document.entityType === EOperationPlanEntityType.DIVISION) {
+      divisionId = document.entityId;
+    } else {
+      departmentId = document.entityId;
+      const department = await this.departmentRepository.findOne(
+        document.entityId,
+      );
+      divisionId = department.divisionId;
+    }
+
+    if (document.entityType === EOperationPlanEntityType.DIVISION) {
+      const userHasAccessToDivision = user.roles.some((el) => {
+        const fitRole =
+          el.role === ERole.MANAGING_DIRECTOR ||
+          ERole.DIVISION_ADMINISTRATOR ||
+          ERole.PERSONAL_ASSISTANT;
+        const fitAssignment = el.roleAssignments.some((assigment) => {
+          return (
+            assigment.entityId === divisionId &&
+            assigment.entityType === EUserAssignment.DIVISION
+          );
+        });
+
+        return fitRole && fitAssignment;
+      });
+
+      if (!userHasAccessToDivision) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.USER_CANNOT_REQUEST_EXECUTIVE_REVIEW,
+        );
+      }
+    } else {
+      const userHasAccessToDivision = user.roles.some((el) => {
+        const fitRole =
+          el.role === ERole.MANAGING_DIRECTOR ||
+          ERole.PERSONAL_ASSISTANT ||
+          ERole.DIVISION_ADMINISTRATOR;
+        const fitAssignment = el.roleAssignments.some((assigment) => {
+          return (
+            assigment.entityId === divisionId &&
+            assigment.entityType === EUserAssignment.DIVISION
+          );
+        });
+
+        return fitRole && fitAssignment;
+      });
+      if (userHasAccessToDivision) return;
+
+      const userHasAccessToDepartment = user.roles.some((el) => {
+        const fitRole =
+          el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT ||
+          ERole.DEPARTMENT_ADMINISTRATOR ||
+          ERole.PERSONAL_ASSISTANT;
+        const fitAssignment = el.roleAssignments.some((assigment) => {
+          return (
+            assigment.entityId === departmentId &&
+            assigment.entityType === EUserAssignment.DEPARTMENT
+          );
+        });
+
+        return fitRole && fitAssignment;
+      });
+
+      if (!userHasAccessToDepartment) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.USER_CANNOT_REQUEST_EXECUTIVE_REVIEW,
+        );
+      }
     }
   }
 
