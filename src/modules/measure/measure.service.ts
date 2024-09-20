@@ -52,11 +52,11 @@ export class MeasureService {
     paginationDto: PaginationDto,
   ): Promise<{ rows: TMeasureWithHasOPFlag[]; count: number }> {
     const { rows, count } =
-      await this.measureRepository.findAndCountAllMeasures(paginationDto);
+      await this.measureRepository.findAllAndSortByMeasureId(paginationDto);
 
     return {
       rows: rows.map((measure) => {
-        const { measureToOperationPlan, ...measureRest } = measure.toJSON();
+        const { measureToOperationPlan, ...measureRest } = measure;
         return {
           ...measureRest,
           hasOpPlan: !!measureToOperationPlan?.length,
