@@ -24,6 +24,7 @@ import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   createUserResponse,
   deleteUserResponse,
+  getManPowerResponse,
   getUsersResponse,
   updateUserResponse,
   userEmailExists,
@@ -63,6 +64,15 @@ export class UserController {
   @CheckPermission(EPermissionAction.READ_USER, 'User')
   async findAllUsers(@Query() data: GetUserDto) {
     return this.usersService.findAll(data);
+  }
+
+  @Get('/manpower')
+  @ApiResponse(getManPowerResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @CheckPermission(EPermissionAction.GET_MAN_POWER, 'User')
+  async getManPower(@Query() data: GetUserDto) {
+    return this.usersService.getManPower(data);
   }
 
   @Put('/:id')

@@ -105,6 +105,29 @@ export const getUsersResponse: IBaseResponseSample = {
   },
 };
 
+export const getManPowerResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Get man power',
+  schema: {
+    example: {
+      count: 1,
+      rows: [
+        {
+          firstName: 'John',
+          lastName: 'Wick',
+          jobTitle: {
+            id: 1,
+            shortName: 'CEO',
+            fullName: 'Chief Executive Officer',
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        },
+      ],
+    },
+  },
+};
+
 export const createUserResponse: IBaseResponseSample = {
   status: 201,
   description: 'Create a users',
