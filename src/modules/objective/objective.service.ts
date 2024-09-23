@@ -102,7 +102,6 @@ export class ObjectiveService {
       );
 
       if (
-        name !== objective.name ||
         objective.tierId !== tierId ||
         (objectiveDepartmentIds.length &&
           !objectiveDepartmentIds.every((objectiveId) =>
