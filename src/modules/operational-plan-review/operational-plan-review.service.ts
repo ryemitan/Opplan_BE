@@ -240,10 +240,25 @@ export class OperationalPlanReviewService {
             transaction,
           });
 
-        await linkedReview.update(
-          { status: EOperationalPlanReviewStatus.PENDING },
-          { transaction },
-        );
+        if (
+          review.reviewStage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW
+        ) {
+          const reviewBeforeLinkedReview =
+            await this.operationalPlanReviewRepository.findReview({
+              where: { id: linkedReview.previousReviewId },
+              transaction,
+            });
+
+          await reviewBeforeLinkedReview.update(
+            { status: EOperationalPlanReviewStatus.PENDING },
+            { transaction },
+          );
+        } else {
+          await linkedReview.update(
+            { status: EOperationalPlanReviewStatus.PENDING },
+            { transaction },
+          );
+        }
       }
 
       const documentStatus = await this.getPreviousDocumentStatus(document);
@@ -588,7 +603,10 @@ export class OperationalPlanReviewService {
 
     switch (document.status) {
       case EOperationPlanStatus.EXECUTIVE_REVIEW:
-        return EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW;
+        if (divisionId) {
+          return EOperationPlanStatus.DIVISION_REVIEW;
+        }
+        return EOperationPlanStatus.DEPARTMENT_REVIEW;
       case EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW:
         if (divisionId) {
           return EOperationPlanStatus.DIVISION_REVIEW;
