@@ -32,6 +32,8 @@ import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error
 import { EOperationalPlanReviewStage } from '@modules/operational-plan-review/enums/operational-plan-review-stage.enum';
 import { IGetDocumentStatusInput } from '@modules/operational-plan-review/interfaces/get-document-status-input.interface';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { IAddFeedbackParams } from '@modules/review-feedback/interfaces/add-feedback-params.interface';
+import { DivisionRepository } from '@modules/division/division.repository';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -44,6 +46,7 @@ export class OperationalPlanReviewService {
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
     private readonly departmentRepository: DepartmentRepository,
+    private readonly divisionRepository: DivisionRepository,
     @Inject(forwardRef(() => OperationPlanService))
     private readonly operationPlanService: OperationPlanService,
   ) {}
@@ -225,11 +228,15 @@ export class OperationalPlanReviewService {
       );
 
       if (feedback) {
-        await this.reviewFeedbackService.addFeedback(
-          review.id,
-          user.id,
-          feedback,
-          transaction,
+        await this.addFeedback(
+          {
+            transaction,
+            content: feedback,
+            reviewId: review.id,
+            userId: user.id,
+          },
+          document,
+          review,
         );
       }
 
@@ -336,21 +343,7 @@ export class OperationalPlanReviewService {
     const document = await this.operationPlanRepository.findOne(
       review.documentId,
     );
-
-    let divisionId: number;
-    let departmentId: number;
-
-    if (document.entityType === EOperationPlanEntityType.DIVISION) {
-      divisionId = document.entityId;
-    }
-
-    if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
-      departmentId = document.entityId;
-      const department = await this.departmentRepository.findOne(
-        document.entityId,
-      );
-      divisionId = department.divisionId;
-    }
+    const { divisionId, departmentId } = await this.getOrgStructure(document);
 
     switch (review.reviewStage) {
       case EOperationalPlanReviewStage.DEPARTMENT_REVIEW:
@@ -426,7 +419,9 @@ export class OperationalPlanReviewService {
         break;
       case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
         const userIsExecutive = user.roles.some(
-          (el) => el.role === ERole.EXECUTIVE,
+          (el) =>
+            el.role === ERole.EXECUTIVE ||
+            el.role === ERole.PLATFORM_ADMINISTRATOR,
         );
 
         if (!userIsExecutive) {
@@ -586,20 +581,7 @@ export class OperationalPlanReviewService {
   }
 
   async getPreviousDocumentStatus(document: OperationPlan) {
-    let departmentId: number;
-    let divisionId: number;
-
-    if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
-      departmentId = document.entityId;
-      const department = await this.departmentRepository.findOne(
-        document.entityId,
-      );
-      divisionId = department.divisionId;
-    }
-
-    if (document.entityType === EOperationPlanEntityType.DIVISION) {
-      divisionId = document.entityId;
-    }
+    const { divisionId, departmentId } = await this.getOrgStructure(document);
 
     switch (document.status) {
       case EOperationPlanStatus.EXECUTIVE_REVIEW:
@@ -636,6 +618,80 @@ export class OperationalPlanReviewService {
 
   async getByOpPlanId(documentId: string) {
     return this.operationalPlanReviewRepository.findByDocumentId(documentId);
+  }
+
+  async getOrgStructure(document: OperationPlan) {
+    let departmentId: number;
+    let divisionId: number;
+    let clusterId: number;
+
+    if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
+      departmentId = document.entityId;
+      const department = await this.departmentRepository.findOne(
+        document.entityId,
+      );
+      divisionId = department.divisionId;
+      clusterId = department.clusterId;
+    }
+
+    if (document.entityType === EOperationPlanEntityType.DIVISION) {
+      const division = await this.divisionRepository.findOne(document.entityId);
+      divisionId = document.entityId;
+      clusterId = division.clusterId;
+    }
+
+    return {
+      clusterId,
+      divisionId,
+      departmentId,
+    };
+  }
+
+  async addFeedback(
+    data: Omit<IAddFeedbackParams, 'leftBy'>,
+    document: OperationPlan,
+    review: OperationalPlanReview,
+  ) {
+    const { clusterId } = await this.getOrgStructure(document);
+    const user = await this.userRepository.findOne(
+      data.userId,
+      data.transaction,
+      [
+        {
+          model: UserRole,
+          include: [{ model: RoleAssignment }],
+        },
+      ],
+    );
+    let leftBy: string;
+
+    if (review.reviewStage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW) {
+      const isExecutive = user.roles.some(
+        (userRole) =>
+          userRole.role === ERole.EXECUTIVE &&
+          userRole.roleAssignments.some(
+            (assignment) =>
+              assignment.roleId === userRole.id &&
+              assignment.entityId === clusterId &&
+              assignment.entityType === EUserAssignment.CLUSTER,
+          ),
+      );
+
+      if (isExecutive) {
+        leftBy = `by ${user.firstName} ${user.lastName}`;
+      } else {
+        const executive = await this.userRepository.getExecutive(
+          clusterId,
+          data.transaction,
+        );
+        leftBy = `by ${user.firstName} ${user.lastName} for ${executive.firstName} ${executive.lastName}`;
+      }
+    } else {
+      leftBy = `by ${user.firstName} ${user.lastName}`;
+    }
+
+    const params = { leftBy, ...data };
+    await this.reviewFeedbackService.addFeedback(params);
   }
 
   // private async getTopManagersByDocument(document: OperationPlan) {
