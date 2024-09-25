@@ -65,12 +65,13 @@ import { UnitService } from '@modules/unit/unit.service';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { Unit } from '@common/database/models/unit.model';
 import { Sequelize } from 'sequelize-typescript';
-import { PaginationDto } from '@common/validation/common.dto';
 import { InjectModel } from '@nestjs/sequelize';
 import { Measure } from '@common/database/models/measure.model';
 import { TargetType } from '@common/database/models/target-type.model';
 import { OperationPlanToMeasureService } from '@modules/operation-plan-to-measure/operation-plan-to-measure.service';
 import { IUserRoleAssignment } from '@common/interfaces/role-assingment.interface';
+import { Op } from 'sequelize';
+import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
 
 @Injectable()
 export class OperationPlanService {
@@ -1516,14 +1517,20 @@ export class OperationPlanService {
     return this.assessmentLevelService.findAllByTypeOP(EAssessmentLevelType.OP);
   }
 
-  async getMeasuresList(paginationDto: PaginationDto) {
-    const { page, limit } = paginationDto;
+  async getMeasuresList(paginationDto: GetAvailableMeasureDto) {
+    const { page, limit, search } = paginationDto;
     const offset = (page - 1) * limit;
+    const where = {};
+
+    if (search) {
+      where['measureName'] = { [Op.iLike]: `%${search}%` };
+    }
 
     return this.measureModel.findAndCountAll({
       order: [['measureName', 'ASC']],
       limit,
       offset,
+      where,
       include: [
         {
           model: TargetType,
