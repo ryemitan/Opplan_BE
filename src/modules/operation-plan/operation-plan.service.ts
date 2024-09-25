@@ -1082,7 +1082,7 @@ export class OperationPlanService {
         section6: {
           title: sectionManPowerResourcesTitle,
           table: sectionManPowerResourcesTable,
-          entities: [],
+          entities: null,
           content: [
             {
               type: ESectionContentType.SUBSECTION,
