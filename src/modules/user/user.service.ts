@@ -245,6 +245,7 @@ export class UserService {
     return {
       count: users.count,
       rows: sortedUsers.map((user) => ({
+        id: user.id,
         firstName: user.firstName,
         lastName: user.lastName,
         jobTitle: user.jobTitle,
