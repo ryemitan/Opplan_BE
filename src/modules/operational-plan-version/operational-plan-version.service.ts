@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { OperationalPlanVersionRepository } from '@modules/operational-plan-version/operational-plan-version.repository';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { User } from '@common/database/models/user.model';
+import { PaginationDto } from '@common/validation/common.dto';
 
 @Injectable()
 export class OperationalPlanVersionService {
@@ -51,5 +52,12 @@ export class OperationalPlanVersionService {
       documentId,
       versionCreatedBy: `${user.firstName} ${user.lastName}`,
     });
+  }
+
+  async getPreviousVersionsList(documentId: string, data: PaginationDto) {
+    return this.operationalPlanVersionRepository.findAllAndCount(
+      documentId,
+      data,
+    );
   }
 }

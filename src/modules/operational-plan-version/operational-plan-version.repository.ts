@@ -21,4 +21,22 @@ export class OperationalPlanVersionRepository extends MongoAbstractRepository<Op
       .sort({ createdAt: -1 })
       .exec();
   }
+
+  async findAllAndCount(
+    documentId: string,
+    options: { page?: number; limit?: number } = {},
+  ) {
+    const { page, limit } = options;
+    const [rows, count] = await Promise.all([
+      this.operationalPlanVersionModel
+        .find({ documentId })
+        .skip((page - 1) * limit)
+        .limit(limit ? limit : null)
+        .lean()
+        .exec(),
+      this.operationalPlanVersionModel.countDocuments({ documentId }).exec(),
+    ]);
+
+    return { rows, count };
+  }
 }

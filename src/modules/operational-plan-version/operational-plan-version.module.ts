@@ -7,6 +7,7 @@ import {
   OperationalPlanVersionSchema,
 } from '@common/database/schemas/operation-plan-version.schema';
 import { OperationalPlanVersionRepository } from '@modules/operational-plan-version/operational-plan-version.repository';
+import { UserModule } from '@modules/user/user.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { OperationalPlanVersionRepository } from '@modules/operational-plan-vers
         schema: OperationalPlanVersionSchema,
       },
     ]),
+    UserModule,
   ],
   providers: [OperationalPlanVersionService, OperationalPlanVersionRepository],
   controllers: [OperationalPlanVersionController],
