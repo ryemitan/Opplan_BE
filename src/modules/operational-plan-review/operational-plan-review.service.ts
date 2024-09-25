@@ -34,6 +34,7 @@ import { IGetDocumentStatusInput } from '@modules/operational-plan-review/interf
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { IAddFeedbackParams } from '@modules/review-feedback/interfaces/add-feedback-params.interface';
 import { DivisionRepository } from '@modules/division/division.repository';
+import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -49,6 +50,7 @@ export class OperationalPlanReviewService {
     private readonly divisionRepository: DivisionRepository,
     @Inject(forwardRef(() => OperationPlanService))
     private readonly operationPlanService: OperationPlanService,
+    private readonly operationalPlanVersionService: OperationalPlanVersionService,
   ) {}
 
   async createOpReviewRequest(documentId: string, user: User) {
@@ -168,6 +170,16 @@ export class OperationalPlanReviewService {
 
       const nextStage = await this.getNextReviewStage(review);
       const documentStatus = await this.getNextDocumentStatus(nextStage);
+
+      if (
+        nextStage.stage ===
+        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        await this.operationalPlanVersionService.createNewVersion(
+          document,
+          user,
+        );
+      }
 
       if (
         !nextStage.isFinalReview &&
