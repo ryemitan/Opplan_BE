@@ -1102,6 +1102,7 @@ export class OperationPlanService {
           title: 'Budget',
           content: [],
           budget: '',
+          entities: null,
           objectives: null,
         },
         section8: {
