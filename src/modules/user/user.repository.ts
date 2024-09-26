@@ -181,7 +181,7 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       where: where ? where : {},
       distinct: true,
       limit: limit ? limit : null,
-      offset: limit ? limit : null,
+      offset: offset ? offset : null,
       transaction,
       order: order.length ? order : [['firstName', 'ASC']],
       include: [
