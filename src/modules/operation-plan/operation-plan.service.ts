@@ -65,12 +65,13 @@ import { UnitService } from '@modules/unit/unit.service';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { Unit } from '@common/database/models/unit.model';
 import { Sequelize } from 'sequelize-typescript';
-import { PaginationDto } from '@common/validation/common.dto';
 import { InjectModel } from '@nestjs/sequelize';
 import { Measure } from '@common/database/models/measure.model';
 import { TargetType } from '@common/database/models/target-type.model';
 import { OperationPlanToMeasureService } from '@modules/operation-plan-to-measure/operation-plan-to-measure.service';
 import { IUserRoleAssignment } from '@common/interfaces/role-assingment.interface';
+import { Op } from 'sequelize';
+import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
 
 @Injectable()
 export class OperationPlanService {
@@ -1081,7 +1082,7 @@ export class OperationPlanService {
         section6: {
           title: sectionManPowerResourcesTitle,
           table: sectionManPowerResourcesTable,
-          entities: [],
+          entities: null,
           content: [
             {
               type: ESectionContentType.SUBSECTION,
@@ -1101,6 +1102,56 @@ export class OperationPlanService {
           title: 'Budget',
           content: [],
           budget: '',
+          budgetData: {
+            revenue: {
+              interest: 0,
+              fees: 0,
+              other: 0,
+            },
+            expenditure: {
+              capital: {
+                vehicle: 0,
+                it: 0,
+                equipment: 0,
+                software: 0,
+              },
+              operating: {
+                salaries: 0,
+                pension: 0,
+                education: 0,
+                insurance: 0,
+                recruitment: 0,
+                housing: 0,
+                leave: 0,
+                staff: 0,
+                other: 0,
+              },
+              serviceFee: {
+                subscription: 0,
+                audit: 0,
+                itMaintenance: 0,
+                itSoftware: 0,
+                translation: 0,
+                legal: 0,
+                launching: 0,
+                consulting: 0,
+              },
+              general: {
+                office: 0,
+                books: 0,
+                printing: 0,
+                contingencies: 0,
+                other: 0,
+                transportation: 0,
+              },
+              travel: {
+                conferences: 0,
+                business: 0,
+                forums: 0,
+              },
+            },
+          },
+          entities: null,
           objectives: null,
         },
         section8: {
@@ -1516,14 +1567,20 @@ export class OperationPlanService {
     return this.assessmentLevelService.findAllByTypeOP(EAssessmentLevelType.OP);
   }
 
-  async getMeasuresList(paginationDto: PaginationDto) {
-    const { page, limit } = paginationDto;
+  async getMeasuresList(paginationDto: GetAvailableMeasureDto) {
+    const { page, limit, search } = paginationDto;
     const offset = (page - 1) * limit;
+    const where = {};
+
+    if (search) {
+      where['measureName'] = { [Op.iLike]: `%${search}%` };
+    }
 
     return this.measureModel.findAndCountAll({
       order: [['measureName', 'ASC']],
       limit,
       offset,
+      where,
       include: [
         {
           model: TargetType,
@@ -1619,6 +1676,13 @@ export class OperationPlanService {
           obj.objectives.forEach((objective) => {
             if (objective.item && objective.item.id) {
               ids.push(objective.item.id);
+            }
+            if (objective.children && Array.isArray(objective.children)) {
+              objective.children.forEach((child) => {
+                if (child && child.item && child.item.id) {
+                  ids.push(child.item.id);
+                }
+              });
             }
             recurse(objective.children);
           });

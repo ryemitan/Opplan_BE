@@ -1,7 +1,7 @@
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { HttpException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op, Transaction } from 'sequelize';
+import { Op, Transaction, literal } from 'sequelize';
 import { Measure } from '@common/database/models/measure.model';
 import { ManipulateMeasureDto } from '@modules/measure/dto/manipulate-measure.dto';
 import { Sequelize } from 'sequelize-typescript';
@@ -78,7 +78,20 @@ export class MeasureRepository extends PostgresAbstractRepository<Measure> {
     const offset = (page - 1) * limit;
 
     return this.measureModel.findAndCountAll({
-      order: [['measureId', 'ASC']],
+      order: [
+        [
+          literal(
+            `(regexp_matches("Measure"."measureId", '^([A-Z]+-[A-Z]+)'))[1]`,
+          ),
+          'ASC',
+        ],
+        [
+          literal(
+            `(regexp_matches("Measure"."measureId", '-(\\d+)$'))[1]::int`,
+          ),
+          'ASC',
+        ],
+      ],
       limit,
       offset,
       include: [

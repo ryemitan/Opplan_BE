@@ -27,7 +27,6 @@ import { UpdateObjectiveTier1Dto } from '@modules/objective/dto/update/create-ob
 import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.dto';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { ObjectivesToOperationPlansRepository } from '@modules/objective/repositories/objectives-to-operation-plans.repository';
-import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { Objective } from '@common/database/models/objective.model';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
 import { User } from '@common/database/models/user.model';
@@ -41,7 +40,6 @@ export class ObjectiveService {
     private readonly departmentRepository: DepartmentRepository,
     private readonly objectivesToOperationPlansRepository: ObjectivesToOperationPlansRepository,
     private readonly operationPlanComponentService: OperationPlanComponentService,
-    private logger: AppLogger,
   ) {}
 
   async findManyByIds(ids: number[]) {
@@ -67,10 +65,17 @@ export class ObjectiveService {
         transaction,
       );
     } else {
-      this.logger.error('Failed to assign objective', {
-        objectiveIds,
+      const objectives =
+        await this.objectiveRepository.findAllByIds(objectiveIds);
+      const objectivesToAdd = objectives.map((objective) => ({
         operationPlanId,
-      });
+        objectiveId: objective.id,
+      }));
+
+      await this.objectivesToOperationPlansRepository.bulkCreate(
+        objectivesToAdd,
+        transaction,
+      );
     }
   }
 
@@ -102,7 +107,6 @@ export class ObjectiveService {
       );
 
       if (
-        name !== objective.name ||
         objective.tierId !== tierId ||
         (objectiveDepartmentIds.length &&
           !objectiveDepartmentIds.every((objectiveId) =>

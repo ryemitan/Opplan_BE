@@ -121,6 +121,7 @@ export const defineAbility = (user: User) => {
     )
   ) {
     can(EPermissionAction.UPDATE_OP_PLAN, 'OP');
+    can(EPermissionAction.GET_MAN_POWER, 'User');
   }
 
   if (
