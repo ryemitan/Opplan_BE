@@ -216,4 +216,26 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       ],
     });
   }
+
+  async getExecutive(clusterId: number, transaction?: Transaction) {
+    return this.userModel.findOne({
+      include: [
+        {
+          model: UserRole,
+          required: true,
+          where: { role: ERole.EXECUTIVE },
+          include: [
+            {
+              model: RoleAssignment,
+              where: {
+                entityId: clusterId,
+                entityType: EUserAssignment.CLUSTER,
+              },
+              required: true,
+            },
+          ],
+        },
+      ],
+    });
+  }
 }

@@ -21,6 +21,9 @@ export class ReviewFeedback extends Model {
   @Column({ allowNull: false })
   userId: number;
 
+  @Column({ allowNull: false })
+  leftBy: string;
+
   @BelongsTo(() => OperationalPlanReview)
   review: OperationalPlanReview;
 

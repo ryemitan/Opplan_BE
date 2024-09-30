@@ -1,18 +1,14 @@
-import { Department } from '@common/database/models/department.model';
-import { Division } from '@common/database/models/division.model';
-import { ReviewFeedback } from '@common/database/models/review-feedback.model';
 import { User } from '@common/database/models/user.model';
-import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
 import {
   BelongsTo,
   Column,
   ForeignKey,
   HasMany,
-  HasOne,
   Model,
   Table,
 } from 'sequelize-typescript';
+import { EOperationalPlanReviewStage } from '@modules/operational-plan-review/enums/operational-plan-review-stage.enum';
 
 @Table({ tableName: 'operational_plan_review' })
 export class OperationalPlanReview extends Model {
@@ -23,21 +19,16 @@ export class OperationalPlanReview extends Model {
   @Column({ allowNull: false })
   requesterId: number;
 
+  @ForeignKey(() => User)
+  @Column({ allowNull: true })
+  reviewerId: number | null;
+
   @ForeignKey(() => OperationalPlanReview)
   @Column({ allowNull: true })
-  linkedReviewId: string;
-
-  @Column({ allowNull: false, defaultValue: false })
-  isFinalReview: boolean;
+  previousReviewId: number;
 
   @Column({ allowNull: false, defaultValue: false })
   isClosed: boolean;
-
-  @Column({ allowNull: false })
-  entityId: number;
-
-  @Column({ allowNull: false })
-  entityType: EOperationPlanEntityType;
 
   @Column({
     allowNull: false,
@@ -45,27 +36,18 @@ export class OperationalPlanReview extends Model {
   })
   status: EOperationalPlanReviewStatus;
 
+  @Column({ allowNull: false })
+  reviewStage: EOperationalPlanReviewStage;
+
   @BelongsTo(() => User, 'requesterId')
-  requester: User;
+  requester?: User;
 
-  @BelongsTo(() => OperationalPlanReview, 'linkedReviewId')
-  parentReview: OperationalPlanReview;
+  @BelongsTo(() => User, 'reviewerId')
+  reviewer?: User;
 
-  @HasMany(() => OperationalPlanReview, 'linkedReviewId')
-  childrenReviews: OperationalPlanReview[];
+  @BelongsTo(() => OperationalPlanReview, 'previousReviewId')
+  parentReview?: OperationalPlanReview;
 
-  @HasOne(() => ReviewFeedback)
-  feedback: ReviewFeedback;
-
-  @BelongsTo(() => Division, {
-    foreignKey: 'entityId',
-    constraints: false,
-  })
-  division: Division;
-
-  @BelongsTo(() => Department, {
-    foreignKey: 'entityId',
-    constraints: false,
-  })
-  department: Department;
+  @HasMany(() => OperationalPlanReview, 'previousReviewId')
+  childrenReviews?: OperationalPlanReview[];
 }

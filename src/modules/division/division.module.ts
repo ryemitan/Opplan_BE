@@ -21,6 +21,6 @@ import { AssessmentLevelModule } from '@modules/assessment-level/assessment.leve
   ],
   providers: [DivisionRepository, DivisionService],
   controllers: [DivisionController],
-  exports: [DivisionService],
+  exports: [DivisionService, DivisionRepository],
 })
 export class DivisionModule {}
