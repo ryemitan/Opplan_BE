@@ -103,15 +103,33 @@ export class MeasureService {
   ): Promise<void> {
     const measureFromDb = await this.findById(id, true);
     const { measureName, targetTypeId } = manipulateMeasureDto;
+    const measureToOPArr =
+      await this.operationPlanToMeasureService.getAllById(id);
+
+    if (measureToOPArr.length) {
+      const opIds = measureToOPArr.map((op) => op.operationPlanId);
+      const opNames =
+        await this.operationPlanService.findAllOPTitlesByIds(opIds);
+
+      if (measureName !== measureFromDb.measureName) {
+        throw new BadRequestException({
+          error_code:
+            MEASURE_ERROR_VOCABULARY.CAN_NOT_DELETE_MEASURE.error_code,
+          message: `${MEASURE_ERROR_VOCABULARY.CAN_NOT_DELETE_MEASURE.message} ${opNames.map((op) => op.title).join(', ')}`,
+        });
+      }
+
+      if (targetTypeId !== measureFromDb.targetTypeId) {
+        throw new BadRequestException({
+          error_code:
+            MEASURE_ERROR_VOCABULARY.CAN_NOT_DELETE_MEASURE.error_code,
+          message: `${MEASURE_ERROR_VOCABULARY.CAN_NOT_DELETE_MEASURE.message} ${opNames.map((op) => op.title).join(', ')}`,
+        });
+      }
+    }
 
     if (measureName !== measureFromDb.measureName) {
       await this.findByName(measureName, true);
-      const measureUsedInOP =
-        await this.operationPlanToMeasureService.getById(id);
-
-      if (measureUsedInOP) {
-        delete manipulateMeasureDto.measureName;
-      }
     }
 
     await this.targetTypeService.findById(targetTypeId);
