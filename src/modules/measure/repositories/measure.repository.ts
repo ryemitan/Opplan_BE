@@ -1,13 +1,12 @@
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { HttpException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op, Transaction } from 'sequelize';
+import { Op, Transaction, literal } from 'sequelize';
 import { Measure } from '@common/database/models/measure.model';
 import { ManipulateMeasureDto } from '@modules/measure/dto/manipulate-measure.dto';
 import { Sequelize } from 'sequelize-typescript';
 import { TargetType } from '@common/database/models/target-type.model';
 import { MeasureToOperationPlan } from '@common/database/models/measure-to-operation-plan.model';
-import { dottedObjectToNested } from '@common/helpers/dottedObjectToNested';
 
 @Injectable()
 export class MeasureRepository extends PostgresAbstractRepository<Measure> {
@@ -70,69 +69,6 @@ export class MeasureRepository extends PostgresAbstractRepository<Measure> {
     }
   }
 
-  async findAllAndSortByMeasureId(data: {
-    page?: number;
-    limit?: number;
-  }): Promise<{ rows: Measure[]; count: number }> {
-    const { page, limit } = data;
-    const offset = (page - 1) * limit;
-
-    const [countResult] = await this.sequelize.query(`SELECT 
-    count("Measure"."id") AS "count" 
-    FROM 
-    "measure" AS "Measure" 
-    LEFT OUTER JOIN "target_type" AS "targetType" ON "Measure"."targetTypeId" = "targetType"."id" 
-    LEFT OUTER JOIN "measure_to_operation_plan" AS "measureToOperationPlan" ON "Measure"."id" = "measureToOperationPlan"."measureId";`);
-    const [result] = await this.sequelize.query(`SELECT
-    "Measure".*,
-    "targetType"."id" AS "targetType.id",
-    "targetType"."title" AS "targetType.title",
-    "targetType"."dataType" AS "targetType.dataType",
-    "targetType"."createdAt" AS "targetType.createdAt",
-    "targetType"."updatedAt" AS "targetType.updatedAt",
-    "measureToOperationPlan"."id" AS "measureToOperationPlan.id",
-    "measureToOperationPlan"."measureId" AS "measureToOperationPlan.measureId",
-    "measureToOperationPlan"."operationPlanId" AS "measureToOperationPlan.operationPlanId",
-    "measureToOperationPlan"."createdAt" AS "measureToOperationPlan.createdAt",
-    "measureToOperationPlan"."updatedAt" AS "measureToOperationPlan.updatedAt"
-    FROM
-    (
-      SELECT
-        "Measure"."id",
-        "Measure"."targetTypeId",
-        "Measure"."measureId",
-        "Measure"."measureName",
-        "Measure"."description",
-        "Measure"."createdAt",
-        "Measure"."updatedAt"
-      FROM
-        "measure" AS "Measure"
-      LIMIT
-        ${limit} OFFSET ${offset}
-    ) AS "Measure"
-    LEFT OUTER JOIN "target_type" AS "targetType" ON "Measure"."targetTypeId" = "targetType"."id"
-    LEFT OUTER JOIN "measure_to_operation_plan" AS "measureToOperationPlan" ON "Measure"."id" = "measureToOperationPlan"."measureId"
-    ORDER BY
-    COALESCE(SUBSTRING("Measure"."measureId" FROM '^(\\d+)$')::INTEGER, 99999999999),
-    SUBSTRING("Measure"."measureId" FROM '[a-zA-z_-]+'),
-    COALESCE(SUBSTRING("Measure"."measureId" FROM '(\\d+)$')::INTEGER, 0),
-    "measureId";`);
-
-    const nested = dottedObjectToNested(result as object[]);
-    const rows = nested.map((obj) => {
-      if (obj['measureToOperationPlan'].id === null) {
-        obj['measureToOperationPlan'] = null;
-      }
-
-      return obj as Measure;
-    });
-
-    return {
-      rows,
-      count: countResult[0]['count'],
-    };
-  }
-
   async findAndCountAllMeasures(data: {
     page?: number;
     limit?: number;
@@ -142,7 +78,20 @@ export class MeasureRepository extends PostgresAbstractRepository<Measure> {
     const offset = (page - 1) * limit;
 
     return this.measureModel.findAndCountAll({
-      order: [['measureId', 'ASC']],
+      order: [
+        [
+          literal(
+            `(regexp_matches("Measure"."measureId", '^([A-Z]+-[A-Z]+)'))[1]`,
+          ),
+          'ASC',
+        ],
+        [
+          literal(
+            `(regexp_matches("Measure"."measureId", '-(\\d+)$'))[1]::int`,
+          ),
+          'ASC',
+        ],
+      ],
       limit,
       offset,
       include: [
