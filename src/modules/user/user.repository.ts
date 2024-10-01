@@ -3,7 +3,7 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { literal, Op, Transaction } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { UserRole } from '@common/database/models/user-role.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { Division } from '@common/database/models/division.model';
@@ -159,8 +159,17 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     if (search) {
       const searchObject = {
         [Op.or]: [
-          { [Op.like]: literal(`LOWER("firstName") LIKE '%${search}%'`) },
-          { [Op.like]: literal(`LOWER("lastName") LIKE '%${search}%'`) },
+          Sequelize.where(
+            Sequelize.fn(
+              'concat',
+              Sequelize.col('firstName'),
+              ' ',
+              Sequelize.col('lastName'),
+            ),
+            {
+              [Op.iLike]: `%${search}%`,
+            },
+          ),
         ],
       };
 
