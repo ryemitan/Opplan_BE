@@ -183,11 +183,25 @@ export const defineAbility = (user: User) => {
       (el) =>
         el.role === ERole.PLATFORM_ADMINISTRATOR ||
         el.role === ERole.MANAGING_DIRECTOR ||
-        el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT ||
+        el.role === ERole.EXECUTIVE,
     )
   ) {
     can(EPermissionAction.CAN_APPROVE_DOCUMENT_REVIEW, 'OperationalPlanReview');
     can(EPermissionAction.CAN_REJECT_DOCUMENT_REVIEW, 'OperationalPlanReview');
+  }
+  if (
+    user.roles.some(
+      (el) =>
+        el.role === ERole.MANAGING_DIRECTOR ||
+        el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT ||
+        el.role === ERole.DIVISION_ADMINISTRATOR ||
+        el.role === ERole.DEPARTMENT_ADMINISTRATOR ||
+        el.role === ERole.PERSONAL_ASSISTANT ||
+        el.role === ERole.PLATFORM_ADMINISTRATOR,
+    )
+  ) {
+    can(EPermissionAction.REQUEST_EXECUTIVE_REVIEW, 'OperationalPlanReview');
   }
   can(EPermissionAction.REQUEST_DOCUMENT_REVIEW, 'OperationalPlanReview');
   can(EPermissionAction.CAN_VIEW_FEEDBACKS, 'OperationalPlanReview');
