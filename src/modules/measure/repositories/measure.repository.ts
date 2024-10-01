@@ -94,6 +94,7 @@ export class MeasureRepository extends PostgresAbstractRepository<Measure> {
       ],
       limit,
       offset,
+      distinct: true,
       include: [
         {
           model: TargetType,
