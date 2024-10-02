@@ -1307,11 +1307,17 @@ export class OperationPlanService {
       ? await this.userService.getUserNameById(operationPlan.changedByUser)
       : null;
 
+    const [opWithVersion] =
+      await this.operationalPlanVersionService.addPreviousVersionsToOpPlans([
+        operationPlan,
+      ]);
+
     return {
       id: operationPlan._id,
       ...operationPlan,
       changedByUser,
       createdByUser,
+      previousVersions: opWithVersion.previousVersions,
       approvedByUser: operationalPlanReview
         ? operationalPlanReview.requester
         : null,
