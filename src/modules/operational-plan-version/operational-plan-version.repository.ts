@@ -49,9 +49,17 @@ export class OperationalPlanVersionRepository extends MongoAbstractRepository<Op
     const result = {};
 
     documentIds.forEach((documentId) => {
-      result[documentId] = versions.filter(
+      const filteredVersions = versions.filter(
         (version) => version.documentId === documentId,
       );
+      result[documentId] = filteredVersions.length
+        ? filteredVersions.map((version) => ({
+            _id: version._id,
+            title: version.title,
+            createdAt: version.createdAt,
+            triggeredBy: version.versionCreatedBy,
+          }))
+        : [];
     });
 
     return result;

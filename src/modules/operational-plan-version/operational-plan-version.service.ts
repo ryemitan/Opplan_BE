@@ -50,7 +50,11 @@ export class OperationalPlanVersionService {
       onEdit,
       version,
       documentId,
-      versionCreatedBy: `${user.firstName} ${user.lastName}`,
+      versionCreatedBy: {
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      },
     });
   }
 
