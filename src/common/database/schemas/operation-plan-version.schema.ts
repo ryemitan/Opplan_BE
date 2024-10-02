@@ -6,6 +6,10 @@ import {
   Section,
   SectionSchema,
 } from '@common/database/schemas/section.schema';
+import {
+  VersionCreatedBy,
+  VersionCreatedBySchema,
+} from '@common/database/schemas/version-created-by.schema';
 
 @Schema({ collection: 'operationplanversion', timestamps: true })
 export class OperationalPlanVersion extends Document {
@@ -42,8 +46,8 @@ export class OperationalPlanVersion extends Document {
   @Prop({ required: true })
   version: string;
 
-  @Prop({ required: true })
-  versionCreatedBy: string;
+  @Prop({ required: true, type: VersionCreatedBySchema })
+  versionCreatedBy: VersionCreatedBy;
 
   createdAt?: Date;
   updatedAt?: Date;
