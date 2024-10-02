@@ -39,4 +39,21 @@ export class OperationalPlanVersionRepository extends MongoAbstractRepository<Op
 
     return { rows, count };
   }
+
+  async findVersionsByDocumentId(documentIds: string[]) {
+    const versions = await this.operationalPlanVersionModel
+      .find({ documentId: { $in: documentIds } })
+      .lean()
+      .exec();
+
+    const result = {};
+
+    documentIds.forEach((documentId) => {
+      result[documentId] = versions.filter(
+        (version) => version.documentId === documentId,
+      );
+    });
+
+    return result;
+  }
 }

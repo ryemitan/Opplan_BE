@@ -73,6 +73,7 @@ import { IUserRoleAssignment } from '@common/interfaces/role-assingment.interfac
 import { Op } from 'sequelize';
 import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
 import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
+import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
 
 @Injectable()
 export class OperationPlanService {
@@ -93,6 +94,7 @@ export class OperationPlanService {
     private readonly config: AppConfigService,
     private readonly sequelize: Sequelize,
     private readonly operationPlanToMeasureService: OperationPlanToMeasureService,
+    private readonly operationalPlanVersionService: OperationalPlanVersionService,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
   ) {}
 
@@ -1380,8 +1382,13 @@ export class OperationPlanService {
       return rows;
     }
 
+    const opPlansWithVersions =
+      await this.operationalPlanVersionService.addPreviousVersionsToOpPlans(
+        rows as unknown as OperationPlan[],
+      );
+
     const sortedOP = this.sortByPriority(
-      rows as unknown as OperationPlan[],
+      opPlansWithVersions as unknown as OperationPlan[],
       this.userService.getUserAssignmentsForOp(user),
       operationalPlanListDto,
     );

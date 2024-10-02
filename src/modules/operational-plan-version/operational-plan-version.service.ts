@@ -60,4 +60,19 @@ export class OperationalPlanVersionService {
       data,
     );
   }
+
+  async addPreviousVersionsToOpPlans(operationalPlans: OperationPlan[]) {
+    const opIds = operationalPlans.map((operationalPlan) =>
+      operationalPlan._id.toString(),
+    );
+    const versions =
+      await this.operationalPlanVersionRepository.findVersionsByDocumentId(
+        opIds,
+      );
+
+    return operationalPlans.map((operationalPlanVersion) => ({
+      ...operationalPlanVersion,
+      previousVersions: versions[operationalPlanVersion._id.toString()],
+    }));
+  }
 }
