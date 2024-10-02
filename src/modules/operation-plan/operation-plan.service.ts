@@ -72,6 +72,7 @@ import { OperationPlanToMeasureService } from '@modules/operation-plan-to-measur
 import { IUserRoleAssignment } from '@common/interfaces/role-assingment.interface';
 import { Op } from 'sequelize';
 import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
+import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
 
 @Injectable()
 export class OperationPlanService {
@@ -80,6 +81,7 @@ export class OperationPlanService {
     private operationalPlanReviewService: OperationalPlanReviewService,
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly operationPlanImageRepository: OperationPlanImageRepository,
+    private readonly dashboardDataRepository: DashboardDataRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
     private readonly userService: UserService,
@@ -1243,6 +1245,7 @@ export class OperationPlanService {
     } as unknown as OperationPlan);
 
     await this.changeHasOpFlag(entityType, entityId, true);
+    await this.updateDashBoardData();
 
     return {
       ...result,
@@ -1840,6 +1843,7 @@ export class OperationPlanService {
         );
       }
 
+      await this.updateDashBoardData();
       await transaction.commit();
       return {
         id: updatedOP._id,
@@ -2339,5 +2343,11 @@ export class OperationPlanService {
   async getOPTitlesArr(opIds: string[]) {
     const opPlans = await this.operationPlanRepository.getOPTitles(opIds);
     return opPlans.map((op) => op.title);
+  }
+
+  private async updateDashBoardData() {
+    const data = await this.operationPlanRepository.collectDashboardData();
+    await this.dashboardDataRepository.clearCollection();
+    await this.dashboardDataRepository.bulkCreate(data);
   }
 }
