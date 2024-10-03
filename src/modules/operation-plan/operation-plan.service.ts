@@ -5,9 +5,7 @@ import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-pl
 import {
   BadRequestException,
   ForbiddenException,
-  forwardRef,
   HttpException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -29,7 +27,6 @@ import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
-import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
 import { UserService } from '@modules/user/user.service';
 import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
 import { FileService } from '@modules/file/file.service';
@@ -78,8 +75,6 @@ import { OperationalPlanVersionService } from '@modules/operational-plan-version
 @Injectable()
 export class OperationPlanService {
   constructor(
-    @Inject(forwardRef(() => OperationalPlanReviewService))
-    private operationalPlanReviewService: OperationalPlanReviewService,
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly operationPlanImageRepository: OperationPlanImageRepository,
     private readonly dashboardDataRepository: DashboardDataRepository,
@@ -1346,11 +1341,6 @@ export class OperationPlanService {
       operationPlan.createdByUser,
     );
 
-    const operationalPlanReview =
-      await this.operationalPlanReviewService.getByOpPlanId(
-        operationPlan._id.toString(),
-      );
-
     const changedByUser = operationPlan.changedByUser
       ? await this.userService.getUserNameById(operationPlan.changedByUser)
       : null;
@@ -1366,9 +1356,6 @@ export class OperationPlanService {
       changedByUser,
       createdByUser,
       previousVersions: opWithVersion.previousVersions,
-      approvedByUser: operationalPlanReview
-        ? operationalPlanReview.requester
-        : null,
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
     };
   }
@@ -1458,11 +1445,6 @@ export class OperationPlanService {
         opPlan.createdByUser,
       );
 
-      const operationalPlanReview =
-        await this.operationalPlanReviewService.getByOpPlanId(
-          opPlan._id.toString(),
-        );
-
       const changedByUser = opPlan.changedByUser
         ? await this.userService.getUserNameById(opPlan.changedByUser)
         : null;
@@ -1472,9 +1454,6 @@ export class OperationPlanService {
         id: opPlan._id,
         changedByUser,
         createdByUser,
-        approvedByUser: operationalPlanReview
-          ? operationalPlanReview.requester
-          : null,
         [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
       });
     }
