@@ -1,4 +1,4 @@
-import { forwardRef, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import { OperationPlanController } from '@modules/operation-plan/operation-plan.controller';
@@ -10,7 +10,6 @@ import { DepartmentModule } from '@modules/department/department.module';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { DivisionModule } from '@modules/division/division.module';
 import { UserModule } from '@modules/user/user.module';
-import { OperationalPlanReviewModule } from '@modules/operational-plan-review/operational-plan-review.module';
 import { FileModule } from '@modules/file/file.module';
 import {
   OperationPlanImage,
@@ -43,7 +42,6 @@ import { OperationalPlanVersionModule } from '@modules/operational-plan-version/
     DivisionModule,
     UserModule,
     FileModule,
-    forwardRef(() => OperationalPlanReviewModule),
     ObjectiveModule,
     AssessmentLevelModule,
     ActivityModule,

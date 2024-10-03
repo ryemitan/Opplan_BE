@@ -167,6 +167,7 @@ export class OperationalPlanReviewService {
         },
         { transaction },
       );
+      await this.setApprovedBy(review, document);
 
       const nextStage = await this.getNextReviewStage(review);
       const documentStatus = await this.getNextDocumentStatus(nextStage);
@@ -267,6 +268,7 @@ export class OperationalPlanReviewService {
               where: { id: linkedReview.previousReviewId },
               transaction,
             });
+          await this.setApprovedBy(reviewBeforeLinkedReview, document);
 
           await reviewBeforeLinkedReview.update(
             { status: EOperationalPlanReviewStatus.PENDING },
@@ -277,7 +279,12 @@ export class OperationalPlanReviewService {
             { status: EOperationalPlanReviewStatus.PENDING },
             { transaction },
           );
+          await this.setApprovedBy(linkedReview, document);
         }
+      } else {
+        await this.operationPlanRepository.update(document._id, {
+          approvedByUser: null,
+        } as unknown as OperationPlan);
       }
 
       const documentStatus = await this.getPreviousDocumentStatus(document);
@@ -628,10 +635,6 @@ export class OperationalPlanReviewService {
     // });
   }
 
-  async getByOpPlanId(documentId: string) {
-    return this.operationalPlanReviewRepository.findByDocumentId(documentId);
-  }
-
   async getOrgStructure(document: OperationPlan) {
     let departmentId: number;
     let divisionId: number;
@@ -704,6 +707,53 @@ export class OperationalPlanReviewService {
 
     const params = { leftBy, ...data };
     await this.reviewFeedbackService.addFeedback(params);
+  }
+
+  async setApprovedBy(review: OperationalPlanReview, document: OperationPlan) {
+    const user = await this.userRepository.findOne(review.reviewerId);
+    if (review.reviewStage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW) {
+      const { clusterId } = await this.getOrgStructure(document);
+      const isExecutive = user.roles.some(
+        (userRole) =>
+          userRole.role === ERole.EXECUTIVE &&
+          userRole.roleAssignments.some(
+            (assignment) =>
+              assignment.roleId === userRole.id &&
+              assignment.entityId === clusterId &&
+              assignment.entityType === EUserAssignment.CLUSTER,
+          ),
+      );
+
+      if (!isExecutive) {
+        const executive = await this.userRepository.getExecutive(clusterId);
+        return this.operationPlanRepository.update(
+          document._id as string,
+          {
+            approvedByUser: {
+              id: user.id,
+              firstName: user.firstName,
+              lastName: user.lastName,
+              approvedFor: {
+                id: executive.id,
+                firstName: executive.firstName,
+                lastName: executive.lastName,
+              },
+            },
+          } as unknown as OperationPlan,
+        );
+      }
+    }
+
+    return this.operationPlanRepository.update(
+      document._id as string,
+      {
+        approvedByUser: {
+          id: user.id,
+          firstName: user.firstName,
+          lastName: user.lastName,
+        },
+      } as unknown as OperationPlan,
+    );
   }
 
   // private async getTopManagersByDocument(document: OperationPlan) {

@@ -10,6 +10,10 @@ import {
   VersionCreatedBy,
   VersionCreatedBySchema,
 } from '@common/database/schemas/version-created-by.schema';
+import {
+  ApprovedByUser,
+  ApprovedByUserSchema,
+} from '@common/database/schemas/approved-by-user.schema';
 
 @Schema({ collection: 'operationplanversion', timestamps: true })
 export class OperationalPlanVersion extends Document {
@@ -27,6 +31,12 @@ export class OperationalPlanVersion extends Document {
 
   @Prop({ required: true })
   status: EOperationPlanStatus;
+
+  @Prop({
+    required: false,
+    type: ApprovedByUserSchema,
+  })
+  approvedByUser: ApprovedByUser;
 
   @Prop({ type: Map, of: SectionSchema, required: true })
   sections: Map<string, Section>;
