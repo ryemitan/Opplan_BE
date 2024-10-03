@@ -330,6 +330,22 @@ export class OperationPlanService {
         }
 
         break;
+      case EPermissionAction.REQUEST_EXECUTIVE_REVIEW:
+        const {
+          canSendToReviewDiv: canRequestExecutiveDiv,
+          canSendToReviewDep: canRequestExecutiveDep,
+        } = await this.standardUserSendOPToReviewLogic(role);
+
+        if (canRequestExecutiveDiv.length) {
+          divisionIds.push(...canRequestExecutiveDiv);
+        }
+
+        if (canRequestExecutiveDep.length) {
+          departmentIds.push(...canRequestExecutiveDep);
+        }
+
+        break;
+
       case EPermissionAction.CREATE_OP_PLAN:
         const { canManipulateDiv, canManipulateDep } =
           await this.standardUserCreateOPLogic(role);
@@ -525,6 +541,20 @@ export class OperationPlanService {
         }
 
         break;
+
+      case EPermissionAction.REQUEST_EXECUTIVE_REVIEW:
+        const { canSendToReviewDiv, canSendToReviewDep } =
+          await this.standardUserSendOPToReviewLogic(role);
+
+        if (canSendToReviewDiv.length) {
+          divisionIds.push(...canSendToReviewDiv);
+        }
+
+        if (canSendToReviewDep.length) {
+          departmentIds.push(...canSendToReviewDep);
+        }
+
+        break;
       case EPermissionAction.VIEW_OP_PLAN:
         for (const assignment of role.roleAssignments) {
           switch (assignment.entityType) {
@@ -634,6 +664,24 @@ export class OperationPlanService {
 
         if (canManipulateDep.length) {
           departmentIds.push(...canManipulateDep);
+        }
+
+        break;
+      case EPermissionAction.REQUEST_EXECUTIVE_REVIEW:
+        if (role.role !== ERole.PLATFORM_ADMINISTRATOR) {
+          break;
+        }
+        const {
+          divisionIds: allDivisionsIds,
+          departmentIds: allDepartmentsIds,
+        } = await this.getOPEntityIds();
+
+        if (allDivisionsIds.length) {
+          divisionIds.push(...allDivisionsIds);
+        }
+
+        if (allDepartmentsIds.length) {
+          departmentIds.push(...allDepartmentsIds);
         }
 
         break;
@@ -1879,12 +1927,14 @@ export class OperationPlanService {
         [EPermissionAction.UPDATE_OP_PLAN]: [],
         [EPermissionAction.VIEW_OP_PLAN]: [],
         [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+        [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
       },
       [EOperationPlanEntityType.DIVISION]: {
         [EPermissionAction.CREATE_OP_PLAN]: [],
         [EPermissionAction.UPDATE_OP_PLAN]: [],
         [EPermissionAction.VIEW_OP_PLAN]: [],
         [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+        [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
       },
     };
 
@@ -1925,12 +1975,14 @@ export class OperationPlanService {
         [EPermissionAction.UPDATE_OP_PLAN]: [],
         [EPermissionAction.VIEW_OP_PLAN]: [],
         [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+        [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
       },
       [EOperationPlanEntityType.DIVISION]: {
         [EPermissionAction.CREATE_OP_PLAN]: [],
         [EPermissionAction.UPDATE_OP_PLAN]: [],
         [EPermissionAction.VIEW_OP_PLAN]: [],
         [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+        [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
       },
     };
 
