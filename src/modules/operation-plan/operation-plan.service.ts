@@ -2006,7 +2006,10 @@ export class OperationPlanService {
       const page = await browser.newPage();
       await page.setRequestInterception(true);
       page.on('request', (request) => {
-        if (request.url().includes('/v1/operation-plan/')) {
+        if (
+          request.url().includes('/v1/operation-plan/') ||
+          request.url().includes('/v1/operational-plan-version/')
+        ) {
           const headers = request.headers();
           headers['Authorization'] = `Bearer ${tempToken}`;
           request.continue({ headers });
