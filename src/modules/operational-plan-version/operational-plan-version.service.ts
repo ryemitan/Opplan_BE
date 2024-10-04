@@ -1,13 +1,24 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { OperationalPlanVersionRepository } from '@modules/operational-plan-version/operational-plan-version.repository';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { User } from '@common/database/models/user.model';
 import { PaginationDto } from '@common/validation/common.dto';
+import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 
 @Injectable()
 export class OperationalPlanVersionService {
   constructor(
     private readonly operationalPlanVersionRepository: OperationalPlanVersionRepository,
+    @Inject(forwardRef(() => OperationPlanService))
+    private readonly operationPlanService: OperationPlanService,
   ) {}
 
   async createNewVersion(document: OperationPlan, user: User) {
@@ -63,6 +74,35 @@ export class OperationalPlanVersionService {
       documentId,
       data,
     );
+  }
+
+  async getPreviousVersionById(id: string, user: User) {
+    const result = await this.operationalPlanVersionRepository.findOne(id);
+    const { departmentIds, divisionIds } =
+      await this.operationPlanService.getUserOPPermissions(
+        user,
+        EPermissionAction.VIEW_OP_PLAN,
+      );
+
+    if (
+      result.entityType === EOperationPlanEntityType.DIVISION &&
+      !divisionIds.includes(result.entityId)
+    ) {
+      throw new ForbiddenException(
+        OPERATION_PLAN_ERROR_VOCABULARY.CAN_NOT_ACCESS_PREVIOUS_VERSION,
+      );
+    }
+
+    if (
+      result.entityType === EOperationPlanEntityType.DEPARTMENT &&
+      !departmentIds.includes(result.entityId)
+    ) {
+      throw new ForbiddenException(
+        OPERATION_PLAN_ERROR_VOCABULARY.CAN_NOT_ACCESS_PREVIOUS_VERSION,
+      );
+    }
+
+    return result;
   }
 
   async addPreviousVersionsToOpPlans(operationalPlans: OperationPlan[]) {

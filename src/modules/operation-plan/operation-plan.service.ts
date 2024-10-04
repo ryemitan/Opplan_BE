@@ -1991,7 +1991,11 @@ export class OperationPlanService {
     );
   }
 
-  async generatePDF(documentId: string, filename: string) {
+  async generatePDF(
+    documentId: string,
+    filename: string,
+    isPreviousVersion: boolean,
+  ) {
     try {
       const tempToken = generateRandomString(25);
       TEMPORARY_TOKENS.set(tempToken, tempToken);
@@ -2013,7 +2017,7 @@ export class OperationPlanService {
 
       const clientUrl = this.config.clientUrl;
       await page.goto(
-        `${clientUrl}/operational-plans/${documentId}/pdf-generation-preview`,
+        `${clientUrl}/operational-plans/${documentId}/pdf-generation-preview?isPreviousVersion=${isPreviousVersion}`,
         {
           waitUntil: 'networkidle2',
         },

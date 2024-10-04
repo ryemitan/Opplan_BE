@@ -1,13 +1,18 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
-import { PaginationDto } from '@common/validation/common.dto';
+import { IdDtoMongo, PaginationDto } from '@common/validation/common.dto';
 import { GetVersionListParamDto } from '@modules/operational-plan-version/dto/get-version-list-param.dto';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
-import { getOpPlanListResponse } from '@common/response-samples/operational-plan-version.response';
+import {
+  getOpPlanListResponse,
+  getOpPlanVersionResponse,
+} from '@common/response-samples/operational-plan-version.response';
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
 
 @ApiTags('OperationalPlanVersion')
 @Controller('operational-plan-version')
@@ -16,7 +21,7 @@ export class OperationalPlanVersionController {
     protected readonly operationalPlanVersionService: OperationalPlanVersionService,
   ) {}
 
-  @Get(':documentId')
+  @Get('list/:documentId')
   @CheckPermission(EPermissionAction.VIEW_OP_PLAN, 'OP')
   @ApiResponse(getOpPlanListResponse)
   @ApiResponse(unauthorizedExceptionResponse)
@@ -28,6 +33,18 @@ export class OperationalPlanVersionController {
     return this.operationalPlanVersionService.getPreviousVersionsList(
       pathParams.documentId,
       params,
+    );
+  }
+
+  @Get(':id')
+  @CheckPermission(EPermissionAction.VIEW_OP_PLAN, 'OP')
+  @ApiResponse(getOpPlanVersionResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  async getById(@GetUser() user: User, @Param() idDto: IdDtoMongo) {
+    return this.operationalPlanVersionService.getPreviousVersionById(
+      idDto.id,
+      user,
     );
   }
 }
