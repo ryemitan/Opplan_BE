@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsBoolean, IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
 
 export class GeneratePdfDto {
   @ApiProperty({
@@ -24,5 +25,6 @@ export class GeneratePdfDto {
     required: true,
   })
   @IsBoolean()
+  @Transform(({ value }) => value === 'true')
   isPreviousVersion: boolean;
 }
