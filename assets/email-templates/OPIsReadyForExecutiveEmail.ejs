@@ -50,11 +50,22 @@
                     margin: 0;
                   "
                         >
-                            The <%= operational_plan_name %> has been approved by
-                            <%= approver %>
+                            The <%= operational_plan_name %> has been cleared by
+                            <%=approver_first_name%> <%=approver_last_name%>
                         </p>
-                        <p style="font-size: 16px; line-height: 24px; color: #333333; margin-top: 16px">
-                            Please click the button below to view <%= operational_plan_name %>.
+                        <p
+                                style="
+                    font-size: 16px;
+                    line-height: 24px;
+                    color: #333333;
+                    margin-top: 10px;
+                  "
+                        >
+                            The Operational Plan will now be sent to executives for final
+                            review.
+                        </p>
+                        <p style="font-size: 16px; line-height: 24px; color: #333333">
+                            Please click the button below to view the Operational Plan.
                         </p>
                     </td>
                 </tr>

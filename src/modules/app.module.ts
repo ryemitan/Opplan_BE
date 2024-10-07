@@ -112,6 +112,8 @@ import { OperationalPlanVersionModule } from '@modules/operational-plan-version/
               opPlanIsReadyForReview: 'OPIsReadyForReviewEmail.ejs',
               opPlanIsApproved: 'OPIsApprovedEmail.ejs',
               opPlanIsRejected: 'OPIsRejectedEmail.ejs',
+              opIsCleared: 'OPIsClearedEmail.ejs',
+              opIsReadyForExecutive: 'OPIsReadyForExecutiveEmail.ejs',
             },
           },
         } satisfies IEmailModuleOptions;
