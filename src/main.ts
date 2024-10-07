@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import '@common/helpers/setup-aliases';
 import { NestFactory } from '@nestjs/core';
+import * as bodyParser from 'body-parser';
 import { AppModule } from '@modules/app.module';
 import { ConfigService } from '@nestjs/config';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
@@ -15,6 +16,7 @@ import { duplicateErrors } from '@common/validation/validate-errors';
 import { SYSTEM_ERROR_VOCABULARY } from '@common/error-vocabularies/system.error.vocabulary';
 import { AllExceptionsFilter } from '@common/exception-filters/app.exception-filter';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
+import { MAX_JSON_PAYLOAD_SIZE_MB } from '@common/constanst/constants';
 
 const API_SERVER_KEY = './certs/api-server-key.pem';
 const API_SERVER_CERT = './certs/api-server-cert.pem';
@@ -90,6 +92,11 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
   }
 
   app.enableCors();
+
+  app.use(bodyParser.json({ limit: MAX_JSON_PAYLOAD_SIZE_MB }));
+  app.use(
+    bodyParser.urlencoded({ limit: MAX_JSON_PAYLOAD_SIZE_MB, extended: true }),
+  );
 
   await app.listen(port);
 

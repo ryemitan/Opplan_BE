@@ -48,7 +48,7 @@ export class OperationalPlanReviewController {
   async createRequest(@Param() data: OpReviewDto, @GetUser() user: User) {
     return this.operationalPlanReviewService.createOpReviewRequest(
       data.documentId,
-      user.id,
+      user,
     );
   }
 

@@ -154,52 +154,7 @@ export class ObjectiveController {
     @Param('id') id: string,
     @Body() updateObjectiveDto: UpdateObjectiveDto,
   ) {
-    const { roles } = user;
-    const { tierId, name, divisionIds, departmentIds } = updateObjectiveDto;
-
-    if (tierId === EAssessmentLevelIdObjective.TIER_1) {
-      return this.objectiveService.updateTier1(
-        +id,
-        new CreateObjectiveTier1Dto(name),
-        roles,
-      );
-    }
-
-    if (tierId === EAssessmentLevelIdObjective.TIER_175) {
-      if (!divisionIds) {
-        throw new BadRequestException(
-          OBJECTIVE_ERROR_VOCABULARY.DIVISION_IDS_SHOULD_BE_SET_FOR_TIER_1_75.message,
-        );
-      }
-
-      if (divisionIds) {
-        return this.objectiveService.updateTier175(
-          +id,
-          new CreateObjectiveTier175Dto(name, divisionIds),
-          roles,
-        );
-      }
-    }
-
-    if (tierId === EAssessmentLevelIdObjective.TIER_2) {
-      if (!departmentIds) {
-        throw new BadRequestException(
-          OBJECTIVE_ERROR_VOCABULARY.DEPARTMENT_IDS_SHOULD_BE_SET_FOR_TIER_2.message,
-        );
-      }
-
-      if (departmentIds) {
-        return this.objectiveService.updateTier2(
-          +id,
-          new CreateObjectiveTier2Dto(name, departmentIds),
-          roles,
-        );
-      }
-    }
-
-    throw new BadRequestException(
-      OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
-    );
+    return this.objectiveService.updateObjective(+id, user, updateObjectiveDto);
   }
 
   @Delete(':id')

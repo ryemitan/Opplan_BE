@@ -17,6 +17,9 @@ import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { IDepartmentByShortName } from '@common/interfaces/department.interface';
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
 import { UserRoleService } from '@modules/user-role/user-role.service';
+import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
+import { User } from '@common/database/models/user.model';
+import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 
 @Injectable()
 export class DepartmentService {
@@ -28,6 +31,7 @@ export class DepartmentService {
     private readonly departmentRepository: DepartmentRepository,
     private readonly managementUnitService: ManagementUnitService,
     private readonly userRoleService: UserRoleService,
+    private readonly assessmentLevelService: AssessmentLevelService,
   ) {}
 
   async create(createClusterReq: IManipulateDepartmentRequest): Promise<void> {
@@ -100,9 +104,104 @@ export class DepartmentService {
     }
   }
 
+  async getDepartmentViewPermissionsByTierId(tierId: number, user: User) {
+    const departmentIds: number[] = [];
+    let canGetAllDepartments: boolean = false;
+
+    if (tierId) {
+      const assessmentLevel = await this.assessmentLevelService.findOneById(
+        tierId,
+        true,
+      );
+
+      for (const role of user.roles) {
+        if (
+          [ERole.EXECUTIVE, ERole.PLATFORM_ADMINISTRATOR].includes(role.role) &&
+          assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2
+        ) {
+          canGetAllDepartments = true;
+          break;
+        }
+
+        if (
+          [
+            ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+            ERole.DEPARTMENT_ADMINISTRATOR,
+          ].includes(role.role)
+        ) {
+          if (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2) {
+            role.roleAssignments.forEach((assignment) => {
+              switch (assignment.entityType) {
+                case EUserAssignment.DEPARTMENT:
+                  departmentIds.push(assignment.entityId);
+                  break;
+                default:
+                  break;
+              }
+            });
+          }
+        }
+
+        if (
+          [ERole.MANAGING_DIRECTOR, ERole.DIVISION_ADMINISTRATOR].includes(
+            role.role,
+          )
+        ) {
+          for (const assignment of role.roleAssignments) {
+            switch (assignment.entityType) {
+              case EUserAssignment.DIVISION:
+                if (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2) {
+                  const childDepartmentIds =
+                    await this.divisionService.findAllDepartmentIdsForDivisions(
+                      [assignment.entityId],
+                    );
+
+                  if (childDepartmentIds.length) {
+                    departmentIds.push(...childDepartmentIds);
+                  }
+                }
+                break;
+              default:
+                break;
+            }
+          }
+        }
+      }
+    }
+
+    return {
+      departmentIds,
+      canGetAllDepartments,
+    };
+  }
+
   async findAll(
     paginationDto: GetAllDepartmentsDto,
+    user: User,
   ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
+    const { tierId } = paginationDto;
+
+    if (tierId) {
+      const { departmentIds, canGetAllDepartments } =
+        await this.getDepartmentViewPermissionsByTierId(tierId, user);
+
+      if (!departmentIds.length && !canGetAllDepartments) {
+        return {
+          rows: [],
+          count: 0,
+        };
+      }
+
+      const result = await this.departmentRepository.findAndCountAllDepartments(
+        { ...paginationDto, idsArr: departmentIds, canGetAllDepartments },
+      );
+
+      return {
+        rows: departmentMapper(result.rows),
+        count: result.count,
+      };
+    }
+
     const result =
       await this.departmentRepository.findAndCountAllDepartments(paginationDto);
 

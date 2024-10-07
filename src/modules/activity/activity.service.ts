@@ -19,10 +19,19 @@ import { GetActivitiesFilterDto } from '@modules/activity/dto/get-activities-fil
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.error.vocabulary';
 import { UpdateActivityDto } from '@modules/activity/dto/update-activity.dto';
+import { ActivityToOperationPlansRepository } from '@modules/activity/repositories/activity-to-operation-plans-repository';
+import { Transaction } from 'sequelize/types';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
 
 @Injectable()
 export class ActivityService {
-  constructor(private activityRepository: ActivityRepository) {}
+  constructor(
+    private activityRepository: ActivityRepository,
+    private activityToOperationPlansRepository: ActivityToOperationPlansRepository,
+    private logger: AppLogger,
+    private operationPlanComponentService: OperationPlanComponentService,
+  ) {}
 
   async create(dto: CreateActivityDto) {
     const { name, type, parentId, responsibleList } = dto;
@@ -94,12 +103,32 @@ export class ActivityService {
       );
     }
 
-    return ActivityEntity.fromFullDbActivity(activityFromDb);
+    const activity = ActivityEntity.fromFullDbActivity(activityFromDb);
+    const opTitles: string[] = [];
+
+    if (activityFromDb.activitiesToOperationPlans.length) {
+      opTitles.push(
+        ...(await this.operationPlanComponentService.getOPTitlesByIds(
+          activityFromDb.activitiesToOperationPlans.map(
+            (activityToOP) => activityToOP.operationPlanId,
+          ),
+        )),
+      );
+    }
+
+    return {
+      ...activity,
+      opTitles,
+    };
+  }
+
+  async findManyByIds(ids: number[]) {
+    return this.activityRepository.findAllByIds(ids);
   }
 
   async update(id: number, dto: UpdateActivityDto): Promise<void> {
     // Check if exist
-    await this.findOne(id);
+    const activity = await this.findOne(id);
     const { name, type, parentId, responsibleList } = dto;
 
     const foundActivity =
@@ -125,11 +154,86 @@ export class ActivityService {
       departmentIds,
       divisionIds,
     });
+
+    if (name && activity.name !== name) {
+      const activityInOP =
+        await this.activityToOperationPlansRepository.findAllCombinationsByActivityId(
+          id,
+        );
+
+      if (activityInOP.length) {
+        const updatedActivity = await this.activityRepository.findOneById(id);
+        await this.operationPlanComponentService.updateOPActivity(
+          activityInOP,
+          updatedActivity,
+        );
+      }
+    }
+  }
+
+  async assignActivityToOP(
+    activityIds: number[],
+    operationPlanId: string,
+    transaction?: Transaction,
+  ) {
+    const data = activityIds.map((id) => {
+      return {
+        activityId: id,
+        operationPlanId,
+      };
+    });
+
+    const activitiesInDb = await this.findManyByIds(activityIds);
+
+    if (activityIds.length === activitiesInDb.length) {
+      await this.activityToOperationPlansRepository.bulkCreate(
+        data,
+        transaction,
+      );
+    } else {
+      this.logger.error('Failed to assign activity', {
+        activityIds,
+        operationPlanId,
+      });
+    }
+  }
+
+  async unAssignActivitiesFromOP(
+    operationPlanId: string,
+    activitiesIdArr?: number[],
+    transaction?: Transaction,
+  ) {
+    await this.activityToOperationPlansRepository.unassignActivityFromOP(
+      operationPlanId,
+      activitiesIdArr,
+      transaction,
+    );
+  }
+
+  async checkIsActivityAssignedToOP(
+    activityId: number,
+    transaction?: Transaction,
+  ) {
+    const assignedActivity =
+      await this.activityToOperationPlansRepository.findOneById(
+        activityId,
+        transaction,
+      );
+
+    return !!assignedActivity;
   }
 
   async delete(id: number): Promise<void> {
     // Check if exist
     await this.findOne(id);
+
+    const isAssigned = await this.checkIsActivityAssignedToOP(id);
+
+    if (isAssigned) {
+      throw new BadRequestException(
+        ACTIVITY_ERROR_VOCABULARY.ACTIVITY_CAN_BE_DELETED,
+      );
+    }
 
     return await this.activityRepository.delete(id);
   }

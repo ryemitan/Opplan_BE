@@ -32,6 +32,8 @@ import { commonValidationErrorResponse } from '@common/response-samples/common.r
 import { userNotFoundResponse } from '@common/response-samples/user.response';
 import { TDepartmentResponse } from '@common/types/department.types';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
 
 @ApiTags('Department')
 @Controller('department')
@@ -53,8 +55,9 @@ export class DepartmentController {
   @CheckPermission(EPermissionAction.VIEW_DEPARTMENT, 'Department')
   findAll(
     @Query() paginationDto: GetAllDepartmentsDto,
+    @GetUser() user: User,
   ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
-    return this.departmentService.findAll(paginationDto);
+    return this.departmentService.findAll(paginationDto, user);
   }
 
   @Get(':id')
