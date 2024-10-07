@@ -49,8 +49,13 @@ export class EmailService {
   }
 
   private async getEmailData(payload: TEmailPayload): Promise<IEmailData> {
-    const { opPlanIsReadyForReview, opPlanIsApproved, opPlanIsRejected } =
-      this.moduleOptions.emailTemplates.templateFilesNames;
+    const {
+      opPlanIsReadyForReview,
+      opPlanIsApproved,
+      opPlanIsRejected,
+      opIsCleared,
+      opIsReadyForExecutive,
+    } = this.moduleOptions.emailTemplates.templateFilesNames;
     const { type, data } = payload;
 
     if (type === EmailTemplateType.OP_IS_READY_FOR_REVIEW) {
@@ -65,8 +70,8 @@ export class EmailService {
         body,
       };
     }
-    if (type === EmailTemplateType.OP_IS_APPROVED) {
-      const templatePath = this.getTemplatePath(opPlanIsApproved);
+    if (type === EmailTemplateType.OP_IS_CLEARED) {
+      const templatePath = this.getTemplatePath(opIsCleared);
       const body = await ejs.renderFile(templatePath, {
         operational_plan_name: data.operationPlanName,
         operational_plan_url: data.operationalPlanUrl,
@@ -76,6 +81,31 @@ export class EmailService {
 
       return {
         subject: `${data.operationPlanName} Is Cleared`,
+        body,
+      };
+    }
+    if (type === EmailTemplateType.OP_IS_APPROVED) {
+      const templatePath = this.getTemplatePath(opPlanIsApproved);
+      const body = await ejs.renderFile(templatePath, {
+        operational_plan_name: data.operationPlanName,
+        operational_plan_url: data.operationalPlanUrl,
+        approved_by: data.approvedBy,
+      });
+
+      return {
+        subject: `${data.operationPlanName} Is Approved`,
+        body,
+      };
+    }
+    if (type === EmailTemplateType.OP_IS_READY_FOR_EXECUTIVE) {
+      const templatePath = this.getTemplatePath(opIsReadyForExecutive);
+      const body = await ejs.renderFile(templatePath, {
+        operational_plan_name: data.operationPlanName,
+        operational_plan_url: data.operationalPlanUrl,
+      });
+
+      return {
+        subject: `Request for Review of ${data.operationPlanName}`,
         body,
       };
     }
