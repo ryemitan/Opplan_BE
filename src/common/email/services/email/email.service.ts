@@ -114,8 +114,7 @@ export class EmailService {
       const body = await ejs.renderFile(templatePath, {
         operational_plan_name: data.operationPlanName,
         operational_plan_url: data.operationalPlanUrl,
-        approver_first_name: data.approverFirstName,
-        approver_last_name: data.approverLastName,
+        rejected_by: data.rejectedBy,
         feedback_content: data.feedbackContent,
       });
 

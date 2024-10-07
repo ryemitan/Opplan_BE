@@ -292,7 +292,7 @@ export class OperationalPlanReviewService {
         status: documentStatus,
       } as unknown as OperationPlan);
 
-      // await this.sendRejectNotification(review, document, feedback, user);
+      await this.sendRejectNotification(review, document, feedback, user);
 
       await transaction.commit();
     } catch (error) {
@@ -830,148 +830,167 @@ export class OperationalPlanReviewService {
     };
   }
 
-  // private async sendRejectNotification(
-  //   review: OperationalPlanReview,
-  //   document: OperationPlan,
-  //   reviewFeedback: string,
-  //   sessionUser: User,
-  // ) {
-  //   const { headsOfDepartment, managingDirectors } =
-  //     await this.getTopManagersByDocument(document);
-  //
-  //   if (review.isFinalReview) {
-  //     const emails = [];
-  //
-  //     headsOfDepartment.forEach((user) => emails.push(user.email));
-  //     managingDirectors.forEach((user) => emails.push(user.email));
-  //
-  //     const uniqueEmails = [...new Set(emails)];
-  //
-  //     return this.emailService.sendEmail(uniqueEmails, {
-  //       type: EmailTemplateType.OP_IS_REJECTED,
-  //       data: {
-  //         operationPlanName: document.title,
-  //         operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-  //         approverFirstName: sessionUser.firstName,
-  //         approverLastName: sessionUser.lastName,
-  //         feedbackContent: reviewFeedback,
-  //       },
-  //     });
-  //   }
-  //
-  //   if (review.entityType === EOperationPlanEntityType.DIVISION) {
-  //     if (review.linkedReviewId) {
-  //       const emails = headsOfDepartment.map((user) => user.email);
-  //
-  //       return this.emailService.sendEmail(emails, {
-  //         type: EmailTemplateType.OP_IS_REJECTED,
-  //         data: {
-  //           operationPlanName: document.title,
-  //           operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-  //           approverFirstName: sessionUser.firstName,
-  //           approverLastName: sessionUser.lastName,
-  //           feedbackContent: reviewFeedback,
-  //         },
-  //       });
-  //     }
-  //
-  //     const departmentsIds = (
-  //       await this.departmentRepository.findAll(
-  //         null,
-  //         {
-  //           divisionId: review.entityId,
-  //           hasAnOpPlan: false,
-  //         },
-  //         [],
-  //       )
-  //     ).map((department) => department.id);
-  //
-  //     const divisionUsers = await this.userRepository.findAll(null, {}, [
-  //       {
-  //         model: UserRole,
-  //         required: true,
-  //         include: [
-  //           {
-  //             model: RoleAssignment,
-  //             required: true,
-  //             where: {
-  //               entityId: review.entityId,
-  //               entityType: review.entityType,
-  //             },
-  //           },
-  //         ],
-  //       },
-  //     ]);
-  //     const departmentUsers = await this.userRepository.findAll(null, {}, [
-  //       {
-  //         model: UserRole,
-  //         required: true,
-  //         include: [
-  //           {
-  //             model: RoleAssignment,
-  //             required: true,
-  //             where: {
-  //               entityId: {
-  //                 [Op.in]: departmentsIds,
-  //               },
-  //               entityType: EUserAssignment.DEPARTMENT,
-  //             },
-  //           },
-  //         ],
-  //       },
-  //     ]);
-  //     const emails = [];
-  //     divisionUsers.forEach((user) => emails.push(user.email));
-  //     departmentUsers.forEach((user) => emails.push(user.email));
-  //     const uniqueEmails = emails.filter(
-  //       (email) => email !== sessionUser.email,
-  //     );
-  //
-  //     return this.emailService.sendEmail(uniqueEmails, {
-  //       type: EmailTemplateType.OP_IS_REJECTED,
-  //       data: {
-  //         operationPlanName: document.title,
-  //         operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-  //         approverFirstName: sessionUser.firstName,
-  //         approverLastName: sessionUser.lastName,
-  //         feedbackContent: reviewFeedback,
-  //       },
-  //     });
-  //   }
-  //
-  //   if (review.entityType === EOperationPlanEntityType.DEPARTMENT) {
-  //     const departmentUsers = await this.userRepository.findAll(null, {}, [
-  //       {
-  //         model: UserRole,
-  //         required: true,
-  //         include: [
-  //           {
-  //             model: RoleAssignment,
-  //             required: true,
-  //             where: {
-  //               entityId: review.entityId,
-  //               entityType: review.entityType,
-  //             },
-  //           },
-  //         ],
-  //       },
-  //     ]);
-  //     const emails = departmentUsers
-  //       .map((user) => user.email)
-  //       .filter((email) => email !== sessionUser.email);
-  //
-  //     return this.emailService.sendEmail(emails, {
-  //       type: EmailTemplateType.OP_IS_REJECTED,
-  //       data: {
-  //         operationPlanName: document.title,
-  //         operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-  //         approverFirstName: sessionUser.firstName,
-  //         approverLastName: sessionUser.lastName,
-  //         feedbackContent: reviewFeedback,
-  //       },
-  //     });
-  //   }
-  // }
+  private async sendRejectNotification(
+    review: OperationalPlanReview,
+    document: OperationPlan,
+    reviewFeedback: string,
+    sessionUser: User,
+  ) {
+    const organization = await this.getOrgStructure(document);
+    const { headsOfDepartment, managingDirectors } =
+      await this.getTopManagersByDocument(document);
+
+    switch (review.reviewStage) {
+      case EOperationalPlanReviewStage.DEPARTMENT_REVIEW:
+        const departmentUsers = await this.userRepository.findAll(null, {}, [
+          {
+            model: UserRole,
+            required: true,
+            include: [
+              {
+                model: RoleAssignment,
+                required: true,
+                where: {
+                  entityId: organization.departmentId,
+                  entityType: EOperationPlanEntityType.DEPARTMENT,
+                },
+              },
+            ],
+          },
+        ]);
+        const emails = departmentUsers
+          .map((user) => user.email)
+          .filter((email) => email !== sessionUser.email);
+
+        return this.emailService.sendEmail(emails, {
+          type: EmailTemplateType.OP_IS_REJECTED,
+          data: {
+            operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+            rejectedBy: `${sessionUser.firstName} ${sessionUser.lastName}`,
+            feedbackContent: reviewFeedback,
+          },
+        });
+      case EOperationalPlanReviewStage.DIVISION_REVIEW:
+        if (organization.departmentId) {
+          const emails = headsOfDepartment.map((user) => user.email);
+
+          return this.emailService.sendEmail(emails, {
+            type: EmailTemplateType.OP_IS_REJECTED,
+            data: {
+              operationPlanName: document.title,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+              rejectedBy: `${sessionUser.firstName} ${sessionUser.lastName}`,
+              feedbackContent: reviewFeedback,
+            },
+          });
+        }
+
+        const departmentsIds = (
+          await this.departmentRepository.findAll(
+            null,
+            {
+              divisionId: organization.divisionId,
+              hasAnOpPlan: false,
+            },
+            [],
+          )
+        ).map((department) => department.id);
+
+        const divisionUsers = await this.userRepository.findAll(null, {}, [
+          {
+            model: UserRole,
+            required: true,
+            include: [
+              {
+                model: RoleAssignment,
+                required: true,
+                where: {
+                  entityId: organization.divisionId,
+                  entityType: EOperationPlanEntityType.DIVISION,
+                },
+              },
+            ],
+          },
+        ]);
+
+        const depUsers = await this.userRepository.findAll(null, {}, [
+          {
+            model: UserRole,
+            required: true,
+            include: [
+              {
+                model: RoleAssignment,
+                required: true,
+                where: {
+                  entityId: {
+                    [Op.in]: departmentsIds,
+                  },
+                  entityType: EUserAssignment.DEPARTMENT,
+                },
+              },
+            ],
+          },
+        ]);
+        const divisionEmails = [];
+        divisionUsers.forEach((user) => divisionEmails.push(user.email));
+        depUsers.forEach((user) => divisionEmails.push(user.email));
+        const uniqueEmails = divisionEmails.filter(
+          (email) => email !== sessionUser.email,
+        );
+
+        return this.emailService.sendEmail(uniqueEmails, {
+          type: EmailTemplateType.OP_IS_REJECTED,
+          data: {
+            operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+            rejectedBy: `${sessionUser.firstName} ${sessionUser.lastName}`,
+            feedbackContent: reviewFeedback,
+          },
+        });
+      case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
+        const rejectEmails = [];
+
+        headsOfDepartment.forEach((user) => rejectEmails.push(user.email));
+        managingDirectors.forEach((user) => rejectEmails.push(user.email));
+
+        const uniqueRejectEmails = [...new Set(rejectEmails)];
+
+        return this.emailService.sendEmail(uniqueRejectEmails, {
+          type: EmailTemplateType.OP_IS_REJECTED,
+          data: {
+            operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+            rejectedBy: `${sessionUser.firstName} ${sessionUser.lastName}`,
+            feedbackContent: reviewFeedback,
+          },
+        });
+      case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
+        const rejectExecutiveEmails = [];
+
+        headsOfDepartment.forEach((user) =>
+          rejectExecutiveEmails.push(user.email),
+        );
+        managingDirectors.forEach((user) =>
+          rejectExecutiveEmails.push(user.email),
+        );
+
+        const uniqueExecutiveEmails = [...new Set(rejectExecutiveEmails)];
+        const rejectedBy = await this.setApprovedBy(review, document, false);
+
+        return this.emailService.sendEmail(uniqueExecutiveEmails, {
+          type: EmailTemplateType.OP_IS_REJECTED,
+          data: {
+            operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+            feedbackContent: reviewFeedback,
+            rejectedBy: rejectedBy.approvedFor
+              ? `by ${rejectedBy.firstName} ${rejectedBy.lastName} for ${rejectedBy.approvedFor.firstName} ${rejectedBy.approvedFor.lastName}`
+              : `by ${rejectedBy.firstName} ${rejectedBy.lastName}`,
+          },
+        });
+    }
+  }
 
   private async notifyHeadOfDepartment(
     departmentId: number,
@@ -1058,7 +1077,7 @@ export class OperationalPlanReviewService {
       managingDirectors.forEach((user) => emails.push(user.email));
 
       const uniqueEmails = [...new Set(emails)];
-      const approvedBy = await this.setApprovedBy(review, document);
+      const approvedBy = await this.setApprovedBy(review, document, false);
 
       await this.emailService.sendEmail(uniqueEmails, {
         type: EmailTemplateType.OP_IS_APPROVED,

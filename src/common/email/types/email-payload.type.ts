@@ -28,10 +28,9 @@ export interface IOpIsRejectedEmailPayload {
   type: EmailTemplateType.OP_IS_REJECTED;
   data: {
     operationPlanName: string;
-    approverFirstName: string;
-    approverLastName: string;
     feedbackContent: string;
     operationalPlanUrl: string;
+    rejectedBy: string;
   };
 }
 
