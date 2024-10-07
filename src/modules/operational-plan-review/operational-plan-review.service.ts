@@ -35,6 +35,7 @@ import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { IAddFeedbackParams } from '@modules/review-feedback/interfaces/add-feedback-params.interface';
 import { DivisionRepository } from '@modules/division/division.repository';
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
+import { log } from 'winston';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -167,7 +168,7 @@ export class OperationalPlanReviewService {
         },
         { transaction },
       );
-      await this.setApprovedBy(review, document);
+      await this.setApprovedBy(review, document, true, transaction);
 
       const nextStage = await this.getNextReviewStage(review);
       const documentStatus = await this.getNextDocumentStatus(nextStage);
@@ -236,6 +237,7 @@ export class OperationalPlanReviewService {
         {
           status: EOperationalPlanReviewStatus.REJECTED,
           isClosed: !review.previousReviewId,
+          reviewerId: user.id,
         },
         { transaction },
       );
@@ -268,7 +270,12 @@ export class OperationalPlanReviewService {
               where: { id: linkedReview.previousReviewId },
               transaction,
             });
-          await this.setApprovedBy(reviewBeforeLinkedReview, document);
+          await this.setApprovedBy(
+            reviewBeforeLinkedReview,
+            document,
+            true,
+            transaction,
+          );
 
           await reviewBeforeLinkedReview.update(
             { status: EOperationalPlanReviewStatus.PENDING },
@@ -279,7 +286,7 @@ export class OperationalPlanReviewService {
             { status: EOperationalPlanReviewStatus.PENDING },
             { transaction },
           );
-          await this.setApprovedBy(linkedReview, document);
+          await this.setApprovedBy(linkedReview, document, true, transaction);
         }
       } else {
         await this.operationPlanRepository.update(document._id, {
@@ -292,7 +299,13 @@ export class OperationalPlanReviewService {
         status: documentStatus,
       } as unknown as OperationPlan);
 
-      await this.sendRejectNotification(review, document, feedback, user);
+      await this.sendRejectNotification(
+        review,
+        document,
+        feedback,
+        user,
+        transaction,
+      );
 
       await transaction.commit();
     } catch (error) {
@@ -701,8 +714,19 @@ export class OperationalPlanReviewService {
     review: OperationalPlanReview,
     document: OperationPlan,
     set = true,
+    transaction: Transaction,
   ) {
-    const user = await this.userRepository.findOne(review.reviewerId);
+    const user = await this.userRepository.findOne(
+      review.reviewerId,
+      transaction,
+      [
+        {
+          model: UserRole,
+          required: true,
+          include: [{ model: RoleAssignment, required: true }],
+        },
+      ],
+    );
     if (review.reviewStage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW) {
       const { clusterId } = await this.getOrgStructure(document);
       const isExecutive = user.roles.some(
@@ -835,6 +859,7 @@ export class OperationalPlanReviewService {
     document: OperationPlan,
     reviewFeedback: string,
     sessionUser: User,
+    transaction: Transaction,
   ) {
     const organization = await this.getOrgStructure(document);
     const { headsOfDepartment, managingDirectors } =
@@ -976,7 +1001,12 @@ export class OperationalPlanReviewService {
         );
 
         const uniqueExecutiveEmails = [...new Set(rejectExecutiveEmails)];
-        const rejectedBy = await this.setApprovedBy(review, document, false);
+        const rejectedBy = await this.setApprovedBy(
+          review,
+          document,
+          false,
+          transaction,
+        );
 
         return this.emailService.sendEmail(uniqueExecutiveEmails, {
           type: EmailTemplateType.OP_IS_REJECTED,
@@ -985,8 +1015,8 @@ export class OperationalPlanReviewService {
             operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
             feedbackContent: reviewFeedback,
             rejectedBy: rejectedBy.approvedFor
-              ? `by ${rejectedBy.firstName} ${rejectedBy.lastName} for ${rejectedBy.approvedFor.firstName} ${rejectedBy.approvedFor.lastName}`
-              : `by ${rejectedBy.firstName} ${rejectedBy.lastName}`,
+              ? `${rejectedBy.firstName} ${rejectedBy.lastName} for ${rejectedBy.approvedFor.firstName} ${rejectedBy.approvedFor.lastName}`
+              : `${rejectedBy.firstName} ${rejectedBy.lastName}`,
           },
         });
     }
@@ -1077,7 +1107,12 @@ export class OperationalPlanReviewService {
       managingDirectors.forEach((user) => emails.push(user.email));
 
       const uniqueEmails = [...new Set(emails)];
-      const approvedBy = await this.setApprovedBy(review, document, false);
+      const approvedBy = await this.setApprovedBy(
+        review,
+        document,
+        false,
+        transaction,
+      );
 
       await this.emailService.sendEmail(uniqueEmails, {
         type: EmailTemplateType.OP_IS_APPROVED,
