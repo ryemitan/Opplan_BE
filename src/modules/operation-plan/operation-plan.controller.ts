@@ -1,6 +1,6 @@
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { AppConfigService } from '@modules/app-config/app-config.service';
-import { generatePdfDto } from '@modules/operation-plan/dto/generate-pdf.dto';
+import { GeneratePdfDto } from '@modules/operation-plan/dto/generate-pdf.dto';
 import {
   Body,
   Controller,
@@ -153,11 +153,12 @@ export class OperationPlanController {
 
   @Get('pdf/generate')
   @CheckPermission(EPermissionAction.GENERATE_OP_PLAN_PDF, 'OP')
-  async generatePDF(@Query() data: generatePdfDto, @Res() res: Response) {
+  async generatePDF(@Query() data: GeneratePdfDto, @Res() res: Response) {
     if (this.config.appEnv !== ENodeEnv.LOCAL) {
       const { stream, fileName } = await this.operationPlanService.generatePDF(
         data.documentId,
         data.filename,
+        data.isPreviousVersion,
       );
 
       res.header('Content-Type', 'application/pdf');

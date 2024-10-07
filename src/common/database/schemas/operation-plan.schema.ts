@@ -6,6 +6,10 @@ import {
   Section,
   SectionSchema,
 } from '@common/database/schemas/section.schema';
+import {
+  ApprovedByUser,
+  ApprovedByUserSchema,
+} from '@common/database/schemas/approved-by-user.schema';
 
 @Schema({ collection: 'operationplan', timestamps: true })
 export class OperationPlan extends Document {
@@ -26,6 +30,12 @@ export class OperationPlan extends Document {
 
   @Prop({ required: true })
   status: EOperationPlanStatus;
+
+  @Prop({
+    required: false,
+    type: ApprovedByUserSchema,
+  })
+  approvedByUser: ApprovedByUser;
 
   @Prop({ type: Map, of: SectionSchema, required: true })
   sections: Map<string, Section>;

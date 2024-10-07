@@ -1,7 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString } from 'class-validator';
+import { IsBoolean, IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
 
-export class generatePdfDto {
+export class GeneratePdfDto {
   @ApiProperty({
     example: '507f1f77bcf86cd799439011',
     description: 'Operational plan ID',
@@ -17,4 +18,13 @@ export class generatePdfDto {
   })
   @IsString()
   filename: string;
+
+  @ApiProperty({
+    example: true,
+    description: 'Flag to indicate previous version of document',
+    required: true,
+  })
+  @IsBoolean()
+  @Transform(({ value }) => value === 'true')
+  isPreviousVersion: boolean;
 }
