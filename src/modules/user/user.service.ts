@@ -38,6 +38,8 @@ import {
   IUserToSave,
 } from '@common/interfaces/user.interface';
 import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
+import { IUserRoleAssignment } from '@common/interfaces/role-assingment.interface';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 
 @Injectable()
 export class UserService {
@@ -215,6 +217,39 @@ export class UserService {
           };
         }),
       ),
+    };
+  }
+
+  async getManPower(data: GetUserDto) {
+    const users = await this.userRepository.findAndCountAllUsers({
+      isActive: data.isActive,
+      search: data.search,
+    });
+    const assigmentUsers = users.rows.filter((user) =>
+      user.roles.some((role) =>
+        role.roleAssignments.some(
+          (assignment) =>
+            assignment.entityId === data.sortEntityId &&
+            assignment.entityType === data.sortEntityType.toLowerCase(),
+        ),
+      ),
+    );
+    const assigmentUsersIds = assigmentUsers.map((user) => user.id);
+    const otherUsers = users.rows.filter(
+      (user) => !assigmentUsersIds.includes(user.id),
+    );
+    const allUsers = [...assigmentUsers, ...otherUsers];
+    const offset = (data.page - 1) * data.limit;
+    const sortedUsers = allUsers.slice(offset, offset + data.limit);
+
+    return {
+      count: users.count,
+      rows: sortedUsers.map((user) => ({
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        jobTitle: user.jobTitle,
+      })),
     };
   }
 
@@ -727,5 +762,23 @@ export class UserService {
         }
         break;
     }
+  }
+
+  getUserAssignmentsForOp(user: User) {
+    const roleAssignments: IUserRoleAssignment[] = [];
+
+    user.roles.forEach((role) => {
+      role.roleAssignments.forEach((assignment) => {
+        if (assignment && assignment.entityType !== EUserAssignment.CLUSTER) {
+          roleAssignments.push({
+            entityId: assignment.entityId,
+            entityType:
+              assignment.entityType as unknown as EOperationPlanEntityType,
+          });
+        }
+      });
+    });
+
+    return roleAssignments;
   }
 }

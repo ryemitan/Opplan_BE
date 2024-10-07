@@ -1,4 +1,5 @@
 import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
+import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 
 export interface IDbObjective {
   id: number;
@@ -19,6 +20,8 @@ export interface IDbObjective {
     shortName: string;
     hasAnOpPlan: boolean;
   }[];
+  objectivesToOperationPlans?: ObjectivesToOperationPlans[];
   createdAt: Date;
   updatedAt: Date;
+  opTitles?: string[];
 }

@@ -19,9 +19,18 @@ import { ReviewFeedbackService } from '@modules/review-feedback/review-feedback.
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { UserRepository } from '@modules/user/user.repository';
-import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  HttpException,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { Op, Transaction } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
+import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error.vocabulary';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -34,9 +43,11 @@ export class OperationalPlanReviewService {
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
     private readonly departmentRepository: DepartmentRepository,
+    @Inject(forwardRef(() => OperationPlanService))
+    private readonly operationPlanService: OperationPlanService,
   ) {}
 
-  async createOpReviewRequest(documentId: string, requesterId: number) {
+  async createOpReviewRequest(documentId: string, user: User) {
     const document = await this.operationPlanRepository.findOne(documentId);
     if (!document) {
       throw new BadRequestException(
@@ -62,7 +73,17 @@ export class OperationalPlanReviewService {
       );
     }
 
+    const { Department, Division } =
+      await this.operationPlanService.getOpPermissions(
+        user,
+        EPermissionAction.REQUEST_DOCUMENT_REVIEW,
+      );
+
     if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
+      if (!Department.REQUEST_DOCUMENT_REVIEW.includes(document.entityId)) {
+        throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
+      }
+
       await this.operationPlanRepository.update(document._id, {
         status: EOperationPlanStatus.DEPARTMENT_REVIEW,
       } as unknown as OperationPlan);
@@ -81,6 +102,10 @@ export class OperationalPlanReviewService {
     }
 
     if (document.entityType === EOperationPlanEntityType.DIVISION) {
+      if (!Division.REQUEST_DOCUMENT_REVIEW.includes(document.entityId)) {
+        throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
+      }
+
       await this.operationPlanRepository.update(document._id, {
         status: EOperationPlanStatus.DIVISION_REVIEW,
       } as unknown as OperationPlan);
@@ -100,7 +125,7 @@ export class OperationalPlanReviewService {
 
     return this.operationalPlanReviewRepository.create({
       documentId,
-      requesterId,
+      requesterId: user.id,
       entityType: document.entityType,
       entityId: document.entityId,
     });
@@ -606,7 +631,10 @@ export class OperationalPlanReviewService {
             {
               model: RoleAssignment,
               required: true,
-              where: { entityId: review.entityId },
+              where: {
+                entityId: review.entityId,
+                entityType: review.entityType,
+              },
             },
           ],
         },
@@ -657,7 +685,10 @@ export class OperationalPlanReviewService {
             {
               model: RoleAssignment,
               required: true,
-              where: { entityId: review.entityId },
+              where: {
+                entityId: review.entityId,
+                entityType: review.entityType,
+              },
             },
           ],
         },

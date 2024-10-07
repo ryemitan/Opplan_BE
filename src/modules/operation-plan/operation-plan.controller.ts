@@ -30,7 +30,6 @@ import {
   updateOperationPlanOnEditFlagResponse,
   updateOperationPlanResponse,
 } from '@common/response-samples/operation-plan.response';
-import { Department } from '@common/database/models/department.model';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
@@ -52,6 +51,12 @@ import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { Unit } from '@common/database/models/unit.model';
 import { getUnitByEntityTypeResponse } from '@common/response-samples/unit.response';
+import { getAssessmentLevelListResponse } from '@common/response-samples/assessment-level.response';
+import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
+import { AssessmentLevel } from '@common/database/models/assessment-level.model';
+import { getMeasuresListResponse } from '@common/response-samples/measure';
+import { Measure } from '@common/database/models/measure.model';
+import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -90,7 +95,7 @@ export class OperationPlanController {
   findAll(
     @GetUser() user: User,
     @Query() operationalPlanListDto: GetOperationPlanListDto,
-  ): Promise<{ rows: Department[]; count: number }> {
+  ) {
     return this.operationPlanService.findAll(operationalPlanListDto, user);
   }
 
@@ -120,10 +125,13 @@ export class OperationPlanController {
   @Get('permissions/list')
   @ApiResponse(getOpPlanSettingResponse)
   getOperationPermissions(
-    @Query() { action }: GetOperationPlanPermissionsDto,
+    @Query() { actions }: GetOperationPlanPermissionsDto,
     @GetUser() user: User,
   ) {
-    return this.operationPlanService.getOpPermissions(user, action);
+    return this.operationPlanService.getOPPermissionsByActionsArray(
+      user,
+      actions,
+    );
   }
 
   @Patch(':id')
@@ -218,5 +226,25 @@ export class OperationPlanController {
     @Query() getOpUnitsDto: GetOpUnitsDto,
   ): Promise<PaginationOutputEntity<Unit>> {
     return this.operationPlanService.getAvailableUnits(getOpUnitsDto, user);
+  }
+
+  @Get('/available/assessment-level')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @ApiResponse(getAssessmentLevelListResponse)
+  findAvailableAssessmentLevels(
+    @GetUser() user: User,
+  ): Promise<IPaginationOutput<AssessmentLevel>> {
+    return this.operationPlanService.getAvailableAssessmentLevels(user);
+  }
+
+  @Get('/available/measure')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @ApiResponse(getMeasuresListResponse)
+  getMeasureList(
+    @Query() paginationDto: GetAvailableMeasureDto,
+  ): Promise<{ rows: Measure[]; count: number }> {
+    return this.operationPlanService.getMeasuresList(paginationDto);
   }
 }

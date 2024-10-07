@@ -32,6 +32,8 @@ import { commonValidationErrorResponse } from '@common/response-samples/common.r
 import { userNotFoundResponse } from '@common/response-samples/user.response';
 import { TDivisionResponse } from '@common/types/division.types';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
 
 @ApiTags('Division')
 @Controller('division')
@@ -50,11 +52,13 @@ export class DivisionController {
 
   @Get('/')
   @ApiResponse(getDivisionsListResponse)
+  @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.VIEW_DIVISION, 'Division')
   findAll(
+    @GetUser() user: User,
     @Query() paginationDto: GetAllDivisionsDto,
   ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    return this.divisionService.findAll(paginationDto);
+    return this.divisionService.findAll(paginationDto, user);
   }
 
   @Get(':id')

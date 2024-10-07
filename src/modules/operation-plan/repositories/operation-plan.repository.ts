@@ -19,19 +19,6 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     super(operationPlanModel);
   }
 
-  async findOneByEntityId(
-    entityId: number,
-    entityType: EOperationPlanEntityType,
-  ) {
-    return this.operationPlanModel
-      .findOne({
-        entityId,
-        entityType,
-      })
-      .lean()
-      .exec();
-  }
-
   async findAndCountAllOpPlans(
     filter: EOperationPlanFilter,
     opPlanEntityIds: IOPEntityIds,
@@ -79,7 +66,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           $or: queryConditions,
         })
         .skip((page - 1) * limit)
-        .limit(limit ? limit : 10)
+        .limit(limit ? limit : null)
         .sort(sort)
         .lean()
         .exec(),
@@ -97,6 +84,20 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
   async getAllOPEntities() {
     return this.operationPlanModel
       .find({}, { entityId: 1, entityType: 1 })
+      .lean()
+      .exec();
+  }
+
+  async getAllOPTitlesByIds(opPlanIds: string[]) {
+    return this.operationPlanModel
+      .find(
+        {
+          _id: {
+            $in: opPlanIds,
+          },
+        },
+        { title: 1 },
+      )
       .lean()
       .exec();
   }
@@ -137,6 +138,49 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       )
       .lean()
       .exec();
+  }
+
+  async findAllByIdsArr(opIds: string[]) {
+    return this.operationPlanModel
+      .find({
+        _id: {
+          $in: opIds,
+        },
+      })
+      .lean()
+      .exec();
+  }
+
+  async getOPTitles(ids: string[]) {
+    return (await this.operationPlanModel
+      .find(
+        {
+          _id: {
+            $in: ids,
+          },
+        },
+        { title: 1 },
+      )
+      .lean()
+      .exec()) as unknown as { title: string }[];
+  }
+
+  async getOPStatusAndId(
+    status: EOperationPlanStatus,
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+  ) {
+    return (await this.operationPlanModel
+      .find(
+        {
+          status,
+          entityId,
+          entityType,
+        },
+        { _id: 1, status: 1 },
+      )
+      .lean()
+      .exec()) as unknown as { _id: string; status: EOperationPlanStatus };
   }
 
   async updateOnEditFlag(

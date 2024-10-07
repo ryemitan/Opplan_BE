@@ -1,4 +1,5 @@
 import { EActivityType } from '@common/enums/activity-type.enum';
+import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
 
 export interface IFullDbActivity {
   id: number;
@@ -8,6 +9,7 @@ export interface IFullDbActivity {
   updatedAt: Date;
   responsibleDepartments?: IActivityDepartment[];
   responsibleDivisions?: IActivityDivision[];
+  activitiesToOperationPlans?: ActivitiesToOperationPlans[];
   parent: IFullDbActivity | null;
 }
 

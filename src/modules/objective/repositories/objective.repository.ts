@@ -15,6 +15,7 @@ import { IPaginationOutput } from '@common/interfaces/pagination-output.interfac
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 import { IDbObjective } from '@modules/objective/interfaces/db-objective.interface';
 import { UpdateObjectiveDto } from '@modules/objective/dto/update/update-objective.dto';
+import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 
 @Injectable()
 export class ObjectiveRepository {
@@ -28,6 +29,18 @@ export class ObjectiveRepository {
     private sequelize: Sequelize,
     private logger: AppLogger,
   ) {}
+
+  async findAllByIds(ids: number[], transaction?: Transaction) {
+    return this.objectiveModel.findAll({
+      where: {
+        id: {
+          [Op.in]: ids,
+        },
+      },
+      attributes: ['id', 'name'],
+      transaction,
+    });
+  }
 
   async create(dto: CreateObjectiveDto): Promise<void> {
     const transaction = await this.sequelize.transaction({
@@ -138,6 +151,22 @@ export class ObjectiveRepository {
     })) as { id: number } | null;
   }
 
+  async findById(id: number) {
+    return this.objectiveModel.findOne({
+      where: { id },
+      include: [
+        {
+          model: Division,
+          as: 'divisions',
+        },
+        {
+          model: Department,
+          as: 'departments',
+        },
+      ],
+    });
+  }
+
   async findMany(
     filter: ObjectivesFilterDto,
     assessmentLevelId?: number,
@@ -183,6 +212,10 @@ export class ObjectiveRepository {
         'updatedAt',
       ] satisfies (keyof Objective)[],
       include: [
+        {
+          model: ObjectivesToOperationPlans,
+          as: 'objectivesToOperationPlans',
+        },
         {
           model: AssessmentLevel,
           as: 'tier',
@@ -234,54 +267,58 @@ export class ObjectiveRepository {
   }
 
   async findOne(id: number): Promise<IDbObjective> {
-    return (
-      await this.objectiveModel.findOne({
-        attributes: [
-          'id',
-          'name',
-          'createdAt',
-          'updatedAt',
-        ] satisfies (keyof Objective)[],
-        include: [
-          {
-            model: AssessmentLevel,
-            as: 'tier',
-            attributes: [
-              'id',
-              'title',
-              'type',
-            ] satisfies (keyof AssessmentLevel)[],
+    const objective = await this.objectiveModel.findOne({
+      attributes: [
+        'id',
+        'name',
+        'createdAt',
+        'updatedAt',
+      ] satisfies (keyof Objective)[],
+      include: [
+        {
+          model: ObjectivesToOperationPlans,
+          as: 'objectivesToOperationPlans',
+        },
+        {
+          model: AssessmentLevel,
+          as: 'tier',
+          attributes: [
+            'id',
+            'title',
+            'type',
+          ] satisfies (keyof AssessmentLevel)[],
+        },
+        {
+          model: Department,
+          as: 'departments',
+          required: false,
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Department)[],
+          through: {
+            attributes: [],
           },
-          {
-            model: Department,
-            as: 'departments',
-            required: false,
-            attributes: [
-              'id',
-              'shortName',
-              'hasAnOpPlan',
-            ] satisfies (keyof Department)[],
-            through: {
-              attributes: [],
-            },
+        },
+        {
+          model: Division,
+          as: 'divisions',
+          required: false,
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Division)[],
+          through: {
+            attributes: [],
           },
-          {
-            model: Division,
-            as: 'divisions',
-            required: false,
-            attributes: [
-              'id',
-              'shortName',
-              'hasAnOpPlan',
-            ] satisfies (keyof Division)[],
-            through: {
-              attributes: [],
-            },
-          },
-        ],
-        where: { id },
-      })
-    ).toJSON() as IDbObjective;
+        },
+      ],
+      where: { id },
+    });
+
+    return objective ? (objective.toJSON() as IDbObjective) : null;
   }
 
   async delete(id: number): Promise<void> {

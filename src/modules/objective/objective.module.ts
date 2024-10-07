@@ -10,6 +10,9 @@ import { Objective } from '@common/database/models/objective.model';
 import { DepartmentModule } from '@modules/department/department.module';
 import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
 import { ObjectiveToDepartment } from '@common/database/models/objectives-to-departments.model';
+import { ObjectivesToOperationPlansRepository } from '@modules/objective/repositories/objectives-to-operation-plans.repository';
+import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
+import { OperationPlanComponentModule } from '@modules/operation-plan-components/operation-plan-component.module';
 
 @Module({
   imports: [
@@ -18,13 +21,19 @@ import { ObjectiveToDepartment } from '@common/database/models/objectives-to-dep
       ObjectiveToDivision,
       ObjectiveToDepartment,
       Division,
+      ObjectivesToOperationPlans,
     ]),
     UserModule,
     DepartmentModule,
     DivisionModule,
+    OperationPlanComponentModule,
   ],
   controllers: [ObjectiveController],
-  providers: [ObjectiveService, ObjectiveRepository],
+  providers: [
+    ObjectiveService,
+    ObjectiveRepository,
+    ObjectivesToOperationPlansRepository,
+  ],
   exports: [ObjectiveService],
 })
 export class ObjectiveModule {}

@@ -2,6 +2,7 @@ import { EActivityType } from '@common/enums/activity-type.enum';
 import { IFullDbActivity } from '@modules/activity/interfaces/full-db-activity.interface';
 import { plainToInstance } from 'class-transformer';
 import { EActivityResponsibleType } from '@modules/activity/enums/activity-responsible-type.enum';
+import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
 
 export class ActivityEntity {
   id: number;
@@ -10,19 +11,22 @@ export class ActivityEntity {
   hasAnOpPlan: boolean;
   responsibleList: ActivityResponsibleEntity[];
   parent: ActivityEntity | null;
+  opTitles?: string[];
 
   static fromFullDbActivity(fullDbActivity: IFullDbActivity): ActivityEntity {
     const responsibleList: ActivityResponsibleEntity[] = [];
-    const { parent, responsibleDivisions, responsibleDepartments } =
-      fullDbActivity;
-    let hasAnOpPlan = false;
+    const {
+      parent,
+      responsibleDivisions,
+      responsibleDepartments,
+      activitiesToOperationPlans,
+    } = fullDbActivity;
+    const hasAnOpPlan = !!(
+      activitiesToOperationPlans && activitiesToOperationPlans.length
+    );
 
     if (responsibleDepartments && responsibleDepartments.length) {
       for (const responsibleDepartment of responsibleDepartments) {
-        if (responsibleDepartment.hasAnOpPlan) {
-          hasAnOpPlan = true;
-        }
-
         responsibleList.push(
           plainToInstance(ActivityResponsibleEntity, {
             id: responsibleDepartment.id,
@@ -35,10 +39,6 @@ export class ActivityEntity {
 
     if (responsibleDivisions && responsibleDivisions.length) {
       for (const responsibleDivision of responsibleDivisions) {
-        if (responsibleDivision.hasAnOpPlan) {
-          hasAnOpPlan = true;
-        }
-
         responsibleList.push(
           plainToInstance(ActivityResponsibleEntity, {
             id: responsibleDivision.id,
@@ -71,4 +71,5 @@ export class ActivityResponsibleEntity {
   id: number;
   type: EActivityResponsibleType;
   name: string;
+  activitiesToOperationPlans?: ActivitiesToOperationPlans[];
 }
