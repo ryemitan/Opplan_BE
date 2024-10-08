@@ -54,7 +54,6 @@ export class EmailService {
       opPlanIsApproved,
       opPlanIsRejected,
       opIsCleared,
-      opIsReadyForExecutive,
     } = this.moduleOptions.emailTemplates.templateFilesNames;
     const { type, data } = payload;
 
@@ -94,18 +93,6 @@ export class EmailService {
 
       return {
         subject: `${data.operationPlanName} Is Approved`,
-        body,
-      };
-    }
-    if (type === EmailTemplateType.OP_IS_READY_FOR_EXECUTIVE) {
-      const templatePath = this.getTemplatePath(opIsReadyForExecutive);
-      const body = await ejs.renderFile(templatePath, {
-        operational_plan_name: data.operationPlanName,
-        operational_plan_url: data.operationalPlanUrl,
-      });
-
-      return {
-        subject: `Request for Review of ${data.operationPlanName}`,
         body,
       };
     }
