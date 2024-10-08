@@ -28,7 +28,6 @@ export interface IEmailTemplatePathsOptions {
   opPlanIsApproved: string;
   opPlanIsRejected: string;
   opIsCleared: string;
-  opIsReadyForExecutive: string;
 }
 
 export enum EmailServiceToUse {

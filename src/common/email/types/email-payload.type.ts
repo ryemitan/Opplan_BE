@@ -4,7 +4,6 @@ export type TEmailPayload =
   | IOpIsReadyForReviewEmailPayload
   | IOpIsApprovedEmailPayload
   | IOpIsRejectedEmailPayload
-  | IOpIsReadyForExecutiveEmailPayload
   | IOpIsClearedEmailPayload;
 
 export interface IOpIsReadyForReviewEmailPayload {
@@ -31,14 +30,6 @@ export interface IOpIsRejectedEmailPayload {
     feedbackContent: string;
     operationalPlanUrl: string;
     rejectedBy: string;
-  };
-}
-
-export interface IOpIsReadyForExecutiveEmailPayload {
-  type: EmailTemplateType.OP_IS_READY_FOR_EXECUTIVE;
-  data: {
-    operationPlanName: string;
-    operationalPlanUrl: string;
   };
 }
 
