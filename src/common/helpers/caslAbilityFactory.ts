@@ -28,8 +28,6 @@ import { ObjectiveToDepartment } from '@common/database/models/objectives-to-dep
 import { Op } from 'sequelize';
 import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
 
-const allEntities = [ActivityPermissionEntity, AssessmentLevelPermissionEntity];
-
 @Injectable()
 export class CaslAbilityFactory {
   constructor(

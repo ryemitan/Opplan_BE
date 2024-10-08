@@ -79,12 +79,7 @@ export class ObjectiveService {
     }
   }
 
-  async updateObjective(
-    id: number,
-    user: User,
-    updateObjectiveDto: UpdateObjectiveDto,
-  ) {
-    const { roles } = user;
+  async updateObjective(id: number, updateObjectiveDto: UpdateObjectiveDto) {
     const { tierId, name, divisionIds, departmentIds } = updateObjectiveDto;
 
     const objective = await this.objectiveRepository.findById(id);

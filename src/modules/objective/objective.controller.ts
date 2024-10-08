@@ -147,11 +147,10 @@ export class ObjectiveController {
   )
   @CheckPermission(EPermissionAction.UPDATE, ObjectivePermissionEntity)
   update(
-    @GetUser() user: User,
     @Param('id') id: string,
     @Body() updateObjectiveDto: UpdateObjectiveDto,
   ) {
-    return this.objectiveService.updateObjective(+id, user, updateObjectiveDto);
+    return this.objectiveService.updateObjective(+id, updateObjectiveDto);
   }
 
   @Delete(':id')

@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
