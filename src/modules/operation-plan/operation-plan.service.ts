@@ -586,7 +586,7 @@ export class OperationPlanService {
     };
   }
 
-  // ERole.PLATFORM_ADMINISTRATOR && ERole.EXECUTIVE
+  // ERole.PLATFORM_ADMINISTRATOR && ERole.EXECUTIVE && ERole.DELEGATED_AUTHORITY
   async roleGroupThreePermissions(
     action: EPermissionAction,
     role: UserRole,
@@ -814,11 +814,36 @@ export class OperationPlanService {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
     for (const role of user.roles) {
-      if ([ERole.PLATFORM_ADMINISTRATOR, ERole.EXECUTIVE].includes(role.role)) {
+      if (
+        [
+          ERole.PLATFORM_ADMINISTRATOR,
+          ERole.EXECUTIVE,
+          ERole.DELEGATED_AUTHORITY,
+        ].includes(role.role)
+      ) {
         const result = await this.roleGroupThreePermissions(action, role);
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
         // break;
+      }
+
+      const personalAssistant = user.roles.find(
+        (role) => role.role === ERole.PERSONAL_ASSISTANT,
+      );
+
+      let personalAssistantInDepartment = false;
+      let personalAssistantInDivision = false;
+
+      if (personalAssistant) {
+        personalAssistantInDepartment =
+          !!personalAssistant.roleAssignments.find(
+            (assignment) =>
+              assignment.entityType === EUserAssignment.DEPARTMENT,
+          );
+
+        personalAssistantInDivision = !!personalAssistant.roleAssignments.find(
+          (assignment) => assignment.entityType === EUserAssignment.DIVISION,
+        );
       }
 
       const groupPermissions = {
@@ -829,6 +854,16 @@ export class OperationPlanService {
         [ERole.DIVISION_ADMINISTRATOR]: this.roleGroupTwoPermissions,
         [ERole.STANDARD_USER]: this.roleGroupFourPermissions,
       };
+
+      if (personalAssistantInDepartment) {
+        groupPermissions[ERole.PERSONAL_ASSISTANT] =
+          this.roleGroupOnePermissions;
+      }
+
+      if (personalAssistantInDivision) {
+        groupPermissions[ERole.PERSONAL_ASSISTANT] =
+          this.roleGroupTwoPermissions;
+      }
 
       const getPermissions = groupPermissions[role.role];
       if (getPermissions) {

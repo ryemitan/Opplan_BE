@@ -13,6 +13,7 @@ import { unauthorizedExceptionResponse } from '@common/response-samples/auth.res
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
+import { OperationPlanPermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('OperationalPlanVersion')
 @Controller('operational-plan-version')
@@ -22,7 +23,10 @@ export class OperationalPlanVersionController {
   ) {}
 
   @Get('list/:documentId')
-  @CheckPermission(EPermissionAction.VIEW_OP_PLAN, 'OP')
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   @ApiResponse(getOpPlanListResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
@@ -37,7 +41,10 @@ export class OperationalPlanVersionController {
   }
 
   @Get(':id')
-  @CheckPermission(EPermissionAction.VIEW_OP_PLAN, 'OP')
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   @ApiResponse(getOpPlanVersionResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)

@@ -34,6 +34,7 @@ import { TDivisionResponse } from '@common/types/division.types';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
+import { DivisionPermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('Division')
 @Controller('division')
@@ -45,7 +46,10 @@ export class DivisionController {
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(userNotFoundResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_DIVISION,
+    DivisionPermissionEntity,
+  )
   create(@Body() createDivisionDto: CreateDivisionDto) {
     return this.divisionService.create(createDivisionDto);
   }
@@ -53,7 +57,7 @@ export class DivisionController {
   @Get('/')
   @ApiResponse(getDivisionsListResponse)
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.VIEW_DIVISION, 'Division')
+  @CheckPermission(EPermissionAction.VIEW_DIVISION, DivisionPermissionEntity)
   findAll(
     @GetUser() user: User,
     @Query() paginationDto: GetAllDivisionsDto,
@@ -64,7 +68,7 @@ export class DivisionController {
   @Get(':id')
   @ApiResponse(getDivisionResponse)
   @ApiResponse(divisionNotFoundResponse)
-  @CheckPermission(EPermissionAction.VIEW_DIVISION, 'Division')
+  @CheckPermission(EPermissionAction.VIEW_DIVISION, DivisionPermissionEntity)
   findById(@Param() idDto: IdDtoPG): Promise<TDivisionResponse> {
     return this.divisionService.findById(idDto.id);
   }
@@ -72,7 +76,10 @@ export class DivisionController {
   @Put(':id')
   @ApiResponse(divisionNotFoundResponse)
   @ApiResponse(updateDivisionResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_DIVISION,
+    DivisionPermissionEntity,
+  )
   update(
     @Param() idDto: IdDtoPG,
     @Body() changeDivisionReq: UpdateDivisionDto,
@@ -84,7 +91,10 @@ export class DivisionController {
   @ApiResponse(divisionNotFoundResponse)
   @ApiResponse(deleteDivisionResponse)
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.MANIPULATE_DIVISION, 'Division')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_DIVISION,
+    DivisionPermissionEntity,
+  )
   deleteById(@Param() idDto: IdDtoPG): Promise<number> {
     return this.divisionService.deleteById(idDto.id);
   }
