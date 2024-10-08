@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Op, Transaction } from 'sequelize';
+import { Transaction } from 'sequelize';
 import { UpdateObjectiveDto } from './dto/update/update-objective.dto';
 import { UserRole } from '@common/database/models/user-role.model';
 import { CreateObjectiveTier1Dto } from '@modules/objective/dto/create/create-objective-tier-1.dto';
@@ -29,7 +29,6 @@ import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { ObjectivesToOperationPlansRepository } from '@modules/objective/repositories/objectives-to-operation-plans.repository';
 import { Objective } from '@common/database/models/objective.model';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
-import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class ObjectiveService {
