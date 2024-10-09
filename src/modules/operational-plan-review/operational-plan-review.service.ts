@@ -354,7 +354,14 @@ export class OperationalPlanReviewService {
         status: EOperationPlanStatus.EXECUTIVE_REVIEW,
       } as unknown as OperationPlan);
 
-      // Send notification
+      const emails = await this.getExecutiveAndAssistants(document);
+      await this.emailService.sendEmail(emails, {
+        type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
+        data: {
+          operationPlanName: document.title,
+          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+        },
+      });
 
       await transaction.commit();
     } catch (error) {
@@ -851,6 +858,66 @@ export class OperationalPlanReviewService {
       managingDirectors,
       headsOfDepartment,
     };
+  }
+
+  private async getExecutiveAndAssistants(document: OperationPlan) {
+    const organization = await this.getOrgStructure(document);
+
+    const executives = await this.userRepository.findAll(null, {}, [
+      {
+        model: UserRole,
+        required: true,
+        where: { role: ERole.EXECUTIVE },
+        include: [
+          {
+            model: RoleAssignment,
+            required: true,
+            where: {
+              entityId: organization.clusterId,
+              entityType: EUserAssignment.CLUSTER,
+            },
+          },
+        ],
+      },
+    ]);
+    const personalAssistants = await this.userRepository.findAll(null, {}, [
+      {
+        model: UserRole,
+        required: true,
+        where: { role: ERole.PERSONAL_ASSISTANT },
+        include: [
+          {
+            model: RoleAssignment,
+            required: true,
+            where: {
+              entityId: organization.clusterId,
+              entityType: EUserAssignment.CLUSTER,
+            },
+          },
+        ],
+      },
+    ]);
+    const specialAssistants = await this.userRepository.findAll(null, {}, [
+      {
+        model: UserRole,
+        required: true,
+        where: { role: ERole.SPECIAL_ASSISTANT },
+        include: [
+          {
+            model: RoleAssignment,
+            required: true,
+            where: {
+              entityId: organization.clusterId,
+              entityType: EUserAssignment.CLUSTER,
+            },
+          },
+        ],
+      },
+    ]);
+
+    return [...executives, ...personalAssistants, ...specialAssistants].map(
+      (user) => user.email,
+    );
   }
 
   private async sendRejectNotification(
