@@ -113,6 +113,7 @@ import { SharedModule } from '@modules/shared/shared.module';
               opPlanIsReadyForReview: 'OPIsReadyForReviewEmail.ejs',
               opPlanIsApproved: 'OPIsApprovedEmail.ejs',
               opPlanIsRejected: 'OPIsRejectedEmail.ejs',
+              opIsCleared: 'OPIsClearedEmail.ejs',
             },
           },
         } satisfies IEmailModuleOptions;
