@@ -68,20 +68,6 @@ export class CheckPermissionGuard implements CanActivate {
       default:
         break;
     }
-    if (
-      entity === ObjectivePermissionEntity &&
-      action ===
-        EPermissionAction.CREATE[EPermissionAction.CREATE].includes(action)
-    ) {
-      return ability.can(
-        action,
-        new entity({
-          tierId: request.body.tierId,
-          divisionIds: request.body.divisionIds,
-          departmentIds: request.body.departmentIds,
-        }),
-      );
-    }
 
     return ability.can(action, entity);
   }

@@ -143,6 +143,17 @@ export class CaslAbilityFactory {
     });
   }
 
+  definePlatformAdminPermissionsIfAdmin(
+    user: User,
+    can: any,
+    action: EPermissionAction,
+    entity: PermissionEntity,
+  ) {
+    if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+      can(action, entity);
+    }
+  }
+
   async defineAbility(
     user: User,
     entity: PermissionEntity,
@@ -215,17 +226,20 @@ export class CaslAbilityFactory {
         }
         break;
       case ClusterPermissionEntity:
-        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
-          can(EPermissionAction.MANIPULATE_CLUSTER, ClusterPermissionEntity);
-        }
+        this.definePlatformAdminPermissionsIfAdmin(
+          user,
+          can,
+          EPermissionAction.MANIPULATE_CLUSTER,
+          ClusterPermissionEntity,
+        );
         break;
       case DepartmentPermissionEntity:
-        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
-          can(
-            EPermissionAction.MANIPULATE_DEPARTMENT,
-            DepartmentPermissionEntity,
-          );
-        }
+        this.definePlatformAdminPermissionsIfAdmin(
+          user,
+          can,
+          EPermissionAction.MANIPULATE_DEPARTMENT,
+          DepartmentPermissionEntity,
+        );
 
         if (
           user.roles.some((el) =>
@@ -243,9 +257,12 @@ export class CaslAbilityFactory {
         }
         break;
       case DivisionPermissionEntity:
-        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
-          can(EPermissionAction.MANIPULATE_DIVISION, DivisionPermissionEntity);
-        }
+        this.definePlatformAdminPermissionsIfAdmin(
+          user,
+          can,
+          EPermissionAction.MANIPULATE_DIVISION,
+          DivisionPermissionEntity,
+        );
 
         if (
           user.roles.some((el) =>
@@ -264,9 +281,13 @@ export class CaslAbilityFactory {
 
         break;
       case JobTitlePermissionEntity:
-        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
-          can(EPermissionAction.MANIPULATE_JOB_TILE, JobTitlePermissionEntity);
-        }
+        this.definePlatformAdminPermissionsIfAdmin(
+          user,
+          can,
+          EPermissionAction.MANIPULATE_JOB_TILE,
+          JobTitlePermissionEntity,
+        );
+
         break;
       case MeasurePermissionEntity:
         if (
@@ -757,9 +778,12 @@ export class CaslAbilityFactory {
         }
         break;
       case UnitPermissionEntity:
-        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
-          can(EPermissionAction.MANIPULATE_UNIT, UnitPermissionEntity);
-        }
+        this.definePlatformAdminPermissionsIfAdmin(
+          user,
+          can,
+          EPermissionAction.MANIPULATE_UNIT,
+          UnitPermissionEntity,
+        );
         break;
       case UserPermissionEntity:
         if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
