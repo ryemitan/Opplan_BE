@@ -699,7 +699,6 @@ export class CaslAbilityFactory {
               ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
               ERole.DIVISION_ADMINISTRATOR,
               ERole.DEPARTMENT_ADMINISTRATOR,
-              ERole.PERSONAL_ASSISTANT,
               ERole.PLATFORM_ADMINISTRATOR,
             ].includes(el.role),
           )
@@ -709,6 +708,27 @@ export class CaslAbilityFactory {
             OperationPlanReviewPermissionEntity,
           );
         }
+
+        const personalAssistantForReview = user.roles.find(
+          (role) => role.role === ERole.PERSONAL_ASSISTANT,
+        );
+
+        if (personalAssistantForReview) {
+          const personalAssistantAssignment =
+            personalAssistantForReview.roleAssignments.filter(
+              (assignment) =>
+                assignment.entityType === EUserAssignment.DEPARTMENT ||
+                assignment.entityType === EUserAssignment.DIVISION,
+            );
+
+          if (personalAssistantAssignment.length) {
+            can(
+              EPermissionAction.REQUEST_EXECUTIVE_REVIEW,
+              OperationPlanReviewPermissionEntity,
+            );
+          }
+        }
+
         can(
           EPermissionAction.REQUEST_DOCUMENT_REVIEW,
           OperationPlanReviewPermissionEntity,
