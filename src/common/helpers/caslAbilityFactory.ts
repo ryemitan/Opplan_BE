@@ -674,7 +674,6 @@ export class CaslAbilityFactory {
           )
         ) {
           can(EPermissionAction.UPDATE_OP_PLAN, OperationPlanPermissionEntity);
-          can(EPermissionAction.GET_MAN_POWER, UserPermissionEntity);
         }
 
         if (
@@ -799,6 +798,22 @@ export class CaslAbilityFactory {
           )
         ) {
           can(EPermissionAction.READ_USER, UserPermissionEntity);
+        }
+
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.STANDARD_USER,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.MANAGING_DIRECTOR,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.PERSONAL_ASSISTANT,
+            ].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.GET_MAN_POWER, UserPermissionEntity);
         }
         break;
       default:
