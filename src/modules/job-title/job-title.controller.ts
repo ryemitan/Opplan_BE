@@ -26,6 +26,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import { JobTitlePermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('Job title')
 @Controller('job-title')
@@ -38,7 +39,10 @@ export class JobTitleController {
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(jobTitleShortNameExists)
   @ApiResponse(jobTitleFullNameExists)
-  @CheckPermission(EPermissionAction.MANIPULATE_JOB_TILE, 'JobTitle')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_JOB_TILE,
+    JobTitlePermissionEntity,
+  )
   async create(@Body() data: CreateJobTitleDto) {
     return this.jobTitleService.create(data);
   }
@@ -47,7 +51,10 @@ export class JobTitleController {
   @ApiResponse(getJobTitlesResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_JOB_TILE, 'JobTitle')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_JOB_TILE,
+    JobTitlePermissionEntity,
+  )
   async findAll(@Query() data: GetAllJobTitlesDto) {
     return this.jobTitleService.findAll(data);
   }
@@ -58,7 +65,10 @@ export class JobTitleController {
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(jobTitleShortNameExists)
   @ApiResponse(jobTitleFullNameExists)
-  @CheckPermission(EPermissionAction.MANIPULATE_JOB_TILE, 'JobTitle')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_JOB_TILE,
+    JobTitlePermissionEntity,
+  )
   async update(@Param() query: IdDtoPG, @Body() data: UpdateJobTitleDto) {
     return this.jobTitleService.update(query.id, data);
   }
@@ -67,7 +77,10 @@ export class JobTitleController {
   @ApiResponse(deleteJobTitlesResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_JOB_TILE, 'JobTitle')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_JOB_TILE,
+    JobTitlePermissionEntity,
+  )
   async delete(@Param() query: IdDtoPG) {
     return this.jobTitleService.delete(query.id);
   }

@@ -1,0 +1,801 @@
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  ActivityPermissionEntity,
+  AssessmentLevelPermissionEntity,
+  ClusterPermissionEntity,
+  DepartmentPermissionEntity,
+  DivisionPermissionEntity,
+  JobTitlePermissionEntity,
+  MeasurePermissionEntity,
+  ObjectivePermissionEntity,
+  OperationPlanPermissionEntity,
+  OperationPlanReviewPermissionEntity,
+  PermissionEntity,
+  TargetTypePermissionEntity,
+  UnitPermissionEntity,
+  UserPermissionEntity,
+} from '@common/permissions/entities';
+import { AbilityBuilder, createMongoAbility } from '@casl/ability';
+import { User } from '@common/database/models/user.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { UserRole } from '@common/database/models/user-role.model';
+import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { DepartmentService } from '@modules/department/department.service';
+import { InjectModel } from '@nestjs/sequelize';
+import { ObjectiveToDepartment } from '@common/database/models/objectives-to-departments.model';
+import { Op } from 'sequelize';
+import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
+
+@Injectable()
+export class CaslAbilityFactory {
+  constructor(
+    private readonly departmentService: DepartmentService,
+    @InjectModel(ObjectiveToDepartment)
+    private readonly objectiveToDepartment: typeof ObjectiveToDepartment,
+    @InjectModel(ObjectiveToDivision)
+    private readonly objectiveToDivision: typeof ObjectiveToDivision,
+  ) {}
+
+  private async getObjectiveIdsByDepartmentIds(departmentIds: number[]) {
+    const objectives = await this.objectiveToDepartment.findAll({
+      where: {
+        departmentId: {
+          [Op.in]: departmentIds,
+        },
+      },
+      attributes: ['objectiveId'],
+    });
+
+    return objectives.map((objective) => objective.objectiveId);
+  }
+
+  private async getObjectiveIdsByDivisionIds(divisionIds: number[]) {
+    const objectives = await this.objectiveToDivision.findAll({
+      where: {
+        divisionId: {
+          [Op.in]: divisionIds,
+        },
+      },
+      attributes: ['objectiveId'],
+    });
+
+    return objectives.map((objective) => objective.objectiveId);
+  }
+
+  getUserRolesWithAccessToEntity(
+    user: User,
+    rolesWithAccessToEntityArr: string[],
+  ) {
+    return user.roles.filter((role) =>
+      rolesWithAccessToEntityArr.includes(role.role),
+    );
+  }
+
+  findPersonalAssistantRole(userRolesWithAccessToEntity: UserRole[]) {
+    return userRolesWithAccessToEntity.find(
+      (role) => role.role === ERole.PERSONAL_ASSISTANT,
+    );
+  }
+
+  findPlatformAdministratorOrExecutiveOrDelegatedAuthorityRole(
+    userRolesWithAccessToEntity: UserRole[],
+  ) {
+    return userRolesWithAccessToEntity.find((role) =>
+      [
+        ERole.PLATFORM_ADMINISTRATOR,
+        ERole.EXECUTIVE,
+        ERole.DELEGATED_AUTHORITY,
+      ].includes(role.role),
+    );
+  }
+
+  findDivisionAdministratorOrManagingDirectorRole(
+    userRolesWithAccessToEntity: UserRole[],
+  ) {
+    return userRolesWithAccessToEntity.find((role) =>
+      [ERole.DIVISION_ADMINISTRATOR, ERole.MANAGING_DIRECTOR].includes(
+        role.role,
+      ),
+    );
+  }
+
+  findDepartmentAdministratorOrHeadRole(
+    userRolesWithAccessToEntity: UserRole[],
+  ) {
+    return userRolesWithAccessToEntity.find((role) =>
+      [
+        ERole.DEPARTMENT_ADMINISTRATOR,
+        ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+      ].includes(role.role),
+    );
+  }
+
+  // ERole.MANAGING_DIRECTOR && DIVISION_ADMINISTRATOR
+  async defineRoleGroupTwoAbilityToObjective(userRole: UserRole, can: any) {
+    const divisionIds = userRole.roleAssignments.map(
+      (assignment) => assignment.entityId,
+    );
+
+    can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
+      tierId: EAssessmentLevelIdObjective.TIER_175,
+      divisionIds: { $in: divisionIds },
+    });
+
+    can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
+      tierId: EAssessmentLevelIdObjective.TIER_2,
+      departmentIds: {
+        $in: await this.departmentService.getDepartmentIdsByDivisionIdsArr(
+          divisionIds,
+        ),
+      },
+    });
+  }
+
+  // ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT && DEPARTMENT_ADMINISTRATOR
+  async defineRoleGroupOneAbilityToObjective(userRole: UserRole, can: any) {
+    can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
+      tierId: EAssessmentLevelIdObjective.TIER_2,
+      departmentIds: {
+        $in: userRole.roleAssignments.map((assignment) => assignment.entityId),
+      },
+    });
+  }
+
+  async defineAbility(
+    user: User,
+    entity: PermissionEntity,
+    action: EPermissionAction,
+  ) {
+    const { can, build } = new AbilityBuilder(createMongoAbility);
+
+    switch (entity) {
+      case ActivityPermissionEntity:
+        const rolesWithAccessToActivity = [
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ERole.DEPARTMENT_ADMINISTRATOR,
+          ERole.MANAGING_DIRECTOR,
+          ERole.DIVISION_ADMINISTRATOR,
+          ERole.EXECUTIVE,
+          ERole.DELEGATED_AUTHORITY,
+          ERole.PERSONAL_ASSISTANT,
+          ERole.PLATFORM_ADMINISTRATOR,
+        ];
+
+        const usersRolesWithAccessToActivity =
+          this.getUserRolesWithAccessToEntity(user, rolesWithAccessToActivity);
+
+        const personalAssistantRole = this.findPersonalAssistantRole(
+          usersRolesWithAccessToActivity,
+        );
+
+        if (
+          usersRolesWithAccessToActivity.length === 1 &&
+          personalAssistantRole
+        ) {
+          const personalAssistantInDivision =
+            personalAssistantRole.roleAssignments.find(
+              (roleAssignment) =>
+                roleAssignment.entityType === EUserAssignment.CLUSTER,
+            );
+
+          const personalAssistantInDepartment =
+            personalAssistantRole.roleAssignments.find(
+              (roleAssignment) =>
+                roleAssignment.entityType === EUserAssignment.CLUSTER,
+            );
+
+          if (!personalAssistantInDivision && !personalAssistantInDepartment) {
+            throw new ForbiddenException();
+          }
+        }
+
+        if (usersRolesWithAccessToActivity.length) {
+          this.assignAllActions(can, [ActivityPermissionEntity]);
+        }
+        break;
+      case AssessmentLevelPermissionEntity:
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.MANAGING_DIRECTOR,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.EXECUTIVE,
+              ERole.PLATFORM_ADMINISTRATOR,
+            ].includes(el.role),
+          )
+        ) {
+          can(
+            EPermissionAction.MANIPULATE_ASSESSMENT_LEVEL,
+            AssessmentLevelPermissionEntity,
+          );
+        }
+        break;
+      case ClusterPermissionEntity:
+        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+          can(EPermissionAction.MANIPULATE_CLUSTER, ClusterPermissionEntity);
+        }
+        break;
+      case DepartmentPermissionEntity:
+        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+          can(
+            EPermissionAction.MANIPULATE_DEPARTMENT,
+            DepartmentPermissionEntity,
+          );
+        }
+
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.MANAGING_DIRECTOR,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.EXECUTIVE,
+            ].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.VIEW_DEPARTMENT, DepartmentPermissionEntity);
+        }
+        break;
+      case DivisionPermissionEntity:
+        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+          can(EPermissionAction.MANIPULATE_DIVISION, DivisionPermissionEntity);
+        }
+
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.MANAGING_DIRECTOR,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.EXECUTIVE,
+            ].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.VIEW_DIVISION, DivisionPermissionEntity);
+        }
+
+        break;
+      case JobTitlePermissionEntity:
+        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+          can(EPermissionAction.MANIPULATE_JOB_TILE, JobTitlePermissionEntity);
+        }
+        break;
+      case MeasurePermissionEntity:
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.PERSONAL_ASSISTANT,
+              ERole.MANAGING_DIRECTOR,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.EXECUTIVE,
+              ERole.DELEGATED_AUTHORITY,
+              ERole.PLATFORM_ADMINISTRATOR,
+            ].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.MANIPULATE_MEASURE, MeasurePermissionEntity);
+        }
+        break;
+      case ObjectivePermissionEntity:
+        const rolesWithAccessToObjective = [
+          ERole.MANAGING_DIRECTOR,
+          ERole.DIVISION_ADMINISTRATOR,
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ERole.DEPARTMENT_ADMINISTRATOR,
+          ERole.EXECUTIVE,
+          ERole.PLATFORM_ADMINISTRATOR,
+          ERole.DELEGATED_AUTHORITY,
+          ERole.PERSONAL_ASSISTANT,
+        ];
+
+        const usersRolesWithAccessToObjective =
+          this.getUserRolesWithAccessToEntity(user, rolesWithAccessToObjective);
+
+        const personalAssistant = this.findPersonalAssistantRole(
+          usersRolesWithAccessToObjective,
+        );
+
+        if (usersRolesWithAccessToObjective.length === 1 && personalAssistant) {
+          const divisionPersonalAssistant =
+            personalAssistant.roleAssignments.find(
+              (roleAssignment) =>
+                roleAssignment.entityType === EUserAssignment.CLUSTER,
+            );
+
+          const departmentPersonalAssistant =
+            personalAssistant.roleAssignments.find(
+              (roleAssignment) =>
+                roleAssignment.entityType === EUserAssignment.CLUSTER,
+            );
+
+          if (!divisionPersonalAssistant && !departmentPersonalAssistant) {
+            throw new ForbiddenException();
+          }
+        }
+
+        if (usersRolesWithAccessToObjective.length) {
+          switch (action) {
+            case EPermissionAction.CREATE:
+              if (
+                this.findPlatformAdministratorOrExecutiveOrDelegatedAuthorityRole(
+                  usersRolesWithAccessToObjective,
+                )
+              ) {
+                can(EPermissionAction.CREATE, entity);
+                break;
+              }
+
+              const roleGroupTwoRole =
+                this.findDivisionAdministratorOrManagingDirectorRole(
+                  usersRolesWithAccessToObjective,
+                );
+
+              if (roleGroupTwoRole) {
+                await this.defineRoleGroupTwoAbilityToObjective(
+                  roleGroupTwoRole,
+                  can,
+                );
+              }
+
+              const roleGroupOneRole =
+                this.findDepartmentAdministratorOrHeadRole(
+                  usersRolesWithAccessToObjective,
+                );
+
+              if (roleGroupOneRole) {
+                await this.defineRoleGroupOneAbilityToObjective(
+                  roleGroupOneRole,
+                  can,
+                );
+              }
+
+              const personalAssistantRole = this.findPersonalAssistantRole(
+                usersRolesWithAccessToObjective,
+              );
+
+              if (personalAssistantRole) {
+                for (const assignment of personalAssistantRole.roleAssignments) {
+                  switch (assignment.entityType) {
+                    case EUserAssignment.DIVISION:
+                      await this.defineRoleGroupTwoAbilityToObjective(
+                        personalAssistantRole,
+                        can,
+                      );
+                      break;
+                    case EUserAssignment.DEPARTMENT:
+                      await this.defineRoleGroupOneAbilityToObjective(
+                        personalAssistantRole,
+                        can,
+                      );
+                      break;
+                    default:
+                      break;
+                  }
+                }
+              }
+
+              break;
+            case EPermissionAction.UPDATE:
+              if (
+                this.findPlatformAdministratorOrExecutiveOrDelegatedAuthorityRole(
+                  usersRolesWithAccessToObjective,
+                )
+              ) {
+                can(EPermissionAction.UPDATE, entity);
+                break;
+              }
+
+              const roleGroupTwoForUpdateRole =
+                this.findDivisionAdministratorOrManagingDirectorRole(
+                  usersRolesWithAccessToObjective,
+                );
+
+              if (roleGroupTwoForUpdateRole) {
+                const divisionIds =
+                  roleGroupTwoForUpdateRole.roleAssignments.map(
+                    (assignment) => assignment.entityId,
+                  );
+
+                const departmentIds =
+                  await this.departmentService.getDepartmentIdsByDivisionIdsArr(
+                    divisionIds,
+                  );
+
+                can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
+                  tierId: EAssessmentLevelIdObjective.TIER_175,
+                  objectiveIds: {
+                    $in: await this.getObjectiveIdsByDepartmentIds(
+                      departmentIds,
+                    ),
+                  },
+                });
+
+                can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
+                  tierId: EAssessmentLevelIdObjective.TIER_2,
+                  objectiveIds: {
+                    $in: await this.getObjectiveIdsByDivisionIds(divisionIds),
+                  },
+                });
+              }
+
+              const roleGroupOneRoleUpdate =
+                this.findDepartmentAdministratorOrHeadRole(
+                  usersRolesWithAccessToObjective,
+                );
+
+              if (roleGroupOneRoleUpdate) {
+                can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
+                  tierId: EAssessmentLevelIdObjective.TIER_2,
+                  objectiveIds: {
+                    $in: await this.getObjectiveIdsByDepartmentIds(
+                      roleGroupOneRoleUpdate.roleAssignments.map(
+                        (assignment) => assignment.entityId,
+                      ),
+                    ),
+                  },
+                });
+              }
+
+              const personalAssistantRoleUpdate =
+                this.findPersonalAssistantRole(usersRolesWithAccessToObjective);
+
+              if (personalAssistantRoleUpdate) {
+                for (const assignment of personalAssistantRoleUpdate.roleAssignments) {
+                  switch (assignment.entityType) {
+                    case EUserAssignment.DIVISION:
+                      const divisionIds =
+                        roleGroupTwoForUpdateRole.roleAssignments.map(
+                          (assignment) => assignment.entityId,
+                        );
+
+                      const departmentIds =
+                        await this.departmentService.getDepartmentIdsByDivisionIdsArr(
+                          divisionIds,
+                        );
+
+                      can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
+                        tierId: EAssessmentLevelIdObjective.TIER_175,
+                        objectiveIds: {
+                          $in: await this.getObjectiveIdsByDepartmentIds(
+                            departmentIds,
+                          ),
+                        },
+                      });
+
+                      can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
+                        tierId: EAssessmentLevelIdObjective.TIER_2,
+                        objectiveIds: {
+                          $in: await this.getObjectiveIdsByDivisionIds(
+                            divisionIds,
+                          ),
+                        },
+                      });
+                      break;
+                    case EUserAssignment.DEPARTMENT:
+                      can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
+                        tierId: EAssessmentLevelIdObjective.TIER_2,
+                        objectiveIds: {
+                          $in: await this.getObjectiveIdsByDepartmentIds(
+                            personalAssistantRoleUpdate.roleAssignments.map(
+                              (assignment) => assignment.entityId,
+                            ),
+                          ),
+                        },
+                      });
+                      break;
+                    default:
+                      break;
+                  }
+                }
+              }
+              break;
+            case EPermissionAction.DELETE:
+              if (
+                this.findPlatformAdministratorOrExecutiveOrDelegatedAuthorityRole(
+                  usersRolesWithAccessToObjective,
+                )
+              ) {
+                can(EPermissionAction.DELETE, entity);
+                break;
+              }
+
+              const roleGroupTwoForRoleDelete =
+                this.findDivisionAdministratorOrManagingDirectorRole(
+                  usersRolesWithAccessToObjective,
+                );
+
+              if (roleGroupTwoForRoleDelete) {
+                const divisionIds =
+                  roleGroupTwoForRoleDelete.roleAssignments.map(
+                    (assignment) => assignment.entityId,
+                  );
+
+                const departmentIds =
+                  await this.departmentService.getDepartmentIdsByDivisionIdsArr(
+                    divisionIds,
+                  );
+
+                can(EPermissionAction.DELETE, ObjectivePermissionEntity, {
+                  objectiveIds: {
+                    $in: await this.getObjectiveIdsByDepartmentIds(
+                      departmentIds,
+                    ),
+                  },
+                });
+
+                can(EPermissionAction.DELETE, ObjectivePermissionEntity, {
+                  objectiveIds: {
+                    $in: await this.getObjectiveIdsByDivisionIds(divisionIds),
+                  },
+                });
+              }
+
+              const roleGroupOneRoleDelete =
+                this.findDepartmentAdministratorOrHeadRole(
+                  usersRolesWithAccessToObjective,
+                );
+
+              if (roleGroupOneRoleDelete) {
+                can(EPermissionAction.DELETE, ObjectivePermissionEntity, {
+                  objectiveIds: {
+                    $in: await this.getObjectiveIdsByDepartmentIds(
+                      roleGroupOneRoleDelete.roleAssignments.map(
+                        (assignment) => assignment.entityId,
+                      ),
+                    ),
+                  },
+                });
+              }
+
+              const personalAssistantRoleDelete =
+                this.findPersonalAssistantRole(usersRolesWithAccessToObjective);
+
+              if (personalAssistantRoleDelete) {
+                for (const assignment of personalAssistantRoleDelete.roleAssignments) {
+                  switch (assignment.entityType) {
+                    case EUserAssignment.DIVISION:
+                      const divisionIds =
+                        personalAssistantRoleDelete.roleAssignments.map(
+                          (assignment) => assignment.entityId,
+                        );
+
+                      const departmentIds =
+                        await this.departmentService.getDepartmentIdsByDivisionIdsArr(
+                          divisionIds,
+                        );
+
+                      const objectiveIdsForDelete: number[] = [
+                        ...(await this.getObjectiveIdsByDepartmentIds(
+                          departmentIds,
+                        )),
+                        ...(await this.getObjectiveIdsByDivisionIds(
+                          divisionIds,
+                        )),
+                      ];
+
+                      can(EPermissionAction.DELETE, ObjectivePermissionEntity, {
+                        objectiveIds: {
+                          $in: objectiveIdsForDelete,
+                        },
+                      });
+                      break;
+                    case EUserAssignment.DEPARTMENT:
+                      can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
+                        tierId: EAssessmentLevelIdObjective.TIER_2,
+                        objectiveIds: {
+                          $in: await this.getObjectiveIdsByDepartmentIds(
+                            personalAssistantRoleDelete.roleAssignments.map(
+                              (assignment) => assignment.entityId,
+                            ),
+                          ),
+                        },
+                      });
+                      break;
+                    default:
+                      break;
+                  }
+                }
+              }
+              break;
+            case EPermissionAction.VIEW:
+              this.assignAllActions(can, [ObjectivePermissionEntity]);
+              break;
+            default:
+              break;
+          }
+        }
+
+        break;
+      case OperationPlanPermissionEntity:
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.STANDARD_USER,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.MANAGING_DIRECTOR,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.EXECUTIVE,
+              ERole.PERSONAL_ASSISTANT,
+              ERole.DELEGATED_AUTHORITY,
+            ].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.VIEW_OP_PLAN, OperationPlanPermissionEntity);
+          can(
+            EPermissionAction.GENERATE_OP_PLAN_PDF,
+            OperationPlanPermissionEntity,
+          );
+        }
+
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.STANDARD_USER,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.MANAGING_DIRECTOR,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.PERSONAL_ASSISTANT,
+            ].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.UPDATE_OP_PLAN, OperationPlanPermissionEntity);
+          can(EPermissionAction.GET_MAN_POWER, UserPermissionEntity);
+        }
+
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.STANDARD_USER,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.MANAGING_DIRECTOR,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.PERSONAL_ASSISTANT,
+            ].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.CREATE_OP_PLAN, OperationPlanPermissionEntity);
+        }
+        break;
+      case OperationPlanReviewPermissionEntity:
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.MANAGING_DIRECTOR,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.EXECUTIVE,
+            ].includes(el.role),
+          )
+        ) {
+          can(
+            EPermissionAction.CAN_APPROVE_DOCUMENT_REVIEW,
+            OperationPlanReviewPermissionEntity,
+          );
+          can(
+            EPermissionAction.CAN_REJECT_DOCUMENT_REVIEW,
+            OperationPlanReviewPermissionEntity,
+          );
+        }
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.MANAGING_DIRECTOR,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.PLATFORM_ADMINISTRATOR,
+            ].includes(el.role),
+          )
+        ) {
+          can(
+            EPermissionAction.REQUEST_EXECUTIVE_REVIEW,
+            OperationPlanReviewPermissionEntity,
+          );
+        }
+
+        const personalAssistantForReview = user.roles.find(
+          (role) => role.role === ERole.PERSONAL_ASSISTANT,
+        );
+
+        if (personalAssistantForReview) {
+          const personalAssistantAssignment =
+            personalAssistantForReview.roleAssignments.filter(
+              (assignment) =>
+                assignment.entityType === EUserAssignment.DEPARTMENT ||
+                assignment.entityType === EUserAssignment.DIVISION,
+            );
+
+          if (personalAssistantAssignment.length) {
+            can(
+              EPermissionAction.REQUEST_EXECUTIVE_REVIEW,
+              OperationPlanReviewPermissionEntity,
+            );
+          }
+        }
+
+        can(
+          EPermissionAction.REQUEST_DOCUMENT_REVIEW,
+          OperationPlanReviewPermissionEntity,
+        );
+        can(
+          EPermissionAction.CAN_VIEW_FEEDBACKS,
+          OperationPlanReviewPermissionEntity,
+        );
+        break;
+      case TargetTypePermissionEntity:
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.PERSONAL_ASSISTANT,
+              ERole.MANAGING_DIRECTOR,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.EXECUTIVE,
+              ERole.DELEGATED_AUTHORITY,
+              ERole.PLATFORM_ADMINISTRATOR,
+            ].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.VIEW_TARGET_TYPE, TargetTypePermissionEntity);
+        }
+        break;
+      case UnitPermissionEntity:
+        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+          can(EPermissionAction.MANIPULATE_UNIT, UnitPermissionEntity);
+        }
+        break;
+      case UserPermissionEntity:
+        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+          can(EPermissionAction.MANIPULATE_USER, UserPermissionEntity);
+          can(EPermissionAction.READ_USER, UserPermissionEntity);
+        }
+
+        if (
+          user.roles.some(
+            (el) =>
+              el.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT ||
+              el.role === ERole.MANAGING_DIRECTOR,
+          )
+        ) {
+          can(EPermissionAction.READ_USER, UserPermissionEntity);
+        }
+        break;
+      default:
+        // Documents
+        can(EPermissionAction.CREATE, 'Document');
+        can(EPermissionAction.READ, 'Document');
+        can(EPermissionAction.UPDATE, 'Document');
+        if (user) can(EPermissionAction.DELETE, 'Document');
+    }
+
+    return build();
+  }
+
+  private assignAllActions = (can, entities: Array<any>, conditions = null) => {
+    entities.forEach((entity) => {
+      can(EPermissionAction.CREATE, entity, conditions);
+      can(EPermissionAction.UPDATE, entity, conditions);
+      can(EPermissionAction.READ, entity, conditions);
+      can(EPermissionAction.DELETE, entity, conditions);
+      can(EPermissionAction.VIEW, entity, conditions);
+      can(EPermissionAction.MANIPULATE, entity, conditions);
+    });
+  };
+}

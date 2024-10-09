@@ -302,7 +302,7 @@ export class OperationPlanService {
     };
   }
 
-  // HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT && DEPARTMENT_ADMINISTRATOR
+  // HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT && DEPARTMENT_ADMINISTRATOR && PERSONAL_ASSISTANT_IN_DEPARTMENT
   async roleGroupOnePermissions(
     action: EPermissionAction,
     role: UserRole,
@@ -513,7 +513,7 @@ export class OperationPlanService {
     };
   }
 
-  // ERole.MANAGING_DIRECTOR && DIVISION_ADMINISTRATOR
+  // ERole.MANAGING_DIRECTOR && DIVISION_ADMINISTRATOR && PERSONAL_ASSISTANT_IN_DIVISION
   async roleGroupTwoPermissions(
     action: EPermissionAction,
     role: UserRole,
@@ -586,7 +586,7 @@ export class OperationPlanService {
     };
   }
 
-  // ERole.PLATFORM_ADMINISTRATOR && ERole.EXECUTIVE
+  // ERole.PLATFORM_ADMINISTRATOR && ERole.EXECUTIVE && ERole.DELEGATED_AUTHORITY
   async roleGroupThreePermissions(
     action: EPermissionAction,
     role: UserRole,
@@ -814,7 +814,13 @@ export class OperationPlanService {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
     for (const role of user.roles) {
-      if ([ERole.PLATFORM_ADMINISTRATOR, ERole.EXECUTIVE].includes(role.role)) {
+      if (
+        [
+          ERole.PLATFORM_ADMINISTRATOR,
+          ERole.EXECUTIVE,
+          ERole.DELEGATED_AUTHORITY,
+        ].includes(role.role)
+      ) {
         const result = await this.roleGroupThreePermissions(action, role);
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
@@ -829,6 +835,37 @@ export class OperationPlanService {
         [ERole.DIVISION_ADMINISTRATOR]: this.roleGroupTwoPermissions,
         [ERole.STANDARD_USER]: this.roleGroupFourPermissions,
       };
+
+      if (role.role === ERole.PERSONAL_ASSISTANT) {
+        if (
+          role.roleAssignments.find(
+            (assignment) =>
+              assignment.entityType === EUserAssignment.DEPARTMENT,
+          )
+        ) {
+          const personalAssistantAccess = await this.roleGroupOnePermissions(
+            action,
+            role,
+          );
+
+          departmentIds.push(...personalAssistantAccess.departmentIds);
+          divisionIds.push(...personalAssistantAccess.divisionIds);
+        }
+
+        if (
+          role.roleAssignments.find(
+            (assignment) => assignment.entityType === EUserAssignment.DIVISION,
+          )
+        ) {
+          const personalAssistantAccess = await this.roleGroupTwoPermissions(
+            action,
+            role,
+          );
+
+          departmentIds.push(...personalAssistantAccess.departmentIds);
+          divisionIds.push(...personalAssistantAccess.divisionIds);
+        }
+      }
 
       const getPermissions = groupPermissions[role.role];
       if (getPermissions) {

@@ -26,11 +26,11 @@ import {
   measureNotFoundResponse,
   updateMeasureResponse,
 } from '@common/response-samples/measure';
-import { Measure } from '@common/database/models/measure.model';
 import {
   TMeasureWithHasOPFlag,
   TMeasureWithOPTitles,
 } from '@common/types/measure.types';
+import { MeasurePermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('Measure')
 @Controller('measure')
@@ -43,7 +43,10 @@ export class MeasureController {
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(measureNotFoundResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_MEASURE, 'Measure')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_MEASURE,
+    MeasurePermissionEntity,
+  )
   create(@Body() createMeasureDto: ManipulateMeasureDto) {
     return this.measureService.create(createMeasureDto);
   }
@@ -51,7 +54,10 @@ export class MeasureController {
   @Get('/')
   @UseGuards(OktaAuthGuard)
   @ApiResponse(getMeasuresListResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_MEASURE, 'Measure')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_MEASURE,
+    MeasurePermissionEntity,
+  )
   findAll(
     @Query() paginationDto: PaginationDto,
   ): Promise<{ rows: TMeasureWithHasOPFlag[]; count: number }> {
@@ -62,7 +68,10 @@ export class MeasureController {
   @UseGuards(OktaAuthGuard)
   @ApiResponse(getMeasureResponse)
   @ApiResponse(measureNotFoundResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_MEASURE, 'Measure')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_MEASURE,
+    MeasurePermissionEntity,
+  )
   findById(@Param() idDto: IdDtoPG): Promise<TMeasureWithOPTitles> {
     return this.measureService.findById(idDto.id);
   }
@@ -71,7 +80,10 @@ export class MeasureController {
   @UseGuards(OktaAuthGuard)
   @ApiResponse(measureNotFoundResponse)
   @ApiResponse(updateMeasureResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_MEASURE, 'Measure')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_MEASURE,
+    MeasurePermissionEntity,
+  )
   update(
     @Param() idDto: IdDtoPG,
     @Body() manipulateMeasureDto: ManipulateMeasureDto,
@@ -83,7 +95,10 @@ export class MeasureController {
   @ApiResponse(measureNotFoundResponse)
   @ApiResponse(deleteMeasureResponse)
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.MANIPULATE_MEASURE, 'Measure')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_MEASURE,
+    MeasurePermissionEntity,
+  )
   delete(@Param() idDto: IdDtoPG): Promise<number> {
     return this.measureService.deleteById(idDto.id);
   }

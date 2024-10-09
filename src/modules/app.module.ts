@@ -38,6 +38,7 @@ import { MeasureModule } from '@modules/measure/measure.module';
 import { OperationPlanToMeasureModule } from '@modules/operation-plan-to-measure/operation-plan-to-measure.module';
 import { OperationPlanComponentModule } from '@modules/operation-plan-components/operation-plan-component.module';
 import { OperationalPlanVersionModule } from '@modules/operational-plan-version/operational-plan-version.module';
+import { SharedModule } from '@modules/shared/shared.module';
 
 @Module({
   imports: [
@@ -143,6 +144,7 @@ import { OperationalPlanVersionModule } from '@modules/operational-plan-version/
     OperationPlanToMeasureModule,
     OperationPlanComponentModule,
     OperationalPlanVersionModule,
+    SharedModule,
   ],
 })
 export class AppModule {}

@@ -30,6 +30,7 @@ import { GetUnitByEntityTypeDto } from '@modules/unit/dto/get-unit-by-entity-typ
 import { Unit } from '@common/database/models/unit.model';
 import { getUnitByEntityTypeResponse } from '@common/response-samples/unit.response';
 import { GetUnitListDto } from '@modules/unit/dto/get-unit-list.dto';
+import { UnitPermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('Unit')
 @Controller('unit')
@@ -47,7 +48,7 @@ export class UnitController {
     BadRequestException,
     COMMON_ERROR_VOCABULARY.DUPLICATE_SHORT_NAME.message,
   )
-  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, 'Unit')
+  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, UnitPermissionEntity)
   public async create(@Body() body: CreateUnitDto): Promise<void> {
     await this.unitService.create(body);
   }
@@ -57,7 +58,7 @@ export class UnitController {
     NotFoundException,
     UNIT_ERROR_VOCABULARY.UNIT_NOT_FOUND.message,
   )
-  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, 'Unit')
+  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, UnitPermissionEntity)
   public async findOne(@Param() idDto: IdDtoPG): Promise<UnitEntity> {
     return await this.unitService.findOne(idDto.id);
   }
@@ -74,7 +75,7 @@ export class UnitController {
     BadRequestException,
     COMMON_ERROR_VOCABULARY.DUPLICATE_SHORT_NAME.message,
   )
-  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, 'Unit')
+  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, UnitPermissionEntity)
   public async update(
     @Param() idDto: IdDtoPG,
     @Body() body: UpdateUnitDto,
@@ -84,7 +85,7 @@ export class UnitController {
 
   @Get()
   @ApiPagePaginatedRes(UnitEntity)
-  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, 'Unit')
+  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, UnitPermissionEntity)
   public async findMany(
     @Query() query: GetUnitListDto,
   ): Promise<PaginationOutputEntity<UnitEntity>> {
@@ -93,7 +94,7 @@ export class UnitController {
 
   @Get('/entity-type/:id')
   @ApiResponse(getUnitByEntityTypeResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, 'Unit')
+  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, UnitPermissionEntity)
   findManyByType(
     @Param() idDto: IdDtoPG,
     @Query() query: GetUnitByEntityTypeDto,
@@ -106,7 +107,7 @@ export class UnitController {
     NotFoundException,
     UNIT_ERROR_VOCABULARY.UNIT_NOT_FOUND.message,
   )
-  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, 'Unit')
+  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, UnitPermissionEntity)
   public async delete(@Param() idDto: IdDtoPG): Promise<void> {
     return await this.unitService.delete(idDto.id);
   }
