@@ -231,6 +231,8 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           title: '$title',
           year: '$year',
           entity_type: '$entityType',
+          entity_id: '$entityId',
+          tier: '$sections.section4.entities.children.tierTrackingLevel',
           activity_id: {
             $ifNull: ['$sections.section4.entities.item.id', null],
           },
@@ -278,6 +280,8 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           title: '$title',
           year: '$year',
           entity_type: '$entityType',
+          entity_id: '$entityId',
+          tier: '$sections.section4.entities.children.children.tierTrackingLevel',
           activity_id: {
             $ifNull: ['$sections.section4.entities.children.item.id', null],
           },
@@ -337,6 +341,8 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           title: '$title',
           year: '$year',
           entity_type: '$entityType',
+          entity_id: '$entityId',
+          tier: '$sections.section4.entities.children.children.children.tierTrackingLevel',
           activity_id: {
             $ifNull: [
               '$sections.section4.entities.children.children.item.id',
@@ -406,6 +412,8 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           title: '$title',
           year: '$year',
           entity_type: '$entityType',
+          entity_id: '$entityId',
+          tier: '$sections.section4.entities.children.children.children.children.tierTrackingLevel',
           activity_id: {
             $ifNull: [
               '$sections.section4.entities.children.children.children.item.id',
