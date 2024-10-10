@@ -16,8 +16,9 @@ export class MongoAbstractRepository<T> implements IMongoAbstractRepository<T> {
     await this.model.insertMany(items);
   }
 
-  async findAll(): Promise<any[]> {
-    return this.model.find().lean().exec();
+  async findAll(): Promise<T[]> {
+    const result = await this.model.find().lean().exec();
+    return result as T[];
   }
 
   async findAndCountAll(

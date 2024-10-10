@@ -2438,4 +2438,11 @@ export class OperationPlanService {
     await this.dashboardDataRepository.clearCollection();
     await this.dashboardDataRepository.bulkCreate(data);
   }
+
+  async getYearsForFilter() {
+    const opPlans = await this.operationPlanRepository.findAll();
+    const years = opPlans.map((op) => op.year);
+
+    return [...new Set(years)].sort();
+  }
 }
