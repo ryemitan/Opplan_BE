@@ -1,5 +1,3 @@
-import { TEMPORARY_TOKENS } from '@common/constanst/constants';
-import { generateRandomString } from '@common/helpers/generateRandomString';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import {
@@ -42,7 +40,6 @@ import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { UserRole } from '@common/database/models/user-role.model';
 import { Cron } from '@nestjs/schedule';
 import { cloneDeep } from 'lodash';
-import puppeteer from 'puppeteer';
 import { EDepartmentType } from '@common/enums/department';
 import { GetObjectivesByOpDto } from '@modules/operation-plan/dto/get-objectives-by-op.dto';
 import { ObjectiveService } from '@modules/objective/objective.service';
@@ -2026,61 +2023,6 @@ export class OperationPlanService {
     await this.operationPlanRepository.updateOnEditFlagWhereEditNotActive(
       tenMinutesAgo,
     );
-  }
-
-  async generatePDF(
-    documentId: string,
-    filename: string,
-    isPreviousVersion: boolean,
-  ) {
-    try {
-      const tempToken = generateRandomString(25);
-      TEMPORARY_TOKENS.set(tempToken, tempToken);
-
-      const browser = await puppeteer.launch({
-        args: ['--no-sandbox', '--disable-setuid-sandbox'],
-      });
-      const page = await browser.newPage();
-      await page.setRequestInterception(true);
-      page.on('request', (request) => {
-        if (
-          request.url().includes('/v1/operation-plan/') ||
-          request.url().includes('/v1/operational-plan-version/')
-        ) {
-          const headers = request.headers();
-          headers['Authorization'] = `Bearer ${tempToken}`;
-          request.continue({ headers });
-        } else {
-          request.continue();
-        }
-      });
-
-      const clientUrl = this.config.clientUrl;
-      await page.goto(
-        `${clientUrl}/operational-plans/${documentId}/pdf-generation-preview?isPreviousVersion=${isPreviousVersion}`,
-        {
-          waitUntil: 'networkidle2',
-        },
-      );
-
-      const pdfBuffer = await page.pdf({
-        format: 'A4',
-        printBackground: true,
-        margin: {
-          top: '40px',
-          bottom: '40px',
-        },
-      });
-
-      await browser.close();
-
-      TEMPORARY_TOKENS.delete(tempToken);
-
-      const pdfBase64 = Buffer.from(pdfBuffer).toString('base64');
-      return this.fileService.uploadBase64PDFToS3(pdfBase64, filename);
-    } catch (error) {
-      throw error;
-    }
   }
 
   private parseTable(table: Table) {
