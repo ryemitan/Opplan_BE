@@ -658,6 +658,7 @@ export class CaslAbilityFactory {
             EPermissionAction.GENERATE_OP_PLAN_PDF,
             OperationPlanPermissionEntity,
           );
+          can(EPermissionAction.GET_YEAR_FILTER, OperationPlanPermissionEntity);
         }
 
         if (
