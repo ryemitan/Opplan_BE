@@ -7,6 +7,9 @@ export class MeasureTargetType {
 
   @Prop({ required: true })
   title: string;
+
+  @Prop({ required: true })
+  dataType: string;
 }
 
 export const MeasureTargetTypeSchema =
