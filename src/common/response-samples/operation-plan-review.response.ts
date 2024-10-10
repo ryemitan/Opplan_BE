@@ -2,23 +2,8 @@ import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabulari
 import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
 
 export const baseOperationPlanResponse: IBaseResponseSample = {
-  status: 200,
-  description: 'Request operational plan review',
-  schema: {
-    example: {
-      isFinalReview: false,
-      isClosed: false,
-      status: 'pending',
-      id: 3,
-      documentId: '66ac84ae7b7c70f7631f6e36',
-      requesterId: 2,
-      linkedReviewId: null,
-      entityType: 'Department',
-      entityId: 1,
-      updatedAt: new Date(),
-      createdAt: new Date(),
-    },
-  },
+  status: 201,
+  description: 'operational plan review',
 };
 
 export const operationalPlanNotFound: IBaseResponseSample = {

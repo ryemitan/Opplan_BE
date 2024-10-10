@@ -390,4 +390,11 @@ export class DepartmentService {
   async getHasAnOpPlanColumnValue(id: number) {
     return this.departmentRepository.getHasAnOpPlanColumn(id);
   }
+
+  async getDepartmentIdsByDivisionIdsArr(divisionIdsArr: number[]) {
+    const departments =
+      await this.departmentRepository.findAllByDivisionIdsArr(divisionIdsArr);
+
+    return departments.map((department) => department.id);
+  }
 }

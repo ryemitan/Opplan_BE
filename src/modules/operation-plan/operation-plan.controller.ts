@@ -1,6 +1,6 @@
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { AppConfigService } from '@modules/app-config/app-config.service';
-import { generatePdfDto } from '@modules/operation-plan/dto/generate-pdf.dto';
+import { GeneratePdfDto } from '@modules/operation-plan/dto/generate-pdf.dto';
 import {
   Body,
   Controller,
@@ -57,6 +57,7 @@ import { AssessmentLevel } from '@common/database/models/assessment-level.model'
 import { getMeasuresListResponse } from '@common/response-samples/measure';
 import { Measure } from '@common/database/models/measure.model';
 import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
+import { OperationPlanPermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -68,7 +69,10 @@ export class OperationPlanController {
 
   @Post()
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.CREATE_OP_PLAN, 'OP')
+  @CheckPermission(
+    EPermissionAction.CREATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   @ApiBearerAuth()
   @ApiResponse(createOperationPlanResponse)
   @ApiResponse(departmentNotFoundResponse)
@@ -81,7 +85,10 @@ export class OperationPlanController {
 
   @Get(':id')
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.VIEW_OP_PLAN, 'OP')
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   @ApiResponse(getOperationPlanResponse)
   @ApiResponse(operationPLanNotFoundResponse)
   findById(@GetUser() user: User, @Param() idDto: IdDtoMongo) {
@@ -90,7 +97,10 @@ export class OperationPlanController {
 
   @Get('/')
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.VIEW_OP_PLAN, 'OP')
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   @ApiResponse(getOpPlanListResponse)
   findAll(
     @GetUser() user: User,
@@ -101,7 +111,10 @@ export class OperationPlanController {
 
   @Put(':id')
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   @ApiBearerAuth()
   @ApiResponse(updateOperationPlanResponse)
   @ApiResponse(departmentNotFoundResponse)
@@ -136,7 +149,10 @@ export class OperationPlanController {
 
   @Patch(':id')
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   @ApiBearerAuth()
   @ApiResponse(updateOperationPlanOnEditFlagResponse)
   async updateOnEditFlag(
@@ -152,12 +168,16 @@ export class OperationPlanController {
   }
 
   @Get('pdf/generate')
-  @CheckPermission(EPermissionAction.GENERATE_OP_PLAN_PDF, 'OP')
-  async generatePDF(@Query() data: generatePdfDto, @Res() res: Response) {
+  @CheckPermission(
+    EPermissionAction.GENERATE_OP_PLAN_PDF,
+    OperationPlanPermissionEntity,
+  )
+  async generatePDF(@Query() data: GeneratePdfDto, @Res() res: Response) {
     if (this.config.appEnv !== ENodeEnv.LOCAL) {
       const { stream, fileName } = await this.operationPlanService.generatePDF(
         data.documentId,
         data.filename,
+        data.isPreviousVersion,
       );
 
       res.header('Content-Type', 'application/pdf');
@@ -171,7 +191,10 @@ export class OperationPlanController {
 
   @Get('/available/objectives/:id')
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   @ApiPagePaginatedRes(ObjectiveEntity)
   findAvailableObjectives(
     @GetUser() user: User,
@@ -187,7 +210,10 @@ export class OperationPlanController {
 
   @Get('/available/activities/:id')
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   @ApiPagePaginatedRes(ActivityEntity)
   findAvailableActivities(
     @GetUser() user: User,
@@ -203,7 +229,10 @@ export class OperationPlanController {
 
   @Get('/available/department/:id')
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   @ApiResponse(getDepartmentListResponse)
   findAvailableDepartments(
     @GetUser() user: User,
@@ -219,7 +248,10 @@ export class OperationPlanController {
 
   @Get('/available/unit')
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   @ApiResponse(getUnitByEntityTypeResponse)
   findAvailableUnits(
     @GetUser() user: User,
@@ -230,7 +262,10 @@ export class OperationPlanController {
 
   @Get('/available/assessment-level')
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   @ApiResponse(getAssessmentLevelListResponse)
   findAvailableAssessmentLevels(
     @GetUser() user: User,
@@ -240,7 +275,10 @@ export class OperationPlanController {
 
   @Get('/available/measure')
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.UPDATE_OP_PLAN, 'OP')
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   @ApiResponse(getMeasuresListResponse)
   getMeasureList(
     @Query() paginationDto: GetAvailableMeasureDto,

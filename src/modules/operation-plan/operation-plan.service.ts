@@ -5,9 +5,7 @@ import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-pl
 import {
   BadRequestException,
   ForbiddenException,
-  forwardRef,
   HttpException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -29,7 +27,6 @@ import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
-import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
 import { UserService } from '@modules/user/user.service';
 import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
 import { FileService } from '@modules/file/file.service';
@@ -72,14 +69,15 @@ import { OperationPlanToMeasureService } from '@modules/operation-plan-to-measur
 import { IUserRoleAssignment } from '@common/interfaces/role-assingment.interface';
 import { Op } from 'sequelize';
 import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
+import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
+import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
 
 @Injectable()
 export class OperationPlanService {
   constructor(
-    @Inject(forwardRef(() => OperationalPlanReviewService))
-    private operationalPlanReviewService: OperationalPlanReviewService,
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly operationPlanImageRepository: OperationPlanImageRepository,
+    private readonly dashboardDataRepository: DashboardDataRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
     private readonly userService: UserService,
@@ -91,6 +89,7 @@ export class OperationPlanService {
     private readonly config: AppConfigService,
     private readonly sequelize: Sequelize,
     private readonly operationPlanToMeasureService: OperationPlanToMeasureService,
+    private readonly operationalPlanVersionService: OperationalPlanVersionService,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
   ) {}
 
@@ -303,7 +302,7 @@ export class OperationPlanService {
     };
   }
 
-  // HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT && DEPARTMENT_ADMINISTRATOR
+  // HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT && DEPARTMENT_ADMINISTRATOR && PERSONAL_ASSISTANT_IN_DEPARTMENT
   async roleGroupOnePermissions(
     action: EPermissionAction,
     role: UserRole,
@@ -326,6 +325,22 @@ export class OperationPlanService {
         }
 
         break;
+      case EPermissionAction.REQUEST_EXECUTIVE_REVIEW:
+        const {
+          canSendToReviewDiv: canRequestExecutiveDiv,
+          canSendToReviewDep: canRequestExecutiveDep,
+        } = await this.standardUserSendOPToReviewLogic(role);
+
+        if (canRequestExecutiveDiv.length) {
+          divisionIds.push(...canRequestExecutiveDiv);
+        }
+
+        if (canRequestExecutiveDep.length) {
+          departmentIds.push(...canRequestExecutiveDep);
+        }
+
+        break;
+
       case EPermissionAction.CREATE_OP_PLAN:
         const { canManipulateDiv, canManipulateDep } =
           await this.standardUserCreateOPLogic(role);
@@ -498,7 +513,7 @@ export class OperationPlanService {
     };
   }
 
-  // ERole.MANAGING_DIRECTOR && DIVISION_ADMINISTRATOR
+  // ERole.MANAGING_DIRECTOR && DIVISION_ADMINISTRATOR && PERSONAL_ASSISTANT_IN_DIVISION
   async roleGroupTwoPermissions(
     action: EPermissionAction,
     role: UserRole,
@@ -518,6 +533,20 @@ export class OperationPlanService {
 
         if (canManipulateDep.length) {
           departmentIds.push(...canManipulateDep);
+        }
+
+        break;
+
+      case EPermissionAction.REQUEST_EXECUTIVE_REVIEW:
+        const { canSendToReviewDiv, canSendToReviewDep } =
+          await this.standardUserSendOPToReviewLogic(role);
+
+        if (canSendToReviewDiv.length) {
+          divisionIds.push(...canSendToReviewDiv);
+        }
+
+        if (canSendToReviewDep.length) {
+          departmentIds.push(...canSendToReviewDep);
         }
 
         break;
@@ -557,7 +586,7 @@ export class OperationPlanService {
     };
   }
 
-  // ERole.PLATFORM_ADMINISTRATOR && ERole.EXECUTIVE
+  // ERole.PLATFORM_ADMINISTRATOR && ERole.EXECUTIVE && ERole.DELEGATED_AUTHORITY
   async roleGroupThreePermissions(
     action: EPermissionAction,
     role: UserRole,
@@ -630,6 +659,24 @@ export class OperationPlanService {
 
         if (canManipulateDep.length) {
           departmentIds.push(...canManipulateDep);
+        }
+
+        break;
+      case EPermissionAction.REQUEST_EXECUTIVE_REVIEW:
+        if (role.role !== ERole.PLATFORM_ADMINISTRATOR) {
+          break;
+        }
+        const {
+          divisionIds: allDivisionsIds,
+          departmentIds: allDepartmentsIds,
+        } = await this.getOPEntityIds();
+
+        if (allDivisionsIds.length) {
+          divisionIds.push(...allDivisionsIds);
+        }
+
+        if (allDepartmentsIds.length) {
+          departmentIds.push(...allDepartmentsIds);
         }
 
         break;
@@ -767,7 +814,13 @@ export class OperationPlanService {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
     for (const role of user.roles) {
-      if ([ERole.PLATFORM_ADMINISTRATOR, ERole.EXECUTIVE].includes(role.role)) {
+      if (
+        [
+          ERole.PLATFORM_ADMINISTRATOR,
+          ERole.EXECUTIVE,
+          ERole.DELEGATED_AUTHORITY,
+        ].includes(role.role)
+      ) {
         const result = await this.roleGroupThreePermissions(action, role);
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
@@ -782,6 +835,37 @@ export class OperationPlanService {
         [ERole.DIVISION_ADMINISTRATOR]: this.roleGroupTwoPermissions,
         [ERole.STANDARD_USER]: this.roleGroupFourPermissions,
       };
+
+      if (role.role === ERole.PERSONAL_ASSISTANT) {
+        if (
+          role.roleAssignments.find(
+            (assignment) =>
+              assignment.entityType === EUserAssignment.DEPARTMENT,
+          )
+        ) {
+          const personalAssistantAccess = await this.roleGroupOnePermissions(
+            action,
+            role,
+          );
+
+          departmentIds.push(...personalAssistantAccess.departmentIds);
+          divisionIds.push(...personalAssistantAccess.divisionIds);
+        }
+
+        if (
+          role.roleAssignments.find(
+            (assignment) => assignment.entityType === EUserAssignment.DIVISION,
+          )
+        ) {
+          const personalAssistantAccess = await this.roleGroupTwoPermissions(
+            action,
+            role,
+          );
+
+          departmentIds.push(...personalAssistantAccess.departmentIds);
+          divisionIds.push(...personalAssistantAccess.divisionIds);
+        }
+      }
 
       const getPermissions = groupPermissions[role.role];
       if (getPermissions) {
@@ -1243,6 +1327,7 @@ export class OperationPlanService {
     } as unknown as OperationPlan);
 
     await this.changeHasOpFlag(entityType, entityId, true);
+    await this.updateDashBoardData();
 
     return {
       ...result,
@@ -1293,23 +1378,21 @@ export class OperationPlanService {
       operationPlan.createdByUser,
     );
 
-    const operationalPlanReview =
-      await this.operationalPlanReviewService.getByOpPlanId(
-        operationPlan._id.toString(),
-      );
-
     const changedByUser = operationPlan.changedByUser
       ? await this.userService.getUserNameById(operationPlan.changedByUser)
       : null;
+
+    const [opWithVersion] =
+      await this.operationalPlanVersionService.addPreviousVersionsToOpPlans([
+        operationPlan,
+      ]);
 
     return {
       id: operationPlan._id,
       ...operationPlan,
       changedByUser,
       createdByUser,
-      approvedByUser: operationalPlanReview
-        ? operationalPlanReview.requester
-        : null,
+      previousVersions: opWithVersion.previousVersions,
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
     };
   }
@@ -1377,8 +1460,13 @@ export class OperationPlanService {
       return rows;
     }
 
+    const opPlansWithVersions =
+      await this.operationalPlanVersionService.addPreviousVersionsToOpPlans(
+        rows as unknown as OperationPlan[],
+      );
+
     const sortedOP = this.sortByPriority(
-      rows as unknown as OperationPlan[],
+      opPlansWithVersions as unknown as OperationPlan[],
       this.userService.getUserAssignmentsForOp(user),
       operationalPlanListDto,
     );
@@ -1394,11 +1482,6 @@ export class OperationPlanService {
         opPlan.createdByUser,
       );
 
-      const operationalPlanReview =
-        await this.operationalPlanReviewService.getByOpPlanId(
-          opPlan._id.toString(),
-        );
-
       const changedByUser = opPlan.changedByUser
         ? await this.userService.getUserNameById(opPlan.changedByUser)
         : null;
@@ -1408,9 +1491,6 @@ export class OperationPlanService {
         id: opPlan._id,
         changedByUser,
         createdByUser,
-        approvedByUser: operationalPlanReview
-          ? operationalPlanReview.requester
-          : null,
         [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
       });
     }
@@ -1840,6 +1920,7 @@ export class OperationPlanService {
         );
       }
 
+      await this.updateDashBoardData();
       await transaction.commit();
       return {
         id: updatedOP._id,
@@ -1862,12 +1943,14 @@ export class OperationPlanService {
         [EPermissionAction.UPDATE_OP_PLAN]: [],
         [EPermissionAction.VIEW_OP_PLAN]: [],
         [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+        [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
       },
       [EOperationPlanEntityType.DIVISION]: {
         [EPermissionAction.CREATE_OP_PLAN]: [],
         [EPermissionAction.UPDATE_OP_PLAN]: [],
         [EPermissionAction.VIEW_OP_PLAN]: [],
         [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+        [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
       },
     };
 
@@ -1908,12 +1991,14 @@ export class OperationPlanService {
         [EPermissionAction.UPDATE_OP_PLAN]: [],
         [EPermissionAction.VIEW_OP_PLAN]: [],
         [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+        [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
       },
       [EOperationPlanEntityType.DIVISION]: {
         [EPermissionAction.CREATE_OP_PLAN]: [],
         [EPermissionAction.UPDATE_OP_PLAN]: [],
         [EPermissionAction.VIEW_OP_PLAN]: [],
         [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+        [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
       },
     };
 
@@ -1943,7 +2028,11 @@ export class OperationPlanService {
     );
   }
 
-  async generatePDF(documentId: string, filename: string) {
+  async generatePDF(
+    documentId: string,
+    filename: string,
+    isPreviousVersion: boolean,
+  ) {
     try {
       const tempToken = generateRandomString(25);
       TEMPORARY_TOKENS.set(tempToken, tempToken);
@@ -1954,7 +2043,10 @@ export class OperationPlanService {
       const page = await browser.newPage();
       await page.setRequestInterception(true);
       page.on('request', (request) => {
-        if (request.url().includes('/v1/operation-plan/')) {
+        if (
+          request.url().includes('/v1/operation-plan/') ||
+          request.url().includes('/v1/operational-plan-version/')
+        ) {
           const headers = request.headers();
           headers['Authorization'] = `Bearer ${tempToken}`;
           request.continue({ headers });
@@ -1965,7 +2057,7 @@ export class OperationPlanService {
 
       const clientUrl = this.config.clientUrl;
       await page.goto(
-        `${clientUrl}/operational-plans/${documentId}/pdf-generation-preview`,
+        `${clientUrl}/operational-plans/${documentId}/pdf-generation-preview?isPreviousVersion=${isPreviousVersion}`,
         {
           waitUntil: 'networkidle2',
         },
@@ -2339,5 +2431,11 @@ export class OperationPlanService {
   async getOPTitlesArr(opIds: string[]) {
     const opPlans = await this.operationPlanRepository.getOPTitles(opIds);
     return opPlans.map((op) => op.title);
+  }
+
+  private async updateDashBoardData() {
+    const data = await this.operationPlanRepository.collectDashboardData();
+    await this.dashboardDataRepository.clearCollection();
+    await this.dashboardDataRepository.bulkCreate(data);
   }
 }
