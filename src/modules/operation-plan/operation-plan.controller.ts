@@ -26,6 +26,7 @@ import {
   getOperationPlanResponse,
   getOpPlanListResponse,
   getOpPlanSettingResponse,
+  getYearsFilterResponse,
   operationPLanNotFoundResponse,
   updateOperationPlanOnEditFlagResponse,
   updateOperationPlanResponse,
@@ -81,6 +82,16 @@ export class OperationPlanController {
     @Body() createOperationPlanDto: CreateOperationPlanDto,
   ) {
     return this.operationPlanService.create(createOperationPlanDto, user);
+  }
+
+  @Get('/years')
+  @CheckPermission(
+    EPermissionAction.GET_YEAR_FILTER,
+    OperationPlanPermissionEntity,
+  )
+  @ApiResponse(getYearsFilterResponse)
+  async getYearsForFilter() {
+    return this.operationPlanService.getYearsForFilter();
   }
 
   @Get(':id')
