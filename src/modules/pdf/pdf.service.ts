@@ -14,15 +14,15 @@ export class PdfService {
     private readonly config: AppConfigService,
   ) {}
 
-  async getPdf(data: GeneratePdfDto, res: Response) {
+  async getPdf(data: GeneratePdfDto, token: string, res: Response) {
     if (this.config.appEnv !== ENodeEnv.LOCAL) {
-      return this.generatePDF(data);
+      return this.generatePDF(data, token);
     } else {
       return res.send();
     }
   }
 
-  private async generatePDF(data: GeneratePdfDto) {
+  private async generatePDF(data: GeneratePdfDto, token: string) {
     try {
       const browser = await puppeteer.launch({
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
@@ -35,7 +35,7 @@ export class PdfService {
           request.url().includes('/v1/operational-plan-version/')
         ) {
           const headers = request.headers();
-          headers['Authorization'] = `Bearer ${123}`;
+          headers['Authorization'] = `Bearer ${token}`;
           request.continue({ headers });
         } else {
           request.continue();
