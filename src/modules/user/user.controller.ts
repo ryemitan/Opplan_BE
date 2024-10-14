@@ -1,24 +1,101 @@
+import { User } from '@common/database/models/user.model';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { CheckPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
+import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
+import { commonValidationErrorResponse } from '@common/response-samples/common.response';
+import { IdDtoPG } from '@common/validation/common.dto';
+import { UpdateUserDto } from '@modules/user/dto/update-user.dto';
 import { CreateUserDto } from '@modules/user/dto/user.dto';
-import { User } from '@modules/user/interfaces/user.interface';
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  Delete,
+  Param,
+  UseGuards,
+  Put,
+} from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
+import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  createUserResponse,
+  deleteUserResponse,
+  getManPowerResponse,
+  getUsersResponse,
+  updateUserResponse,
+  userEmailExists,
+  userEmployeeIdExists,
+  userGetMeResponse,
+} from '@common/response-samples/user.response';
+import { GetUserDto } from '@modules/user/dto/get-user.dto';
 
+@ApiTags('User')
 @Controller('user')
 export class UserController {
   constructor(protected readonly usersService: UserService) {}
 
-  @Get('/hello')
-  hello(): string {
-    return this.usersService.hello();
-  }
-
   @Post()
-  create(@Body() createUserDto: CreateUserDto) {
+  @ApiResponse(createUserResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(userEmailExists)
+  @ApiResponse(userEmployeeIdExists)
+  @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
+  async create(@Body() createUserDto: CreateUserDto) {
     return this.usersService.create(createUserDto);
   }
 
-  @Get('/')
-  findAllUsers(): Promise<User[]> {
-    return this.usersService.findAll();
+  @Get('/me')
+  @UseGuards(OktaAuthGuard)
+  @ApiResponse(userGetMeResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  async getMe(@GetUser() user: User) {
+    return this.usersService.getUserWithNestedAssignments(user.id);
+  }
+
+  @Get()
+  @ApiResponse(getUsersResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @CheckPermission(EPermissionAction.READ_USER, 'User')
+  async findAllUsers(@Query() data: GetUserDto) {
+    return this.usersService.findAll(data);
+  }
+
+  @Get('/manpower')
+  @ApiResponse(getManPowerResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @CheckPermission(EPermissionAction.GET_MAN_POWER, 'User')
+  async getManPower(@Query() data: GetUserDto) {
+    return this.usersService.getManPower(data);
+  }
+
+  @Put('/:id')
+  @ApiResponse(updateUserResponse)
+  @ApiResponse(userEmailExists)
+  @ApiResponse(userEmployeeIdExists)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
+  async update(
+    @GetUser() sessionUser: User,
+    @Param() query: IdDtoPG,
+    @Body() data: UpdateUserDto,
+  ) {
+    return this.usersService.update(sessionUser, query.id, data);
+  }
+
+  @Delete('/:id')
+  @ApiResponse(deleteUserResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
+  async deactivate(@GetUser() sessionUser: User, @Param() query: IdDtoPG) {
+    return this.usersService.deactivate(sessionUser, query.id);
   }
 }

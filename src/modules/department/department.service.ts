@@ -1,0 +1,393 @@
+import { Sequelize } from 'sequelize-typescript';
+import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { UserService } from '@modules/user/user.service';
+import { ClusterService } from '@modules/cluster/cluster.service';
+import { Transaction } from 'sequelize';
+import { DepartmentRepository } from '@modules/department/department.repository';
+import { IManipulateDepartmentRequest } from '@modules/department/interfaces/department.interface';
+import { DivisionService } from '@modules/division/division.service';
+import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
+import { DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
+import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { departmentMapper } from '@common/mappers/department.mapper';
+import { TDepartmentResponse } from '@common/types/department.types';
+import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
+import { IDepartmentByShortName } from '@common/interfaces/department.interface';
+import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
+import { UserRoleService } from '@modules/user-role/user-role.service';
+import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
+import { User } from '@common/database/models/user.model';
+import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+
+@Injectable()
+export class DepartmentService {
+  constructor(
+    private readonly sequelize: Sequelize,
+    private readonly userService: UserService,
+    private readonly clusterService: ClusterService,
+    private readonly divisionService: DivisionService,
+    private readonly departmentRepository: DepartmentRepository,
+    private readonly managementUnitService: ManagementUnitService,
+    private readonly userRoleService: UserRoleService,
+    private readonly assessmentLevelService: AssessmentLevelService,
+  ) {}
+
+  async create(createClusterReq: IManipulateDepartmentRequest): Promise<void> {
+    const {
+      clusterId,
+      canHasAnOpPlan,
+      personalAssistant,
+      shortName,
+      fullName,
+      divisionId,
+      headOfDepartmentOrManagementUnitId,
+      type,
+      officeManager,
+    } = createClusterReq;
+    await this.managementUnitService.checkIfShortNameAlreadyUsed(shortName);
+    const transaction = await this.sequelize.transaction();
+
+    try {
+      if (clusterId) {
+        await this.clusterService.findById(clusterId, true, transaction);
+      }
+
+      if (divisionId) {
+        await this.divisionService.findById(divisionId, true, transaction);
+      }
+
+      const department = await this.departmentRepository.create(
+        {
+          type,
+          shortName,
+          fullName,
+          clusterId,
+          divisionId,
+          canHasAnOpPlan,
+        },
+        transaction,
+      );
+      await this.managementUnitService.saveShortName(shortName, transaction);
+
+      await this.userService.addRolesAndAssignment(
+        headOfDepartmentOrManagementUnitId
+          ? [headOfDepartmentOrManagementUnitId]
+          : [],
+        ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        EUserAssignment.DEPARTMENT,
+        department.id,
+        transaction,
+      );
+
+      await this.userService.addRolesAndAssignment(
+        personalAssistant,
+        ERole.PERSONAL_ASSISTANT,
+        EUserAssignment.DEPARTMENT,
+        department.id,
+        transaction,
+      );
+
+      await this.userService.addRolesAndAssignment(
+        officeManager,
+        ERole.OFFICE_MANAGER,
+        EUserAssignment.DEPARTMENT,
+        department.id,
+        transaction,
+      );
+
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(error?.response, error?.status || 500);
+    }
+  }
+
+  async getDepartmentViewPermissionsByTierId(tierId: number, user: User) {
+    const departmentIds: number[] = [];
+    let canGetAllDepartments: boolean = false;
+
+    if (tierId) {
+      const assessmentLevel = await this.assessmentLevelService.findOneById(
+        tierId,
+        true,
+      );
+
+      for (const role of user.roles) {
+        if (
+          [ERole.EXECUTIVE, ERole.PLATFORM_ADMINISTRATOR].includes(role.role) &&
+          assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2
+        ) {
+          canGetAllDepartments = true;
+          break;
+        }
+
+        if (
+          [
+            ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+            ERole.DEPARTMENT_ADMINISTRATOR,
+          ].includes(role.role)
+        ) {
+          if (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2) {
+            role.roleAssignments.forEach((assignment) => {
+              switch (assignment.entityType) {
+                case EUserAssignment.DEPARTMENT:
+                  departmentIds.push(assignment.entityId);
+                  break;
+                default:
+                  break;
+              }
+            });
+          }
+        }
+
+        if (
+          [ERole.MANAGING_DIRECTOR, ERole.DIVISION_ADMINISTRATOR].includes(
+            role.role,
+          )
+        ) {
+          for (const assignment of role.roleAssignments) {
+            switch (assignment.entityType) {
+              case EUserAssignment.DIVISION:
+                if (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2) {
+                  const childDepartmentIds =
+                    await this.divisionService.findAllDepartmentIdsForDivisions(
+                      [assignment.entityId],
+                    );
+
+                  if (childDepartmentIds.length) {
+                    departmentIds.push(...childDepartmentIds);
+                  }
+                }
+                break;
+              default:
+                break;
+            }
+          }
+        }
+      }
+    }
+
+    return {
+      departmentIds,
+      canGetAllDepartments,
+    };
+  }
+
+  async findAll(
+    paginationDto: GetAllDepartmentsDto,
+    user: User,
+  ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
+    const { tierId } = paginationDto;
+
+    if (tierId) {
+      const { departmentIds, canGetAllDepartments } =
+        await this.getDepartmentViewPermissionsByTierId(tierId, user);
+
+      if (!departmentIds.length && !canGetAllDepartments) {
+        return {
+          rows: [],
+          count: 0,
+        };
+      }
+
+      const result = await this.departmentRepository.findAndCountAllDepartments(
+        { ...paginationDto, idsArr: departmentIds, canGetAllDepartments },
+      );
+
+      return {
+        rows: departmentMapper(result.rows),
+        count: result.count,
+      };
+    }
+
+    const result =
+      await this.departmentRepository.findAndCountAllDepartments(paginationDto);
+
+    return {
+      rows: departmentMapper(result.rows),
+      count: result.count,
+    };
+  }
+
+  async findAllByIdsArrAndDivision(
+    paginationDto: GetAllDepartmentsDto,
+    idsArr: number[],
+    divisionId: number,
+  ): Promise<{ rows: TDepartmentResponse[]; count: number }> {
+    const result = await this.departmentRepository.findAndCountAllDepartments({
+      ...paginationDto,
+      idsArr,
+      divisionId,
+    });
+
+    return {
+      rows: departmentMapper(result.rows),
+      count: result.count,
+    };
+  }
+
+  async findById(id: number, throwError = false, transaction?: Transaction) {
+    const department = await this.departmentRepository.findOne(
+      id,
+      transaction,
+      DEPARTMENT_RELATIONS,
+    );
+
+    if (!department && throwError) {
+      throw new NotFoundException(
+        DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_NOT_FOUND,
+      );
+    }
+
+    const [mappedDepartment] = departmentMapper([department]);
+
+    return mappedDepartment;
+  }
+
+  async deleteById(id: number): Promise<number> {
+    const department = await this.findById(id, true);
+    await this.userRoleService.checkIsAnyRolesAssignedToEntity(
+      id,
+      EUserAssignment.DEPARTMENT,
+    );
+    const transaction = await this.sequelize.transaction();
+
+    try {
+      const result = await this.departmentRepository.delete({
+        where: {
+          id,
+        },
+      });
+
+      await this.managementUnitService.deleteByShortName(
+        department.shortName,
+        transaction,
+      );
+
+      await transaction.commit();
+
+      return result;
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
+    }
+  }
+
+  async updateById(
+    id: number,
+    changeDepartmentReq: IManipulateDepartmentRequest,
+  ) {
+    const {
+      personalAssistant,
+      officeManager,
+      headOfDepartmentOrManagementUnitId,
+      ...departmentRest
+    } = changeDepartmentReq;
+    const department = await this.findById(id, true);
+    const transaction = await this.sequelize.transaction();
+
+    try {
+      const { divisionId, clusterId } = changeDepartmentReq;
+      if (Object.keys(departmentRest).length) {
+        if (
+          changeDepartmentReq.shortName &&
+          changeDepartmentReq.shortName !== department.shortName
+        ) {
+          await this.managementUnitService.checkIfShortNameAlreadyUsed(
+            changeDepartmentReq.shortName,
+          );
+
+          await Promise.all([
+            this.managementUnitService.saveShortName(
+              changeDepartmentReq.shortName,
+              transaction,
+            ),
+            this.managementUnitService.deleteByShortName(
+              department.shortName,
+              transaction,
+            ),
+          ]);
+        }
+
+        if (clusterId && clusterId !== department.clusterId) {
+          await this.clusterService.findById(clusterId, true, transaction);
+        }
+
+        if (divisionId && divisionId !== department.divisionId) {
+          await this.divisionService.findById(divisionId, true, transaction);
+        }
+
+        await this.departmentRepository.update(
+          {
+            ...removeEmptyValuesFromObject(departmentRest),
+            divisionId: divisionId ?? null,
+          },
+          {
+            where: {
+              id,
+            },
+            transaction,
+          },
+        );
+      }
+
+      await this.userService.changeRolesAssignment({
+        roles: {
+          [EUserAssignment.DIVISION]: {},
+          [EUserAssignment.DEPARTMENT]: {
+            officeManager,
+            personalAssistant,
+            headOfDepartmentOrManagementUnitId,
+          },
+          [EUserAssignment.CLUSTER]: {},
+        },
+        entity: department,
+        entityType: EUserAssignment.DEPARTMENT,
+        transaction,
+      });
+
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
+    }
+  }
+
+  async findByShortNamesArr(
+    shortNamesArr: string[],
+    transaction?: Transaction,
+  ): Promise<IDepartmentByShortName[]> {
+    return this.departmentRepository.findDepartmentByShortNames(
+      shortNamesArr,
+      transaction,
+    );
+  }
+
+  async countByIds(ids: number[]): Promise<number> {
+    return await this.departmentRepository.countByIds(ids);
+  }
+
+  async changeHasAnOpPlanValue(
+    id: number,
+    value = true,
+    transaction?: Transaction,
+  ) {
+    await this.departmentRepository.updateHasAnOpPlanColumn(
+      id,
+      value,
+      transaction,
+    );
+  }
+
+  async getHasAnOpPlanColumnValue(id: number) {
+    return this.departmentRepository.getHasAnOpPlanColumn(id);
+  }
+}

@@ -1,0 +1,57 @@
+import { PaginationDto } from '@common/validation/common.dto';
+import { ApiProperty } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  MinLength,
+  ValidateIf,
+} from 'class-validator';
+import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
+
+export class GetUserDto extends PaginationDto {
+  @ApiProperty({
+    example: 'test',
+    description: 'user first or last name',
+    required: false,
+  })
+  @IsOptional()
+  @IsNotEmpty()
+  @Transform(({ value }) => value.toLowerCase())
+  @MinLength(1)
+  search?: string;
+
+  @ApiProperty({
+    example: false,
+    description: 'define type of users to select',
+    required: false,
+  })
+  @IsOptional()
+  @IsNotEmpty()
+  @Transform(({ value }) => value === 'true')
+  @IsBoolean()
+  isActive?: boolean;
+
+  @ApiProperty({
+    example: EResponsibleEntityType.DEPARTMENT,
+    description: `Entity type (${Object.values(EResponsibleEntityType).join()})`,
+    required: false,
+  })
+  @IsOptional()
+  @IsEnum(EResponsibleEntityType)
+  sortEntityType?: EResponsibleEntityType;
+
+  @ApiProperty({
+    example: 1,
+    description: 'Sort entity ID',
+    required: false,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @ValidateIf((o) => o.sortEntityType !== undefined)
+  sortEntityId?: number;
+}

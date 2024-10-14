@@ -1,16 +1,24 @@
+import * as path from 'path';
+import { IPostgresConfig } from '@common/interfaces/postgres-config.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ENodeEnv } from '@common/enums/node-env.enum';
+import { SESConfig, SMTPConfig } from '@modules/app-config/config.interface';
 
 @Injectable()
 export class AppConfigService {
   constructor(private readonly configService: ConfigService) {}
 
-  get appEnv(): string {
-    return this.configService.get<string>('app.env');
+  get appEnv(): ENodeEnv {
+    return this.configService.get<ENodeEnv>('app.env');
   }
 
   get appName(): string {
     return this.configService.get<string>('app.name');
+  }
+
+  get clientUrl(): string {
+    return this.configService.get<string>('app.clientUrl');
   }
 
   get seqApiKey(): string {
@@ -21,11 +29,71 @@ export class AppConfigService {
     return this.configService.get<string>('seqLogger.serverUrl');
   }
 
-  get mongoConnectionUrl(): string {
-    const name = this.configService.get<string>('database.name');
-    const port = this.configService.get<string>('database.port');
-    const host = this.configService.get<string>('database.host');
+  get mongoConfig(): string {
+    const name = this.configService.get<string>('mongoDatabase.name');
+    const port = this.configService.get<string>('mongoDatabase.port');
+    const host = this.configService.get<string>('mongoDatabase.host');
+    const password =
+      this.configService.get<string>('mongoDatabase.password') || null;
+    const username =
+      this.configService.get<string>('mongoDatabase.username') || null;
+
+    if (password && username) {
+      const caCertPath = path.resolve(__dirname, '../../../global-bundle.pem');
+      return `mongodb://${username}:${password}@${host}:27017/?tls=true&tlsCAFile=${caCertPath}&readPreference=secondaryPreferred&retryWrites=false`;
+    }
 
     return `mongodb://${host}:${port}/${name}`;
+  }
+
+  get postgresConfig(): IPostgresConfig {
+    return {
+      host: this.configService.get<string>('postgresDatabase.host'),
+      port: this.configService.get<number>('postgresDatabase.port'),
+      username: this.configService.get<string>('postgresDatabase.username'),
+      password: this.configService.get<string>('postgresDatabase.password'),
+      database: this.configService.get<string>('postgresDatabase.name'),
+      logging: this.configService.get<boolean>('postgresDatabase.logging'),
+    };
+  }
+
+  get oktaIssuer(): string {
+    return this.configService.get<string>('okta.issuer');
+  }
+
+  get oktaClientId(): string {
+    return this.configService.get<string>('okta.clientId');
+  }
+
+  get oktaAudience(): string {
+    return this.configService.get<string>('okta.audience');
+  }
+
+  get awsS3BucketNameOpPlan(): string {
+    return this.configService.get<string>('aws.s3.opPlanBucketName');
+  }
+
+  get awsS3PdfBucketNameOpPlan(): string {
+    return this.configService.get<string>('aws.s3.opPlanPdfBucketName');
+  }
+
+  get awsS3BucketNameUsersUploadBulkTemplate(): string {
+    return this.configService.get<string>(
+      'aws.s3.usersBulkUploadTemplateBucketName',
+    );
+  }
+
+  get awsS3UsersBulkUploadTemplateFileName(): string {
+    return this.configService.get<string>(
+      'aws.s3.usersBulkUploadTemplateFileName',
+    );
+  }
+
+  get sesConfig(): SESConfig {
+    return this.configService.get('aws.ses');
+  }
+
+  get mailingSmtpConfig(): SMTPConfig {
+    return this.configService.get('mailing.smtp');
   }
 }

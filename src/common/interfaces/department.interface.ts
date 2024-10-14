@@ -1,0 +1,39 @@
+import { IClusterBaseResponse } from '@common/interfaces/cluster.interface';
+import { EDepartmentType } from '@common/enums/department';
+import { IDivisionWithoutJoins } from '@common/interfaces/division.interface';
+import { IUserWithoutJoinsResponse } from '@common/interfaces/user.interface';
+
+export interface IDepartmentBaseResponseWithoutJoins {
+  id: number;
+  type?: EDepartmentType;
+  shortName?: string;
+  fullName?: string;
+  clusterId?: number;
+  divisionId?: number;
+  headOfDepartmentOrManagementUnitId?: number;
+  hasAnOpPlan: boolean;
+  canHasAnOpPlan: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface IDepartmentBaseResponse
+  extends IDepartmentBaseResponseWithoutJoins {
+  headOfDepartmentOrManagementUnit: IUserWithoutJoinsResponse;
+  cluster: IClusterBaseResponse;
+  division: IDivisionWithoutJoins;
+  personalAssistant?: IUserWithoutJoinsResponse[];
+  officeManager?: IUserWithoutJoinsResponse[];
+  assignmentsOnUserLevelCount: number;
+}
+
+export interface IChangeDepartmentRoleAssignment {
+  headOfDepartmentOrManagementUnitId?: number;
+  personalAssistant?: number[];
+  officeManager?: number[];
+}
+
+export interface IDepartmentByShortName {
+  id: number;
+  shortName: string;
+}

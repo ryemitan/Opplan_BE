@@ -1,0 +1,766 @@
+import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { DepartmentRepository } from '@modules/department/department.repository';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Op, Transaction } from 'sequelize';
+import { UpdateObjectiveDto } from './dto/update/update-objective.dto';
+import { UserRole } from '@common/database/models/user-role.model';
+import { CreateObjectiveTier1Dto } from '@modules/objective/dto/create/create-objective-tier-1.dto';
+import { CreateObjectiveTier175Dto } from '@modules/objective/dto/create/create-objective-tier-1-75.dto';
+import { CreateObjectiveTier2Dto } from '@modules/objective/dto/create/create-objective-tier-2.dto';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { DivisionService } from '@modules/division/division.service';
+import { ObjectiveRepository } from '@modules/objective/repositories/objective.repository';
+import { CreateObjectiveDto } from '@modules/objective/dto/create/create-objective.dto';
+import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
+import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
+import { ObjectivesFilterDto } from '@modules/objective/dto/objectives-filter.dto';
+import { DepartmentService } from '@modules/department/department.service';
+import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
+import { IDbObjective } from '@modules/objective/interfaces/db-objective.interface';
+import { UpdateObjectiveTier1Dto } from '@modules/objective/dto/update/create-objective-tier-1.dto';
+import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.dto';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import { ObjectivesToOperationPlansRepository } from '@modules/objective/repositories/objectives-to-operation-plans.repository';
+import { Objective } from '@common/database/models/objective.model';
+import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
+import { User } from '@common/database/models/user.model';
+
+@Injectable()
+export class ObjectiveService {
+  constructor(
+    private objectiveRepository: ObjectiveRepository,
+    private divisionService: DivisionService,
+    private departmentService: DepartmentService,
+    private readonly departmentRepository: DepartmentRepository,
+    private readonly objectivesToOperationPlansRepository: ObjectivesToOperationPlansRepository,
+    private readonly operationPlanComponentService: OperationPlanComponentService,
+  ) {}
+
+  async findManyByIds(ids: number[]) {
+    return this.objectiveRepository.findAllByIds(ids);
+  }
+
+  async assignObjectiveToOP(
+    objectiveIds: number[],
+    operationPlanId: string,
+    transaction?: Transaction,
+  ) {
+    const data = objectiveIds.map((objectiveId) => {
+      return {
+        objectiveId,
+        operationPlanId,
+      };
+    });
+
+    const objectivesInDb = await this.findManyByIds(objectiveIds);
+    if (objectivesInDb.length === objectiveIds.length) {
+      await this.objectivesToOperationPlansRepository.bulkCreate(
+        data,
+        transaction,
+      );
+    } else {
+      const objectives =
+        await this.objectiveRepository.findAllByIds(objectiveIds);
+      const objectivesToAdd = objectives.map((objective) => ({
+        operationPlanId,
+        objectiveId: objective.id,
+      }));
+
+      await this.objectivesToOperationPlansRepository.bulkCreate(
+        objectivesToAdd,
+        transaction,
+      );
+    }
+  }
+
+  async updateObjective(
+    id: number,
+    user: User,
+    updateObjectiveDto: UpdateObjectiveDto,
+  ) {
+    const { roles } = user;
+    const { tierId, name, divisionIds, departmentIds } = updateObjectiveDto;
+
+    const objective = await this.objectiveRepository.findById(id);
+
+    if (!objective) {
+      throw new BadRequestException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND);
+    }
+
+    const objectiveInOPs =
+      await this.objectivesToOperationPlansRepository.findAllCombinationsByObjectiveId(
+        id,
+      );
+
+    if (objectiveInOPs.length) {
+      const objectiveDepartmentIds = objective.departments.map(
+        (department) => department.id,
+      );
+      const objectiveDivisionIds = objective.divisions.map(
+        (division) => division.id,
+      );
+
+      if (
+        objective.tierId !== tierId ||
+        (objectiveDepartmentIds.length &&
+          !objectiveDepartmentIds.every((objectiveId) =>
+            departmentIds.includes(objectiveId),
+          )) ||
+        (objectiveDivisionIds.length &&
+          !objectiveDivisionIds.every((objectiveId) =>
+            divisionIds.includes(objectiveId),
+          ))
+      ) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CAN_NOT_BE_UPDATED,
+        );
+      }
+    }
+
+    if (tierId === EAssessmentLevelIdObjective.TIER_1) {
+      return this.updateTier1(
+        id,
+        new CreateObjectiveTier1Dto(name),
+        roles,
+        objective,
+      );
+    }
+
+    if (tierId === EAssessmentLevelIdObjective.TIER_175) {
+      if (!divisionIds) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.DIVISION_IDS_SHOULD_BE_SET_FOR_TIER_1_75.message,
+        );
+      }
+
+      if (divisionIds) {
+        return this.updateTier175(
+          id,
+          new CreateObjectiveTier175Dto(name, divisionIds),
+          roles,
+          objective,
+        );
+      }
+    }
+
+    if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+      if (!departmentIds) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.DEPARTMENT_IDS_SHOULD_BE_SET_FOR_TIER_2.message,
+        );
+      }
+
+      if (departmentIds) {
+        return this.updateTier2(
+          id,
+          new CreateObjectiveTier2Dto(name, departmentIds),
+          roles,
+          objective,
+        );
+      }
+    }
+
+    throw new BadRequestException(
+      OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+    );
+  }
+
+  async unAssignObjectiveFromOP(
+    operationPlanId: string,
+    objectiveIdsArr?: number[],
+    transaction?: Transaction,
+  ) {
+    await this.objectivesToOperationPlansRepository.unassignObjectiveFromOP(
+      operationPlanId,
+      objectiveIdsArr,
+      transaction,
+    );
+  }
+
+  async checkIsObjectiveAssignedToOP(
+    objectiveId: number,
+    transaction?: Transaction,
+  ) {
+    const assignedObjective =
+      await this.objectivesToOperationPlansRepository.findOneById(
+        objectiveId,
+        transaction,
+      );
+
+    return !!assignedObjective;
+  }
+
+  async createTier1(
+    dto: CreateObjectiveTier1Dto,
+    userRoles: UserRole[],
+  ): Promise<void> {
+    await this.validateNameUniqueForCreate(dto.name);
+
+    // Role check
+    await this.checkPermissions({
+      tier: EAssessmentLevelIdObjective.TIER_1,
+      userRoles,
+    });
+
+    await this.objectiveRepository.create(CreateObjectiveDto.fromTier1Dto(dto));
+  }
+
+  async createTier175(
+    dto: CreateObjectiveTier175Dto,
+    userRoles: UserRole[],
+  ): Promise<void> {
+    const { divisionIds, name } = dto;
+
+    await this.validateNameUniqueForCreate(name);
+    await this.validateDivisionExistence(divisionIds);
+
+    await this.checkPermissions({
+      userRoles,
+      divisionIds,
+      tier: EAssessmentLevelIdObjective.TIER_175,
+    });
+
+    await this.objectiveRepository.create(
+      CreateObjectiveDto.fromTier175Dto(dto),
+    );
+  }
+
+  async createTier2(
+    dto: CreateObjectiveTier2Dto,
+    userRoles: UserRole[],
+  ): Promise<void> {
+    const { departmentIds, name } = dto;
+
+    await this.validateNameUniqueForCreate(name);
+    await this.validateDepartmentsExistence(departmentIds);
+
+    await this.checkPermissions({
+      userRoles,
+      departmentIds,
+      tier: EAssessmentLevelIdObjective.TIER_2,
+    });
+
+    await this.objectiveRepository.create(CreateObjectiveDto.fromTier2Dto(dto));
+  }
+
+  async findAllWithoutRestrictions(
+    entityFilter: ObjectivesFilterDto,
+    assessmentLevelId?: number,
+  ) {
+    return this.objectiveRepository
+      .findMany(entityFilter, assessmentLevelId)
+      .then(({ count, rows }) => ({
+        count,
+        rows: rows.map((row) => ObjectiveEntity.fromDbObjective(row)),
+      }));
+  }
+
+  async findMany(
+    filter: GetObjectiveListDto,
+    userRoles: UserRole[],
+  ): Promise<PaginationOutputEntity<ObjectiveEntity>> {
+    const isExecutiveOrPlatformAdmin =
+      this.checkIfExecutiveOrPlatformAdministrator(userRoles);
+
+    const entityFilter: ObjectivesFilterDto = { ...filter };
+
+    if (filter.entityType) {
+      switch (filter.entityType) {
+        case EOperationPlanEntityType.DIVISION:
+          entityFilter.divisionIds = [filter.entityId];
+          break;
+        case EOperationPlanEntityType.DEPARTMENT:
+          entityFilter.departmentIds = [filter.entityId];
+          break;
+        default:
+          break;
+      }
+    }
+
+    if (isExecutiveOrPlatformAdmin) {
+      return this.findAllWithoutRestrictions(entityFilter);
+    }
+
+    const [allowedDivisionIds, allowedDepartmentIds] = await Promise.all([
+      this.getAllowedDivisionIds(userRoles),
+      this.getAllowedDepartmentIds(userRoles),
+    ]);
+
+    const repositoryFilter: ObjectivesFilterDto = {
+      ...filter,
+      divisionIds: [...allowedDivisionIds],
+      departmentIds: [...allowedDepartmentIds],
+    };
+
+    if (filter.entityType) {
+      switch (filter.entityType) {
+        case EOperationPlanEntityType.DIVISION:
+          if (!Array.from(allowedDivisionIds).includes(filter.entityId)) {
+            return {
+              rows: [],
+              count: 0,
+            };
+          }
+          repositoryFilter.divisionIds = [filter.entityId];
+          break;
+        case EOperationPlanEntityType.DEPARTMENT:
+          if (!Array.from(allowedDepartmentIds).includes(filter.entityId)) {
+            return {
+              rows: [],
+              count: 0,
+            };
+          }
+          repositoryFilter.departmentIds = [filter.entityId];
+          break;
+        default:
+          break;
+      }
+    }
+
+    return await this.objectiveRepository
+      .findMany(repositoryFilter)
+      .then(({ count, rows }) => ({
+        count,
+        rows: rows.map((row) => ObjectiveEntity.fromDbObjective(row)),
+      }));
+  }
+
+  async findOne(id: number, userRoles: UserRole[]): Promise<IDbObjective> {
+    await this.checkAccessToObjective(id, userRoles);
+
+    const foundObjective = await this.objectiveRepository.findOne(id);
+
+    if (!foundObjective) {
+      throw new NotFoundException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND.message);
+    }
+
+    const opTitles: string[] = [];
+    if (foundObjective.objectivesToOperationPlans.length) {
+      opTitles.push(
+        ...(await this.operationPlanComponentService.getOPTitlesByIds(
+          foundObjective.objectivesToOperationPlans.map(
+            (objectiveToOP) => objectiveToOP.operationPlanId,
+          ),
+        )),
+      );
+    }
+
+    return {
+      ...foundObjective,
+      hasAnOpPlan: !!opTitles.length,
+      opTitles,
+    };
+  }
+
+  async updateObjectiveInOP(
+    dto:
+      | UpdateObjectiveTier1Dto
+      | CreateObjectiveTier175Dto
+      | CreateObjectiveTier2Dto,
+    objective: Objective,
+  ) {
+    if (dto.name && objective.name !== dto.name) {
+      const objectiveInOP =
+        await this.objectivesToOperationPlansRepository.findAllCombinationsByObjectiveId(
+          objective.id,
+        );
+
+      if (objectiveInOP.length) {
+        const updatedObjective = await this.objectiveRepository.findById(
+          objective.id,
+        );
+        await this.operationPlanComponentService.updateOPObjective(
+          objectiveInOP,
+          updatedObjective,
+        );
+      }
+    }
+  }
+
+  async updateTier1(
+    id: number,
+    dto: UpdateObjectiveTier1Dto,
+    userRoles: UserRole[],
+    objective: Objective,
+  ): Promise<void> {
+    await this.validateNameUniqueForUpdate(dto.name, id);
+
+    // Role check
+    await this.checkPermissions({
+      tier: EAssessmentLevelIdObjective.TIER_1,
+      userRoles,
+    });
+
+    await this.objectiveRepository.update(
+      id,
+      UpdateObjectiveDto.fromTier1Dto(dto),
+    );
+
+    await this.updateObjectiveInOP(dto, objective);
+  }
+
+  async updateTier175(
+    id: number,
+    dto: CreateObjectiveTier175Dto,
+    userRoles: UserRole[],
+    objective: Objective,
+  ): Promise<void> {
+    const { divisionIds, name } = dto;
+
+    await this.validateNameUniqueForUpdate(name, id);
+    await this.validateDivisionExistence(divisionIds);
+
+    await this.checkPermissions({
+      userRoles,
+      divisionIds,
+      tier: EAssessmentLevelIdObjective.TIER_175,
+    });
+
+    await this.objectiveRepository.update(
+      id,
+      UpdateObjectiveDto.fromTier175Dto(dto),
+    );
+
+    await this.updateObjectiveInOP(dto, objective);
+  }
+
+  async updateTier2(
+    id: number,
+    dto: CreateObjectiveTier2Dto,
+    userRoles: UserRole[],
+    objective: Objective,
+  ): Promise<void> {
+    const { departmentIds, name } = dto;
+
+    await this.validateNameUniqueForUpdate(name, id);
+    await this.validateDepartmentsExistence(departmentIds);
+
+    await this.checkPermissions({
+      userRoles,
+      departmentIds,
+      tier: EAssessmentLevelIdObjective.TIER_2,
+    });
+
+    await this.objectiveRepository.update(
+      id,
+      UpdateObjectiveDto.fromTier2Dto(dto),
+    );
+    await this.updateObjectiveInOP(dto, objective);
+  }
+
+  async delete(id: number, userRoles: UserRole[]): Promise<void> {
+    // Check if exists
+    await this.findOne(id, userRoles);
+
+    const isAssigned = await this.checkIsObjectiveAssignedToOP(id);
+
+    if (isAssigned) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CAN_NOT_BE_DELETED,
+      );
+    }
+
+    await this.objectiveRepository.delete(id);
+  }
+
+  private async checkAccessToObjective(
+    id: number,
+    userRoles: UserRole[],
+  ): Promise<boolean> {
+    const isExecutiveOrPlatformAdmin =
+      this.checkIfExecutiveOrPlatformAdministrator(userRoles);
+
+    if (!isExecutiveOrPlatformAdmin) {
+      const [allowedDivisionIds, allowedDepartmentIds] = await Promise.all([
+        this.getAllowedDivisionIds(userRoles),
+        this.getAllowedDepartmentIds(userRoles),
+      ]);
+      const objectiveIds =
+        await this.objectiveRepository.getObjectiveIdsByDivisionsAndDepartments(
+          [...allowedDivisionIds],
+          [...allowedDepartmentIds],
+        );
+
+      if (!objectiveIds.includes(id)) {
+        throw new ForbiddenException(
+          OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
+        );
+      }
+    }
+
+    return true;
+  }
+
+  private checkIfExecutiveOrPlatformAdministrator(
+    userRoles: UserRole[],
+  ): boolean {
+    return userRoles.some(
+      ({ role }) =>
+        role === ERole.EXECUTIVE || role === ERole.PLATFORM_ADMINISTRATOR,
+    );
+  }
+
+  private async validateNameUniqueForCreate(name: string): Promise<boolean> {
+    const foundByName = await this.objectiveRepository.findIdByName(name);
+
+    // Name uniqueness check
+    if (foundByName) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.NAME_IS_NOT_UNIQUE.message,
+      );
+    }
+
+    return true;
+  }
+
+  private async validateNameUniqueForUpdate(
+    name: string,
+    id: number,
+  ): Promise<boolean> {
+    const foundByName = await this.objectiveRepository.findIdByName(name);
+
+    // Name uniqueness check
+    if (foundByName && foundByName.id !== id) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.NAME_IS_NOT_UNIQUE.message,
+      );
+    }
+
+    return true;
+  }
+
+  private async validateDivisionExistence(
+    divisionIds: number[],
+  ): Promise<boolean> {
+    const foundDivisionsCount =
+      await this.divisionService.countByIds(divisionIds);
+
+    // Check if all mentioned divisions exist
+    if (foundDivisionsCount < divisionIds.length) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.SOME_DIVISIONS_NOT_EXISTS.message,
+      );
+    }
+
+    return true;
+  }
+
+  private async validateDepartmentsExistence(
+    departmentIds: number[],
+  ): Promise<boolean> {
+    const foundDepartmentsCount =
+      await this.departmentService.countByIds(departmentIds);
+
+    // Check if all mentioned divisions exist
+    if (foundDepartmentsCount < departmentIds.length) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.SOME_DIVISIONS_NOT_EXISTS.message,
+      );
+    }
+
+    return true;
+  }
+
+  private getAllowedDivisionIds(userRoles: UserRole[]): Set<number> {
+    const allowedDivisionIds = new Set<number>();
+
+    for (const { role, roleAssignments } of userRoles) {
+      if (
+        role === ERole.MANAGING_DIRECTOR ||
+        role === ERole.DIVISION_ADMINISTRATOR
+      ) {
+        for (const roleAssignment of roleAssignments) {
+          if (roleAssignment.entityType === EUserAssignment.DIVISION) {
+            allowedDivisionIds.add(roleAssignment.entityId);
+          }
+        }
+      }
+    }
+
+    return allowedDivisionIds;
+  }
+
+  private async getAllowedDepartmentIds(
+    userRoles: UserRole[],
+  ): Promise<Set<number>> {
+    const allowedDepartmentIds = new Set<number>();
+
+    for (const { role, roleAssignments } of userRoles) {
+      if (
+        [
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ERole.DEPARTMENT_ADMINISTRATOR,
+        ].includes(role)
+      ) {
+        for (const { entityType, entityId } of roleAssignments) {
+          if (entityType === EUserAssignment.DEPARTMENT) {
+            allowedDepartmentIds.add(entityId);
+          }
+        }
+      }
+    }
+
+    const allowedDivisionIds: number[] = [
+      ...this.getAllowedDivisionIds(userRoles),
+    ];
+
+    if (allowedDivisionIds.length) {
+      await this.getAllowedDepartmentIdsFromAllowedDivisionIds(
+        allowedDivisionIds,
+      ).then((departmentIds) =>
+        departmentIds.forEach((departmentId) =>
+          allowedDepartmentIds.add(departmentId),
+        ),
+      );
+    }
+
+    return allowedDepartmentIds;
+  }
+
+  private async getAllowedDepartmentIdsFromAllowedDivisionIds(
+    divisionIds: number[],
+  ): Promise<number[]> {
+    return await this.divisionService.findAllDepartmentIdsForDivisions(
+      divisionIds,
+    );
+  }
+
+  private async checkPermissions(data: {
+    tier: EAssessmentLevelIdObjective;
+    userRoles: UserRole[];
+    divisionIds?: number[];
+    departmentIds?: number[];
+  }) {
+    if (data.tier === EAssessmentLevelIdObjective.TIER_1) {
+      const isExecutive = data.userRoles.some(
+        (userRole) => userRole.role === ERole.EXECUTIVE,
+      );
+      const isPlatformAdmin = data.userRoles.some(
+        (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
+      );
+
+      if (isExecutive || isPlatformAdmin) return;
+
+      throw new ForbiddenException(
+        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_1_OBJECTIVE.message,
+      );
+    }
+
+    if (data.tier === EAssessmentLevelIdObjective.TIER_175) {
+      const isExecutive = data.userRoles.some(
+        (userRole) => userRole.role === ERole.EXECUTIVE,
+      );
+      const isPlatformAdmin = data.userRoles.some(
+        (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
+      );
+
+      if (isExecutive || isPlatformAdmin) return;
+
+      const isManagingDirector = data.userRoles.some(
+        (userRole) => userRole.role === ERole.MANAGING_DIRECTOR,
+      );
+      const isDivisionAdmin = data.userRoles.some(
+        (userRole) => userRole.role === ERole.DIVISION_ADMINISTRATOR,
+      );
+
+      if (isManagingDirector || isDivisionAdmin) {
+        const userDivisionsIds: number[] = [];
+        data.userRoles.forEach((userRole) => {
+          userRole.roleAssignments.forEach((assignment) => {
+            if (assignment.entityType === EUserAssignment.DIVISION) {
+              userDivisionsIds.push(assignment.entityId);
+            }
+          });
+        });
+
+        const divisionsAreValid = data.divisionIds.every((divisionId) =>
+          userDivisionsIds.includes(divisionId),
+        );
+
+        if (divisionsAreValid) return;
+      }
+
+      throw new ForbiddenException(
+        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_1_75_OBJECTIVE.message,
+      );
+    }
+
+    if (data.tier === EAssessmentLevelIdObjective.TIER_2) {
+      const isExecutive = data.userRoles.some(
+        (userRole) => userRole.role === ERole.EXECUTIVE,
+      );
+      const isPlatformAdmin = data.userRoles.some(
+        (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
+      );
+
+      if (isExecutive || isPlatformAdmin) return;
+
+      const isHeadOfDepartment = data.userRoles.some(
+        (userRole) =>
+          userRole.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+      );
+      const isDepartmentAdmin = data.userRoles.some(
+        (userRole) => userRole.role === ERole.DEPARTMENT_ADMINISTRATOR,
+      );
+
+      if (isHeadOfDepartment || isDepartmentAdmin) {
+        const userDepartmentIds: number[] = [];
+        data.userRoles.forEach((userRole) => {
+          userRole.roleAssignments.forEach((assignment) => {
+            if (assignment.entityType === EUserAssignment.DEPARTMENT) {
+              userDepartmentIds.push(assignment.entityId);
+            }
+          });
+        });
+
+        const departmentsAreValid = data.departmentIds.every((departmentId) =>
+          userDepartmentIds.includes(departmentId),
+        );
+
+        if (departmentsAreValid) return;
+      }
+
+      const isManagingDirector = data.userRoles.some(
+        (userRole) => userRole.role === ERole.MANAGING_DIRECTOR,
+      );
+      const isDivisionAdmin = data.userRoles.some(
+        (userRole) => userRole.role === ERole.DIVISION_ADMINISTRATOR,
+      );
+
+      if (isManagingDirector || isDivisionAdmin) {
+        const userDivisionsIds: number[] = [];
+        data.userRoles.forEach((userRole) => {
+          userRole.roleAssignments.forEach((assignment) => {
+            if (assignment.entityType === EUserAssignment.DIVISION) {
+              userDivisionsIds.push(assignment.entityId);
+            }
+          });
+        });
+
+        const userDepartmentIds: number[] = (
+          await this.departmentRepository.findAll(null, {
+            divisionId: {
+              [Op.in]: userDivisionsIds,
+            },
+          })
+        ).map((department) => department.id);
+
+        const departmentsAreValid = data.departmentIds.every((departmentId) =>
+          userDepartmentIds.includes(departmentId),
+        );
+
+        if (departmentsAreValid) return;
+      }
+
+      throw new ForbiddenException(
+        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_2_OBJECTIVE.message,
+      );
+    }
+  }
+}

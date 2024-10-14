@@ -3,15 +3,49 @@
     "port": 3000,
     "name": "operation-plan-be",
     "env": "local",
-    "logging": true
+    "logging": true,
+    "apiUrl": "http://localhost"
   },
   "seqLogger": {
     "apiKey": "your_api_key",
     "serverUrl": "http://localhost:5341"
   },
-  "database": {
+  "mongoDatabase": {
     "name": "operation_plan_db",
-    "host": "db",
+    "host": "mongo_db",
     "port": 27017
+  },
+  "postgresDatabase": {
+    "name": "postgres",
+    "username": "user",
+    "password": "password",
+    "host": "postgres_db",
+    "port": 6432,
+    "logging": false
+  },
+  "okta": {
+    "issuer": "https://okta-domain-here/oauth2/default",
+    "clientId": "0oagm83td5GzSxgY6976",
+    "audience": "api://default"
+  },
+  "aws": {
+    "s3": {
+      "opPlanBucketName": "test",
+      "opPlanPdfBucketName": "test",
+      "usersBulkUploadTemplateBucketName": "test",
+      "usersBulkUploadTemplateFileName": "users-upload-template.csv"
+    },
+    "ses": {
+      "senderEmail": "example@test.com"
+    }
+  },
+  "mailing": {
+    "smtp": {
+      "server": "test.smtp.com",
+      "port": 465,
+      "username": "username",
+      "password": "password",
+      "senderEmail": "example@test.com"
+    }
   }
 }

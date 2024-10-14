@@ -1,11 +1,19 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as process from 'process';
-import { configValidationSchema } from '@modules/app-config/validation';
+import {
+  SecretsManagerClient,
+  GetSecretValueCommand,
+} from '@aws-sdk/client-secrets-manager';
+// import { configValidationSchema } from '@modules/app-config/validation';
+import { ENodeEnv } from '@common/enums/node-env.enum';
+import { Config } from '@modules/app-config/config.interface';
 
-export default () => {
-  const pathToConfig = path.join(process.cwd(), '/config.local.json');
+const client = new SecretsManagerClient({
+  region: process.env.AWS_REGION || 'eu-west-1',
+});
 
+const loadLocalConfig = (pathToConfig: string): Config => {
   if (!fs.existsSync(pathToConfig)) {
     throw new Error(`${pathToConfig} file was not found`);
   }
@@ -17,15 +25,52 @@ export default () => {
   } catch (error) {
     throw new Error('Could not parse config file to json');
   }
-
-  const { error } = configValidationSchema.validate(parsedConfig, {
-    abortEarly: false,
-    allowUnknown: false,
-  });
-
-  if (error) {
-    throw new Error(error.message);
-  }
+  //
+  // const { error } = configValidationSchema.validate(parsedConfig, {
+  //   abortEarly: false,
+  //   allowUnknown: false,
+  // });
+  //
+  // if (error) {
+  //   throw new Error(error.message);
+  // }
 
   return parsedConfig;
+};
+
+const loadAwsSecrets = async (): Promise<Config> => {
+  try {
+    const command = new GetSecretValueCommand({
+      SecretId: process.env.AWS_SECRET_MANAGER_NAME,
+    });
+    const { SecretString } = await client.send(command);
+    return JSON.parse(SecretString);
+  } catch (error) {
+    throw new Error(`Failed to retrieve secrets`);
+  }
+};
+
+export const loadConfig = async (): Promise<Config> => {
+  if (
+    [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP, ENodeEnv.STAGING].includes(
+      process.env.NODE_ENV as ENodeEnv,
+    )
+  ) {
+    const awsSecrets = await loadAwsSecrets();
+    // const { error } = configValidationSchema.validate(
+    //   Object.assign({}, ...Object.values(awsSecrets)),
+    //   {
+    //     abortEarly: false,
+    //     allowUnknown: false,
+    //   },
+    // );
+    //
+    // if (error) {
+    //   throw new Error(error.message);
+    // }
+
+    return awsSecrets;
+  } else {
+    return loadLocalConfig(path.join(process.cwd(), '/config.local.json'));
+  }
 };

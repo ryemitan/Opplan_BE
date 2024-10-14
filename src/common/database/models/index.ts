@@ -1,0 +1,49 @@
+import { JobTitle } from '@common/database/models/job-title.model';
+import { ReviewFeedback } from '@common/database/models/review-feedback.model';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
+import { UserRole } from '@common/database/models/user-role.model';
+import { User } from './user.model';
+import { Cluster } from './cluster.model';
+import { Division } from '@common/database/models/division.model';
+import { Department } from '@common/database/models/department.model';
+import { Activity } from '@common/database/models/activity.model';
+import { ActivityToDepartment } from '@common/database/models/activities-to-departments.model';
+import { ActivityToDivision } from '@common/database/models/activities-to-divisions.model';
+import { Unit } from '@common/database/models/unit.model';
+import { AssessmentLevel } from '@common/database/models/assessment-level.model';
+import { UniqueShortNames } from '@common/database/models/unique-short-names.model';
+import { Objective } from '@common/database/models/objective.model';
+import { ObjectiveToDepartment } from '@common/database/models/objectives-to-departments.model';
+import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
+import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
+import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
+import { TargetType } from '@common/database/models/target-type.model';
+import { Measure } from '@common/database/models/measure.model';
+import { MeasureToOperationPlan } from '@common/database/models/measure-to-operation-plan.model';
+
+export const databaseModels = [
+  User,
+  Cluster,
+  Division,
+  JobTitle,
+  Department,
+  UserRole,
+  RoleAssignment,
+  Activity,
+  ActivityToDepartment,
+  ActivityToDivision,
+  OperationalPlanReview,
+  Unit,
+  ReviewFeedback,
+  AssessmentLevel,
+  UniqueShortNames,
+  Objective,
+  ObjectiveToDepartment,
+  ObjectiveToDivision,
+  ActivitiesToOperationPlans,
+  ObjectivesToOperationPlans,
+  TargetType,
+  Measure,
+  MeasureToOperationPlan,
+];

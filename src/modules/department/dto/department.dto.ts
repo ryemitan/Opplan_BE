@@ -1,0 +1,208 @@
+import { ApiProperty } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  IsArray,
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  ValidateIf,
+} from 'class-validator';
+import { GetAllClustersDto } from '@modules/cluster/dto/cluster.dto';
+import { EDepartmentType } from '@common/enums/department';
+
+export class CreateDepartmentDto {
+  @ApiProperty({
+    example: EDepartmentType.MANAGEMENT_UNIT,
+    description: 'short name',
+    required: false,
+  })
+  @IsOptional()
+  @IsEnum(EDepartmentType)
+  type: EDepartmentType;
+
+  @ApiProperty({
+    example: 'test',
+    description: 'short name',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  shortName: string;
+
+  @ApiProperty({
+    example: 'test',
+    description: 'full name',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  fullName: string;
+
+  @ApiProperty({
+    example: 1,
+    description: 'cluster id',
+    required: false,
+  })
+  @IsOptional()
+  @IsInt()
+  clusterId: number;
+
+  @ApiProperty({
+    example: 1,
+    description: 'division id',
+    required: false,
+  })
+  @IsOptional()
+  @IsInt()
+  divisionId: number;
+
+  @ApiProperty({
+    example: 1,
+    description: 'Head of Department/Management Unit id',
+    required: false,
+  })
+  @IsOptional()
+  @IsInt()
+  headOfDepartmentOrManagementUnitId: number;
+
+  @ApiProperty({
+    example: [1, 2, 3],
+    description: 'user ids array',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  personalAssistant: number[];
+
+  @ApiProperty({
+    example: true,
+    description: 'Can has an OP Plan',
+    required: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  canHasAnOpPlan: boolean;
+
+  @ApiProperty({
+    example: [1],
+    description: 'user ids array',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  officeManager: number[];
+}
+
+export class GetAllDepartmentsDto extends GetAllClustersDto {
+  @ApiProperty({
+    example: 5,
+    description: 'tier id',
+    required: false,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  tierId?: number;
+}
+
+export class UpdateDepartmentDto {
+  @ApiProperty({
+    example: EDepartmentType.MANAGEMENT_UNIT,
+    description: 'short name',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsOptional()
+  @IsEnum(EDepartmentType)
+  type: EDepartmentType;
+
+  @ApiProperty({
+    example: 'test',
+    description: 'short name',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsOptional()
+  @IsString()
+  shortName: string;
+
+  @ApiProperty({
+    example: 'test',
+    description: 'full name',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsOptional()
+  @IsString()
+  fullName: string;
+
+  @ApiProperty({
+    example: 1,
+    description: 'cluster id',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsOptional()
+  @IsInt()
+  clusterId: number;
+
+  @ApiProperty({
+    example: 1,
+    description: 'division id',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsOptional()
+  @IsInt()
+  divisionId: number;
+
+  @ApiProperty({
+    example: 1,
+    description: 'Head of Department/Management Unit id',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsOptional()
+  @IsInt()
+  headOfDepartmentOrManagementUnitId: number;
+
+  @ApiProperty({
+    example: [1, 2, 3],
+    description: 'user ids array',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  personalAssistant: number[];
+
+  @ApiProperty({
+    example: true,
+    description: 'Can has an OP Plan',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsOptional()
+  @IsBoolean()
+  canHasAnOpPlan: boolean;
+
+  @ApiProperty({
+    example: [1],
+    description: 'user ids array',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  officeManager: number[];
+}

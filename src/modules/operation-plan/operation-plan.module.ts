@@ -1,0 +1,54 @@
+import { forwardRef, Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
+import { OperationPlanController } from '@modules/operation-plan/operation-plan.controller';
+import {
+  OperationPlanSchema,
+  OperationPlan,
+} from '@common/database/schemas/operation-plan.schema';
+import { DepartmentModule } from '@modules/department/department.module';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
+import { DivisionModule } from '@modules/division/division.module';
+import { UserModule } from '@modules/user/user.module';
+import { OperationalPlanReviewModule } from '@modules/operational-plan-review/operational-plan-review.module';
+import { FileModule } from '@modules/file/file.module';
+import {
+  OperationPlanImage,
+  OperationPlanImageSchema,
+} from '@common/database/schemas/operation-plan-image.schema';
+import { OperationPlanImageRepository } from '@modules/operation-plan/repositories/operation-plan-image.repository';
+import { ObjectiveModule } from '@modules/objective/objective.module';
+import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
+import { ActivityModule } from '@modules/activity/activity.module';
+import { UnitModule } from '@modules/unit/unit.module';
+import { SequelizeModule } from '@nestjs/sequelize';
+import { Measure } from '@common/database/models/measure.model';
+import { OperationPlanToMeasureModule } from '@modules/operation-plan-to-measure/operation-plan-to-measure.module';
+
+@Module({
+  imports: [
+    SequelizeModule.forFeature([Measure]),
+    MongooseModule.forFeature([
+      { name: OperationPlan.name, schema: OperationPlanSchema },
+      { name: OperationPlanImage.name, schema: OperationPlanImageSchema },
+    ]),
+    DepartmentModule,
+    DivisionModule,
+    UserModule,
+    FileModule,
+    forwardRef(() => OperationalPlanReviewModule),
+    ObjectiveModule,
+    AssessmentLevelModule,
+    ActivityModule,
+    UnitModule,
+    OperationPlanToMeasureModule,
+  ],
+  providers: [
+    OperationPlanRepository,
+    OperationPlanService,
+    OperationPlanImageRepository,
+  ],
+  controllers: [OperationPlanController],
+  exports: [OperationPlanRepository, OperationPlanService],
+})
+export class OperationPlanModule {}

@@ -1,0 +1,27 @@
+import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
+import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
+
+export interface IDbObjective {
+  id: number;
+  name: string;
+  hasAnOpPlan?: boolean;
+  tier: {
+    id: number;
+    title: string;
+    type: EAssessmentLevelType;
+  };
+  departments: {
+    id: number;
+    shortName: string;
+    hasAnOpPlan: boolean;
+  }[];
+  divisions: {
+    id: number;
+    shortName: string;
+    hasAnOpPlan: boolean;
+  }[];
+  objectivesToOperationPlans?: ObjectivesToOperationPlans[];
+  createdAt: Date;
+  updatedAt: Date;
+  opTitles?: string[];
+}
