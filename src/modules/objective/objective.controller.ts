@@ -29,6 +29,7 @@ import { ApiPagePaginatedRes } from '@common/open-api/decorators/api-page-pagine
 import { ApiHttpExceptionRes } from '@common/open-api/decorators/api-http-exception-response.decorator';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
 import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.dto';
+import { ObjectivePermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('Objective')
 @Controller('objective')
@@ -52,18 +53,16 @@ export class ObjectiveController {
     OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_1_75_OBJECTIVE.message,
     OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_2_OBJECTIVE.message,
   )
-  @CheckPermission(EPermissionAction.MANIPULATE_OBJECTIVE, 'Objective')
+  @CheckPermission(EPermissionAction.CREATE, ObjectivePermissionEntity)
   create(
     @GetUser() user: User,
     @Body() createObjectiveDto: CreateObjectiveDto,
   ) {
-    const { roles } = user;
     const { tierId, name, divisionIds, departmentIds } = createObjectiveDto;
 
     if (tierId === EAssessmentLevelIdObjective.TIER_1) {
       return this.objectiveService.createTier1(
         new CreateObjectiveTier1Dto(name),
-        roles,
       );
     }
 
@@ -77,7 +76,6 @@ export class ObjectiveController {
       if (divisionIds) {
         return this.objectiveService.createTier175(
           new CreateObjectiveTier175Dto(name, divisionIds),
-          roles,
         );
       }
     }
@@ -92,7 +90,6 @@ export class ObjectiveController {
       if (departmentIds) {
         return this.objectiveService.createTier2(
           new CreateObjectiveTier2Dto(name, departmentIds),
-          roles,
         );
       }
     }
@@ -104,7 +101,7 @@ export class ObjectiveController {
 
   @Get()
   @ApiPagePaginatedRes(ObjectiveEntity)
-  @CheckPermission(EPermissionAction.MANIPULATE_OBJECTIVE, 'Objective')
+  @CheckPermission(EPermissionAction.VIEW, ObjectivePermissionEntity)
   async findMany(
     @GetUser() user: User,
     @Query() filter: GetObjectiveListDto,
@@ -121,7 +118,7 @@ export class ObjectiveController {
     NotFoundException,
     OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
   )
-  @CheckPermission(EPermissionAction.MANIPULATE_OBJECTIVE, 'Objective')
+  @CheckPermission(EPermissionAction.VIEW, ObjectivePermissionEntity)
   findOne(@GetUser() user: User, @Param('id') id: string) {
     return this.objectiveService.findOne(+id, user.roles);
   }
@@ -148,13 +145,12 @@ export class ObjectiveController {
     NotFoundException,
     OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
   )
-  @CheckPermission(EPermissionAction.MANIPULATE_OBJECTIVE, 'Objective')
+  @CheckPermission(EPermissionAction.UPDATE, ObjectivePermissionEntity)
   update(
-    @GetUser() user: User,
     @Param('id') id: string,
     @Body() updateObjectiveDto: UpdateObjectiveDto,
   ) {
-    return this.objectiveService.updateObjective(+id, user, updateObjectiveDto);
+    return this.objectiveService.updateObjective(+id, updateObjectiveDto);
   }
 
   @Delete(':id')
@@ -166,7 +162,7 @@ export class ObjectiveController {
     NotFoundException,
     OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
   )
-  @CheckPermission(EPermissionAction.MANIPULATE_OBJECTIVE, 'Objective')
+  @CheckPermission(EPermissionAction.DELETE, ObjectivePermissionEntity)
   async delete(@GetUser() user: User, @Param('id') id: string): Promise<void> {
     return await this.objectiveService.delete(+id, user.roles);
   }

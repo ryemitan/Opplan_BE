@@ -30,6 +30,17 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
     })) as IDepartmentByShortName[];
   }
 
+  async findAllByDivisionIdsArr(divisionIds: number[]) {
+    return this.departmentModel.findAll({
+      where: {
+        divisionId: {
+          [Op.in]: divisionIds,
+        },
+      },
+      attributes: ['id'],
+    });
+  }
+
   async countByIds(ids: number[]): Promise<number> {
     return await this.departmentModel.count({
       where: { id: { [Op.in]: ids } },

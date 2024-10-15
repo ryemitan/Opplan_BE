@@ -32,6 +32,7 @@ import {
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
+import { ClusterPermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('Cluster')
 @Controller('cluster')
@@ -43,14 +44,20 @@ export class ClusterController {
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(userNotFoundResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_CLUSTER, 'Cluster')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_CLUSTER,
+    ClusterPermissionEntity,
+  )
   create(@Body() createClusterDto: CreateClusterDto) {
     return this.clusterService.create(createClusterDto);
   }
 
   @Get('/')
   @ApiResponse(getClustersListResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_CLUSTER, 'Cluster')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_CLUSTER,
+    ClusterPermissionEntity,
+  )
   findAllClusters(
     @Query() paginationDto: GetAllClustersDto,
   ): Promise<{ rows: TClusterResponse[]; count: number }> {
@@ -60,7 +67,10 @@ export class ClusterController {
   @Get(':id')
   @ApiResponse(getClusterResponse)
   @ApiResponse(clusterNotFoundResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_CLUSTER, 'Cluster')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_CLUSTER,
+    ClusterPermissionEntity,
+  )
   findClustersById(@Param() idDto: IdDtoPG): Promise<TClusterResponse> {
     return this.clusterService.findById(idDto.id);
   }
@@ -68,7 +78,10 @@ export class ClusterController {
   @Put(':id')
   @ApiResponse(clusterNotFoundResponse)
   @ApiResponse(updateClusterResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_CLUSTER, 'Cluster')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_CLUSTER,
+    ClusterPermissionEntity,
+  )
   updateCluster(
     @Param() idDto: IdDtoPG,
     @Body() changeClusterReq: UpdateClusterDto,
@@ -80,7 +93,10 @@ export class ClusterController {
   @ApiResponse(clusterNotFoundResponse)
   @ApiResponse(deleteClusterResponse)
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.MANIPULATE_CLUSTER, 'Cluster')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_CLUSTER,
+    ClusterPermissionEntity,
+  )
   deleteClusterById(@Param() idDto: IdDtoPG): Promise<number> {
     return this.clusterService.deleteById(idDto.id);
   }

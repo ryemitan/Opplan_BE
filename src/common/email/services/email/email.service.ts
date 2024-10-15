@@ -49,8 +49,12 @@ export class EmailService {
   }
 
   private async getEmailData(payload: TEmailPayload): Promise<IEmailData> {
-    const { opPlanIsReadyForReview, opPlanIsApproved, opPlanIsRejected } =
-      this.moduleOptions.emailTemplates.templateFilesNames;
+    const {
+      opPlanIsReadyForReview,
+      opPlanIsApproved,
+      opPlanIsRejected,
+      opIsCleared,
+    } = this.moduleOptions.emailTemplates.templateFilesNames;
     const { type, data } = payload;
 
     if (type === EmailTemplateType.OP_IS_READY_FOR_REVIEW) {
@@ -65,8 +69,8 @@ export class EmailService {
         body,
       };
     }
-    if (type === EmailTemplateType.OP_IS_APPROVED) {
-      const templatePath = this.getTemplatePath(opPlanIsApproved);
+    if (type === EmailTemplateType.OP_IS_CLEARED) {
+      const templatePath = this.getTemplatePath(opIsCleared);
       const body = await ejs.renderFile(templatePath, {
         operational_plan_name: data.operationPlanName,
         operational_plan_url: data.operationalPlanUrl,
@@ -79,13 +83,25 @@ export class EmailService {
         body,
       };
     }
+    if (type === EmailTemplateType.OP_IS_APPROVED) {
+      const templatePath = this.getTemplatePath(opPlanIsApproved);
+      const body = await ejs.renderFile(templatePath, {
+        operational_plan_name: data.operationPlanName,
+        operational_plan_url: data.operationalPlanUrl,
+        approved_by: data.approvedBy,
+      });
+
+      return {
+        subject: `${data.operationPlanName} Is Approved`,
+        body,
+      };
+    }
     if (type === EmailTemplateType.OP_IS_REJECTED) {
       const templatePath = this.getTemplatePath(opPlanIsRejected);
       const body = await ejs.renderFile(templatePath, {
         operational_plan_name: data.operationPlanName,
         operational_plan_url: data.operationalPlanUrl,
-        approver_first_name: data.approverFirstName,
-        approver_last_name: data.approverLastName,
+        rejected_by: data.rejectedBy,
         feedback_content: data.feedbackContent,
       });
 

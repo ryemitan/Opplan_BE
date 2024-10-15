@@ -3,5 +3,7 @@ export enum EOperationPlanStatus {
   DEPARTMENT_REVIEW = 'department_review',
   DIVISION_REVIEW = 'division_review',
   PLATFORM_ADMINISTRATOR_REVIEW = 'platform_administrator_review',
+  EXECUTIVE_REVIEW = 'executive_review',
+  CLEARED = 'cleared',
   APPROVED = 'approved',
 }

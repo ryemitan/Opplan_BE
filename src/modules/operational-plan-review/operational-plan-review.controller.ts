@@ -26,6 +26,7 @@ import { OperationalPlanReviewService } from '@modules/operational-plan-review/o
 import { ReviewFeedbackService } from '@modules/review-feedback/review-feedback.service';
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import { OperationPlanReviewPermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('OperationalPlanReview')
 @Controller('operational-plan-review')
@@ -43,7 +44,7 @@ export class OperationalPlanReviewController {
   @ApiResponse(activeReviewIsOpened)
   @CheckPermission(
     EPermissionAction.REQUEST_DOCUMENT_REVIEW,
-    'OperationalPlanReview',
+    OperationPlanReviewPermissionEntity,
   )
   async createRequest(@Param() data: OpReviewDto, @GetUser() user: User) {
     return this.operationalPlanReviewService.createOpReviewRequest(
@@ -52,10 +53,29 @@ export class OperationalPlanReviewController {
     );
   }
 
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(baseOperationPlanResponse)
+  @ApiResponse(operationalPlanNotFound)
+  @CheckPermission(
+    EPermissionAction.REQUEST_EXECUTIVE_REVIEW,
+    OperationPlanReviewPermissionEntity,
+  )
+  @Post('/request/executive/:documentId')
+  async createExecutiveReviewRequest(
+    @Param() data: OpReviewDto,
+    @GetUser() user: User,
+  ) {
+    return this.operationalPlanReviewService.requestExecutiveReview(
+      data.documentId,
+      user,
+    );
+  }
+
   @Post('/approve/:documentId')
   @CheckPermission(
     EPermissionAction.CAN_APPROVE_DOCUMENT_REVIEW,
-    'OperationalPlanReview',
+    OperationPlanReviewPermissionEntity,
   )
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
@@ -75,7 +95,7 @@ export class OperationalPlanReviewController {
   @Post('/reject/:documentId')
   @CheckPermission(
     EPermissionAction.CAN_REJECT_DOCUMENT_REVIEW,
-    'OperationalPlanReview',
+    OperationPlanReviewPermissionEntity,
   )
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
@@ -100,7 +120,7 @@ export class OperationalPlanReviewController {
   @Get('/feedback/:documentId')
   @CheckPermission(
     EPermissionAction.CAN_VIEW_FEEDBACKS,
-    'OperationalPlanReview',
+    OperationPlanReviewPermissionEntity,
   )
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)

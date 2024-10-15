@@ -26,6 +26,7 @@ import { UpdateActivityDto } from '@modules/activity/dto/update-activity.dto';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { ActivityPermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('Activity')
 @Controller('activity')
@@ -34,7 +35,7 @@ export class ActivityController {
 
   @Post()
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.MANIPULATE_ACTIVITY, 'Activity')
+  @CheckPermission(EPermissionAction.MANIPULATE, ActivityPermissionEntity)
   @ApiHttpExceptionRes(
     NotFoundException,
     ACTIVITY_ERROR_VOCABULARY.PARENT_ACTIVITY_NOT_FOUND.message,
@@ -56,7 +57,7 @@ export class ActivityController {
 
   @Get()
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.MANIPULATE_ACTIVITY, 'Activity')
+  @CheckPermission(EPermissionAction.MANIPULATE, ActivityPermissionEntity)
   @ApiPagePaginatedRes(ActivityEntity)
   async findMany(
     @Query() filter: GetActivitiesFilterDto,
@@ -66,7 +67,7 @@ export class ActivityController {
 
   @Get(':id')
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.MANIPULATE_ACTIVITY, 'Activity')
+  @CheckPermission(EPermissionAction.MANIPULATE, ActivityPermissionEntity)
   @ApiHttpExceptionRes(
     NotFoundException,
     ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
@@ -77,7 +78,7 @@ export class ActivityController {
 
   @Put(':id')
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.MANIPULATE_ACTIVITY, 'Activity')
+  @CheckPermission(EPermissionAction.MANIPULATE, ActivityPermissionEntity)
   @ApiHttpExceptionRes(
     NotFoundException,
     ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
@@ -102,7 +103,7 @@ export class ActivityController {
 
   @Delete(':id')
   @UseGuards(OktaAuthGuard)
-  @CheckPermission(EPermissionAction.MANIPULATE_ACTIVITY, 'Activity')
+  @CheckPermission(EPermissionAction.MANIPULATE, ActivityPermissionEntity)
   @ApiHttpExceptionRes(
     NotFoundException,
     ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
