@@ -11,6 +11,7 @@ import {
   targetTypeNotFoundResponse,
 } from '@common/response-samples/target-type';
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
+import { TargetTypePermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('Target type')
 @Controller('target-type')
@@ -20,7 +21,10 @@ export class TargetTypeController {
   @Get('/')
   @ApiResponse(getTargetTypesListResponse)
   @ApiResponse(unauthorizedExceptionResponse)
-  @CheckPermission(EPermissionAction.VIEW_TARGET_TYPE, 'TargetType')
+  @CheckPermission(
+    EPermissionAction.VIEW_TARGET_TYPE,
+    TargetTypePermissionEntity,
+  )
   findAll(
     @Query() paginationDto: PaginationDto,
   ): Promise<{ rows: TargetType[]; count: number }> {
@@ -31,7 +35,10 @@ export class TargetTypeController {
   @ApiResponse(getTargetTypeResponse)
   @ApiResponse(targetTypeNotFoundResponse)
   @ApiResponse(unauthorizedExceptionResponse)
-  @CheckPermission(EPermissionAction.VIEW_TARGET_TYPE, 'TargetType')
+  @CheckPermission(
+    EPermissionAction.VIEW_TARGET_TYPE,
+    TargetTypePermissionEntity,
+  )
   findById(@Param() idDto: IdDtoPG): Promise<TargetType> {
     return this.targetTypeService.findById(idDto.id);
   }

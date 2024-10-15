@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Op, Transaction } from 'sequelize';
+import { Transaction } from 'sequelize';
 import { UpdateObjectiveDto } from './dto/update/update-objective.dto';
 import { UserRole } from '@common/database/models/user-role.model';
 import { CreateObjectiveTier1Dto } from '@modules/objective/dto/create/create-objective-tier-1.dto';
@@ -29,7 +29,6 @@ import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { ObjectivesToOperationPlansRepository } from '@modules/objective/repositories/objectives-to-operation-plans.repository';
 import { Objective } from '@common/database/models/objective.model';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
-import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class ObjectiveService {
@@ -79,12 +78,7 @@ export class ObjectiveService {
     }
   }
 
-  async updateObjective(
-    id: number,
-    user: User,
-    updateObjectiveDto: UpdateObjectiveDto,
-  ) {
-    const { roles } = user;
+  async updateObjective(id: number, updateObjectiveDto: UpdateObjectiveDto) {
     const { tierId, name, divisionIds, departmentIds } = updateObjectiveDto;
 
     const objective = await this.objectiveRepository.findById(id);
@@ -124,12 +118,7 @@ export class ObjectiveService {
     }
 
     if (tierId === EAssessmentLevelIdObjective.TIER_1) {
-      return this.updateTier1(
-        id,
-        new CreateObjectiveTier1Dto(name),
-        roles,
-        objective,
-      );
+      return this.updateTier1(id, new CreateObjectiveTier1Dto(name), objective);
     }
 
     if (tierId === EAssessmentLevelIdObjective.TIER_175) {
@@ -143,7 +132,6 @@ export class ObjectiveService {
         return this.updateTier175(
           id,
           new CreateObjectiveTier175Dto(name, divisionIds),
-          roles,
           objective,
         );
       }
@@ -160,7 +148,6 @@ export class ObjectiveService {
         return this.updateTier2(
           id,
           new CreateObjectiveTier2Dto(name, departmentIds),
-          roles,
           objective,
         );
       }
@@ -196,55 +183,27 @@ export class ObjectiveService {
     return !!assignedObjective;
   }
 
-  async createTier1(
-    dto: CreateObjectiveTier1Dto,
-    userRoles: UserRole[],
-  ): Promise<void> {
+  async createTier1(dto: CreateObjectiveTier1Dto): Promise<void> {
     await this.validateNameUniqueForCreate(dto.name);
-
-    // Role check
-    await this.checkPermissions({
-      tier: EAssessmentLevelIdObjective.TIER_1,
-      userRoles,
-    });
-
     await this.objectiveRepository.create(CreateObjectiveDto.fromTier1Dto(dto));
   }
 
-  async createTier175(
-    dto: CreateObjectiveTier175Dto,
-    userRoles: UserRole[],
-  ): Promise<void> {
+  async createTier175(dto: CreateObjectiveTier175Dto): Promise<void> {
     const { divisionIds, name } = dto;
 
     await this.validateNameUniqueForCreate(name);
     await this.validateDivisionExistence(divisionIds);
-
-    await this.checkPermissions({
-      userRoles,
-      divisionIds,
-      tier: EAssessmentLevelIdObjective.TIER_175,
-    });
 
     await this.objectiveRepository.create(
       CreateObjectiveDto.fromTier175Dto(dto),
     );
   }
 
-  async createTier2(
-    dto: CreateObjectiveTier2Dto,
-    userRoles: UserRole[],
-  ): Promise<void> {
+  async createTier2(dto: CreateObjectiveTier2Dto): Promise<void> {
     const { departmentIds, name } = dto;
 
     await this.validateNameUniqueForCreate(name);
     await this.validateDepartmentsExistence(departmentIds);
-
-    await this.checkPermissions({
-      userRoles,
-      departmentIds,
-      tier: EAssessmentLevelIdObjective.TIER_2,
-    });
 
     await this.objectiveRepository.create(CreateObjectiveDto.fromTier2Dto(dto));
   }
@@ -386,17 +345,9 @@ export class ObjectiveService {
   async updateTier1(
     id: number,
     dto: UpdateObjectiveTier1Dto,
-    userRoles: UserRole[],
     objective: Objective,
   ): Promise<void> {
     await this.validateNameUniqueForUpdate(dto.name, id);
-
-    // Role check
-    await this.checkPermissions({
-      tier: EAssessmentLevelIdObjective.TIER_1,
-      userRoles,
-    });
-
     await this.objectiveRepository.update(
       id,
       UpdateObjectiveDto.fromTier1Dto(dto),
@@ -408,19 +359,12 @@ export class ObjectiveService {
   async updateTier175(
     id: number,
     dto: CreateObjectiveTier175Dto,
-    userRoles: UserRole[],
     objective: Objective,
   ): Promise<void> {
     const { divisionIds, name } = dto;
 
     await this.validateNameUniqueForUpdate(name, id);
     await this.validateDivisionExistence(divisionIds);
-
-    await this.checkPermissions({
-      userRoles,
-      divisionIds,
-      tier: EAssessmentLevelIdObjective.TIER_175,
-    });
 
     await this.objectiveRepository.update(
       id,
@@ -433,19 +377,12 @@ export class ObjectiveService {
   async updateTier2(
     id: number,
     dto: CreateObjectiveTier2Dto,
-    userRoles: UserRole[],
     objective: Objective,
   ): Promise<void> {
     const { departmentIds, name } = dto;
 
     await this.validateNameUniqueForUpdate(name, id);
     await this.validateDepartmentsExistence(departmentIds);
-
-    await this.checkPermissions({
-      userRoles,
-      departmentIds,
-      tier: EAssessmentLevelIdObjective.TIER_2,
-    });
 
     await this.objectiveRepository.update(
       id,
@@ -500,9 +437,12 @@ export class ObjectiveService {
   private checkIfExecutiveOrPlatformAdministrator(
     userRoles: UserRole[],
   ): boolean {
-    return userRoles.some(
-      ({ role }) =>
-        role === ERole.EXECUTIVE || role === ERole.PLATFORM_ADMINISTRATOR,
+    return userRoles.some(({ role }) =>
+      [
+        ERole.PLATFORM_ADMINISTRATOR,
+        ERole.EXECUTIVE,
+        ERole.DELEGATED_AUTHORITY,
+      ].includes(role),
     );
   }
 
@@ -629,138 +569,5 @@ export class ObjectiveService {
     return await this.divisionService.findAllDepartmentIdsForDivisions(
       divisionIds,
     );
-  }
-
-  private async checkPermissions(data: {
-    tier: EAssessmentLevelIdObjective;
-    userRoles: UserRole[];
-    divisionIds?: number[];
-    departmentIds?: number[];
-  }) {
-    if (data.tier === EAssessmentLevelIdObjective.TIER_1) {
-      const isExecutive = data.userRoles.some(
-        (userRole) => userRole.role === ERole.EXECUTIVE,
-      );
-      const isPlatformAdmin = data.userRoles.some(
-        (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
-      );
-
-      if (isExecutive || isPlatformAdmin) return;
-
-      throw new ForbiddenException(
-        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_1_OBJECTIVE.message,
-      );
-    }
-
-    if (data.tier === EAssessmentLevelIdObjective.TIER_175) {
-      const isExecutive = data.userRoles.some(
-        (userRole) => userRole.role === ERole.EXECUTIVE,
-      );
-      const isPlatformAdmin = data.userRoles.some(
-        (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
-      );
-
-      if (isExecutive || isPlatformAdmin) return;
-
-      const isManagingDirector = data.userRoles.some(
-        (userRole) => userRole.role === ERole.MANAGING_DIRECTOR,
-      );
-      const isDivisionAdmin = data.userRoles.some(
-        (userRole) => userRole.role === ERole.DIVISION_ADMINISTRATOR,
-      );
-
-      if (isManagingDirector || isDivisionAdmin) {
-        const userDivisionsIds: number[] = [];
-        data.userRoles.forEach((userRole) => {
-          userRole.roleAssignments.forEach((assignment) => {
-            if (assignment.entityType === EUserAssignment.DIVISION) {
-              userDivisionsIds.push(assignment.entityId);
-            }
-          });
-        });
-
-        const divisionsAreValid = data.divisionIds.every((divisionId) =>
-          userDivisionsIds.includes(divisionId),
-        );
-
-        if (divisionsAreValid) return;
-      }
-
-      throw new ForbiddenException(
-        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_1_75_OBJECTIVE.message,
-      );
-    }
-
-    if (data.tier === EAssessmentLevelIdObjective.TIER_2) {
-      const isExecutive = data.userRoles.some(
-        (userRole) => userRole.role === ERole.EXECUTIVE,
-      );
-      const isPlatformAdmin = data.userRoles.some(
-        (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
-      );
-
-      if (isExecutive || isPlatformAdmin) return;
-
-      const isHeadOfDepartment = data.userRoles.some(
-        (userRole) =>
-          userRole.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
-      );
-      const isDepartmentAdmin = data.userRoles.some(
-        (userRole) => userRole.role === ERole.DEPARTMENT_ADMINISTRATOR,
-      );
-
-      if (isHeadOfDepartment || isDepartmentAdmin) {
-        const userDepartmentIds: number[] = [];
-        data.userRoles.forEach((userRole) => {
-          userRole.roleAssignments.forEach((assignment) => {
-            if (assignment.entityType === EUserAssignment.DEPARTMENT) {
-              userDepartmentIds.push(assignment.entityId);
-            }
-          });
-        });
-
-        const departmentsAreValid = data.departmentIds.every((departmentId) =>
-          userDepartmentIds.includes(departmentId),
-        );
-
-        if (departmentsAreValid) return;
-      }
-
-      const isManagingDirector = data.userRoles.some(
-        (userRole) => userRole.role === ERole.MANAGING_DIRECTOR,
-      );
-      const isDivisionAdmin = data.userRoles.some(
-        (userRole) => userRole.role === ERole.DIVISION_ADMINISTRATOR,
-      );
-
-      if (isManagingDirector || isDivisionAdmin) {
-        const userDivisionsIds: number[] = [];
-        data.userRoles.forEach((userRole) => {
-          userRole.roleAssignments.forEach((assignment) => {
-            if (assignment.entityType === EUserAssignment.DIVISION) {
-              userDivisionsIds.push(assignment.entityId);
-            }
-          });
-        });
-
-        const userDepartmentIds: number[] = (
-          await this.departmentRepository.findAll(null, {
-            divisionId: {
-              [Op.in]: userDivisionsIds,
-            },
-          })
-        ).map((department) => department.id);
-
-        const departmentsAreValid = data.departmentIds.every((departmentId) =>
-          userDepartmentIds.includes(departmentId),
-        );
-
-        if (departmentsAreValid) return;
-      }
-
-      throw new ForbiddenException(
-        OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_2_OBJECTIVE.message,
-      );
-    }
   }
 }

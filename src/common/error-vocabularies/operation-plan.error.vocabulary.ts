@@ -25,4 +25,8 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     error_code: 70,
     message: 'Error while generating PDF',
   },
+  CAN_NOT_ACCESS_PREVIOUS_VERSION: {
+    error_code: 80,
+    message: 'Cannot access previous version of document, access denied',
+  },
 } as const satisfies IErrorVocabulary;
