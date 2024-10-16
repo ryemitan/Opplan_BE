@@ -1614,15 +1614,18 @@ export class OperationPlanService {
       };
     }
 
-    const entityIdsArr = (await this.getUserOPUpdatePermissions(
-      user,
-      EUserAssignment.DEPARTMENT,
-    )) as number[];
+    const isPlatformAdmin = user.roles.some(
+      (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
+    );
 
-    if (
-      !entityIdsArr.length &&
-      !user.roles.some((role) => role.role === ERole.PLATFORM_ADMINISTRATOR)
-    ) {
+    const entityIdsArr = isPlatformAdmin
+      ? []
+      : ((await this.getUserOPUpdatePermissions(
+          user,
+          EUserAssignment.DEPARTMENT,
+        )) as number[]);
+
+    if (!entityIdsArr.length && !isPlatformAdmin) {
       return {
         rows: [],
         count: 0,
