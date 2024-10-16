@@ -123,7 +123,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
 
     if (divisionId) {
       where.divisionId = divisionId;
-      where.canHasAnOpPlan = true;
+      where.canHasAnOpPlan = false;
     }
 
     const include: object[] = [...DEPARTMENT_RELATIONS];
