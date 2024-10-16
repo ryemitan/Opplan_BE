@@ -1614,15 +1614,18 @@ export class OperationPlanService {
       };
     }
 
-    const entityIdsArr = (await this.getUserOPUpdatePermissions(
-      user,
-      EUserAssignment.DEPARTMENT,
-    )) as number[];
+    const isPlatformAdmin = user.roles.some(
+      (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
+    );
 
-    if (
-      !entityIdsArr.length &&
-      !user.roles.some((role) => role.role === ERole.PLATFORM_ADMINISTRATOR)
-    ) {
+    const entityIdsArr = isPlatformAdmin
+      ? []
+      : ((await this.getUserOPUpdatePermissions(
+          user,
+          EUserAssignment.DEPARTMENT,
+        )) as number[]);
+
+    if (!entityIdsArr.length && !isPlatformAdmin) {
       return {
         rows: [],
         count: 0,
@@ -1679,28 +1682,34 @@ export class OperationPlanService {
   ): Promise<PaginationOutputEntity<Unit>> {
     const { entityId, ...filter } = getOpUnitsDto;
 
-    const { divisionIds, departmentIds } =
-      (await this.getUserOPUpdatePermissions(user)) as IOPEntityIds;
+    const isPlatformAdmin = user.roles.some(
+      (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
+    );
 
-    switch (getOpUnitsDto.entityType) {
-      case EOperationPlanEntityType.DIVISION:
-        if (!divisionIds.includes(entityId)) {
-          return {
-            rows: [],
-            count: 0,
-          };
-        }
-        break;
-      case EOperationPlanEntityType.DEPARTMENT:
-        if (!departmentIds.includes(entityId)) {
-          return {
-            rows: [],
-            count: 0,
-          };
-        }
-        break;
-      default:
-        break;
+    if (!isPlatformAdmin) {
+      const { divisionIds, departmentIds } =
+        (await this.getUserOPUpdatePermissions(user)) as IOPEntityIds;
+
+      switch (getOpUnitsDto.entityType) {
+        case EOperationPlanEntityType.DIVISION:
+          if (!divisionIds.includes(entityId)) {
+            return {
+              rows: [],
+              count: 0,
+            };
+          }
+          break;
+        case EOperationPlanEntityType.DEPARTMENT:
+          if (!departmentIds.includes(entityId)) {
+            return {
+              rows: [],
+              count: 0,
+            };
+          }
+          break;
+        default:
+          break;
+      }
     }
 
     return this.unitService.findManyByEntityType(filter, entityId);
