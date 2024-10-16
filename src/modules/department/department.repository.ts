@@ -104,7 +104,6 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       fullName?: string;
       id?: object;
       divisionId?: number;
-      hasAnOpPlan?: boolean;
       canHasAnOpPlan?: boolean;
       tierId?: number;
     } = {};
@@ -124,8 +123,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
 
     if (divisionId) {
       where.divisionId = divisionId;
-      where.hasAnOpPlan = false;
-      where.canHasAnOpPlan = false;
+      where.canHasAnOpPlan = true;
     }
 
     const include: object[] = [...DEPARTMENT_RELATIONS];
