@@ -1,8 +1,7 @@
-import { Controller, Get, Query, Res } from '@nestjs/common';
+import { Controller, Get, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
-import { Response } from 'express';
 import { OperationPlanPermissionEntity } from '@common/permissions/entities';
 import { PdfService } from '@modules/pdf/pdf.service';
 import { GeneratePdfDto } from '@modules/pdf/dto/generate-pdf.dto';
@@ -22,8 +21,7 @@ export class PdfController {
   async generatePDF(
     @Query() data: GeneratePdfDto,
     @GetUser() user: User & { token: string },
-    @Res() res: Response,
   ) {
-    return this.pdfService.getPdf(data, user.token, res);
+    return this.pdfService.generatePDF(data, user.token);
   }
 }

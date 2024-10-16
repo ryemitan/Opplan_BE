@@ -1,0 +1,5 @@
+export interface IGeneratePdfData {
+  link: string;
+  token: string;
+  landscape: boolean;
+}
