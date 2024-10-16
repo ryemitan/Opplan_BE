@@ -123,3 +123,11 @@ export const getOpPlanSettingResponse = {
     },
   },
 };
+
+export const getYearsFilterResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Get years for dashboard filter',
+  schema: {
+    example: [2024, 2025, 2026],
+  },
+};

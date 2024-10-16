@@ -32,6 +32,7 @@ import {
   userGetMeResponse,
 } from '@common/response-samples/user.response';
 import { GetUserDto } from '@modules/user/dto/get-user.dto';
+import { UserPermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('User')
 @Controller('user')
@@ -44,7 +45,7 @@ export class UserController {
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(userEmailExists)
   @ApiResponse(userEmployeeIdExists)
-  @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
+  @CheckPermission(EPermissionAction.MANIPULATE_USER, UserPermissionEntity)
   async create(@Body() createUserDto: CreateUserDto) {
     return this.usersService.create(createUserDto);
   }
@@ -61,7 +62,7 @@ export class UserController {
   @ApiResponse(getUsersResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  @CheckPermission(EPermissionAction.READ_USER, 'User')
+  @CheckPermission(EPermissionAction.READ_USER, UserPermissionEntity)
   async findAllUsers(@Query() data: GetUserDto) {
     return this.usersService.findAll(data);
   }
@@ -70,7 +71,7 @@ export class UserController {
   @ApiResponse(getManPowerResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  @CheckPermission(EPermissionAction.GET_MAN_POWER, 'User')
+  @CheckPermission(EPermissionAction.GET_MAN_POWER, UserPermissionEntity)
   async getManPower(@Query() data: GetUserDto) {
     return this.usersService.getManPower(data);
   }
@@ -81,7 +82,7 @@ export class UserController {
   @ApiResponse(userEmployeeIdExists)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
+  @CheckPermission(EPermissionAction.MANIPULATE_USER, UserPermissionEntity)
   async update(
     @GetUser() sessionUser: User,
     @Param() query: IdDtoPG,
@@ -94,7 +95,7 @@ export class UserController {
   @ApiResponse(deleteUserResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
+  @CheckPermission(EPermissionAction.MANIPULATE_USER, UserPermissionEntity)
   async deactivate(@GetUser() sessionUser: User, @Param() query: IdDtoPG) {
     return this.usersService.deactivate(sessionUser, query.id);
   }

@@ -25,6 +25,10 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     error_code: 37,
     message: 'Only managing director can approve review',
   },
+  ONLY_EXECUTIVE_CAN_APPROVE: {
+    error_code: 77,
+    message: 'Only executive can approve review',
+  },
   ONLY_PLATFORM_ADMIN_CAN_REJECT: {
     error_code: 34,
     message: 'Only platform administrator can reject review',
@@ -36,5 +40,13 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
   ONLY_MANAGING_DIRECTOR_CAN_REJECT: {
     error_code: 36,
     message: 'Only managing director can reject review',
+  },
+  ONLY_EXECUTIVE_CAN_REJECT: {
+    error_code: 78,
+    message: 'Only executive can reject review',
+  },
+  USER_CANNOT_REQUEST_EXECUTIVE_REVIEW: {
+    error_code: 79,
+    message: 'User cannot request executive review',
   },
 } as const satisfies IErrorVocabulary;

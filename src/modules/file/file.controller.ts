@@ -36,6 +36,7 @@ import {
 } from '@common/response-samples/file.response';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { UserPermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('File')
 @Controller('file')
@@ -89,7 +90,7 @@ export class FileController {
   @ApiOperation(getUsersBulkUploadTemplateSummary)
   @ApiResponse(getUsersBulkUploadTemplateResponse)
   @ApiResponse(getUsersBulkUploadTemplateNotFoundResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_USER, 'User')
+  @CheckPermission(EPermissionAction.MANIPULATE_USER, UserPermissionEntity)
   @Get('users/template/users-upload')
   async downloadUsersBulkUploadTemplate(@Res() res: Response): Promise<void> {
     const env = this.appConfigService.appEnv;
