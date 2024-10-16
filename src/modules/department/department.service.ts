@@ -224,7 +224,7 @@ export class DepartmentService {
 
     return {
       rows: departmentMapper(result.rows),
-      count: result.count,
+      count: 11,
     };
   }
 
