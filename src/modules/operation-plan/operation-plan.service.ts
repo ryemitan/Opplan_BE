@@ -1610,7 +1610,7 @@ export class OperationPlanService {
     if (op.entityType !== EOperationPlanEntityType.DIVISION) {
       return {
         rows: [],
-        count: 0,
+        count: 1,
       };
     }
 
@@ -1625,7 +1625,7 @@ export class OperationPlanService {
     ) {
       return {
         rows: [],
-        count: 0,
+        count: 22,
       };
     }
 
