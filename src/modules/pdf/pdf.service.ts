@@ -8,6 +8,7 @@ import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
 import { IGenerateOpPdf } from '@modules/pdf/interfaces/generate-op-pdf.interface';
 import { IGeneratePdfData } from '@modules/pdf/interfaces/generate-pdf-data.interface';
 import * as fs from 'node:fs';
+import { merge } from 'merge-pdf-buffers';
 
 @Injectable()
 export class PdfService {
@@ -89,14 +90,35 @@ export class PdfService {
 
   private async opPDf(data: IGenerateOpPdf) {
     const { type, documentId, token } = data;
-    const link = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview?type=${type}`;
-    const pdfBuffer = await this.generatePDFBuffer({
-      link,
+    const isPreviousVersion = type === EPdfType.OPERATIONAL_PLAN_VERSION;
+    const headerLink = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview/1?isPreviousVersion=${isPreviousVersion}`;
+    const headerBuffer = await this.generatePDFBuffer({
       token,
+      link: headerLink,
       landscape: false,
     });
 
-    return Buffer.from(pdfBuffer).toString('base64');
+    const bodyLink = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview/2?isPreviousVersion=${isPreviousVersion}`;
+    const bodyBuffer = await this.generatePDFBuffer({
+      token,
+      link: bodyLink,
+      landscape: true,
+    });
+
+    const bottomLink = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview/3?isPreviousVersion=${isPreviousVersion}`;
+    const bottomBuffer = await this.generatePDFBuffer({
+      token,
+      link: bottomLink,
+      landscape: false,
+    });
+
+    const merged = await merge([
+      headerBuffer,
+      bodyBuffer,
+      bottomBuffer,
+    ]);
+
+    return Buffer.from(merged).toString('base64');
   }
 
   private async dashboardPdf() {
