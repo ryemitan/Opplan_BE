@@ -1923,7 +1923,10 @@ export class OperationPlanService {
         );
       }
 
-      await this.saveOpPdf(id, updatedOP.title);
+      await this.operationPlanRepository.update(id, {
+        pdfFilename: 'generating',
+      } as unknown as OperationPlan);
+
       await this.updateDashBoardData();
       await transaction.commit();
       return {
@@ -1936,14 +1939,15 @@ export class OperationPlanService {
     }
   }
 
-  async saveOpPdf(documentId: string, title: string) {
+  async saveOpPdf(documentId: string) {
+    const document = await this.operationPlanRepository.findOne(documentId);
     const tempToken = generateRandomString(25);
     TEMPORARY_TOKENS.set(tempToken, tempToken);
 
     const pdf = await this.pdfService.generatePDF(
       {
         documentId,
-        filename: title,
+        filename: document.title,
         type: EPdfType.OPERATIONAL_PLAN,
       },
       `Bearer ${tempToken}`,
@@ -1954,6 +1958,10 @@ export class OperationPlanService {
     if (typeof pdf !== 'string') {
       await this.operationPlanRepository.update(documentId, {
         pdfFilename: pdf.fileName,
+      } as unknown as OperationPlan);
+    } else {
+      await this.operationPlanRepository.update(documentId, {
+        pdfFilename: `${document.title}.pdf`,
       } as unknown as OperationPlan);
     }
   }

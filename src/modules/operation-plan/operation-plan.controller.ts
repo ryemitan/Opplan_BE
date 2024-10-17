@@ -7,6 +7,7 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -54,6 +55,7 @@ import { getMeasuresListResponse } from '@common/response-samples/measure';
 import { Measure } from '@common/database/models/measure.model';
 import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
 import { OperationPlanPermissionEntity } from '@common/permissions/entities';
+import { Response } from 'express';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -129,12 +131,15 @@ export class OperationPlanController {
     @GetUser() user: User,
     @Param() idDto: IdDtoMongo,
     @Body() updateOperationPlanDto: any,
+    @Res() res: Response,
   ) {
-    return this.operationPlanService.updateOpPlan(
+    const result = await this.operationPlanService.updateOpPlan(
       idDto.id,
       updateOperationPlanDto,
       user,
     );
+    res.send(result);
+    await this.operationPlanService.saveOpPdf(idDto.id);
   }
 
   @UseGuards(OktaAuthGuard)
