@@ -1950,6 +1950,12 @@ export class OperationPlanService {
     );
 
     TEMPORARY_TOKENS.delete(tempToken);
+
+    if (typeof pdf !== 'string') {
+      await this.operationPlanRepository.update(documentId, {
+        pdfFilename: pdf.fileName,
+      } as unknown as OperationPlan);
+    }
   }
 
   async getOpPermissions(sessionUser: User, action: EPermissionAction) {
