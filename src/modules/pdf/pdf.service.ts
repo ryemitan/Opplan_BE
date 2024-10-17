@@ -22,6 +22,13 @@ export class PdfService {
     '/v1/operational-plan-version/',
   ];
 
+  async getPdfByFilename(filename: string) {
+    return this.fileService.getFileFromS3(
+      this.config.awsS3PdfBucketNameOpPlan,
+      filename,
+    );
+  }
+
   async generatePDF(data: GeneratePdfDto, token: string) {
     try {
       let pdfBuffer: string;
