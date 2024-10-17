@@ -112,11 +112,7 @@ export class PdfService {
       landscape: false,
     });
 
-    const merged = await merge([
-      headerBuffer,
-      bodyBuffer,
-      bottomBuffer,
-    ]);
+    const merged = await merge([headerBuffer, bodyBuffer, bottomBuffer]);
 
     return Buffer.from(merged).toString('base64');
   }
