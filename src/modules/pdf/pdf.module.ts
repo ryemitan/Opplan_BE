@@ -8,5 +8,6 @@ import { UserModule } from '@modules/user/user.module';
   imports: [FileModule, UserModule],
   providers: [PdfService],
   controllers: [PdfController],
+  exports: [PdfService],
 })
 export class PdfModule {}

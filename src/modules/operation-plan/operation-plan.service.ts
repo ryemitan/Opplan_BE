@@ -1,4 +1,3 @@
-import { AppConfigService } from '@modules/app-config/app-config.service';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import {
   BadRequestException,
@@ -68,6 +67,10 @@ import { Op } from 'sequelize';
 import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
 import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
+import { TEMPORARY_TOKENS } from '@common/constanst/constants';
+import { generateRandomString } from '@common/helpers/generateRandomString';
+import { PdfService } from '@modules/pdf/pdf.service';
+import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
 
 @Injectable()
 export class OperationPlanService {
@@ -83,7 +86,7 @@ export class OperationPlanService {
     private readonly assessmentLevelService: AssessmentLevelService,
     private readonly activityService: ActivityService,
     private readonly unitService: UnitService,
-    private readonly config: AppConfigService,
+    private readonly pdfService: PdfService,
     private readonly sequelize: Sequelize,
     private readonly operationPlanToMeasureService: OperationPlanToMeasureService,
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
@@ -1920,6 +1923,7 @@ export class OperationPlanService {
         );
       }
 
+      await this.saveOpPdf(id, updatedOP.title);
       await this.updateDashBoardData();
       await transaction.commit();
       return {
@@ -1930,6 +1934,22 @@ export class OperationPlanService {
       await transaction.rollback();
       throw new HttpException(error?.response, error?.status || 500);
     }
+  }
+
+  async saveOpPdf(documentId: string, title: string) {
+    const tempToken = generateRandomString(25);
+    TEMPORARY_TOKENS.set(tempToken, tempToken);
+
+    const pdf = await this.pdfService.generatePDF(
+      {
+        documentId,
+        filename: title,
+        type: EPdfType.OPERATIONAL_PLAN,
+      },
+      `Bearer ${tempToken}`,
+    );
+
+    TEMPORARY_TOKENS.delete(tempToken);
   }
 
   async getOpPermissions(sessionUser: User, action: EPermissionAction) {
