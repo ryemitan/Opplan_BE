@@ -32,7 +32,7 @@ export class PdfController {
     return this.pdfService.generatePDF(data, user.token);
   }
 
-  @Get('generate')
+  @Get('get')
   @CheckPermission(
     EPermissionAction.GENERATE_OP_PLAN_PDF,
     OperationPlanPermissionEntity,
