@@ -138,7 +138,7 @@ export class OperationPlanController {
       updateOperationPlanDto,
       user,
     );
-    res.send(result);
+    res.json(result);
     await this.operationPlanService.saveOpPdf(idDto.id);
   }
 
