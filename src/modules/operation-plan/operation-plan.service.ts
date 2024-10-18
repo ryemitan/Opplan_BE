@@ -1,6 +1,3 @@
-import { TEMPORARY_TOKENS } from '@common/constanst/constants';
-import { generateRandomString } from '@common/helpers/generateRandomString';
-import { AppConfigService } from '@modules/app-config/app-config.service';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import {
   BadRequestException,
@@ -42,7 +39,6 @@ import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { UserRole } from '@common/database/models/user-role.model';
 import { Cron } from '@nestjs/schedule';
 import { cloneDeep } from 'lodash';
-import puppeteer from 'puppeteer';
 import { EDepartmentType } from '@common/enums/department';
 import { GetObjectivesByOpDto } from '@modules/operation-plan/dto/get-objectives-by-op.dto';
 import { ObjectiveService } from '@modules/objective/objective.service';
@@ -71,6 +67,10 @@ import { Op } from 'sequelize';
 import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
 import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
+import { TEMPORARY_TOKENS } from '@common/constanst/constants';
+import { generateRandomString } from '@common/helpers/generateRandomString';
+import { PdfService } from '@modules/pdf/pdf.service';
+import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
 
 @Injectable()
 export class OperationPlanService {
@@ -86,7 +86,7 @@ export class OperationPlanService {
     private readonly assessmentLevelService: AssessmentLevelService,
     private readonly activityService: ActivityService,
     private readonly unitService: UnitService,
-    private readonly config: AppConfigService,
+    private readonly pdfService: PdfService,
     private readonly sequelize: Sequelize,
     private readonly operationPlanToMeasureService: OperationPlanToMeasureService,
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
@@ -1932,6 +1932,10 @@ export class OperationPlanService {
         );
       }
 
+      await this.operationPlanRepository.update(id, {
+        pdfFilename: 'generating',
+      } as unknown as OperationPlan);
+
       await this.updateDashBoardData();
       await transaction.commit();
       return {
@@ -1941,6 +1945,33 @@ export class OperationPlanService {
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(error?.response, error?.status || 500);
+    }
+  }
+
+  async saveOpPdf(documentId: string) {
+    const document = await this.operationPlanRepository.findOne(documentId);
+    const tempToken = generateRandomString(25);
+    TEMPORARY_TOKENS.set(tempToken, tempToken);
+
+    const pdf = await this.pdfService.generatePDF(
+      {
+        documentId,
+        filename: document.title,
+        type: EPdfType.OPERATIONAL_PLAN,
+      },
+      `Bearer ${tempToken}`,
+    );
+
+    TEMPORARY_TOKENS.delete(tempToken);
+
+    if (typeof pdf !== 'string') {
+      await this.operationPlanRepository.update(documentId, {
+        pdfFilename: pdf.fileName,
+      } as unknown as OperationPlan);
+    } else {
+      await this.operationPlanRepository.update(documentId, {
+        pdfFilename: `${document.title}.pdf`,
+      } as unknown as OperationPlan);
     }
   }
 
@@ -2038,61 +2069,6 @@ export class OperationPlanService {
     await this.operationPlanRepository.updateOnEditFlagWhereEditNotActive(
       tenMinutesAgo,
     );
-  }
-
-  async generatePDF(
-    documentId: string,
-    filename: string,
-    isPreviousVersion: boolean,
-  ) {
-    try {
-      const tempToken = generateRandomString(25);
-      TEMPORARY_TOKENS.set(tempToken, tempToken);
-
-      const browser = await puppeteer.launch({
-        args: ['--no-sandbox', '--disable-setuid-sandbox'],
-      });
-      const page = await browser.newPage();
-      await page.setRequestInterception(true);
-      page.on('request', (request) => {
-        if (
-          request.url().includes('/v1/operation-plan/') ||
-          request.url().includes('/v1/operational-plan-version/')
-        ) {
-          const headers = request.headers();
-          headers['Authorization'] = `Bearer ${tempToken}`;
-          request.continue({ headers });
-        } else {
-          request.continue();
-        }
-      });
-
-      const clientUrl = this.config.clientUrl;
-      await page.goto(
-        `${clientUrl}/operational-plans/${documentId}/pdf-generation-preview?isPreviousVersion=${isPreviousVersion}`,
-        {
-          waitUntil: 'networkidle2',
-        },
-      );
-
-      const pdfBuffer = await page.pdf({
-        format: 'A4',
-        printBackground: true,
-        margin: {
-          top: '40px',
-          bottom: '40px',
-        },
-      });
-
-      await browser.close();
-
-      TEMPORARY_TOKENS.delete(tempToken);
-
-      const pdfBase64 = Buffer.from(pdfBuffer).toString('base64');
-      return this.fileService.uploadBase64PDFToS3(pdfBase64, filename);
-    } catch (error) {
-      throw error;
-    }
   }
 
   private parseTable(table: Table) {

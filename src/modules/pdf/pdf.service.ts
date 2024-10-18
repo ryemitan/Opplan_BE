@@ -1,0 +1,130 @@
+import { AppConfigService } from '@modules/app-config/app-config.service';
+import { Injectable } from '@nestjs/common';
+import { FileService } from '@modules/file/file.service';
+import puppeteer from 'puppeteer';
+import { GeneratePdfDto } from '@modules/pdf/dto/generate-pdf.dto';
+import { ENodeEnv } from '@common/enums/node-env.enum';
+import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
+import { IGenerateOpPdf } from '@modules/pdf/interfaces/generate-op-pdf.interface';
+import { IGeneratePdfData } from '@modules/pdf/interfaces/generate-pdf-data.interface';
+import * as fs from 'node:fs';
+import { merge } from 'merge-pdf-buffers';
+
+@Injectable()
+export class PdfService {
+  constructor(
+    private readonly fileService: FileService,
+    private readonly config: AppConfigService,
+  ) {}
+
+  private whiteListLinks = [
+    '/v1/operation-plan/',
+    '/v1/operational-plan-version/',
+  ];
+
+  async getPdfByFilename(filename: string) {
+    return this.fileService.getFileFromS3(
+      this.config.awsS3PdfBucketNameOpPlan,
+      filename,
+    );
+  }
+
+  async generatePDF(data: GeneratePdfDto, token: string) {
+    try {
+      let pdfBuffer: string;
+      const { documentId, type, filename } = data;
+
+      switch (data.type) {
+        case EPdfType.OPERATIONAL_PLAN:
+          pdfBuffer = await this.opPDf({ documentId, type, token });
+          break;
+        case EPdfType.OPERATIONAL_PLAN_VERSION:
+          pdfBuffer = await this.opPDf({ documentId, type, token });
+          break;
+        case EPdfType.DASHBOARD:
+          pdfBuffer = await this.dashboardPdf();
+          break;
+      }
+
+      if (this.config.appEnv === ENodeEnv.LOCAL) {
+        fs.writeFileSync(`${filename}.pdf`, pdfBuffer, 'base64');
+        return 'PDF generated';
+      } else {
+        return this.fileService.uploadBase64PDFToS3(pdfBuffer, filename);
+      }
+    } catch (error) {
+      throw error;
+    }
+  }
+
+  private async generatePDFBuffer(data: IGeneratePdfData) {
+    const browser = await puppeteer.launch({
+      args: ['--no-sandbox', '--disable-setuid-sandbox'],
+    });
+    const page = await browser.newPage();
+    await page.setRequestInterception(true);
+    page.on('request', (request) => {
+      const requestAccessed = this.whiteListLinks.some((link) =>
+        request.url().includes(link),
+      );
+      if (requestAccessed) {
+        const headers = request.headers();
+        headers['Authorization'] = `Bearer ${data.token}`;
+        request.continue({ headers });
+      } else {
+        request.continue();
+      }
+    });
+
+    await page.goto(data.link, {
+      waitUntil: 'networkidle2',
+    });
+
+    const pdfBuffer = await page.pdf({
+      format: 'A4',
+      landscape: data.landscape,
+      printBackground: true,
+      margin: {
+        top: '40px',
+        bottom: '40px',
+      },
+    });
+
+    await browser.close();
+
+    return pdfBuffer;
+  }
+
+  private async opPDf(data: IGenerateOpPdf) {
+    const { type, documentId, token } = data;
+    const isPreviousVersion = type === EPdfType.OPERATIONAL_PLAN_VERSION;
+    const headerLink = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview/1?isPreviousVersion=${isPreviousVersion}`;
+    const headerBuffer = await this.generatePDFBuffer({
+      token,
+      link: headerLink,
+      landscape: false,
+    });
+
+    const bodyLink = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview/2?isPreviousVersion=${isPreviousVersion}`;
+    const bodyBuffer = await this.generatePDFBuffer({
+      token,
+      link: bodyLink,
+      landscape: true,
+    });
+
+    const bottomLink = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview/3?isPreviousVersion=${isPreviousVersion}`;
+    const bottomBuffer = await this.generatePDFBuffer({
+      token,
+      link: bottomLink,
+      landscape: false,
+    });
+
+    const merged = await merge([headerBuffer, bodyBuffer, bottomBuffer]);
+
+    return Buffer.from(merged).toString('base64');
+  }
+
+  private async dashboardPdf() {
+    return 'Should be implemented';
+  }
+}

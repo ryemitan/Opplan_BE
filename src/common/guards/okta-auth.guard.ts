@@ -40,6 +40,7 @@ export class OktaAuthGuard implements CanActivate {
 
     if (TEMPORARY_TOKENS.has(token)) {
       request.user = {
+        token,
         roles: [{ role: ERole.PLATFORM_ADMINISTRATOR }] as unknown as UserRole,
       } as unknown as User;
 
@@ -67,7 +68,13 @@ export class OktaAuthGuard implements CanActivate {
       );
     }
 
-    request.user = user.toJSON();
+    const userData = user.toJSON();
+
+    if (request.url.includes('v1/pdf/generate')) {
+      request.user = { ...userData, token };
+    } else {
+      request.user = userData;
+    }
 
     return true;
   }
