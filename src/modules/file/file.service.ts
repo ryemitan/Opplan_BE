@@ -482,4 +482,16 @@ export class FileService {
 
     return { stream: response.Body as Readable, fileName };
   }
+
+  async downloadPdfFromS3(fileName: string) {
+    const downloadParams = {
+      Bucket: this.appConfigService.awsS3PdfBucketNameOpPlan,
+      Key: fileName,
+    };
+
+    const downloadCommand = new GetObjectCommand(downloadParams);
+    const response = await this.s3.send(downloadCommand);
+
+    return { stream: response.Body as Readable, fileName };
+  }
 }
