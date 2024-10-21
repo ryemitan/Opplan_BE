@@ -1953,7 +1953,7 @@ export class OperationPlanService {
     const tempToken = generateRandomString(25);
     TEMPORARY_TOKENS.set(tempToken, tempToken);
 
-    const pdf = await this.pdfService.generatePDF(
+    await this.pdfService.generatePDF(
       {
         documentId,
         filename: document.title,
@@ -1963,16 +1963,6 @@ export class OperationPlanService {
     );
 
     TEMPORARY_TOKENS.delete(tempToken);
-
-    if (typeof pdf !== 'string') {
-      await this.operationPlanRepository.update(documentId, {
-        pdfFilename: pdf.fileName,
-      } as unknown as OperationPlan);
-    } else {
-      await this.operationPlanRepository.update(documentId, {
-        pdfFilename: `${document.title}.pdf`,
-      } as unknown as OperationPlan);
-    }
   }
 
   async getOpPermissions(sessionUser: User, action: EPermissionAction) {

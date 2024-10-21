@@ -9,12 +9,15 @@ import { IGenerateOpPdf } from '@modules/pdf/interfaces/generate-op-pdf.interfac
 import { IGeneratePdfData } from '@modules/pdf/interfaces/generate-pdf-data.interface';
 import * as fs from 'node:fs';
 import { merge } from 'merge-pdf-buffers';
+import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 
 @Injectable()
 export class PdfService {
   constructor(
     private readonly fileService: FileService,
     private readonly config: AppConfigService,
+    private readonly operationPlanRepository: OperationPlanRepository,
   ) {}
 
   private whiteListLinks = [
@@ -45,9 +48,23 @@ export class PdfService {
 
       if (this.config.appEnv === ENodeEnv.LOCAL) {
         fs.writeFileSync(`${filename}.pdf`, pdfBuffer, 'base64');
+
+        await this.operationPlanRepository.update(documentId, {
+          pdfFilename: `${filename}.pdf`,
+        } as unknown as OperationPlan);
+
         return 'PDF generated';
       } else {
-        return this.fileService.uploadBase64PDFToS3(pdfBuffer, filename);
+        const result = await this.fileService.uploadBase64PDFToS3(
+          pdfBuffer,
+          filename,
+        );
+
+        await this.operationPlanRepository.update(documentId, {
+          pdfFilename: result.fileName,
+        } as unknown as OperationPlan);
+
+        return result;
       }
     } catch (error) {
       throw error;
