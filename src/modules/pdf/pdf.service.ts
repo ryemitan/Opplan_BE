@@ -23,10 +23,12 @@ export class PdfService {
   ];
 
   async getPdfByFilename(filename: string) {
-    return this.fileService.getFileFromS3(
+    const stream = await this.fileService.getFileFromS3(
       this.config.awsS3PdfBucketNameOpPlan,
       filename,
     );
+
+    return { stream, filename };
   }
 
   async generatePDF(data: GeneratePdfDto, token: string) {
