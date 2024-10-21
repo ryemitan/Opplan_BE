@@ -52,12 +52,12 @@ export class PdfController {
   )
   async getPDF(@Query() data: GetPdfDto, @Res() res: Response) {
     if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
-      const { stream, filename } = await this.pdfService.getPdfByFilename(
+      const { stream, fileName } = await this.pdfService.getPdfByFilename(
         data.filename,
       );
 
       res.header('Content-Type', 'application/pdf');
-      res.header('Content-Disposition', `attachment; filename=${filename}`);
+      res.header('Content-Disposition', `attachment; filename=${fileName}`);
 
       stream.pipe(res);
     } else {
