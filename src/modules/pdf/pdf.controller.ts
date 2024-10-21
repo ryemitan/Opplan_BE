@@ -28,8 +28,21 @@ export class PdfController {
   async generatePDF(
     @Query() data: GeneratePdfDto,
     @GetUser() user: User & { token: string },
+    @Res() res: Response,
   ) {
-    return this.pdfService.generatePDF(data, user.token);
+    const result = await this.pdfService.generatePDF(data, user.token);
+
+    if (typeof result === 'string') {
+      return res.json(result);
+    }
+
+    res.header('Content-Type', 'application/pdf');
+    res.header(
+      'Content-Disposition',
+      `attachment; filename=${result.fileName}`,
+    );
+
+    result.stream.pipe(res);
   }
 
   @Get('get')
@@ -39,7 +52,14 @@ export class PdfController {
   )
   async getPDF(@Query() data: GetPdfDto, @Res() res: Response) {
     if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
-      return this.pdfService.getPdfByFilename(data.filename);
+      const { stream, filename } = await this.pdfService.getPdfByFilename(
+        data.filename,
+      );
+
+      res.header('Content-Type', 'application/pdf');
+      res.header('Content-Disposition', `attachment; filename=${filename}`);
+
+      stream.pipe(res);
     } else {
       res.send();
     }
