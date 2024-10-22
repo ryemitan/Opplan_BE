@@ -1,5 +1,5 @@
 import { AppConfigService } from '@modules/app-config/app-config.service';
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { FileService } from '@modules/file/file.service';
 import puppeteer from 'puppeteer';
 import { GeneratePdfDto } from '@modules/pdf/dto/generate-pdf.dto';
@@ -11,6 +11,7 @@ import * as fs from 'node:fs';
 import { merge } from 'merge-pdf-buffers';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
+import { PDF_ERROR_VOCABULARY } from '@common/error-vocabularies/pdf.error.vocabulary';
 
 @Injectable()
 export class PdfService {
@@ -26,7 +27,11 @@ export class PdfService {
   ];
 
   async getPdfByFilename(filename: string) {
-    return this.fileService.downloadPdfFromS3(filename);
+    try {
+      return this.fileService.downloadPdfFromS3(filename);
+    } catch (error) {
+      throw new NotFoundException(PDF_ERROR_VOCABULARY.PDF_NOT_FOUND);
+    }
   }
 
   async generatePDF(data: GeneratePdfDto, token: string) {
