@@ -75,7 +75,7 @@ export class UserRoleService {
     assignmentId: number,
     transaction?: Transaction,
   ): Promise<ICreatedUserRoleResponse[]> {
-    const existingRoles = await this.getExistingUserRoles(data);
+    const existingRoles = await this.getExistingUserRoles(data, transaction);
     const existingUserRoleSet = new Set(
       existingRoles.map((ur) => `${ur.userId}-${ur.role}`),
     );
@@ -270,17 +270,8 @@ export class UserRoleService {
   }
 
   async removeUserRolesByUserId(userId: number, transaction?: Transaction) {
-    return this.userRoleRepository.delete({ where: { userId }, transaction });
-  }
-
-  async removeRoleAssignmentByEntityId(
-    entityId: number,
-    entityType: EUserAssignment,
-    transaction?: Transaction,
-  ) {
-    await this.roleAssigmentRepository.removeAssignedRolesByEntity(
-      entityId,
-      entityType,
+    await this.userRoleRepository.destroyRolesWithMainAssignment(
+      userId,
       transaction,
     );
   }
