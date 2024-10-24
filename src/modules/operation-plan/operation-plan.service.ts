@@ -67,8 +67,6 @@ import { Op } from 'sequelize';
 import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
 import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
-import { TEMPORARY_TOKENS } from '@common/constanst/constants';
-import { generateRandomString } from '@common/helpers/generateRandomString';
 import { PdfService } from '@modules/pdf/pdf.service';
 import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
 
@@ -1948,10 +1946,6 @@ export class OperationPlanService {
   }
 
   async saveOpPdf(documentId: string, token: string) {
-    const document = await this.operationPlanRepository.findOne(documentId);
-    const tempToken = generateRandomString(25);
-    TEMPORARY_TOKENS.set(tempToken, tempToken);
-
     await this.pdfService.generatePDF(
       {
         documentId,
@@ -1960,8 +1954,6 @@ export class OperationPlanService {
       },
       token,
     );
-
-    TEMPORARY_TOKENS.delete(tempToken);
   }
 
   async getOpPermissions(sessionUser: User, action: EPermissionAction) {
