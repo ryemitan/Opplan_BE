@@ -8,6 +8,10 @@ export class ProgressReportingService {
   ) {}
 
   async getList() {
-    return this.operationPlanRepository.findAll();
+    const OPs = await this.operationPlanRepository.findAll();
+    const sections = OPs.map((op) => op.sections['section4']);
+    const sectionEntities = sections.map((section) => section.entities);
+
+    return sectionEntities.filter((entities) => entities.length);
   }
 }
