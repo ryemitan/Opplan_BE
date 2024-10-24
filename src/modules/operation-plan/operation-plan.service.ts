@@ -123,9 +123,8 @@ export class OperationPlanService {
             const {
               hasAnOpPlan: divisionHasOP,
               canHasAnOpPlan: divisionCanHasAnOpPlan,
-            } = await this.divisionService.getHasAnOpPlanColumnValue(
-              assignment.entityId,
-            );
+            } =
+              await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
 
             if (!divisionHasOP && divisionCanHasAnOpPlan) {
               divisionIds.push(divisionId);
