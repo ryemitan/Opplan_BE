@@ -96,7 +96,7 @@ export class PdfService {
     });
 
     await page.goto(data.link, {
-      waitUntil: 'networkidle2',
+      waitUntil: 'networkidle0',
     });
 
     const pdfBuffer = await page.pdf({
