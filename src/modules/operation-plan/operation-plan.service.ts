@@ -67,8 +67,6 @@ import { Op } from 'sequelize';
 import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
 import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
-import { TEMPORARY_TOKENS } from '@common/constanst/constants';
-import { generateRandomString } from '@common/helpers/generateRandomString';
 import { PdfService } from '@modules/pdf/pdf.service';
 import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
 
@@ -123,9 +121,8 @@ export class OperationPlanService {
             const {
               hasAnOpPlan: divisionHasOP,
               canHasAnOpPlan: divisionCanHasAnOpPlan,
-            } = await this.divisionService.getHasAnOpPlanColumnValue(
-              assignment.entityId,
-            );
+            } =
+              await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
 
             if (!divisionHasOP && divisionCanHasAnOpPlan) {
               divisionIds.push(divisionId);
@@ -211,6 +208,97 @@ export class OperationPlanService {
               divisionIds.push(assignment.entityId);
             }
           }
+          break;
+      }
+    }
+
+    return {
+      canSendToReviewDiv: divisionIds,
+      canSendToReviewDep: departmentIds,
+    };
+  }
+
+  async sendExecutiveReviewLogic(role: UserRole) {
+    const departmentIds: number[] = [];
+    const divisionIds: number[] = [];
+
+    for (const assignment of role.roleAssignments) {
+      switch (assignment.entityType) {
+        case EUserAssignment.DEPARTMENT:
+          const { hasAnOpPlan, divisionId } =
+            await this.departmentService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+
+          if (hasAnOpPlan) {
+            const op = await this.getOPByStatusAndEntityId(
+              EOperationPlanStatus.CLEARED,
+              assignment.entityId,
+              EOperationPlanEntityType.DEPARTMENT,
+            );
+
+            if (op) {
+              departmentIds.push(assignment.entityId);
+            }
+          } else {
+            const { hasAnOpPlan: divisionHasOP } =
+              await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
+
+            if (divisionHasOP) {
+              const op = await this.getOPByStatusAndEntityId(
+                EOperationPlanStatus.CLEARED,
+                divisionId,
+                EOperationPlanEntityType.DIVISION,
+              );
+
+              if (op) {
+                divisionIds.push(divisionId);
+              }
+            }
+          }
+          break;
+        case EUserAssignment.DIVISION:
+          const { hasAnOpPlan: divisionHasOP } =
+            await this.divisionService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+
+          if (divisionHasOP) {
+            const op = await this.getOPByStatusAndEntityId(
+              EOperationPlanStatus.CLEARED,
+              assignment.entityId,
+              EOperationPlanEntityType.DIVISION,
+            );
+
+            if (op) {
+              divisionIds.push(assignment.entityId);
+            }
+          }
+
+          const childrenDepartments =
+            await this.departmentService.getDepartmentIdsByDivisionIdsArr([
+              assignment.entityId,
+            ]);
+          await Promise.all(
+            childrenDepartments.map(async (departmentId) => {
+              const { hasAnOpPlan } =
+                await this.departmentService.getHasAnOpPlanColumnValue(
+                  departmentId,
+                );
+
+              if (hasAnOpPlan) {
+                const op = await this.getOPByStatusAndEntityId(
+                  EOperationPlanStatus.CLEARED,
+                  departmentId,
+                  EOperationPlanEntityType.DEPARTMENT,
+                );
+
+                if (op) {
+                  departmentIds.push(departmentId);
+                }
+              }
+            }),
+          );
           break;
       }
     }
@@ -329,7 +417,7 @@ export class OperationPlanService {
         const {
           canSendToReviewDiv: canRequestExecutiveDiv,
           canSendToReviewDep: canRequestExecutiveDep,
-        } = await this.standardUserSendOPToReviewLogic(role);
+        } = await this.sendExecutiveReviewLogic(role);
 
         if (canRequestExecutiveDiv.length) {
           divisionIds.push(...canRequestExecutiveDiv);
@@ -539,7 +627,7 @@ export class OperationPlanService {
 
       case EPermissionAction.REQUEST_EXECUTIVE_REVIEW:
         const { canSendToReviewDiv, canSendToReviewDep } =
-          await this.standardUserSendOPToReviewLogic(role);
+          await this.sendExecutiveReviewLogic(role);
 
         if (canSendToReviewDiv.length) {
           divisionIds.push(...canSendToReviewDiv);
@@ -1948,21 +2036,15 @@ export class OperationPlanService {
     }
   }
 
-  async saveOpPdf(documentId: string) {
-    const document = await this.operationPlanRepository.findOne(documentId);
-    const tempToken = generateRandomString(25);
-    TEMPORARY_TOKENS.set(tempToken, tempToken);
-
+  async saveOpPdf(documentId: string, token: string) {
     await this.pdfService.generatePDF(
       {
         documentId,
         filename: document.title,
         type: EPdfType.OPERATIONAL_PLAN,
       },
-      `Bearer ${tempToken}`,
+      token,
     );
-
-    TEMPORARY_TOKENS.delete(tempToken);
   }
 
   async getOpPermissions(sessionUser: User, action: EPermissionAction) {
