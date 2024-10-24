@@ -139,7 +139,7 @@ export class OperationPlanController {
       user,
     );
     res.json(result);
-    await this.operationPlanService.saveOpPdf(idDto.id);
+    await this.operationPlanService.saveOpPdf(idDto.id, user['token']);
   }
 
   @UseGuards(OktaAuthGuard)
