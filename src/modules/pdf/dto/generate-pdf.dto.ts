@@ -1,14 +1,15 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsString } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
 
 export class GeneratePdfDto {
   @ApiProperty({
     example: '507f1f77bcf86cd799439011',
     description: 'Operational plan ID',
-    required: true,
+    required: false,
   })
   @IsString()
+  @IsOptional()
   documentId: string;
 
   @ApiProperty({
@@ -20,11 +21,10 @@ export class GeneratePdfDto {
   filename: string;
 
   @ApiProperty({
-    example: true,
-    description: 'Flag to indicate previous version of document',
+    example: EPdfType.OPERATIONAL_PLAN,
+    description: 'Type of PDF to generate',
     required: true,
   })
-  @IsBoolean()
-  @Transform(({ value }) => value === 'true')
-  isPreviousVersion: boolean;
+  @IsEnum(EPdfType)
+  type: EPdfType;
 }

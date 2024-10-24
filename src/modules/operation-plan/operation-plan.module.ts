@@ -29,6 +29,7 @@ import {
 } from '@common/database/schemas/dashboard-data.schema';
 import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
 import { OperationalPlanVersionModule } from '@modules/operational-plan-version/operational-plan-version.module';
+import { PdfModule } from '@modules/pdf/pdf.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { OperationalPlanVersionModule } from '@modules/operational-plan-version/
     UnitModule,
     OperationPlanToMeasureModule,
     OperationalPlanVersionModule,
+    PdfModule,
   ],
   providers: [
     OperationPlanRepository,
