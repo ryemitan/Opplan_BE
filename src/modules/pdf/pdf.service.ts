@@ -96,7 +96,7 @@ export class PdfService {
     });
 
     await page.goto(data.link, {
-      waitUntil: 'domcontentloaded',
+      waitUntil: 'networkidle0',
     });
 
     await page.waitForSelector('.pdf-generation-preview', { visible: true });

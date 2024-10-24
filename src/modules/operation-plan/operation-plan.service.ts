@@ -1947,7 +1947,7 @@ export class OperationPlanService {
     }
   }
 
-  async saveOpPdf(documentId: string) {
+  async saveOpPdf(documentId: string, token: string) {
     const document = await this.operationPlanRepository.findOne(documentId);
     const tempToken = generateRandomString(25);
     TEMPORARY_TOKENS.set(tempToken, tempToken);
@@ -1958,7 +1958,7 @@ export class OperationPlanService {
         filename: document.title,
         type: EPdfType.OPERATIONAL_PLAN,
       },
-      `Bearer ${tempToken}`,
+      token,
     );
 
     TEMPORARY_TOKENS.delete(tempToken);
