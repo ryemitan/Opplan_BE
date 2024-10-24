@@ -96,8 +96,10 @@ export class PdfService {
     });
 
     await page.goto(data.link, {
-      waitUntil: 'networkidle0',
+      waitUntil: 'domcontentloaded',
     });
+
+    await page.waitForSelector('.pdf-generation-preview', { visible: true });
 
     const pdfBuffer = await page.pdf({
       format: 'A4',
