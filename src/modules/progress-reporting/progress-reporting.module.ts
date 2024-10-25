@@ -7,12 +7,18 @@ import {
   OperationPlanSchema,
 } from '@common/database/schemas/operation-plan.schema';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
+import { UserModule } from '@modules/user/user.module';
+import { DivisionModule } from '@modules/division/division.module';
+import { DepartmentModule } from '@modules/department/department.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
     ]),
+    UserModule,
+    DivisionModule,
+    DepartmentModule,
   ],
   providers: [ProgressReportingService, OperationPlanRepository],
   controllers: [ProgressReportingController],
