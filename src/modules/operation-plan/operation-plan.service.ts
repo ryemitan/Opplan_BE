@@ -2037,6 +2037,7 @@ export class OperationPlanService {
   }
 
   async saveOpPdf(documentId: string, token: string) {
+    const document = await this.operationPlanRepository.findOne(documentId);
     await this.pdfService.generatePDF(
       {
         documentId,
