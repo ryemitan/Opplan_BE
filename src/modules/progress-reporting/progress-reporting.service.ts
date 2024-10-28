@@ -6,6 +6,9 @@ import { ERole } from '@modules/user-role/enums/role.enum';
 import { UserRole } from '@common/database/models/user-role.model';
 import { DepartmentService } from '@modules/department/department.service';
 import { DivisionService } from '@modules/division/division.service';
+import { ProgressReportingListDto } from '@modules/progress-reporting/dto/progress-reporting-list.dto';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import { EProgressReportingType } from '@modules/progress-reporting/enums/progress-reporting-type.enum';
 
 @Injectable()
 export class ProgressReportingService {
@@ -15,14 +18,57 @@ export class ProgressReportingService {
     private readonly divisionService: DivisionService,
   ) {}
 
-  async getList(user: User) {
-    const OPs = await this.operationPlanRepository.findAll();
+  async getList(user: User, data: ProgressReportingListDto) {
+    const permissions = await this.getPermissionList(user);
+    const allOPs = await this.operationPlanRepository.findAll();
+
+    const divisionsOps = allOPs.filter(
+      (OP) =>
+        OP.entityType === EOperationPlanEntityType.DIVISION &&
+        permissions.divisionsIds.includes(OP.entityId),
+    );
+    const departmentsOps = allOPs.filter(
+      (OP) =>
+        OP.entityType === EOperationPlanEntityType.DEPARTMENT &&
+        permissions.departmentsIds.includes(OP.entityId),
+    );
+
+    let OPs = [...divisionsOps, ...departmentsOps];
+
+    if (data.year) {
+      OPs = OPs.filter((OP) => OP.year === data.year);
+    }
+
+    if (
+      data.type &&
+      permissions.mainAssignmentType !== EUserAssignment.CLUSTER
+    ) {
+      const assignmentType =
+        permissions.mainAssignmentType === EUserAssignment.DIVISION
+          ? 'Division'
+          : 'Department';
+
+      if (data.type === EProgressReportingType.INTERVAL) {
+        OPs = OPs.filter(
+          (OP) =>
+            OP.entityType === assignmentType &&
+            OP.entityId === permissions.mainAssignmentId,
+        );
+      }
+
+      if (data.type === EProgressReportingType.EXTERNAL) {
+        OPs = OPs.filter(
+          (OP) =>
+            OP.entityType !== assignmentType &&
+            OP.entityId !== permissions.mainAssignmentId,
+        );
+      }
+    }
+
     const sections = OPs.map((op) => op.sections['section4']);
     const sectionEntities = sections.map((section) => section.entities);
 
-    await this.getPermissionList(user);
-
-    return sectionEntities.filter((entities) => entities.length);
+    return sectionEntities.filter((entities) => entities.length).flat();
   }
 
   private async getPermissionList(user: User) {
@@ -56,13 +102,24 @@ export class ProgressReportingService {
         departmentsIds.push(...departmentIds);
         divisionsIds.push(...divisionIds);
       }
+
+      if (
+        [ERole.STANDARD_USER, ERole.PLATFORM_ADMINISTRATOR].includes(
+          userRole.role,
+        )
+      ) {
+        const { divisionIds, departmentIds } =
+          await this.standardUserPermissions(userRole);
+        departmentsIds.push(...departmentIds);
+        divisionsIds.push(...divisionIds);
+      }
     }
 
     return {
-      divisionsIds,
-      departmentsIds,
       mainAssignmentId,
       mainAssignmentType,
+      divisionsIds: [...new Set(divisionsIds)],
+      departmentsIds: [...new Set(departmentsIds)],
     };
   }
 
@@ -110,6 +167,47 @@ export class ProgressReportingService {
           if (hasAnOpPlan) {
             departmentIds.push(childDepartmentId);
           }
+        }
+      }
+    }
+
+    return {
+      divisionIds,
+      departmentIds,
+    };
+  }
+
+  private async standardUserPermissions(role: UserRole) {
+    const departmentIds: number[] = [];
+    const divisionIds: number[] = [];
+
+    for (const assignment of role.roleAssignments) {
+      if (assignment.entityType === EUserAssignment.DIVISION) {
+        const { hasAnOpPlan: divisionHasOP } =
+          await this.divisionService.getHasAnOpPlanColumnValue(
+            assignment.entityId,
+          );
+
+        if (divisionHasOP) {
+          divisionIds.push(assignment.entityId);
+        }
+      }
+
+      if (assignment.entityType === EUserAssignment.DEPARTMENT) {
+        const { hasAnOpPlan, divisionId } =
+          await this.departmentService.getHasAnOpPlanColumnValue(
+            assignment.entityId,
+          );
+
+        if (hasAnOpPlan) {
+          departmentIds.push(assignment.entityId);
+        }
+
+        const { hasAnOpPlan: divisionHasOP } =
+          await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
+
+        if (divisionHasOP) {
+          divisionIds.push(divisionId);
         }
       }
     }
