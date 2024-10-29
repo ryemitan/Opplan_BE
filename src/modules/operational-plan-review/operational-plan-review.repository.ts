@@ -24,6 +24,7 @@ export class OperationalPlanReviewRepository extends PostgresAbstractRepository<
     return this.operationalPlanReviewModel.findOne({
       transaction: data.transaction,
       where: data.where ? data.where : {},
+      order: [['createdAt', 'DESC']],
       include: data.include ? data.include : [],
       rejectOnEmpty: data.throwError
         ? new BadRequestException(
