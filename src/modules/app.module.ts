@@ -40,6 +40,7 @@ import { OperationPlanComponentModule } from '@modules/operation-plan-components
 import { OperationalPlanVersionModule } from '@modules/operational-plan-version/operational-plan-version.module';
 import { SharedModule } from '@modules/shared/shared.module';
 import { PdfModule } from '@modules/pdf/pdf.module';
+import { ProgressReportingModule } from '@modules/progress-reporting/progress-reporting.module';
 
 @Module({
   imports: [
@@ -147,6 +148,7 @@ import { PdfModule } from '@modules/pdf/pdf.module';
     OperationalPlanVersionModule,
     SharedModule,
     PdfModule,
+    ProgressReportingModule,
   ],
 })
 export class AppModule {}
