@@ -216,6 +216,7 @@ export class CaslAbilityFactory {
               ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
               ERole.DEPARTMENT_ADMINISTRATOR,
               ERole.EXECUTIVE,
+              ERole.DELEGATED_AUTHORITY,
               ERole.PLATFORM_ADMINISTRATOR,
             ].includes(el.role),
           )
@@ -251,6 +252,7 @@ export class CaslAbilityFactory {
               ERole.DIVISION_ADMINISTRATOR,
               ERole.DEPARTMENT_ADMINISTRATOR,
               ERole.EXECUTIVE,
+              ERole.DELEGATED_AUTHORITY,
             ].includes(el.role),
           )
         ) {
@@ -274,6 +276,7 @@ export class CaslAbilityFactory {
               ERole.DIVISION_ADMINISTRATOR,
               ERole.DEPARTMENT_ADMINISTRATOR,
               ERole.EXECUTIVE,
+              ERole.DELEGATED_AUTHORITY,
             ].includes(el.role),
           )
         ) {
