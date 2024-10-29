@@ -66,9 +66,7 @@ export class OperationalPlanReviewService {
       {
         documentId: documentId,
         isClosed: false,
-        status: {
-          [Op.ne]: EOperationalPlanReviewStatus.REJECTED,
-        },
+        status: EOperationalPlanReviewStatus.PENDING,
       },
     );
     if (existedReview.length) {
@@ -943,7 +941,7 @@ export class OperationalPlanReviewService {
                 required: true,
                 where: {
                   entityId: organization.departmentId,
-                  entityType: EOperationPlanEntityType.DEPARTMENT,
+                  entityType: EUserAssignment.DEPARTMENT,
                 },
               },
             ],
@@ -998,7 +996,7 @@ export class OperationalPlanReviewService {
                 required: true,
                 where: {
                   entityId: organization.divisionId,
-                  entityType: EOperationPlanEntityType.DIVISION,
+                  entityType: EUserAssignment.DIVISION,
                 },
               },
             ],
