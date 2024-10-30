@@ -189,13 +189,13 @@ export class CaslAbilityFactory {
           const personalAssistantInDivision =
             personalAssistantRole.roleAssignments.find(
               (roleAssignment) =>
-                roleAssignment.entityType === EUserAssignment.CLUSTER,
+                roleAssignment.entityType === EUserAssignment.DIVISION,
             );
 
           const personalAssistantInDepartment =
             personalAssistantRole.roleAssignments.find(
               (roleAssignment) =>
-                roleAssignment.entityType === EUserAssignment.CLUSTER,
+                roleAssignment.entityType === EUserAssignment.DEPARTMENT,
             );
 
           if (!personalAssistantInDivision && !personalAssistantInDepartment) {
