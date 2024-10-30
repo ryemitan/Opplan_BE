@@ -457,7 +457,8 @@ export class OperationalPlanReviewService {
         const userIsExecutive = user.roles.some(
           (el) =>
             el.role === ERole.EXECUTIVE ||
-            el.role === ERole.DELEGATED_AUTHORITY,
+            el.role === ERole.DELEGATED_AUTHORITY ||
+            el.role === ERole.PLATFORM_ADMINISTRATOR,
         );
 
         if (!userIsExecutive) {
