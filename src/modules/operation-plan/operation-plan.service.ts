@@ -611,6 +611,21 @@ export class OperationPlanService {
     const divisionIds: number[] = [];
 
     switch (action) {
+      case EPermissionAction.REQUEST_DOCUMENT_REVIEW:
+        const {
+          canSendToReviewDiv: canSendDivReview,
+          canSendToReviewDep: canSendDepReview,
+        } = await this.standardUserSendOPToReviewLogic(role);
+
+        if (canSendDivReview.length) {
+          divisionIds.push(...canSendDivReview);
+        }
+
+        if (canSendDepReview.length) {
+          departmentIds.push(...canSendDepReview);
+        }
+
+        break;
       case EPermissionAction.CREATE_OP_PLAN:
         const { canManipulateDiv, canManipulateDep } =
           await this.standardUserCreateOPLogic(role);
