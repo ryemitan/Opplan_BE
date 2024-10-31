@@ -253,6 +253,7 @@ export class CaslAbilityFactory {
               ERole.DEPARTMENT_ADMINISTRATOR,
               ERole.EXECUTIVE,
               ERole.DELEGATED_AUTHORITY,
+              ERole.PERSONAL_ASSISTANT,
             ].includes(el.role),
           )
         ) {
@@ -277,6 +278,7 @@ export class CaslAbilityFactory {
               ERole.DEPARTMENT_ADMINISTRATOR,
               ERole.EXECUTIVE,
               ERole.DELEGATED_AUTHORITY,
+              ERole.PERSONAL_ASSISTANT,
             ].includes(el.role),
           )
         ) {
