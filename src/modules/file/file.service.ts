@@ -217,6 +217,7 @@ export class FileService {
     try {
       const records = parse(file.buffer, {
         columns: true,
+        relax_column_count: true,
         skip_empty_lines: true,
       });
       const departmentsFromDb: IDepartmentByShortName[] = [];
