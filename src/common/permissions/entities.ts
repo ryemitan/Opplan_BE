@@ -17,6 +17,7 @@ export class OperationPlanReviewPermissionEntity extends Entity {}
 export class TargetTypePermissionEntity extends Entity {}
 export class UnitPermissionEntity extends Entity {}
 export class UserPermissionEntity extends Entity {}
+export class ProgressReportingPermissionEntity extends Entity {}
 
 export type PermissionEntity =
   | typeof ActivityPermissionEntity
@@ -31,4 +32,5 @@ export type PermissionEntity =
   | typeof OperationPlanReviewPermissionEntity
   | typeof TargetTypePermissionEntity
   | typeof UnitPermissionEntity
-  | typeof UserPermissionEntity;
+  | typeof UserPermissionEntity
+  | typeof ProgressReportingPermissionEntity;

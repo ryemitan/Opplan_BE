@@ -11,6 +11,7 @@ import {
   OperationPlanPermissionEntity,
   OperationPlanReviewPermissionEntity,
   PermissionEntity,
+  ProgressReportingPermissionEntity,
   TargetTypePermissionEntity,
   UnitPermissionEntity,
   UserPermissionEntity,
@@ -188,13 +189,13 @@ export class CaslAbilityFactory {
           const personalAssistantInDivision =
             personalAssistantRole.roleAssignments.find(
               (roleAssignment) =>
-                roleAssignment.entityType === EUserAssignment.CLUSTER,
+                roleAssignment.entityType === EUserAssignment.DIVISION,
             );
 
           const personalAssistantInDepartment =
             personalAssistantRole.roleAssignments.find(
               (roleAssignment) =>
-                roleAssignment.entityType === EUserAssignment.CLUSTER,
+                roleAssignment.entityType === EUserAssignment.DEPARTMENT,
             );
 
           if (!personalAssistantInDivision && !personalAssistantInDepartment) {
@@ -215,6 +216,7 @@ export class CaslAbilityFactory {
               ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
               ERole.DEPARTMENT_ADMINISTRATOR,
               ERole.EXECUTIVE,
+              ERole.DELEGATED_AUTHORITY,
               ERole.PLATFORM_ADMINISTRATOR,
             ].includes(el.role),
           )
@@ -250,6 +252,8 @@ export class CaslAbilityFactory {
               ERole.DIVISION_ADMINISTRATOR,
               ERole.DEPARTMENT_ADMINISTRATOR,
               ERole.EXECUTIVE,
+              ERole.DELEGATED_AUTHORITY,
+              ERole.PERSONAL_ASSISTANT,
             ].includes(el.role),
           )
         ) {
@@ -273,6 +277,8 @@ export class CaslAbilityFactory {
               ERole.DIVISION_ADMINISTRATOR,
               ERole.DEPARTMENT_ADMINISTRATOR,
               ERole.EXECUTIVE,
+              ERole.DELEGATED_AUTHORITY,
+              ERole.PERSONAL_ASSISTANT,
             ].includes(el.role),
           )
         ) {
@@ -330,13 +336,13 @@ export class CaslAbilityFactory {
           const divisionPersonalAssistant =
             personalAssistant.roleAssignments.find(
               (roleAssignment) =>
-                roleAssignment.entityType === EUserAssignment.CLUSTER,
+                roleAssignment.entityType === EUserAssignment.DIVISION,
             );
 
           const departmentPersonalAssistant =
             personalAssistant.roleAssignments.find(
               (roleAssignment) =>
-                roleAssignment.entityType === EUserAssignment.CLUSTER,
+                roleAssignment.entityType === EUserAssignment.DEPARTMENT,
             );
 
           if (!divisionPersonalAssistant && !departmentPersonalAssistant) {
@@ -701,6 +707,7 @@ export class CaslAbilityFactory {
               ERole.MANAGING_DIRECTOR,
               ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
               ERole.EXECUTIVE,
+              ERole.DELEGATED_AUTHORITY,
             ].includes(el.role),
           )
         ) {
@@ -815,6 +822,26 @@ export class CaslAbilityFactory {
           )
         ) {
           can(EPermissionAction.GET_MAN_POWER, UserPermissionEntity);
+        }
+        break;
+      case ProgressReportingPermissionEntity:
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.STANDARD_USER,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.MANAGING_DIRECTOR,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.PERSONAL_ASSISTANT,
+            ].includes(el.role),
+          )
+        ) {
+          can(
+            EPermissionAction.GET_PROGRESS_REPORTING_LIST,
+            ProgressReportingPermissionEntity,
+          );
         }
         break;
       default:
