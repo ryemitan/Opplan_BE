@@ -10,6 +10,8 @@ import { UserModule } from '@modules/user/user.module';
 import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
 import { ActivityToOperationPlansRepository } from '@modules/activity/repositories/activity-to-operation-plans-repository';
 import { OperationPlanComponentModule } from '@modules/operation-plan-components/operation-plan-component.module';
+import { ActivityStep } from '@common/database/models/activity-step.model';
+import { ActivityStepRepository } from '@modules/activity/repositories/activity-step.repository';
 
 @Module({
   imports: [
@@ -18,6 +20,7 @@ import { OperationPlanComponentModule } from '@modules/operation-plan-components
       ActivityToDepartment,
       ActivityToDivision,
       ActivitiesToOperationPlans,
+      ActivityStep,
     ]),
     UserModule,
     OperationPlanComponentModule,
@@ -27,7 +30,8 @@ import { OperationPlanComponentModule } from '@modules/operation-plan-components
     ActivityService,
     ActivityRepository,
     ActivityToOperationPlansRepository,
+    ActivityStepRepository,
   ],
-  exports: [ActivityService],
+  exports: [ActivityService, ActivityStepRepository],
 })
 export class ActivityModule {}
