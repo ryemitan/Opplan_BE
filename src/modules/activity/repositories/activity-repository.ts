@@ -185,11 +185,6 @@ export class ActivityRepository {
             attributes: [],
           },
         },
-        {
-          model: Activity,
-          as: 'parent',
-          required: false,
-        },
       ],
       where: { id },
     })) as IFullDbActivity | null;
@@ -211,11 +206,6 @@ export class ActivityRepository {
       {};
 
     const include: object[] = [
-      {
-        model: Activity,
-        as: 'parent',
-        required: false,
-      },
       {
         model: ActivitiesToOperationPlans,
         as: 'activitiesToOperationPlans',
