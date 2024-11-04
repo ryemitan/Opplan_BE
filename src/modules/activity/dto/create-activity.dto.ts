@@ -21,10 +21,6 @@ export class CreateActivityDto {
   @ValidateNested({ each: true })
   @Type(() => SetActivitiResponsibleDto)
   responsibleList: SetActivitiResponsibleDto[];
-
-  @IsOptional()
-  @IsInt()
-  parentId?: number;
 }
 
 export class SetActivitiResponsibleDto {
