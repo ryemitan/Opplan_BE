@@ -11,6 +11,7 @@ import { IPaginationOutput } from '@common/interfaces/pagination-output.interfac
 import { User } from '@common/database/models/user.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error.vocabulary';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 
 @Injectable()
 export class AssessmentLevelService {
@@ -38,7 +39,13 @@ export class AssessmentLevelService {
     );
 
     for (const role of user.roles) {
-      if ([ERole.PLATFORM_ADMINISTRATOR, ERole.EXECUTIVE].includes(role.role)) {
+      if (
+        [
+          ERole.PLATFORM_ADMINISTRATOR,
+          ERole.EXECUTIVE,
+          ERole.DELEGATED_AUTHORITY,
+        ].includes(role.role)
+      ) {
         accessToAssessmentLevels.push(
           tierOne,
           tierTwo,
@@ -62,6 +69,23 @@ export class AssessmentLevelService {
         ].includes(role.role)
       ) {
         accessToAssessmentLevels.push(tierTwo);
+      }
+
+      if (role.role === ERole.PERSONAL_ASSISTANT) {
+        const personalAssistantInDivision = role.roleAssignments.find(
+          (assignment) => assignment.entityType === EUserAssignment.DIVISION,
+        );
+        const personalAssistantInDepartment = role.roleAssignments.find(
+          (assignment) => assignment.entityType === EUserAssignment.DEPARTMENT,
+        );
+
+        if (personalAssistantInDivision) {
+          accessToAssessmentLevels.push(tierTwo, tierOnePointSeventyFive);
+        }
+
+        if (personalAssistantInDepartment) {
+          accessToAssessmentLevels.push(tierTwo);
+        }
       }
     }
 
