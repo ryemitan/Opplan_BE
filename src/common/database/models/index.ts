@@ -21,6 +21,7 @@ import { ObjectivesToOperationPlans } from '@common/database/models/objectives-t
 import { TargetType } from '@common/database/models/target-type.model';
 import { Measure } from '@common/database/models/measure.model';
 import { MeasureToOperationPlan } from '@common/database/models/measure-to-operation-plan.model';
+import { ActivityStep } from '@common/database/models/activity-step.model';
 
 export const databaseModels = [
   User,
@@ -46,4 +47,5 @@ export const databaseModels = [
   TargetType,
   Measure,
   MeasureToOperationPlan,
+  ActivityStep,
 ];
