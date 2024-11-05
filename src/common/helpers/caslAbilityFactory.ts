@@ -218,6 +218,7 @@ export class CaslAbilityFactory {
               ERole.EXECUTIVE,
               ERole.DELEGATED_AUTHORITY,
               ERole.PLATFORM_ADMINISTRATOR,
+              ERole.PERSONAL_ASSISTANT,
             ].includes(el.role),
           )
         ) {
