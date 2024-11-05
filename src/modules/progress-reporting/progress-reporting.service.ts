@@ -9,6 +9,9 @@ import { DivisionService } from '@modules/division/division.service';
 import { ProgressReportingListDto } from '@modules/progress-reporting/dto/progress-reporting-list.dto';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { EProgressReportingType } from '@modules/progress-reporting/enums/progress-reporting-type.enum';
+import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
+import { ActivityRepository } from '@modules/activity/repositories/activity-repository';
+import { Activity } from '@common/database/models/activity.model';
 
 @Injectable()
 export class ProgressReportingService {
@@ -16,6 +19,7 @@ export class ProgressReportingService {
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
+    private readonly activityRepository: ActivityRepository,
   ) {}
 
   async getList(user: User, data: ProgressReportingListDto) {
@@ -68,7 +72,13 @@ export class ProgressReportingService {
     const sections = OPs.map((op) => op.sections['section4']);
     const sectionEntities = sections.map((section) => section.entities);
 
-    return sectionEntities.filter((entities) => entities.length).flat();
+    const activities = sectionEntities
+      .filter((entities) => entities.length)
+      .flat();
+    const activitiesIds = this.getActivityIds(activities);
+    const activitiesWithEntities =
+      await this.activityRepository.findAllWithEntities(activitiesIds);
+    return this.addResponsibleDepDiv(activities, activitiesWithEntities);
   }
 
   private async getPermissionList(user: User) {
@@ -216,5 +226,56 @@ export class ProgressReportingService {
       divisionIds,
       departmentIds,
     };
+  }
+
+  private getActivityIds(entities: IActivityEntity[]) {
+    function getEntityIds(entity: IActivityEntity) {
+      const ids = [];
+
+      if (entity.type !== 'STEP') {
+        ids.push(entity.item.id);
+      }
+
+      if (entity.children.length) {
+        const childrenIds = [];
+        for (const child of entity.children) {
+          const childIds = getEntityIds(child);
+          childrenIds.push(...childIds);
+        }
+        ids.push(...childrenIds);
+      }
+
+      return ids;
+    }
+    return entities.map((elem) => getEntityIds(elem)).flat();
+  }
+
+  private addResponsibleDepDiv(
+    activities: IActivityEntity[],
+    depsDivs: Activity[],
+  ) {
+    function addDepDiv(
+      activity: IActivityEntity,
+      activitiesWithDivDep: Activity[],
+    ) {
+      if (activity.type !== 'STEP') {
+        const { responsibleDivisions, responsibleDepartments } =
+          activitiesWithDivDep.find((elem) => elem.id === activity.item.id);
+        activity.item['responsibleDivisions'] = responsibleDivisions;
+        activity.item['responsibleDepartments'] = responsibleDepartments;
+      }
+
+      if (activity.children.length) {
+        const modifiedChildren = [];
+        for (const child of activity.children) {
+          const modifiedChild = addDepDiv(child, activitiesWithDivDep);
+          modifiedChildren.push(modifiedChild);
+        }
+        activity.children = modifiedChildren;
+      }
+
+      return activity;
+    }
+    return activities.map((elem) => addDepDiv(elem, depsDivs)).flat();
   }
 }
