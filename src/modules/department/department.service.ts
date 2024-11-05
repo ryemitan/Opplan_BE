@@ -116,7 +116,11 @@ export class DepartmentService {
 
       for (const role of user.roles) {
         if (
-          [ERole.EXECUTIVE, ERole.PLATFORM_ADMINISTRATOR].includes(role.role) &&
+          [
+            ERole.EXECUTIVE,
+            ERole.DELEGATED_AUTHORITY,
+            ERole.PLATFORM_ADMINISTRATOR,
+          ].includes(role.role) &&
           assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2
         ) {
           canGetAllDepartments = true;
@@ -127,6 +131,7 @@ export class DepartmentService {
           [
             ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
             ERole.DEPARTMENT_ADMINISTRATOR,
+            ERole.PERSONAL_ASSISTANT,
           ].includes(role.role)
         ) {
           if (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2) {
@@ -143,9 +148,11 @@ export class DepartmentService {
         }
 
         if (
-          [ERole.MANAGING_DIRECTOR, ERole.DIVISION_ADMINISTRATOR].includes(
-            role.role,
-          )
+          [
+            ERole.MANAGING_DIRECTOR,
+            ERole.DIVISION_ADMINISTRATOR,
+            ERole.PERSONAL_ASSISTANT,
+          ].includes(role.role)
         ) {
           for (const assignment of role.roleAssignments) {
             switch (assignment.entityType) {
