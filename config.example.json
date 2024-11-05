@@ -47,5 +47,13 @@
       "password": "password",
       "senderEmail": "example@test.com"
     }
+  },
+  "superset": {
+    "url": "https://superset.inpd.afreximbank.net",
+    "username": "username",
+    "password": "password",
+    "provider": "provider",
+    "id": "24cd2090-b1ed-4a3d-83f2-41319cd9728d",
+    "type": "dashboard"
   }
 }
