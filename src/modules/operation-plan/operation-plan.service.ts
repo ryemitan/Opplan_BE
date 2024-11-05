@@ -55,7 +55,10 @@ import {
 import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities-by-op.dto';
 import { ActivityService } from '@modules/activity/activity.service';
 import { ActivityEntity } from '@modules/activity/entities/activity.entity';
-import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
+import {
+  EActivityType,
+  EResponsibleEntityType,
+} from '@common/enums/activity-type.enum';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
 import { UnitService } from '@modules/unit/unit.service';
@@ -67,10 +70,12 @@ import { Measure } from '@common/database/models/measure.model';
 import { TargetType } from '@common/database/models/target-type.model';
 import { OperationPlanToMeasureService } from '@modules/operation-plan-to-measure/operation-plan-to-measure.service';
 import { IUserRoleAssignment } from '@common/interfaces/role-assingment.interface';
-import { Op } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
 import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
+import { ActivityStepRepository } from '@modules/activity/repositories/activity-step.repository';
+import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
 
 @Injectable()
 export class OperationPlanService {
@@ -78,6 +83,7 @@ export class OperationPlanService {
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly operationPlanImageRepository: OperationPlanImageRepository,
     private readonly dashboardDataRepository: DashboardDataRepository,
+    private readonly activityStepRepository: ActivityStepRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
     private readonly userService: UserService,
@@ -1840,9 +1846,11 @@ export class OperationPlanService {
       entityShortName: opEntity.shortName,
       entityFullName: opEntity.fullName,
     });
+    const updatedSections = await this.createAndAddStepsToOp(result);
 
     await this.operationPlanRepository.update(id, {
       lexicalDocument,
+      sections: updatedSections,
     } as unknown as OperationPlan);
 
     return this.operationPlanRepository.findOne(id);
@@ -1942,6 +1950,109 @@ export class OperationPlanService {
       await transaction.rollback();
       throw new HttpException(error?.response, error?.status || 500);
     }
+  }
+
+  async createAndAddStepsToOp(
+    operationPlan: OperationPlan,
+    transaction?: Transaction,
+  ) {
+    const existedStepsIds = (
+      await this.activityStepRepository.findAll(transaction, {
+        documentId: operationPlan._id.toString(),
+      })
+    ).map((step) => step.id);
+
+    if (existedStepsIds.length) {
+      const stepsFromOp = operationPlan.sections
+        .get('section4')
+        .entities.map((entity) => this.findStepsIds(entity))
+        .flat();
+      const stepsToDelete = existedStepsIds.filter(
+        (stepId) => !stepsFromOp.includes(stepId),
+      );
+
+      await this.activityStepRepository.delete(
+        {
+          where: {
+            id: {
+              [Op.in]: stepsToDelete,
+            },
+          },
+        },
+        transaction,
+      );
+    }
+
+    const modifiedEntities = [];
+    for (const entity of operationPlan.sections.get('section4').entities) {
+      const modifiedEntity = await this.mapActivities(
+        entity,
+        operationPlan._id.toString(),
+        transaction,
+      );
+      modifiedEntities.push(modifiedEntity);
+    }
+    operationPlan.sections.get('section4').entities =
+      modifiedEntities as unknown as any;
+
+    return operationPlan.sections;
+  }
+
+  private PREVIOUS_ACTIVITY: IActivityEntity;
+
+  private async mapActivities(
+    entity: any,
+    documentId: string,
+    transaction: Transaction,
+  ) {
+    if (entity.type === 'STEP' && !entity.item) {
+      const step = await this.activityStepRepository.create(
+        {
+          documentId,
+          activityId: this.PREVIOUS_ACTIVITY.item.id,
+        },
+        transaction,
+      );
+      entity.item = { id: step.id };
+    }
+
+    if (entity.type === EActivityType.ACTIVITY) {
+      this.PREVIOUS_ACTIVITY = entity;
+    }
+
+    if (entity.children.length) {
+      const modifiedChildren = [];
+      for (const child of entity.children) {
+        const modifiedChild = await this.mapActivities(
+          child,
+          documentId,
+          transaction,
+        );
+        modifiedChildren.push(modifiedChild);
+      }
+      entity.children = modifiedChildren;
+    }
+
+    return entity;
+  }
+
+  private findStepsIds(entity: any) {
+    const ids = [];
+
+    if (entity.type === 'STEP' && entity.item) {
+      ids.push(entity.item.id);
+    }
+
+    if (entity.children.length) {
+      const childrenIds = [];
+      for (const child of entity.children) {
+        const childIds = this.findStepsIds(child);
+        childrenIds.push(...childIds);
+      }
+      ids.push(...childrenIds);
+    }
+
+    return ids;
   }
 
   async getOpPermissions(sessionUser: User, action: EPermissionAction) {
