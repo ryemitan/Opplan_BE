@@ -34,7 +34,7 @@ export class ActivityService {
   ) {}
 
   async create(dto: CreateActivityDto) {
-    const { name, type, responsibleList } = dto;
+    const { name, type, parentId, responsibleList } = dto;
 
     const foundActivity =
       await this.activityRepository.getActivityIdByNameCaseInsensitive(name);
@@ -45,12 +45,17 @@ export class ActivityService {
       );
     }
 
+    if (parentId) {
+      await this.validateActivityParent(parentId, type);
+    }
+
     const { departmentIds, divisionIds } =
       this.mapResponsibleListToDepartmentDivisionIds(responsibleList);
 
     await this.activityRepository.create({
       name,
       type: type,
+      parentId,
       departmentIds,
       divisionIds,
     });
@@ -124,7 +129,7 @@ export class ActivityService {
   async update(id: number, dto: UpdateActivityDto): Promise<void> {
     // Check if exist
     const activity = await this.findOne(id);
-    const { name, type, responsibleList } = dto;
+    const { name, type, parentId, responsibleList } = dto;
 
     const foundActivity =
       await this.activityRepository.getActivityIdByNameCaseInsensitive(name);
@@ -136,12 +141,16 @@ export class ActivityService {
       );
     }
 
+    if (parentId) {
+      await this.validateActivityParent(parentId, type);
+    }
     const { departmentIds, divisionIds } =
       this.mapResponsibleListToDepartmentDivisionIds(responsibleList);
 
     await this.activityRepository.update(id, {
       name,
       type: type,
+      parentId,
       departmentIds,
       divisionIds,
     });
@@ -246,5 +255,44 @@ export class ActivityService {
     }
 
     return { departmentIds, divisionIds };
+  }
+
+  private async validateActivityParent(
+    parentActivityId: number,
+    activityType: EActivityType,
+  ): Promise<void> {
+    const parentActivity =
+      await this.activityRepository.getFullActivityById(parentActivityId);
+
+    if (!parentActivity) {
+      throw new NotFoundException(
+        ACTIVITY_ERROR_VOCABULARY.PARENT_ACTIVITY_NOT_FOUND.message,
+      );
+    }
+
+    if (activityType === EActivityType.ACTIVITY) {
+      if (
+        parentActivity.type !== EActivityType.PROGRAMME &&
+        parentActivity.type !== EActivityType.INITIATIVE
+      ) {
+        throw new BadRequestException(
+          ACTIVITY_ERROR_VOCABULARY.WRONG_PARENT_ACTIVITY_TYPE.message,
+        );
+      }
+    }
+
+    if (activityType === EActivityType.PROGRAMME) {
+      if (parentActivity.type !== EActivityType.INITIATIVE) {
+        throw new BadRequestException(
+          ACTIVITY_ERROR_VOCABULARY.WRONG_PARENT_ACTIVITY_TYPE.message,
+        );
+      }
+    }
+
+    if (activityType === EActivityType.INITIATIVE) {
+      throw new BadRequestException(
+        ACTIVITY_ERROR_VOCABULARY.INITIATIVE_ACTIVITY_SHOULD_NOT_HAVE_PARENTS.message,
+      );
+    }
   }
 }

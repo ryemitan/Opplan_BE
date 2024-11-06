@@ -1,7 +1,10 @@
 import {
+  BelongsTo,
   BelongsToMany,
   Column,
+  ForeignKey,
   HasMany,
+  HasOne,
   Model,
   Table,
 } from 'sequelize-typescript';
@@ -29,6 +32,16 @@ export class Activity extends Model<
 
   @BelongsToMany(() => Division, () => ActivityToDivision)
   responsibleDivisions: Division[];
+
+  @ForeignKey(() => Activity)
+  @Column({ allowNull: true })
+  parentId?: number;
+
+  @BelongsTo(() => Activity, { foreignKey: 'parentId', as: 'parent' })
+  parent?: Activity;
+
+  @HasOne(() => Activity, { foreignKey: 'parentId', as: 'child' })
+  child?: Activity;
 
   @HasMany(() => ActivitiesToOperationPlans)
   activitiesToOperationPlans: ActivitiesToOperationPlans[];

@@ -10,6 +10,7 @@ export interface IFullDbActivity {
   responsibleDepartments?: IActivityDepartment[];
   responsibleDivisions?: IActivityDivision[];
   activitiesToOperationPlans?: ActivitiesToOperationPlans[];
+  parent: IFullDbActivity | null;
 }
 
 export interface IActivityDepartment {

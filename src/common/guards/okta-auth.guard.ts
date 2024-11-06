@@ -52,7 +52,7 @@ export class OktaAuthGuard implements CanActivate {
     );
 
     // console.log(' >>>> payload ------------------------> ', payload);
-
+    
     /*const user = await this.userRepository.findOneByEmail({
       email: payload.claims.sub,
       include: [
@@ -65,7 +65,7 @@ export class OktaAuthGuard implements CanActivate {
     });*/
 
     const user = await this.userRepository.findOneByEmail({
-      email: this.replaceDomain(payload.claims.sub, 'afreximbank.com'),
+      email: this.replaceDomain(payload.claims.sub, "afreximbank.com"),
       include: [
         {
           model: UserRole,
