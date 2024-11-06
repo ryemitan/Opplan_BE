@@ -16,6 +16,7 @@ import { AssessmentLevel } from '@common/database/models/assessment-level.model'
 import { IDbObjective } from '@modules/objective/interfaces/db-objective.interface';
 import { UpdateObjectiveDto } from '@modules/objective/dto/update/update-objective.dto';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
+import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 
 @Injectable()
 export class ObjectiveRepository {
@@ -171,7 +172,15 @@ export class ObjectiveRepository {
     filter: ObjectivesFilterDto,
     assessmentLevelId?: number,
   ): Promise<IPaginationOutput<IDbObjective>> {
-    const { divisionIds, departmentIds, page, limit, search, tierId } = filter;
+    const {
+      divisionIds,
+      departmentIds,
+      page,
+      limit,
+      search,
+      tierId,
+      isPersonalAssistant,
+    } = filter;
 
     let whereCondition: Record<string, any> = {};
 
@@ -202,6 +211,23 @@ export class ObjectiveRepository {
 
     if (!tierId && assessmentLevelId) {
       whereConditionAssessmentLevel.id = assessmentLevelId;
+    }
+
+    if (isPersonalAssistant) {
+      const assessmentLevels = [];
+      if (departmentIds.length) {
+        assessmentLevels.push(EAssessmentLevelIdObjective.TIER_2);
+      }
+
+      if (divisionIds.length) {
+        assessmentLevels.push(EAssessmentLevelIdObjective.TIER_175);
+      }
+
+      if (assessmentLevels.length) {
+        whereCondition.tierId = {
+          [Op.in]: Array.from(new Set(assessmentLevels)),
+        };
+      }
     }
 
     return (await Objective.findAndCountAll({
