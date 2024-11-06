@@ -3,4 +3,5 @@ import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.d
 export class ObjectivesFilterDto extends GetObjectiveListDto {
   divisionIds?: number[];
   departmentIds?: number[];
+  isPersonalAssistant?: boolean;
 }
