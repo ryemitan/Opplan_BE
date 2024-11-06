@@ -37,10 +37,10 @@ export class ActivityRepository {
     });
 
     try {
-      const { name, type, departmentIds, divisionIds } = data;
+      const { name, type, parentId, departmentIds, divisionIds } = data;
 
       const createdActivity = await this.activityModel.create(
-        { name, type },
+        { name, type, parentId },
         { transaction },
       );
       await this.activityToDepartmentModel.bulkCreate(
@@ -74,10 +74,10 @@ export class ActivityRepository {
       isolationLevel: ISOLATION_LEVELS.READ_COMMITTED,
     });
     try {
-      const { name, type, departmentIds, divisionIds } = data;
+      const { name, type, parentId, departmentIds, divisionIds } = data;
 
       await this.activityModel.update(
-        removeEmptyValuesFromObject({ name, type }),
+        removeEmptyValuesFromObject({ name, type, parentId }),
         { where: { id }, transaction },
       );
 
@@ -185,6 +185,11 @@ export class ActivityRepository {
             attributes: [],
           },
         },
+        {
+          model: Activity,
+          as: 'parent',
+          required: false,
+        },
       ],
       where: { id },
     })) as IFullDbActivity | null;
@@ -206,6 +211,11 @@ export class ActivityRepository {
       {};
 
     const include: object[] = [
+      {
+        model: Activity,
+        as: 'parent',
+        required: false,
+      },
       {
         model: ActivitiesToOperationPlans,
         as: 'activitiesToOperationPlans',

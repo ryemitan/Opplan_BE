@@ -10,11 +10,13 @@ export class ActivityEntity {
   type: EActivityType;
   hasAnOpPlan: boolean;
   responsibleList: ActivityResponsibleEntity[];
+  parent: ActivityEntity | null;
   opTitles?: string[];
 
   static fromFullDbActivity(fullDbActivity: IFullDbActivity): ActivityEntity {
     const responsibleList: ActivityResponsibleEntity[] = [];
     const {
+      parent,
       responsibleDivisions,
       responsibleDepartments,
       activitiesToOperationPlans,
@@ -51,6 +53,14 @@ export class ActivityEntity {
       id: fullDbActivity.id,
       name: fullDbActivity.name,
       type: fullDbActivity.type,
+      parent: parent
+        ? plainToInstance(ActivityEntity, {
+            id: parent.id,
+            name: parent.name,
+            type: parent.type,
+            responsibleList: [],
+          } satisfies Omit<ActivityEntity, 'hasAnOpPlan' | 'parent'>)
+        : null,
       responsibleList,
       hasAnOpPlan,
     } satisfies ActivityEntity);
