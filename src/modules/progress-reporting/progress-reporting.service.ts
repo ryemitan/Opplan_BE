@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { User } from '@common/database/models/user.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
@@ -12,6 +12,13 @@ import { EProgressReportingType } from '@modules/progress-reporting/enums/progre
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
 import { ActivityRepository } from '@modules/activity/repositories/activity-repository';
 import { Activity } from '@common/database/models/activity.model';
+import { MarkAsCompleteDto } from '@modules/progress-reporting/dto/mark-as-complete.dto';
+import { PROGRESS_REPORTING_ERROR_VOCABULARY } from '@common/error-vocabularies/progress-reporting.error';
+import { StepInfoRepository } from '@modules/progress-reporting/step-info.repository';
+import { Sequelize } from 'sequelize-typescript';
+import { EStepStatus } from '@modules/progress-reporting/enums/step-status.enum';
+import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
+import * as dayjs from 'dayjs';
 
 @Injectable()
 export class ProgressReportingService {
@@ -20,6 +27,8 @@ export class ProgressReportingService {
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
     private readonly activityRepository: ActivityRepository,
+    private readonly stepInfoRepository: StepInfoRepository,
+    private readonly sequelize: Sequelize,
   ) {}
 
   async getList(user: User, data: ProgressReportingListDto) {
@@ -79,6 +88,55 @@ export class ProgressReportingService {
     const activitiesWithEntities =
       await this.activityRepository.findAllWithEntities(activitiesIds);
     return this.addResponsibleDepDiv(activities, activitiesWithEntities);
+  }
+
+  async markAsComplete(user: User, stepId: number, data: MarkAsCompleteDto) {
+    const stepSearchResult =
+      await this.operationPlanRepository.findDocumentIdByStepId(stepId);
+
+    if (!stepSearchResult.length) {
+      throw new BadRequestException(
+        PROGRESS_REPORTING_ERROR_VOCABULARY.STEP_NOT_FOUND,
+      );
+    }
+
+    const [{ step, _id: documentId }] = stepSearchResult;
+    if (step.info && step.info.status === EStepStatus.COMPLETE) {
+      throw new BadRequestException(
+        PROGRESS_REPORTING_ERROR_VOCABULARY.STEP_ALREADY_COMPLETED,
+      );
+    }
+    const transaction = await this.sequelize.transaction();
+    try {
+      // check permissions
+      await this.stepInfoRepository.create(
+        {
+          stepId,
+          status: EStepStatus.COMPLETE,
+          ...data,
+        },
+        transaction,
+      );
+      const document = await this.operationPlanRepository.findOne(documentId);
+      const updatedEntities = this.addInfoToStep(
+        document.sections['section4'].entities,
+        stepId,
+        data,
+      );
+      document.sections['section4'].entities =
+        this.updateActivitiesStatuses(updatedEntities);
+
+      await this.operationPlanRepository.update(documentId, {
+        sections: document.sections,
+      } as unknown as OperationPlan);
+
+      await transaction.commit();
+
+      return this.getList(user, { year: dayjs().year() });
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(error?.response, error?.status || 500);
+    }
   }
 
   private async getPermissionList(user: User) {
@@ -277,5 +335,59 @@ export class ProgressReportingService {
       return activity;
     }
     return activities.map((elem) => addDepDiv(elem, depsDivs)).flat();
+  }
+
+  private addInfoToStep(
+    entities: IActivityEntity[],
+    stepId: number,
+    info: MarkAsCompleteDto,
+  ) {
+    function findStepAndAdd(entity: IActivityEntity) {
+      if (entity.type === 'STEP' && entity.item.id == stepId) {
+        entity.info = { ...info, status: EStepStatus.COMPLETE };
+      }
+
+      if (entity.children.length) {
+        const modifiedChildren = [];
+        for (const child of entity.children) {
+          const modifiedChild = findStepAndAdd(child);
+          modifiedChildren.push(modifiedChild);
+        }
+        entity.children = modifiedChildren;
+      }
+
+      return entity;
+    }
+
+    return entities.map((entity) => findStepAndAdd(entity)).flat();
+  }
+
+  private updateActivitiesStatuses(entities: IActivityEntity[]) {
+    function updateStatus(entity: IActivityEntity) {
+      if (entity.type !== 'STEP' && entity.children.length) {
+        const completedAll = entity.children.every(
+          (child) => child.info && child.info.status === EStepStatus.COMPLETE,
+        );
+
+        if (completedAll) {
+          entity.info = { status: EStepStatus.COMPLETE };
+        } else {
+          entity.info = { status: EStepStatus.INCOMPLETE };
+        }
+      }
+
+      if (entity.children.length) {
+        const modifiedChildren = [];
+        for (const child of entity.children) {
+          const modifiedChild = updateStatus(child);
+          modifiedChildren.push(modifiedChild);
+        }
+        entity.children = modifiedChildren;
+      }
+
+      return entity;
+    }
+
+    return entities.map((entity) => updateStatus(entity)).flat();
   }
 }

@@ -486,4 +486,32 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
 
     return [...layer1, ...layer2, ...layer3, ...layer4];
   }
+
+  async findDocumentIdByStepId(stepId: number) {
+    return this.operationPlanModel.aggregate([
+      {
+        $unwind: {
+          path: '$sections.section4.entities',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.entities.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $match: {
+          'sections.section4.entities.children.type': 'STEP',
+          'sections.section4.entities.children.item.id': stepId,
+        },
+      },
+      {
+        $project: {
+          step: '$sections.section4.entities.children',
+        },
+      },
+    ]);
+  }
 }
