@@ -12,6 +12,7 @@ import { OperationPlanService } from '@modules/operation-plan/operation-plan.ser
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
+import { UserService } from '@modules/user/user.service';
 
 @Injectable()
 export class OperationalPlanVersionService {
@@ -19,6 +20,7 @@ export class OperationalPlanVersionService {
     private readonly operationalPlanVersionRepository: OperationalPlanVersionRepository,
     @Inject(forwardRef(() => OperationPlanService))
     private readonly operationPlanService: OperationPlanService,
+    private readonly userService: UserService,
   ) {}
 
   async createNewVersion(document: OperationPlan, user: User) {
@@ -102,7 +104,25 @@ export class OperationalPlanVersionService {
       );
     }
 
-    return result;
+    const operationPlanEntity = await this.operationPlanService.getOpPlanEntity(
+      result.entityType,
+      result.entityId,
+    );
+
+    const createdByUser = await this.userService.getUserNameById(
+      result.createdByUser,
+    );
+
+    const changedByUser = result.changedByUser
+      ? await this.userService.getUserNameById(result.changedByUser)
+      : null;
+
+    return {
+      ...result,
+      changedByUser,
+      createdByUser,
+      [String(result.entityType).toLowerCase()]: operationPlanEntity,
+    };
   }
 
   async addPreviousVersionsToOpPlans(operationalPlans: OperationPlan[]) {

@@ -217,6 +217,7 @@ export class FileService {
     try {
       const records = parse(file.buffer, {
         columns: true,
+        relax_column_count: true,
         skip_empty_lines: true,
       });
       const departmentsFromDb: IDepartmentByShortName[] = [];
@@ -472,6 +473,18 @@ export class FileService {
     const uploadCommand = new PutObjectCommand(uploadParams);
     await this.s3.send(uploadCommand);
 
+    const downloadParams = {
+      Bucket: this.appConfigService.awsS3PdfBucketNameOpPlan,
+      Key: fileName,
+    };
+
+    const downloadCommand = new GetObjectCommand(downloadParams);
+    const response = await this.s3.send(downloadCommand);
+
+    return { stream: response.Body as Readable, fileName };
+  }
+
+  async downloadPdfFromS3(fileName: string) {
     const downloadParams = {
       Bucket: this.appConfigService.awsS3PdfBucketNameOpPlan,
       Key: fileName,
