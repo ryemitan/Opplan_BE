@@ -245,7 +245,7 @@ export class ObjectiveService {
     if (isExecutiveOrPlatformAdmin) {
       return this.findAllWithoutRestrictions(entityFilter);
     }
-    let repositoryFilter: ObjectivesFilterDto = {};
+    let repositoryFilter: ObjectivesFilterDto;
     const personalAssistant = this.isJustPersonalAssistant(userRoles);
 
     if (personalAssistant.isPersonalAssistant) {
