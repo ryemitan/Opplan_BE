@@ -48,12 +48,12 @@ import { ProgressReportingModule } from '@modules/progress-reporting/progress-re
       isGlobal: true,
       load: [() => loadConfig()],
     }),
-    MongooseModule.forRootAsync({
+    /*MongooseModule.forRootAsync({
       useFactory: async (appConfigService: AppConfigService) => ({
         uri: appConfigService.mongoConfig,
       }),
       inject: [AppConfigService],
-    }),
+    }),*/
     SequelizeModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: async (appConfigService: AppConfigService) => {
