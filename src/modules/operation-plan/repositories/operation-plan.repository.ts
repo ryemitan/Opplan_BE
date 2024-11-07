@@ -363,8 +363,14 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       },
       {
+        $unwind: {
+          path: '$sections.section4.entities.children.children.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
         $match: {
-          'sections.section4.entities.children.children.type': 'STEP',
+          'sections.section4.entities.children.children.children.type': 'STEP',
         },
       },
       {
@@ -378,20 +384,23 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
-          tier: '$sections.section4.entities.children.children.tierTrackingLevel',
+          tier: '$sections.section4.entities.children.children.children.tierTrackingLevel',
           activity_id: {
-            $ifNull: ['$sections.section4.entities.children.item.id', null],
-          },
-          step_budget: {
             $ifNull: [
-              '$sections.section4.entities.children.children.budget',
+              '$sections.section4.entities.children.children.item.id',
               null,
             ],
           },
-          step: '$sections.section4.entities.children.children',
+          step_budget: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.budget',
+              null,
+            ],
+          },
+          step: '$sections.section4.entities.children.children.children',
           manpower: {
             $ifNull: [
-              '$sections.section4.entities.children.children.manpower',
+              '$sections.section4.entities.children.children.children.manpower',
               [],
             ],
           },
