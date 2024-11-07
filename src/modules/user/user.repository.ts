@@ -148,6 +148,29 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     });
   }
 
+  async getUsersByAssignment(
+    entityId: number,
+    entityType: EUserAssignment,
+    transaction?: Transaction,
+  ) {
+    return this.userModel.findAll({
+      include: [
+        {
+          model: UserRole,
+          required: true,
+          include: [
+            {
+              model: RoleAssignment,
+              required: true,
+              where: { entityId, entityType },
+            },
+          ],
+        },
+      ],
+      transaction,
+    });
+  }
+
   async findAndCountAllUsers(
     data: GetUserDto,
     transaction?: Transaction,
@@ -245,6 +268,7 @@ export class UserRepository extends PostgresAbstractRepository<User> {
           ],
         },
       ],
+      transaction,
     });
   }
 }

@@ -1,4 +1,9 @@
-import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+} from '@nestjs/common';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { User } from '@common/database/models/user.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
@@ -19,6 +24,7 @@ import { Sequelize } from 'sequelize-typescript';
 import { EStepStatus } from '@modules/progress-reporting/enums/step-status.enum';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import * as dayjs from 'dayjs';
+import { UserRepository } from '@modules/user/user.repository';
 
 @Injectable()
 export class ProgressReportingService {
@@ -28,6 +34,7 @@ export class ProgressReportingService {
     private readonly divisionService: DivisionService,
     private readonly activityRepository: ActivityRepository,
     private readonly stepInfoRepository: StepInfoRepository,
+    private readonly userRepository: UserRepository,
     private readonly sequelize: Sequelize,
   ) {}
 
@@ -106,9 +113,16 @@ export class ProgressReportingService {
         PROGRESS_REPORTING_ERROR_VOCABULARY.STEP_ALREADY_COMPLETED,
       );
     }
+
+    const allowedStepsIds = await this.userCompletePermissions(user);
+    if (!allowedStepsIds.includes(stepId)) {
+      throw new ForbiddenException(
+        PROGRESS_REPORTING_ERROR_VOCABULARY.ACCESS_TO_STEP_DENIED,
+      );
+    }
+
     const transaction = await this.sequelize.transaction();
     try {
-      // check permissions
       await this.stepInfoRepository.create(
         {
           stepId,
@@ -284,6 +298,78 @@ export class ProgressReportingService {
       divisionIds,
       departmentIds,
     };
+  }
+
+  private async userCompletePermissions(user: User) {
+    const stepsIds: number[] = [];
+
+    for (const userRole of user.roles) {
+      if (
+        [
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ERole.DEPARTMENT_ADMINISTRATOR,
+          ERole.MANAGING_DIRECTOR,
+          ERole.DIVISION_ADMINISTRATOR,
+          ERole.PERSONAL_ASSISTANT,
+        ].includes(userRole.role)
+      ) {
+        const ids = await this.managersCompletePermissions(userRole);
+        stepsIds.push(...ids);
+      }
+
+      if (
+        [ERole.STANDARD_USER, ERole.PLATFORM_ADMINISTRATOR].includes(
+          userRole.role,
+        )
+      ) {
+        const ids = await this.operationPlanRepository.findStepsIdsByUserIds([
+          user.id,
+        ]);
+        stepsIds.push(...ids);
+      }
+    }
+
+    return stepsIds;
+  }
+
+  private async managersCompletePermissions(userRole: UserRole) {
+    const stepsIds: number[] = [];
+
+    for (const assignment of userRole.roleAssignments) {
+      if (assignment.entityType === EUserAssignment.DIVISION) {
+        const divisionStepsIds =
+          await this.operationPlanRepository.findStepsIdsByDivisionsIds([
+            assignment.entityId,
+          ]);
+        const childrenDepartmentsIds =
+          await this.departmentService.getDepartmentIdsByDivisionIdsArr([
+            assignment.entityId,
+          ]);
+        const departmentStepsIds =
+          await this.operationPlanRepository.findStepsIdsByDepartmentsIds(
+            childrenDepartmentsIds,
+          );
+        stepsIds.push(...divisionStepsIds);
+        stepsIds.push(...departmentStepsIds);
+      } else if (assignment.entityType === EUserAssignment.DEPARTMENT) {
+        const departmentStepsId =
+          await this.operationPlanRepository.findStepsIdsByDepartmentsIds([
+            assignment.entityId,
+          ]);
+        const usersIds = (
+          await this.userRepository.getUsersByAssignment(
+            assignment.entityId,
+            EUserAssignment.DEPARTMENT,
+          )
+        ).map((user) => user.id);
+        const usersStepsIds =
+          await this.operationPlanRepository.findStepsIdsByUserIds(usersIds);
+        stepsIds.push(...departmentStepsId);
+        stepsIds.push(...usersStepsIds);
+      }
+    }
+
+    return stepsIds;
   }
 
   private getActivityIds(entities: IActivityEntity[]) {
