@@ -44,6 +44,7 @@ const loadAwsSecrets = async (): Promise<Config> => {
       SecretId: process.env.AWS_SECRET_MANAGER_NAME,
     });
     const { SecretString } = await client.send(command);
+    console.log({ SecretString: JSON.parse(SecretString) });
     return JSON.parse(SecretString);
   } catch (error) {
     console.log('Failed to retrieve secrets', error);
