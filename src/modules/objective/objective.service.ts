@@ -246,12 +246,13 @@ export class ObjectiveService {
       return this.findAllWithoutRestrictions(entityFilter);
     }
     let repositoryFilter: ObjectivesFilterDto;
-    const personalAssistant = this.isJustPersonalAssistant(userRoles);
+    const personalAssistant = await this.isJustPersonalAssistant(userRoles);
 
     if (personalAssistant.isPersonalAssistant) {
       repositoryFilter = {
         ...filter,
         divisionIds: [...personalAssistant.divisionIds],
+        childDepartmentIds: [...personalAssistant.childDepartmentIds],
         departmentIds: [...personalAssistant.departmentIds],
         isPersonalAssistant: true,
       };
@@ -545,7 +546,7 @@ export class ObjectiveService {
     return allowedDivisionIds;
   }
 
-  private isJustPersonalAssistant(userRoles: UserRole[]) {
+  private async isJustPersonalAssistant(userRoles: UserRole[]) {
     if (userRoles.length === 2) {
       const personalAssistant = userRoles.find(
         (userRole) => userRole.role === ERole.PERSONAL_ASSISTANT,
@@ -555,18 +556,38 @@ export class ObjectiveService {
       );
 
       if (personalAssistant && standardUser) {
-        return {
-          isPersonalAssistant: true,
-          divisionIds: personalAssistant.roleAssignments.map((assignment) => {
+        const divisionIds = personalAssistant.roleAssignments
+          .map((assignment) => {
             if (assignment.entityType === EUserAssignment.DIVISION) {
               return assignment.entityId;
             }
-          }),
-          departmentIds: personalAssistant.roleAssignments.map((assignment) => {
-            if (assignment.entityType === EUserAssignment.DEPARTMENT) {
-              return assignment.entityId;
-            }
-          }),
+          })
+          .filter((item) => item);
+
+        const childDepartmentIds: number[] = [];
+
+        if (divisionIds.length) {
+          const childDivDepartmentIds =
+            await this.departmentService.getDepartmentIdsByDivisionIdsArr(
+              divisionIds,
+            );
+
+          if (childDivDepartmentIds.length) {
+            childDepartmentIds.push(...childDivDepartmentIds);
+          }
+        }
+
+        return {
+          isPersonalAssistant: true,
+          divisionIds,
+          childDepartmentIds,
+          departmentIds: personalAssistant.roleAssignments
+            .map((assignment) => {
+              if (assignment.entityType === EUserAssignment.DEPARTMENT) {
+                return assignment.entityId;
+              }
+            })
+            .filter((item) => item),
         };
       }
     }
@@ -575,6 +596,7 @@ export class ObjectiveService {
       isPersonalAssistant: false,
       divisionIds: [],
       departmentIds: [],
+      childDepartmentIds: [],
     };
   }
 
