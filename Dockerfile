@@ -1,4 +1,4 @@
-FROM node AS builder
+FROM node:20.11.1 AS builder
 
 WORKDIR /app
 
@@ -11,35 +11,33 @@ RUN npm install -g @nestjs/cli
 RUN npm run build
 
 
-# Use the default Node.js image (Debian-based)
-FROM node AS tooler
+# Use an afrexim hardened node image as a runtime image
+FROM 378457291432.dkr.ecr.eu-west-1.amazonaws.com/afxm-node-20-hardened AS tooler
 
 # Set the working directory in the container
 WORKDIR /app
 
-# Enable root access (if necessary)
+# enable root access so libraries can write to system directories
 USER root
 
-# Install required libraries using apt-get (Debian/Ubuntu package manager)
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apk add --no-cache \
     chromium \
-    libnss3 \
-    libfreetype6 \
-    libharfbuzz0b \
+    nss \
+    freetype \
+    harfbuzz \
     ca-certificates \
-    libx11-6 \
-    libxcomposite1 \
-    libxrandr2 \
-    libxcursor1 \
-    libxdamage1 \
-    libxi6 \
-    libxtst6 \
-    alsa-utils \
-    cups \
-    dbus \
-    fonts-dejavu \
-    fontconfig && \
-    apt-get clean && rm -rf /var/lib/apt/lists/*
+    libx11 \
+    libxcomposite \
+    libxrandr \
+    libxcursor \
+    libxdamage \
+    libxi \
+    libxtst \
+    alsa-lib \
+    cups-libs \
+    dbus-libs \
+    ttf-dejavu \
+    fontconfig
 
 # Copy application files from build image
 COPY --from=builder /app .
