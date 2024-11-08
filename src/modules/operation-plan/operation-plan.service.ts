@@ -1568,6 +1568,7 @@ export class OperationPlanService {
           sort: { title: 1 },
         },
       );
+    this.logger.log('AFTER_ERROR_LOG');
 
     if (!count) {
       return rows;
@@ -1577,6 +1578,7 @@ export class OperationPlanService {
       await this.operationalPlanVersionService.addPreviousVersionsToOpPlans(
         rows as unknown as OperationPlan[],
       );
+    this.logger.log('AFTER_VERSION_LOG');
 
     const sortedOP = this.sortByPriority(
       opPlansWithVersions as unknown as OperationPlan[],
@@ -1607,6 +1609,7 @@ export class OperationPlanService {
         [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
       });
     }
+    this.logger.log('THE_END_LOG');
 
     return {
       rows: opPlanWithRelations,

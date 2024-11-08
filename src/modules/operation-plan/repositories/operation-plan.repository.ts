@@ -16,7 +16,6 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
   constructor(
     @InjectModel(OperationPlan.name)
     private readonly operationPlanModel: Model<OperationPlan>,
-    private readonly logger: AppLogger,
   ) {
     super(operationPlanModel);
   }
@@ -26,7 +25,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     opPlanEntityIds: IOPEntityIds,
     options: { page?: number; limit?: number; sort?: any } = {},
   ) {
-    const { page, limit, sort } = options;
+    const { sort } = options;
     const { departmentIds, divisionIds } = opPlanEntityIds;
     const currentYear = new Date().getFullYear();
 
@@ -61,19 +60,12 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       });
     }
 
-    this.logger.log('GET_OP_LIMIT_SKIP', {
-      skip: (page - 1) * limit,
-      limit: limit ? limit : null,
-    });
-
     const [rows, count] = await Promise.all([
       this.operationPlanModel
         .find({
           ...filterObj,
           $or: queryConditions,
         })
-        .skip((page - 1) * limit)
-        .limit(limit ? limit : null)
         .sort(sort)
         .lean()
         .exec(),
