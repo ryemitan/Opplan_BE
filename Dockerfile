@@ -12,7 +12,7 @@ RUN npm run build
 
 
 # Use an afrexim hardened node image as a runtime image
-FROM 378457291432.dkr.ecr.eu-west-1.amazonaws.com/afxm-node-20-hardened AS tooler
+FROM 378457291432.dkr.ecr.eu-west-1.amazonaws.com/afxm-node-20-hardened:prod AS tooler
 
 # Set the working directory in the container
 WORKDIR /app
