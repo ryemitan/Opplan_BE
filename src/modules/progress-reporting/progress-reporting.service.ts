@@ -373,7 +373,7 @@ export class ProgressReportingService {
     function getEntityIds(entity: IActivityEntity) {
       const ids = [];
 
-      if (entity.type !== 'STEP') {
+      if (entity.type !== 'STEP' && entity.item) {
         ids.push(entity.item.id);
       }
 
@@ -399,7 +399,7 @@ export class ProgressReportingService {
       activity: IActivityEntity,
       activitiesWithDivDep: Activity[],
     ) {
-      if (activity.type !== 'STEP') {
+      if (activity.type !== 'STEP' && activity.item) {
         const { responsibleDivisions, responsibleDepartments } =
           activitiesWithDivDep.find((elem) => elem.id === activity.item.id);
         activity.item['responsibleDivisions'] = responsibleDivisions;
