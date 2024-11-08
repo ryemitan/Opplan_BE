@@ -288,12 +288,18 @@ export class CaslAbilityFactory {
 
         break;
       case JobTitlePermissionEntity:
-        this.definePlatformAdminPermissionsIfAdmin(
-          user,
-          can,
-          EPermissionAction.MANIPULATE_JOB_TILE,
-          JobTitlePermissionEntity,
-        );
+        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+          can(EPermissionAction.MANIPULATE_JOB_TILE, JobTitlePermissionEntity);
+          can(EPermissionAction.VIEW_JOB_TILE, JobTitlePermissionEntity);
+        }
+
+        if (
+          user.roles.some((el) =>
+            [ERole.DEPARTMENT_ADMINISTRATOR].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.VIEW_JOB_TILE, JobTitlePermissionEntity);
+        }
 
         break;
       case MeasurePermissionEntity:
