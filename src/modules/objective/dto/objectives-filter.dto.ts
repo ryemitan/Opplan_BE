@@ -4,4 +4,5 @@ export class ObjectivesFilterDto extends GetObjectiveListDto {
   divisionIds?: number[];
   departmentIds?: number[];
   isPersonalAssistant?: boolean;
+  childDepartmentIds?: number[];
 }
