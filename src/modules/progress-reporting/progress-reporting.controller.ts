@@ -29,6 +29,15 @@ export class ProgressReportingController {
     return this.progressReportingService.getList(user, data);
   }
 
+  @Get('/complete/permissions')
+  @CheckPermission(
+    EPermissionAction.GET_PROGRESS_REPORTING_LIST,
+    ProgressReportingPermissionEntity,
+  )
+  async getCompletePermissions(@GetUser() user: User) {
+    return this.progressReportingService.userCompletePermissions(user);
+  }
+
   @Post('/complete/:id')
   @CheckPermission(
     EPermissionAction.GET_PROGRESS_REPORTING_LIST,

@@ -23,7 +23,6 @@ import { StepInfoRepository } from '@modules/progress-reporting/step-info.reposi
 import { Sequelize } from 'sequelize-typescript';
 import { EStepStatus } from '@modules/progress-reporting/enums/step-status.enum';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
-import * as dayjs from 'dayjs';
 import { UserRepository } from '@modules/user/user.repository';
 
 @Injectable()
@@ -145,8 +144,6 @@ export class ProgressReportingService {
       } as unknown as OperationPlan);
 
       await transaction.commit();
-
-      return this.getList(user, { year: dayjs().year() });
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(error?.response, error?.status || 500);
@@ -300,7 +297,7 @@ export class ProgressReportingService {
     };
   }
 
-  private async userCompletePermissions(user: User) {
+  async userCompletePermissions(user: User) {
     const stepsIds: number[] = [];
 
     for (const userRole of user.roles) {

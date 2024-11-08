@@ -594,7 +594,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
         {
           $match: {
-            entityType: 'Department',
+            entityType: 'Division',
             entityId: { $in: divisionsIds },
           },
         },
