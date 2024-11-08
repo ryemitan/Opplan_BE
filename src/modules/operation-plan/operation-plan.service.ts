@@ -74,10 +74,12 @@ import { PdfService } from '@modules/pdf/pdf.service';
 import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
 import { ActivityStepRepository } from '@modules/activity/repositories/activity-step.repository';
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @Injectable()
 export class OperationPlanService {
   constructor(
+    private readonly logger: AppLogger,
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly operationPlanImageRepository: OperationPlanImageRepository,
     private readonly dashboardDataRepository: DashboardDataRepository,
@@ -1556,6 +1558,7 @@ export class OperationPlanService {
         rows: [],
       };
     }
+    this.logger.log('GET_OP_FILTER_DATA', opPlanFilter);
 
     const { rows, count } =
       await this.operationPlanRepository.findAndCountAllOpPlans(

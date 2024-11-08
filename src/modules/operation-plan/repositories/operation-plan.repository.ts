@@ -9,12 +9,14 @@ import {
 } from '@common/enums/operation-plan.enum';
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @Injectable()
 export class OperationPlanRepository extends MongoAbstractRepository<OperationPlan> {
   constructor(
     @InjectModel(OperationPlan.name)
     private readonly operationPlanModel: Model<OperationPlan>,
+    private readonly logger: AppLogger,
   ) {
     super(operationPlanModel);
   }
@@ -58,6 +60,11 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         entityType: EOperationPlanEntityType.DEPARTMENT,
       });
     }
+
+    this.logger.log('GET_OP_LIMIT_SKIP', {
+      skip: (page - 1) * limit,
+      limit: limit ? limit : null,
+    });
 
     const [rows, count] = await Promise.all([
       this.operationPlanModel
