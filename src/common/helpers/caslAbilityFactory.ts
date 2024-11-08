@@ -792,12 +792,17 @@ export class CaslAbilityFactory {
         }
         break;
       case UnitPermissionEntity:
-        this.definePlatformAdminPermissionsIfAdmin(
-          user,
-          can,
-          EPermissionAction.MANIPULATE_UNIT,
-          UnitPermissionEntity,
-        );
+        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+          can(EPermissionAction.MANIPULATE_UNIT, UnitPermissionEntity);
+          can(EPermissionAction.VIEW_UNIT, UnitPermissionEntity);
+        }
+        if (
+          user.roles.some((el) =>
+            [ERole.DEPARTMENT_ADMINISTRATOR].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.VIEW_UNIT, UnitPermissionEntity);
+        }
         break;
       case UserPermissionEntity:
         if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
