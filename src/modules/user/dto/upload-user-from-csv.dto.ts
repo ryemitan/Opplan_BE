@@ -17,9 +17,8 @@ export class UploadUserFromCsvDto {
     description: 'employee ID',
     required: true,
   })
-  @Transform(({ value }) => String(value).trim())
   @IsNotEmpty()
-  @IsString()
+  @Transform(({ value }) => String(value).trim())
   @MaxLength(15)
   'Employee ID': string;
 
