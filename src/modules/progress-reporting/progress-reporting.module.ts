@@ -11,18 +11,26 @@ import { UserModule } from '@modules/user/user.module';
 import { DivisionModule } from '@modules/division/division.module';
 import { DepartmentModule } from '@modules/department/department.module';
 import { ActivityModule } from '@modules/activity/activity.module';
+import { StepInfoRepository } from '@modules/progress-reporting/step-info.repository';
+import { SequelizeModule } from '@nestjs/sequelize';
+import { StepInfo } from '@common/database/models/step-info.model';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
     ]),
+    SequelizeModule.forFeature([StepInfo]),
     UserModule,
     DivisionModule,
     DepartmentModule,
     ActivityModule,
   ],
-  providers: [ProgressReportingService, OperationPlanRepository],
+  providers: [
+    ProgressReportingService,
+    OperationPlanRepository,
+    StepInfoRepository,
+  ],
   controllers: [ProgressReportingController],
 })
 export class ProgressReportingModule {}

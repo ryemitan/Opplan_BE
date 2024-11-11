@@ -1,4 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+} from '@nestjs/common';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { User } from '@common/database/models/user.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
@@ -12,6 +17,13 @@ import { EProgressReportingType } from '@modules/progress-reporting/enums/progre
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
 import { ActivityRepository } from '@modules/activity/repositories/activity-repository';
 import { Activity } from '@common/database/models/activity.model';
+import { MarkAsCompleteDto } from '@modules/progress-reporting/dto/mark-as-complete.dto';
+import { PROGRESS_REPORTING_ERROR_VOCABULARY } from '@common/error-vocabularies/progress-reporting.error';
+import { StepInfoRepository } from '@modules/progress-reporting/step-info.repository';
+import { Sequelize } from 'sequelize-typescript';
+import { EStepStatus } from '@modules/progress-reporting/enums/step-status.enum';
+import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
+import { UserRepository } from '@modules/user/user.repository';
 
 @Injectable()
 export class ProgressReportingService {
@@ -20,6 +32,9 @@ export class ProgressReportingService {
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
     private readonly activityRepository: ActivityRepository,
+    private readonly stepInfoRepository: StepInfoRepository,
+    private readonly userRepository: UserRepository,
+    private readonly sequelize: Sequelize,
   ) {}
 
   async getList(user: User, data: ProgressReportingListDto) {
@@ -79,6 +94,60 @@ export class ProgressReportingService {
     const activitiesWithEntities =
       await this.activityRepository.findAllWithEntities(activitiesIds);
     return this.addResponsibleDepDiv(activities, activitiesWithEntities);
+  }
+
+  async markAsComplete(user: User, stepId: number, data: MarkAsCompleteDto) {
+    const stepSearchResult =
+      await this.operationPlanRepository.findDocumentIdByStepId(stepId);
+
+    if (!stepSearchResult.length) {
+      throw new BadRequestException(
+        PROGRESS_REPORTING_ERROR_VOCABULARY.STEP_NOT_FOUND,
+      );
+    }
+
+    const [{ step, _id: documentId }] = stepSearchResult;
+    if (step.info && step.info.status === EStepStatus.COMPLETE) {
+      throw new BadRequestException(
+        PROGRESS_REPORTING_ERROR_VOCABULARY.STEP_ALREADY_COMPLETED,
+      );
+    }
+
+    const allowedStepsIds = await this.userCompletePermissions(user);
+    if (!allowedStepsIds.includes(stepId)) {
+      throw new ForbiddenException(
+        PROGRESS_REPORTING_ERROR_VOCABULARY.ACCESS_TO_STEP_DENIED,
+      );
+    }
+
+    const transaction = await this.sequelize.transaction();
+    try {
+      await this.stepInfoRepository.create(
+        {
+          stepId,
+          status: EStepStatus.COMPLETE,
+          ...data,
+        },
+        transaction,
+      );
+      const document = await this.operationPlanRepository.findOne(documentId);
+      const updatedEntities = this.addInfoToStep(
+        document.sections['section4'].entities,
+        stepId,
+        data,
+      );
+      document.sections['section4'].entities =
+        this.updateActivitiesStatuses(updatedEntities);
+
+      await this.operationPlanRepository.update(documentId, {
+        sections: document.sections,
+      } as unknown as OperationPlan);
+
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(error?.response, error?.status || 500);
+    }
   }
 
   private async getPermissionList(user: User) {
@@ -228,11 +297,83 @@ export class ProgressReportingService {
     };
   }
 
+  async userCompletePermissions(user: User) {
+    const stepsIds: number[] = [];
+
+    for (const userRole of user.roles) {
+      if (
+        [
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ERole.DEPARTMENT_ADMINISTRATOR,
+          ERole.MANAGING_DIRECTOR,
+          ERole.DIVISION_ADMINISTRATOR,
+          ERole.PERSONAL_ASSISTANT,
+        ].includes(userRole.role)
+      ) {
+        const ids = await this.managersCompletePermissions(userRole);
+        stepsIds.push(...ids);
+      }
+
+      if (
+        [ERole.STANDARD_USER, ERole.PLATFORM_ADMINISTRATOR].includes(
+          userRole.role,
+        )
+      ) {
+        const ids = await this.operationPlanRepository.findStepsIdsByUserIds([
+          user.id,
+        ]);
+        stepsIds.push(...ids);
+      }
+    }
+
+    return stepsIds;
+  }
+
+  private async managersCompletePermissions(userRole: UserRole) {
+    const stepsIds: number[] = [];
+
+    for (const assignment of userRole.roleAssignments) {
+      if (assignment.entityType === EUserAssignment.DIVISION) {
+        const divisionStepsIds =
+          await this.operationPlanRepository.findStepsIdsByDivisionsIds([
+            assignment.entityId,
+          ]);
+        const childrenDepartmentsIds =
+          await this.departmentService.getDepartmentIdsByDivisionIdsArr([
+            assignment.entityId,
+          ]);
+        const departmentStepsIds =
+          await this.operationPlanRepository.findStepsIdsByDepartmentsIds(
+            childrenDepartmentsIds,
+          );
+        stepsIds.push(...divisionStepsIds);
+        stepsIds.push(...departmentStepsIds);
+      } else if (assignment.entityType === EUserAssignment.DEPARTMENT) {
+        const departmentStepsId =
+          await this.operationPlanRepository.findStepsIdsByDepartmentsIds([
+            assignment.entityId,
+          ]);
+        const usersIds = (
+          await this.userRepository.getUsersByAssignment(
+            assignment.entityId,
+            EUserAssignment.DEPARTMENT,
+          )
+        ).map((user) => user.id);
+        const usersStepsIds =
+          await this.operationPlanRepository.findStepsIdsByUserIds(usersIds);
+        stepsIds.push(...departmentStepsId);
+        stepsIds.push(...usersStepsIds);
+      }
+    }
+
+    return stepsIds;
+  }
+
   private getActivityIds(entities: IActivityEntity[]) {
     function getEntityIds(entity: IActivityEntity) {
       const ids = [];
 
-      if (entity.type !== 'STEP') {
+      if (entity.type !== 'STEP' && entity.item) {
         ids.push(entity.item.id);
       }
 
@@ -258,7 +399,7 @@ export class ProgressReportingService {
       activity: IActivityEntity,
       activitiesWithDivDep: Activity[],
     ) {
-      if (activity.type !== 'STEP') {
+      if (activity.type !== 'STEP' && activity.item) {
         const { responsibleDivisions, responsibleDepartments } =
           activitiesWithDivDep.find((elem) => elem.id === activity.item.id);
         activity.item['responsibleDivisions'] = responsibleDivisions;
@@ -277,5 +418,59 @@ export class ProgressReportingService {
       return activity;
     }
     return activities.map((elem) => addDepDiv(elem, depsDivs)).flat();
+  }
+
+  private addInfoToStep(
+    entities: IActivityEntity[],
+    stepId: number,
+    info: MarkAsCompleteDto,
+  ) {
+    function findStepAndAdd(entity: IActivityEntity) {
+      if (entity.type === 'STEP' && entity.item.id == stepId) {
+        entity.info = { ...info, status: EStepStatus.COMPLETE };
+      }
+
+      if (entity.children.length) {
+        const modifiedChildren = [];
+        for (const child of entity.children) {
+          const modifiedChild = findStepAndAdd(child);
+          modifiedChildren.push(modifiedChild);
+        }
+        entity.children = modifiedChildren;
+      }
+
+      return entity;
+    }
+
+    return entities.map((entity) => findStepAndAdd(entity)).flat();
+  }
+
+  private updateActivitiesStatuses(entities: IActivityEntity[]) {
+    function updateStatus(entity: IActivityEntity) {
+      if (entity.type !== 'STEP' && entity.children.length) {
+        const completedAll = entity.children.every(
+          (child) => child.info && child.info.status === EStepStatus.COMPLETE,
+        );
+
+        if (completedAll) {
+          entity.info = { status: EStepStatus.COMPLETE };
+        } else {
+          entity.info = { status: EStepStatus.INCOMPLETE };
+        }
+      }
+
+      if (entity.children.length) {
+        const modifiedChildren = [];
+        for (const child of entity.children) {
+          const modifiedChild = updateStatus(child);
+          modifiedChildren.push(modifiedChild);
+        }
+        entity.children = modifiedChildren;
+      }
+
+      return entity;
+    }
+
+    return entities.map((entity) => updateStatus(entity)).flat();
   }
 }

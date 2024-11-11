@@ -94,7 +94,7 @@ export class UnitController {
 
   @Get('/entity-type/:id')
   @ApiResponse(getUnitByEntityTypeResponse)
-  @CheckPermission(EPermissionAction.MANIPULATE_UNIT, UnitPermissionEntity)
+  @CheckPermission(EPermissionAction.VIEW_UNIT, UnitPermissionEntity)
   findManyByType(
     @Param() idDto: IdDtoPG,
     @Query() query: GetUnitByEntityTypeDto,
