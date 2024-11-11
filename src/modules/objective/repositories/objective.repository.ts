@@ -16,6 +16,7 @@ import { AssessmentLevel } from '@common/database/models/assessment-level.model'
 import { IDbObjective } from '@modules/objective/interfaces/db-objective.interface';
 import { UpdateObjectiveDto } from '@modules/objective/dto/update/update-objective.dto';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
+import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 
 @Injectable()
 export class ObjectiveRepository {
@@ -171,9 +172,18 @@ export class ObjectiveRepository {
     filter: ObjectivesFilterDto,
     assessmentLevelId?: number,
   ): Promise<IPaginationOutput<IDbObjective>> {
-    const { divisionIds, departmentIds, page, limit, search, tierId } = filter;
+    const {
+      divisionIds,
+      departmentIds,
+      childDepartmentIds,
+      page,
+      limit,
+      search,
+      tierId,
+      isPersonalAssistant,
+    } = filter;
 
-    let whereCondition: Record<string, any> = {};
+    let whereCondition: Record<string, any> & { [Op.or]?: object[] } = {};
 
     if (search) {
       const searchObject = {
@@ -183,7 +193,10 @@ export class ObjectiveRepository {
       whereCondition = { ...searchObject };
     }
 
-    if (divisionIds?.length || departmentIds?.length) {
+    if (
+      divisionIds?.length ||
+      (departmentIds?.length && !isPersonalAssistant)
+    ) {
       const objectiveIds = await this.getObjectiveIdsByDivisionsAndDepartments(
         divisionIds ?? [],
         departmentIds ?? [],
@@ -202,6 +215,37 @@ export class ObjectiveRepository {
 
     if (!tierId && assessmentLevelId) {
       whereConditionAssessmentLevel.id = assessmentLevelId;
+    }
+
+    if (isPersonalAssistant) {
+      const objectiveIds: number[] = [];
+
+      if (departmentIds.length || childDepartmentIds.length) {
+        const objectiveIdsByDepartmentIds =
+          await this.getObjectiveIdsByDepartments(
+            [...departmentIds, ...childDepartmentIds].filter((item) => item),
+            EAssessmentLevelIdObjective.TIER_2,
+          );
+
+        if (objectiveIdsByDepartmentIds.length) {
+          objectiveIds.push(...objectiveIdsByDepartmentIds);
+        }
+      }
+
+      if (divisionIds.length) {
+        const objectiveIdsByDivisionIds = await this.getObjectiveIdsByDivisions(
+          divisionIds,
+          EAssessmentLevelIdObjective.TIER_175,
+        );
+
+        if (objectiveIdsByDivisionIds.length) {
+          objectiveIds.push(...objectiveIdsByDivisionIds);
+        }
+      }
+
+      whereCondition.id = {
+        [Op.in]: objectiveIds,
+      };
     }
 
     return (await Objective.findAndCountAll({
@@ -342,18 +386,33 @@ export class ObjectiveRepository {
 
   private async getObjectiveIdsByDivisions(
     divisionIds: number[],
+    tierId?: EAssessmentLevelIdObjective,
   ): Promise<number[]> {
     if (!divisionIds.length) {
       return [];
     }
 
+    const include = tierId
+      ? [
+          {
+            model: Objective,
+            as: 'objective',
+            where: {
+              tierId,
+            },
+            required: true,
+          },
+        ]
+      : [];
+
     return await this.objectiveToDivisionModel
       .findAll({
         attributes: ['objectiveId'],
-        group: ['objectiveId'],
+        group: include.length ? [] : ['objectiveId'],
         where: {
           divisionId: { [Op.in]: divisionIds },
         },
+        include,
       })
       .then((objectiveIdObjects) =>
         objectiveIdObjects.map(({ objectiveId }) => objectiveId),
@@ -362,18 +421,33 @@ export class ObjectiveRepository {
 
   private async getObjectiveIdsByDepartments(
     departmentIds: number[],
+    tierId?: EAssessmentLevelIdObjective,
   ): Promise<number[]> {
     if (!departmentIds.length) {
       return [];
     }
 
+    const include = tierId
+      ? [
+          {
+            model: Objective,
+            as: 'objective',
+            where: {
+              tierId,
+            },
+            required: true,
+          },
+        ]
+      : [];
+
     return await this.objectiveToDepartmentModel
       .findAll({
         attributes: ['objectiveId'],
-        group: ['objectiveId'],
+        group: include.length ? [] : ['objectiveId'],
         where: {
           departmentId: { [Op.in]: departmentIds },
         },
+        include,
       })
       .then((objectiveIdObjects) =>
         objectiveIdObjects.map(({ objectiveId }) => objectiveId),

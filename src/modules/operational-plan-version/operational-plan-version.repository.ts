@@ -43,6 +43,7 @@ export class OperationalPlanVersionRepository extends MongoAbstractRepository<Op
   async findVersionsByDocumentId(documentIds: string[]) {
     const versions = await this.operationalPlanVersionModel
       .find({ documentId: { $in: documentIds } })
+      .sort({ createdAt: -1 })
       .lean()
       .exec();
 
@@ -56,6 +57,7 @@ export class OperationalPlanVersionRepository extends MongoAbstractRepository<Op
         ? filteredVersions.map((version) => ({
             id: version._id,
             title: version.title,
+            version: version.version,
             createdAt: version.createdAt,
             triggeredBy: version.versionCreatedBy,
           }))

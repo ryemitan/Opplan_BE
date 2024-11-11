@@ -336,4 +336,28 @@ export class ActivityRepository {
       transaction,
     });
   }
+
+  async findAllWithEntities(ids: number[], transaction?: Transaction) {
+    return this.activityModel.findAll({
+      where: {
+        id: {
+          [Op.in]: ids,
+        },
+      },
+      include: [
+        {
+          model: Department,
+          attributes: ['id', 'shortName', 'fullName'],
+          through: { attributes: [] },
+        },
+        {
+          model: Division,
+          attributes: ['id', 'shortName', 'fullName'],
+          through: { attributes: [] },
+        },
+      ],
+      attributes: ['id'],
+      transaction,
+    });
+  }
 }
