@@ -46,8 +46,8 @@ export class UploadUserFromCsvDto {
     required: true,
   })
   @IsNotEmpty()
-  @Transform(({ value }) => value.toLowerCase())
-  // @IsEmail()
+  @Transform(({ value }) => value.toLowerCase().trim())
+  @IsEmail()
   Email: string;
 
   @ApiProperty({
