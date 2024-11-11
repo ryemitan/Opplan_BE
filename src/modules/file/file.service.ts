@@ -219,6 +219,7 @@ export class FileService {
         columns: true,
         relax_column_count: true,
         skip_empty_lines: true,
+        delimiter: ',',
       });
       const departmentsFromDb: IDepartmentByShortName[] = [];
       const divisionsFromDb: IDivisionByShortName[] = [];

@@ -44,6 +44,7 @@ export const validateCsvData = async <T extends object>(
         skip_empty_lines: true,
         relax_column_count: true,
         cast: true,
+        delimiter: ',',
       },
       (err, records) => {
         if (err) {
