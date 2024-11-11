@@ -46,7 +46,7 @@ export class UploadUserFromCsvDto {
     required: true,
   })
   @IsNotEmpty()
-  @Transform(({ value }) => value.toLowerCase())
+  @Transform(({ value }) => value.toLowerCase().trim())
   @IsEmail()
   Email: string;
 
