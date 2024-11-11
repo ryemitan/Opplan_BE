@@ -12,7 +12,7 @@ export class ManpowerJobTitle {
   shortName: string;
 
   @Prop({ required: true })
-  label: boolean;
+  label: string;
 }
 
 export const ManpowerJobTitleSchema =
