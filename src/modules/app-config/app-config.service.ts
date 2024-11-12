@@ -3,7 +3,11 @@ import { IPostgresConfig } from '@common/interfaces/postgres-config.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ENodeEnv } from '@common/enums/node-env.enum';
-import { SESConfig, SMTPConfig } from '@modules/app-config/config.interface';
+import {
+  SESConfig,
+  SMTPConfig,
+  SupersetConfig,
+} from '@modules/app-config/config.interface';
 
 @Injectable()
 export class AppConfigService {
@@ -95,5 +99,16 @@ export class AppConfigService {
 
   get mailingSmtpConfig(): SMTPConfig {
     return this.configService.get('mailing.smtp');
+  }
+
+  get supersetConfig(): SupersetConfig {
+    return {
+      url: this.configService.get('superset.url'),
+      username: this.configService.get('superset.username'),
+      password: this.configService.get('superset.password'),
+      provider: this.configService.get('superset.provider'),
+      id: this.configService.get('superset.id'),
+      type: this.configService.get('superset.type'),
+    };
   }
 }

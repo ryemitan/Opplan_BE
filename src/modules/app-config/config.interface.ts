@@ -68,3 +68,12 @@ export interface SMTPConfig {
   password: string;
   senderEmail: string;
 }
+
+export interface SupersetConfig {
+  url: string;
+  username: string;
+  password: string;
+  provider: string;
+  id: string;
+  type: string;
+}
