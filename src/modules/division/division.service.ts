@@ -109,16 +109,22 @@ export class DivisionService {
 
       for (const role of user.roles) {
         if (
-          [ERole.EXECUTIVE, ERole.PLATFORM_ADMINISTRATOR].includes(role.role)
+          [
+            ERole.EXECUTIVE,
+            ERole.PLATFORM_ADMINISTRATOR,
+            ERole.DELEGATED_AUTHORITY,
+          ].includes(role.role)
         ) {
           canGetAllDivisions = true;
           break;
         }
 
         if (
-          [ERole.MANAGING_DIRECTOR, ERole.DIVISION_ADMINISTRATOR].includes(
-            role.role,
-          )
+          [
+            ERole.MANAGING_DIRECTOR,
+            ERole.DIVISION_ADMINISTRATOR,
+            ERole.PERSONAL_ASSISTANT,
+          ].includes(role.role)
         ) {
           for (const assignment of role.roleAssignments) {
             switch (assignment.entityType) {
