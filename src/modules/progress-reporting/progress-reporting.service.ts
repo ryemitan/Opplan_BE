@@ -87,9 +87,21 @@ export class ProgressReportingService {
     const sections = OPs.map((op) => op.sections['section4']);
     const sectionEntities = sections.map((section) => section.entities);
 
-    const activities = sectionEntities
+    let activities = sectionEntities
       .filter((entities) => entities.length)
       .flat();
+
+    if (data.status) {
+      if (data.status === EStepStatus.COMPLETE) {
+        activities = activities.filter(
+          (activity) =>
+            activity.info && activity.info.status === EStepStatus.COMPLETE,
+        );
+      } else {
+        activities = this.filterInactiveActivities(activities);
+      }
+    }
+
     const activitiesIds = this.getActivityIds(activities);
     const activitiesWithEntities =
       await this.activityRepository.findAllWithEntities(activitiesIds);
@@ -472,5 +484,31 @@ export class ProgressReportingService {
     }
 
     return entities.map((entity) => updateStatus(entity)).flat();
+  }
+
+  private filterInactiveActivities(activities: IActivityEntity[]) {
+    function filterInactive(activity: IActivityEntity) {
+      if (activity.children.length) {
+        activity.children = activity.children.filter(
+          (child) => child.info && child.info.status === EStepStatus.INCOMPLETE,
+        );
+        const modifiedChildren = [];
+        for (const child of activity.children) {
+          const modifiedChild = filterInactive(child);
+          modifiedChildren.push(modifiedChild);
+        }
+        activity.children = modifiedChildren;
+      }
+
+      return activity;
+    }
+
+    return activities
+      .map((activity) => filterInactive(activity))
+      .filter(
+        (activity) =>
+          activity.info && activity.info.status === EStepStatus.INCOMPLETE,
+      )
+      .flat();
   }
 }
