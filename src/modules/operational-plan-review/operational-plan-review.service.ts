@@ -35,6 +35,7 @@ import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { IAddFeedbackParams } from '@modules/review-feedback/interfaces/add-feedback-params.interface';
 import { DivisionRepository } from '@modules/division/division.repository';
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
+import { INextStage } from '@modules/operational-plan-review/interfaces/next-stage.interface';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -170,15 +171,7 @@ export class OperationalPlanReviewService {
       const nextStage = await this.getNextReviewStage(review);
       const documentStatus = await this.getNextDocumentStatus(nextStage);
 
-      if (
-        nextStage.stage ===
-        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
-        await this.operationalPlanVersionService.createNewVersion(
-          document,
-          user,
-        );
-      }
+      await this.createVersionIfNeeded(nextStage, document, user);
 
       if (
         !nextStage.isFinalReview &&
@@ -560,7 +553,7 @@ export class OperationalPlanReviewService {
     }
   }
 
-  async getNextReviewStage(review: OperationalPlanReview) {
+  async getNextReviewStage(review: OperationalPlanReview): Promise<INextStage> {
     const document = await this.operationPlanRepository.findOne(
       review.documentId,
     );
@@ -795,6 +788,40 @@ export class OperationalPlanReviewService {
       firstName: user.firstName,
       lastName: user.lastName,
     };
+  }
+
+  private async createVersionIfNeeded(
+    nextStage: INextStage,
+    document: OperationPlan,
+    user: User,
+  ) {
+    if (
+      nextStage.stage ===
+      EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+    ) {
+      return this.operationalPlanVersionService.createNewVersion(
+        document,
+        user,
+      );
+    }
+
+    if (nextStage.stage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW) {
+      const lastEditUser = await this.userRepository.getUserWithAssignedRoles(
+        document.changedByUser,
+      );
+
+      if (lastEditUser.length) {
+        const isPlatformAdmin = lastEditUser[0].roles.some(
+          (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
+        );
+        if (isPlatformAdmin) {
+          return this.operationalPlanVersionService.createNewVersion(
+            document,
+            user,
+          );
+        }
+      }
+    }
   }
 
   private async getTopManagersByDocument(document: OperationPlan) {
