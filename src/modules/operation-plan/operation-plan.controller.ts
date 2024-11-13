@@ -46,7 +46,6 @@ import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { TDepartmentResponse } from '@common/types/department.types';
 import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
-import { Unit } from '@common/database/models/unit.model';
 import { getUnitByEntityTypeResponse } from '@common/response-samples/unit.response';
 import { getAssessmentLevelListResponse } from '@common/response-samples/assessment-level.response';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
@@ -56,6 +55,7 @@ import { Measure } from '@common/database/models/measure.model';
 import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
 import { OperationPlanPermissionEntity } from '@common/permissions/entities';
 import { Response } from 'express';
+import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -242,7 +242,7 @@ export class OperationPlanController {
   findAvailableUnits(
     @GetUser() user: User,
     @Query() getOpUnitsDto: GetOpUnitsDto,
-  ): Promise<PaginationOutputEntity<Unit>> {
+  ): Promise<PaginationOutputEntity<IDbUnit>> {
     return this.operationPlanService.getAvailableUnits(getOpUnitsDto, user);
   }
 
