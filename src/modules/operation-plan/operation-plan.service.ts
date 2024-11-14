@@ -59,7 +59,6 @@ import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
 import { UnitService } from '@modules/unit/unit.service';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
-import { Unit } from '@common/database/models/unit.model';
 import { Sequelize } from 'sequelize-typescript';
 import { InjectModel } from '@nestjs/sequelize';
 import { Measure } from '@common/database/models/measure.model';
@@ -74,6 +73,7 @@ import { PdfService } from '@modules/pdf/pdf.service';
 import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
 import { ActivityStepRepository } from '@modules/activity/repositories/activity-step.repository';
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
+import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 
 @Injectable()
 export class OperationPlanService {
@@ -1789,7 +1789,7 @@ export class OperationPlanService {
   async getAvailableUnits(
     getOpUnitsDto: GetOpUnitsDto,
     user: User,
-  ): Promise<PaginationOutputEntity<Unit>> {
+  ): Promise<PaginationOutputEntity<IDbUnit>> {
     const { entityId, ...filter } = getOpUnitsDto;
 
     const isPlatformAdmin = user.roles.some(

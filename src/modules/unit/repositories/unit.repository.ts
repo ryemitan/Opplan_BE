@@ -148,7 +148,10 @@ export class UnitRepository {
     limit: number;
     entityType: EOperationPlanEntityType;
     search: string;
-  }) {
+  }): Promise<{
+    count: number;
+    rows: IDbUnit[];
+  }> {
     const { entityType, entityId, page, limit, search } = requestData;
     const offset = (page - 1) * limit;
 
@@ -177,11 +180,49 @@ export class UnitRepository {
         break;
     }
 
-    return this.unitModel.findAndCountAll({
+    return (await this.unitModel.findAndCountAll({
       where,
       limit,
       offset,
       order: [['createdAt', 'DESC']],
-    });
+      attributes: [
+        'id',
+        'shortName',
+        'fullName',
+        'createdAt',
+        'updatedAt',
+      ] satisfies (keyof Unit)[],
+      include: [
+        {
+          model: Division,
+          as: 'division',
+          required: false,
+          attributes: [
+            'id',
+            'shortName',
+            'fullName',
+          ] satisfies (keyof Division)[],
+        },
+        {
+          model: Department,
+          as: 'department',
+          required: false,
+          attributes: [
+            'id',
+            'shortName',
+            'fullName',
+          ] satisfies (keyof Department)[],
+        },
+        {
+          model: User,
+          as: 'headOfUnit',
+          required: false,
+          attributes: ['id', 'firstName', 'lastName'] satisfies (keyof User)[],
+        },
+      ],
+    })) as {
+      count: number;
+      rows: IDbUnit[];
+    };
   }
 }
