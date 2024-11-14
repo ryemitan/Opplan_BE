@@ -1116,46 +1116,6 @@ export class OperationPlanService {
 
     let sectionFourTitle: string;
     let sectionManPowerResourcesTitle: string;
-    const sectionManPowerResourcesTable: Table = {
-      columns: [
-        {
-          header: `${opPlanEntity.shortName}`,
-          accessorKey: 'shortName',
-          size: 400,
-        },
-        {
-          header: `Current Staff ${new Date().getFullYear()}`,
-          accessorKey: 'currentStaff',
-          size: 219.5,
-        },
-        {
-          header: `Total ${new Date().getFullYear()}`,
-          accessorKey: 'total',
-          size: 219.5,
-        },
-        {
-          header: `Required Additional ${opPlanYear}`,
-          accessorKey: 'requiredAdditional',
-          size: 219.5,
-        },
-        {
-          header: `Total ${opPlanYear}`,
-          accessorKey: 'totalNext',
-          size: 219.5,
-        },
-      ],
-      data: [
-        {
-          shortName: `Total Number of ${opPlanEntity.shortName} STAFF`,
-          currentStaff: '',
-          total: '',
-          requiredAdditional: '',
-          totalNext: '',
-          totalNumberOfSTAFF: '',
-          nonEditableKeys: ['shortName'],
-        },
-      ],
-    };
 
     const sectionRisksTable: Table = {
       columns: [
@@ -1274,7 +1234,6 @@ export class OperationPlanService {
         },
         section6: {
           title: sectionManPowerResourcesTitle,
-          table: sectionManPowerResourcesTable,
           manpower: [],
           entities: null,
           content: [
