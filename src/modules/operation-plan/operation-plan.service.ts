@@ -1274,7 +1274,6 @@ export class OperationPlanService {
         },
         section6: {
           title: sectionManPowerResourcesTitle,
-          table: sectionManPowerResourcesTable,
           manpower: [],
           entities: null,
           content: [
