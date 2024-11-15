@@ -25,11 +25,11 @@ export class DashboardData extends Document {
   @Prop({ required: true })
   entity_type: EOperationPlanEntityType;
 
-  @Prop({ required: true })
-  entity_id: number;
+  @Prop({ required: false })
+  entity_id?: number;
 
-  @Prop({ required: true })
-  department_id: number;
+  @Prop({ required: false })
+  department_id?: number;
 
   @Prop({ required: true, type: [TierTrackingLevelSchema] })
   tier: Types.Array<TierTrackingLevel>;
