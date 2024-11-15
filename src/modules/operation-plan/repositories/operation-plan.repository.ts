@@ -551,7 +551,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           },
         },
       ])
-    ).map((elem) => elem.step.item.id);
+    )
+      .filter((elem) => elem.step?.item?.id)
+      .map((elem) => elem.step.item.id);
   }
 
   async findStepsIdsByDepartmentsIds(
@@ -583,7 +585,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           },
         },
       ])
-    ).map((elem) => elem.step.item.id);
+    )
+      .filter((elem) => elem.step?.item?.id)
+      .map((elem) => elem.step.item.id);
   }
 
   async findStepsIdsByDivisionsIds(divisionsIds: number[]): Promise<number[]> {
@@ -613,6 +617,8 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           },
         },
       ])
-    ).map((elem) => elem.step.item.id);
+    )
+      .filter((elem) => elem.step?.item?.id)
+      .map((elem) => elem.step.item.id);
   }
 }
