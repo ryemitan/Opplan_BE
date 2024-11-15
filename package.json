@@ -48,7 +48,6 @@
     "express": "^4.21.1",
     "husky": "9.0.11",
     "joi": "17.13.3",
-    "lodash": "4.17.21",
     "merge-pdf-buffers": "1.0.3",
     "module-alias": "2.2.3",
     "mongoose": "8.4.4",

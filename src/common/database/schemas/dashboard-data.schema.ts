@@ -1,8 +1,12 @@
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
-import { Document, SchemaTypes } from 'mongoose';
+import { Document, SchemaTypes, Types } from 'mongoose';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
+import {
+  TierTrackingLevel,
+  TierTrackingLevelSchema,
+} from '@common/database/schemas/tier-tracking-level.schema';
 
 @Schema({ collection: 'dashboard_data', timestamps: true })
 export class DashboardData extends Document {
@@ -20,6 +24,15 @@ export class DashboardData extends Document {
 
   @Prop({ required: true })
   entity_type: EOperationPlanEntityType;
+
+  @Prop({ required: true })
+  entity_id: number;
+
+  @Prop({ required: true })
+  department_id: number;
+
+  @Prop({ required: true, type: [TierTrackingLevelSchema] })
+  tier: Types.Array<TierTrackingLevel>;
 
   @Prop({ required: false })
   activity_id?: number;
