@@ -35,3 +35,8 @@ export enum EOpPlanObjectivesType {
   DIVISIONAL_OBJECTIVE = 'divisional_objective',
   DEPARTMENTAL_OBJECTIVE = 'departmental_objective',
 }
+
+export enum EOperationPlanSSEEventsType {
+  'ACTIVE_UPDATERS' = 'ACTIVE_UPDATERS',
+  'MAIN_DOCUMENT_UPDATED' = 'MAIN_DOCUMENT_UPDATED',
+}

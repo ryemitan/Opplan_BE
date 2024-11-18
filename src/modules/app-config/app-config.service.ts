@@ -111,4 +111,11 @@ export class AppConfigService {
       type: this.configService.get('superset.type'),
     };
   }
+
+  get redisConfig() {
+    return {
+      host: this.configService.get<string>('redis.host'),
+      port: this.configService.get<number>('redis.port'),
+    };
+  }
 }

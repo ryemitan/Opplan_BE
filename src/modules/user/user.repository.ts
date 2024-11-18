@@ -45,6 +45,17 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     });
   }
 
+  async getBaseDataByIds(ids: number[]) {
+    return this.userModel.findAll({
+      where: {
+        id: {
+          [Op.in]: ids,
+        },
+      },
+      attributes: ['id', 'email', 'firstName', 'lastName'],
+    });
+  }
+
   async findOneByEmail(data: { email: string; include?: object[] }) {
     return this.userModel.findOne({
       where: { email: data.email },

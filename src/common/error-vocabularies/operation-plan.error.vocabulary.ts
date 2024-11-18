@@ -29,4 +29,12 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     error_code: 80,
     message: 'Cannot access previous version of document, access denied',
   },
+  COPY_ALREADY_CREATED: {
+    error_code: 81,
+    message: 'Copy already created',
+  },
+  OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY: {
+    error_code: 82,
+    message: 'Operation plan can not be published automatically',
+  },
 } as const satisfies IErrorVocabulary;

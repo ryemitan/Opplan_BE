@@ -10,7 +10,6 @@ const baseOpVersion = {
   sections: {},
   changedByUser: 1,
   createdByUser: 1,
-  onEdit: false,
   documentId: '66cf307fc1603ec84d03a97d',
   version: 'version 1',
   versionCreatedBy: 'John Wick',

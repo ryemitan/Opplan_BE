@@ -42,6 +42,8 @@ import { SharedModule } from '@modules/shared/shared.module';
 import { PdfModule } from '@modules/pdf/pdf.module';
 import { ProgressReportingModule } from '@modules/progress-reporting/progress-reporting.module';
 import { DashboardModule } from '@modules/dashboard/dashboard.module';
+import { OPRedisModule } from '@modules/redis/redis.module';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 
 @Module({
   imports: [
@@ -124,6 +126,7 @@ import { DashboardModule } from '@modules/dashboard/dashboard.module';
       inject: [AppConfigService],
     }),
     ScheduleModule.forRoot(),
+    OPRedisModule,
     AppConfigModule,
     AppLoggerModule,
     UserModule,
@@ -151,6 +154,7 @@ import { DashboardModule } from '@modules/dashboard/dashboard.module';
     PdfModule,
     ProgressReportingModule,
     DashboardModule,
+    EventEmitterModule.forRoot(),
   ],
 })
 export class AppModule {}
