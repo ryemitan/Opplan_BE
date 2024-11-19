@@ -412,10 +412,18 @@ export class ProgressReportingService {
       activitiesWithDivDep: Activity[],
     ) {
       if (activity.type !== 'STEP' && activity.item) {
-        const { responsibleDivisions, responsibleDepartments } =
-          activitiesWithDivDep.find((elem) => elem.id === activity.item.id);
-        activity.item['responsibleDivisions'] = responsibleDivisions;
-        activity.item['responsibleDepartments'] = responsibleDepartments;
+        const activityWithDivDep = activitiesWithDivDep.find(
+          (elem) => elem.id === activity.item.id,
+        );
+        if (activityWithDivDep) {
+          const { responsibleDivisions, responsibleDepartments } =
+            activityWithDivDep;
+          activity.item['responsibleDivisions'] = responsibleDivisions;
+          activity.item['responsibleDepartments'] = responsibleDepartments;
+        } else {
+          activity.item['responsibleDivisions'] = [];
+          activity.item['responsibleDepartments'] = [];
+        }
       }
 
       if (activity.children.length) {
