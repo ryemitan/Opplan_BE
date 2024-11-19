@@ -2441,4 +2441,26 @@ export class OperationPlanService {
 
     return [];
   }
+
+  @Cron('0 */6 * * *')
+  async handleNotActiveEditCron() {
+    const threeDaysAgo = new Date();
+    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+
+    const removedCopyIds =
+      await this.operationPlanCopyRepository.removeOPCopies(threeDaysAgo);
+
+    if (removedCopyIds.length) {
+      const images =
+        await this.operationPlanImageRepository.removeOPImages(removedCopyIds);
+      if (images.length) {
+        for (const image of images) {
+          await Promise.all([
+            this.operationPlanImageRepository.delete(String(image._id)),
+            this.fileService.deleteImageFromS3(image.url),
+          ]);
+        }
+      }
+    }
+  }
 }

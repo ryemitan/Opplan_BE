@@ -35,4 +35,16 @@ export class OperationPlanCopyRepository extends MongoAbstractRepository<Operati
       .lean()
       .exec()) as unknown as OperationPlanCopy;
   }
+
+  async removeOPCopies(lastUpdateDate: Date): Promise<string[]> {
+    const documentsToDelete = await this.operationPlanCopyModel.find(
+      { updatedAt: { $lt: lastUpdateDate } },
+      { _id: 1 },
+    );
+
+    const idsToDelete = documentsToDelete.map((doc) => doc._id.toString());
+    await this.operationPlanCopyModel.deleteMany({ _id: { $in: idsToDelete } });
+
+    return idsToDelete;
+  }
 }
