@@ -295,7 +295,15 @@ export class CaslAbilityFactory {
 
         if (
           user.roles.some((el) =>
-            [ERole.DEPARTMENT_ADMINISTRATOR].includes(el.role),
+            [
+              ERole.STANDARD_USER,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.MANAGING_DIRECTOR,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.PERSONAL_ASSISTANT,
+            ].includes(el.role),
           )
         ) {
           can(EPermissionAction.VIEW_JOB_TILE, JobTitlePermissionEntity);
@@ -794,14 +802,6 @@ export class CaslAbilityFactory {
       case UnitPermissionEntity:
         if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
           can(EPermissionAction.MANIPULATE_UNIT, UnitPermissionEntity);
-          can(EPermissionAction.VIEW_UNIT, UnitPermissionEntity);
-        }
-        if (
-          user.roles.some((el) =>
-            [ERole.DEPARTMENT_ADMINISTRATOR].includes(el.role),
-          )
-        ) {
-          can(EPermissionAction.VIEW_UNIT, UnitPermissionEntity);
         }
         break;
       case UserPermissionEntity:
