@@ -621,4 +621,24 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .filter((elem) => elem.step?.item?.id)
       .map((elem) => elem.step.item.id);
   }
+
+  async migrateManpower() {
+    await this.operationPlanModel.updateMany(
+      {
+        'sections.section6.table': { $exists: true },
+      },
+      {
+        'sections.section6.table': null,
+      },
+    );
+
+    await this.operationPlanModel.updateMany(
+      {
+        'sections.section6.manpower': { $exists: false },
+      },
+      {
+        'sections.section6.manpower': [],
+      },
+    );
+  }
 }

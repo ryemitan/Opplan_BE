@@ -2232,4 +2232,9 @@ export class OperationPlanService {
 
     return [...new Set(years)].sort();
   }
+
+  async manpowerMigrate() {
+    await this.operationPlanRepository.migrateManpower();
+    return 'Success';
+  }
 }
