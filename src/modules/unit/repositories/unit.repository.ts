@@ -17,6 +17,8 @@ export class UnitRepository {
   constructor(
     @InjectModel(Unit)
     private unitModel: typeof Unit,
+    @InjectModel(Department)
+    private departmentModel: typeof Department,
   ) {}
 
   async create(dto: ICreateDbUnitInput): Promise<void> {
@@ -174,7 +176,19 @@ export class UnitRepository {
         where.departmentId = entityId;
         break;
       case EOperationPlanEntityType.DIVISION:
-        where.divisionId = entityId;
+        const childrenDepartmentsIds = (
+          await this.departmentModel.findAll({
+            where: {
+              divisionId: entityId,
+            },
+          })
+        ).map((department) => department.id);
+        where[Op.or] = {
+          divisionId: entityId,
+          departmentId: {
+            [Op.in]: childrenDepartmentsIds,
+          },
+        };
         break;
       default:
         break;
