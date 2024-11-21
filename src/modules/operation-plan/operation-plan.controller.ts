@@ -271,4 +271,9 @@ export class OperationPlanController {
   ): Promise<{ rows: Measure[]; count: number }> {
     return this.operationPlanService.getMeasuresList(paginationDto);
   }
+
+  @Get('/manpower/migrate')
+  async modifyManpower() {
+    return this.operationPlanService.manpowerMigrate();
+  }
 }
