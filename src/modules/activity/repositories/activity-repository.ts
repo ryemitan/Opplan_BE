@@ -316,6 +316,13 @@ export class ActivityRepository {
     await this.activityModel.destroy({ where: { id } });
   }
 
+  async deleteMany(ids: number[], transaction?: Transaction) {
+    return this.activityModel.destroy({
+      where: { id: { [Op.in]: ids } },
+      transaction,
+    });
+  }
+
   async findAllByIds(ids: number[], transaction?: Transaction) {
     return this.activityModel.findAll({
       where: {
@@ -357,6 +364,30 @@ export class ActivityRepository {
         },
       ],
       attributes: ['id'],
+      transaction,
+    });
+  }
+
+  async findActivitiesWithRelations(transaction?: Transaction) {
+    return this.activityModel.findAll({
+      where: {
+        type: 'ACTIVITY',
+      },
+      include: [
+        {
+          model: Department,
+          required: false,
+          as: 'responsibleDepartments',
+        },
+        {
+          model: Division,
+          required: false,
+          as: 'responsibleDivisions',
+        },
+        {
+          model: ActivitiesToOperationPlans,
+        },
+      ],
       transaction,
     });
   }

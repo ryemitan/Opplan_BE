@@ -55,6 +55,11 @@ export class ActivityController {
     await this.activityService.create(dto);
   }
 
+  @Get('/transit')
+  async transitionToNewFlow() {
+    return this.activityService.transitionToNewFlow();
+  }
+
   @Get()
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.MANIPULATE, ActivityPermissionEntity)

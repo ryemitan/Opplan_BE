@@ -19,6 +19,12 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     super(operationPlanModel);
   }
 
+  async deleteMany(ids: string[]) {
+    await this.operationPlanModel.deleteMany({
+      _id: { $in: ids },
+    });
+  }
+
   async findAndCountAllOpPlans(
     filter: EOperationPlanFilter,
     opPlanEntityIds: IOPEntityIds,

@@ -23,6 +23,8 @@ import { ActivityToOperationPlansRepository } from '@modules/activity/repositori
 import { Transaction } from 'sequelize/types';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
+import { Sequelize } from 'sequelize-typescript';
 
 @Injectable()
 export class ActivityService {
@@ -31,6 +33,8 @@ export class ActivityService {
     private activityToOperationPlansRepository: ActivityToOperationPlansRepository,
     private logger: AppLogger,
     private operationPlanComponentService: OperationPlanComponentService,
+    private readonly sequelize: Sequelize,
+    private readonly operationPlanRepository: OperationPlanRepository,
   ) {}
 
   async create(dto: CreateActivityDto) {
@@ -246,5 +250,87 @@ export class ActivityService {
     }
 
     return { departmentIds, divisionIds };
+  }
+
+  async transitionToNewFlow() {
+    const transaction = await this.sequelize.transaction();
+    try {
+      const activities =
+        await this.activityRepository.findActivitiesWithRelations(transaction);
+
+      const activitiesToDelete = [];
+      const activitiesToUpdate = [];
+      const operationalPlansToDelete = [];
+
+      for (const activity of activities) {
+        if (!activity.activitiesToOperationPlans.length) {
+          activitiesToDelete.push(activity.id);
+          continue;
+        }
+
+        if (activity.activitiesToOperationPlans.length > 1) {
+          const ids = activity.activitiesToOperationPlans.map(
+            (op) => op.operationPlanId,
+          );
+          activitiesToDelete.push(activity.id);
+          operationalPlansToDelete.push(...ids);
+          continue;
+        }
+
+        if (activity.activitiesToOperationPlans.length === 1) {
+          const operationalPlan = await this.operationPlanRepository.findOne(
+            activity.activitiesToOperationPlans[0].operationPlanId,
+          );
+
+          if (!operationalPlan) {
+            activitiesToDelete.push(activity.id);
+            continue;
+          }
+
+          if (operationalPlan.entityType === 'Division') {
+            activitiesToUpdate.push({
+              activityId: activity.id,
+              divisionId: operationalPlan.entityId,
+            });
+            continue;
+          }
+
+          if (operationalPlan.entityType === 'Department') {
+            activitiesToUpdate.push({
+              activityId: activity.id,
+              departmentId: operationalPlan.entityId,
+            });
+          }
+        }
+      }
+
+      await this.activityRepository.deleteMany(activitiesToDelete, transaction);
+
+      for (const item of activitiesToUpdate) {
+        const activityToUpdate = activities.find(
+          (activity) => activity.id === item.activityId,
+        );
+
+        if (activityToUpdate) {
+          await activityToUpdate.update({
+            responsibleDivisionId: item.divisionId ? item.divisionId : null,
+            responsibleDepartmentId: item.departmentId
+              ? item.departmentId
+              : null,
+          });
+        }
+      }
+
+      await this.operationPlanRepository.deleteMany(operationalPlansToDelete);
+
+      await transaction.commit();
+
+      this.logger.log('OPS_TO_DELETE', { list: operationalPlansToDelete });
+      this.logger.log('ACTIVITIES_TO_DELETE', { list: activitiesToDelete });
+      this.logger.log('ACTIVITIES_TO_UPDATE', { list: activitiesToUpdate });
+    } catch (error) {
+      await transaction.rollback();
+      this.logger.error('ERROR_WHILE_ACTIVITIES_TRANSITION', error);
+    }
   }
 }

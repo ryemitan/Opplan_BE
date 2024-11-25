@@ -1,6 +1,8 @@
 import {
+  BelongsTo,
   BelongsToMany,
   Column,
+  ForeignKey,
   HasMany,
   Model,
   Table,
@@ -23,6 +25,20 @@ export class Activity extends Model<
 
   @Column
   type: EActivityType;
+
+  @ForeignKey(() => Division)
+  @Column
+  responsibleDivisionId?: number;
+
+  @ForeignKey(() => Department)
+  @Column
+  responsibleDepartmentId?: number;
+
+  @BelongsTo(() => Division)
+  responsibleDivision: Division;
+
+  @BelongsTo(() => Department)
+  responsibleDepartment: Department;
 
   @BelongsToMany(() => Department, () => ActivityToDepartment)
   responsibleDepartments: Department[];
