@@ -30,6 +30,13 @@ import {
 import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
 import { OperationalPlanVersionModule } from '@modules/operational-plan-version/operational-plan-version.module';
 import { PdfModule } from '@modules/pdf/pdf.module';
+import {
+  OperationalPlanCopySchema,
+  OperationPlanCopy,
+} from '@common/database/schemas/operation-plan-copy.schema';
+import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
+import { OPRedisModule } from '@modules/redis/redis.module';
+import { OperationPlanEventService } from '@modules/operation-plan/operation-plan-event.service';
 
 @Module({
   imports: [
@@ -38,6 +45,7 @@ import { PdfModule } from '@modules/pdf/pdf.module';
       { name: OperationPlan.name, schema: OperationPlanSchema },
       { name: OperationPlanImage.name, schema: OperationPlanImageSchema },
       { name: DashboardData.name, schema: DashboardDataSchema },
+      { name: OperationPlanCopy.name, schema: OperationalPlanCopySchema },
     ]),
     DepartmentModule,
     DivisionModule,
@@ -50,11 +58,14 @@ import { PdfModule } from '@modules/pdf/pdf.module';
     OperationPlanToMeasureModule,
     OperationalPlanVersionModule,
     PdfModule,
+    OPRedisModule,
   ],
   providers: [
     OperationPlanRepository,
     OperationPlanService,
+    OperationPlanEventService,
     OperationPlanImageRepository,
+    OperationPlanCopyRepository,
     DashboardDataRepository,
   ],
   controllers: [OperationPlanController],

@@ -44,6 +44,7 @@ import { AWS_REGION } from '@common/constanst/constants';
 import * as crypto from 'node:crypto';
 import { Readable } from 'stream';
 import { ERole } from '@modules/user-role/enums/role.enum';
+import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 
 @Injectable()
 export class FileService {
@@ -388,8 +389,10 @@ export class FileService {
     return base64Regex.test(str);
   }
 
-  async processObjectAndUploadImages(obj: Partial<OperationPlan>): Promise<{
-    updatedOpPlan: Partial<OperationPlan>;
+  async processObjectAndUploadImages(
+    obj: OperationPlan | OperationPlanCopy,
+  ): Promise<{
+    updatedOpPlan: OperationPlan | OperationPlanCopy;
     newImageUrls: string[];
   }> {
     const newImageUrls: string[] = [];

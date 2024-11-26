@@ -40,6 +40,7 @@ import {
 import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
 import { IUserRoleAssignment } from '@common/interfaces/role-assingment.interface';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import { TUserBase } from '@common/types/user.types';
 
 @Injectable()
 export class UserService {
@@ -345,6 +346,10 @@ export class UserService {
 
   async findAllByIds(ids: number[]): Promise<User[]> {
     return this.userRepository.findAllByIds(ids);
+  }
+
+  async getBaseDataByIds(ids: number[]): Promise<TUserBase[]> {
+    return this.userRepository.getBaseDataByIds(ids);
   }
 
   async findAllByEmployeeId(

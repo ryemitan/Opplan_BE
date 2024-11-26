@@ -24,7 +24,6 @@ export interface IOperationPlanBaseResponse {
   changedByUser: IOPPlanUser;
   createdByUser: IOPPlanUser;
   approvedByUser: IOPPlanUser;
-  onEdit: boolean;
 }
 
 export interface ISubsectionIncludedStyles {
@@ -39,4 +38,10 @@ export interface ISubsectionIncludedStyles {
 export interface IOPEntityIds {
   divisionIds: number[];
   departmentIds: number[];
+}
+
+export interface DiffResult {
+  path: string;
+  valueInMain: object;
+  valueInCopy: object;
 }
