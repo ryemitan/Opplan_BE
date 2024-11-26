@@ -1236,27 +1236,32 @@ export class OperationPlanService {
           ],
           entities: null,
           objectives: null,
+          manpower: null,
         },
         section2: {
           title: sectionTwoTitle,
           entities: null,
           objectives: null,
+          manpower: null,
         },
         section3: {
           title: sectionThreeTitle,
           table: sectionThreeTable,
           entities: null,
           objectives: null,
+          manpower: null,
         },
         section4: {
           title: sectionFourTitle,
           entities: [],
           objectives: null,
+          manpower: null,
         },
         section5: {
           title: sectionStrategicObjectiveTitle,
           entities: null,
           objectives: [],
+          manpower: null,
         },
         section6: {
           title: sectionManPowerResourcesTitle,
@@ -1332,12 +1337,14 @@ export class OperationPlanService {
           },
           entities: null,
           objectives: null,
+          manpower: null,
         },
         section8: {
           title: 'Risks and mitigants',
           table: sectionRisksTable,
           entities: null,
           objectives: null,
+          manpower: null,
         },
       },
     };
@@ -2462,5 +2469,10 @@ export class OperationPlanService {
         }
       }
     }
+  }
+
+  async manpowerMigrate() {
+    await this.operationPlanRepository.migrateManpower();
+    return 'Success';
   }
 }
