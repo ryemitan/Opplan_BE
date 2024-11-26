@@ -1,15 +1,10 @@
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  CreateActivityDto,
-  SetActivitiResponsibleDto,
-} from './dto/create-activity.dto';
+import { CreateActivityDto } from './dto/create-activity.dto';
 import { ActivityRepository } from '@modules/activity/repositories/activity-repository';
-import { EActivityResponsibleType } from '@modules/activity/enums/activity-responsible-type.enum';
 import {
   EActivityType,
   EResponsibleEntityType,
@@ -38,25 +33,33 @@ export class ActivityService {
   ) {}
 
   async create(dto: CreateActivityDto) {
-    const { name, type, responsibleList } = dto;
+    const { name, type, responsibleDivisionId, responsibleDepartmentId } = dto;
 
-    const foundActivity =
-      await this.activityRepository.getActivityIdByNameCaseInsensitive(name);
-
-    if (foundActivity) {
-      throw new ConflictException(
-        ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
-      );
+    if (dto.type === EActivityType.ACTIVITY) {
+      if (responsibleDepartmentId && responsibleDivisionId) {
+        throw new BadRequestException(
+          ACTIVITY_ERROR_VOCABULARY.WRONG_RESPONSIBLE,
+        );
+      }
     }
 
-    const { departmentIds, divisionIds } =
-      this.mapResponsibleListToDepartmentDivisionIds(responsibleList);
+    const nameExists =
+      await this.activityRepository.checkIfActivityNameExists(dto);
+    if (nameExists) {
+      throw new BadRequestException(ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME);
+    }
 
     await this.activityRepository.create({
       name,
       type: type,
-      departmentIds,
-      divisionIds,
+      responsibleDivisionId:
+        type === EActivityType.ACTIVITY && responsibleDivisionId
+          ? responsibleDivisionId
+          : null,
+      responsibleDepartmentId:
+        type === EActivityType.ACTIVITY && responsibleDepartmentId
+          ? responsibleDepartmentId
+          : null,
     });
   }
 
@@ -126,28 +129,36 @@ export class ActivityService {
   }
 
   async update(id: number, dto: UpdateActivityDto): Promise<void> {
-    // Check if exist
     const activity = await this.findOne(id);
-    const { name, type, responsibleList } = dto;
+    const { name, type, responsibleDivisionId, responsibleDepartmentId } = dto;
 
-    const foundActivity =
-      await this.activityRepository.getActivityIdByNameCaseInsensitive(name);
-
-    // Check if we found not the same Activity
-    if (foundActivity && foundActivity.id !== id) {
-      throw new ConflictException(
-        ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
+    if (
+      type !== EActivityType.ACTIVITY &&
+      (responsibleDivisionId || responsibleDepartmentId)
+    ) {
+      throw new BadRequestException(
+        ACTIVITY_ERROR_VOCABULARY.NO_RESPONSIBLE_PROGRAMME_INITIATIVE,
       );
     }
 
-    const { departmentIds, divisionIds } =
-      this.mapResponsibleListToDepartmentDivisionIds(responsibleList);
+    const foundActivity =
+      await this.activityRepository.checkIfActivityNameExists(dto);
+    if (foundActivity && foundActivity.id !== id) {
+      throw new BadRequestException(ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME);
+    }
+
+    const isAssigned = await this.checkIsActivityAssignedToOP(id);
+    if (isAssigned && (responsibleDivisionId || responsibleDepartmentId)) {
+      throw new BadRequestException(
+        ACTIVITY_ERROR_VOCABULARY.CANNOT_MODIFY_RESPONSIBLE,
+      );
+    }
 
     await this.activityRepository.update(id, {
       name,
       type: type,
-      departmentIds,
-      divisionIds,
+      responsibleDivisionId,
+      responsibleDepartmentId,
     });
 
     if (name && activity.name !== name) {
@@ -231,25 +242,6 @@ export class ActivityService {
     }
 
     return await this.activityRepository.delete(id);
-  }
-
-  private mapResponsibleListToDepartmentDivisionIds(
-    responsibleList: SetActivitiResponsibleDto[],
-  ) {
-    const departmentIds: number[] = [];
-    const divisionIds: number[] = [];
-
-    for (const responsible of responsibleList) {
-      if (responsible.type === EActivityResponsibleType.DEPARTMENT) {
-        departmentIds.push(responsible.id);
-        continue;
-      }
-      if (responsible.type === EActivityResponsibleType.DIVISION) {
-        divisionIds.push(responsible.id);
-      }
-    }
-
-    return { departmentIds, divisionIds };
   }
 
   async transitionToNewFlow() {

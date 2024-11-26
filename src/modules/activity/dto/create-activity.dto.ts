@@ -1,13 +1,5 @@
-import {
-  IsArray,
-  IsEnum,
-  IsInt,
-  IsString,
-  ValidateNested,
-} from 'class-validator';
+import { IsEnum, IsNumber, IsString } from 'class-validator';
 import { EActivityType } from '@common/enums/activity-type.enum';
-import { EActivityResponsibleType } from '@modules/activity/enums/activity-responsible-type.enum';
-import { Type } from 'class-transformer';
 
 export class CreateActivityDto {
   @IsString()
@@ -16,16 +8,9 @@ export class CreateActivityDto {
   @IsEnum(EActivityType)
   type: EActivityType;
 
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => SetActivitiResponsibleDto)
-  responsibleList: SetActivitiResponsibleDto[];
-}
+  @IsNumber()
+  responsibleDivisionId: number;
 
-export class SetActivitiResponsibleDto {
-  @IsEnum(EActivityResponsibleType)
-  type: EActivityResponsibleType;
-
-  @IsInt()
-  id: number;
+  @IsNumber()
+  responsibleDepartmentId: number;
 }

@@ -1,22 +1,24 @@
 import { IErrorVocabulary } from '@common/interfaces/error.interface';
-import { EActivityType } from '@common/enums/activity-type.enum';
 
 export const ACTIVITY_ERROR_VOCABULARY = {
-  PARENT_ACTIVITY_NOT_FOUND: {
+  WRONG_RESPONSIBLE: {
     error_code: 22,
-    message: 'Parent activity is not found',
+    message:
+      'Responsible can be either only the division or only the department',
   },
   NOT_UNIQUE_NAME: {
     error_code: 23,
     message: 'Activity with the same name already exists',
   },
-  WRONG_PARENT_ACTIVITY_TYPE: {
+  NO_RESPONSIBLE_PROGRAMME_INITIATIVE: {
     error_code: 24,
-    message: 'Wrong parent activity type',
+    message:
+      'Programmes and initiatives cannot have responsible department or division',
   },
-  INITIATIVE_ACTIVITY_SHOULD_NOT_HAVE_PARENTS: {
+  CANNOT_MODIFY_RESPONSIBLE: {
     error_code: 25,
-    message: `Activity with type ${EActivityType.INITIATIVE} should not have parents`,
+    message:
+      'Cannot modify responsible because activity already attached to OP',
   },
   ACTIVITY_NOT_FOUND: {
     error_code: 26,

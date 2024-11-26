@@ -5,7 +5,6 @@ import {
   Body,
   Param,
   Query,
-  BadRequestException,
   NotFoundException,
   ConflictException,
   Delete,
@@ -37,21 +36,11 @@ export class ActivityController {
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.MANIPULATE, ActivityPermissionEntity)
   @ApiHttpExceptionRes(
-    NotFoundException,
-    ACTIVITY_ERROR_VOCABULARY.PARENT_ACTIVITY_NOT_FOUND.message,
-  )
-  @ApiHttpExceptionRes(
     ConflictException,
     ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
   )
-  @ApiHttpExceptionRes(
-    BadRequestException,
-    ACTIVITY_ERROR_VOCABULARY.WRONG_PARENT_ACTIVITY_TYPE.message,
-    ACTIVITY_ERROR_VOCABULARY.INITIATIVE_ACTIVITY_SHOULD_NOT_HAVE_PARENTS
-      .message,
-  )
   @ApiResponse(unauthorizedExceptionResponse)
-  async create(@Body() dto: CreateActivityDto): Promise<void> {
+  async create(@Body() dto: CreateActivityDto) {
     await this.activityService.create(dto);
   }
 
@@ -85,19 +74,8 @@ export class ActivityController {
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.MANIPULATE, ActivityPermissionEntity)
   @ApiHttpExceptionRes(
-    NotFoundException,
-    ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
-    ACTIVITY_ERROR_VOCABULARY.PARENT_ACTIVITY_NOT_FOUND.message,
-  )
-  @ApiHttpExceptionRes(
     ConflictException,
     ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
-  )
-  @ApiHttpExceptionRes(
-    BadRequestException,
-    ACTIVITY_ERROR_VOCABULARY.WRONG_PARENT_ACTIVITY_TYPE.message,
-    ACTIVITY_ERROR_VOCABULARY.INITIATIVE_ACTIVITY_SHOULD_NOT_HAVE_PARENTS
-      .message,
   )
   async update(
     @Param('id') id: number,
