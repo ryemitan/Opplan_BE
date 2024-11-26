@@ -41,10 +41,16 @@ RUN apk add --no-cache \
 
 # Copy application files from build image
 COPY --from=builder /app .
+COPY --from=builder /app/scripts/entrypoint.sh ./entrypoint.sh
 COPY --from=builder /root/.cache /root/.cache
+
+RUN chmod +x ./entrypoint.sh
 
 # Expose the port the app runs on
 EXPOSE 8443
+
+# Set the entrypoint to the script that runs migrations and starts the app
+ENTRYPOINT ["/app/entrypoint.sh"]
 
 # Define the command to run the app
 CMD ["node", "dist/main"]

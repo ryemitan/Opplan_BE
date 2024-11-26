@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsEnum, IsInt, IsOptional } from 'class-validator';
 import { Type } from 'class-transformer';
 import { EProgressReportingType } from '@modules/progress-reporting/enums/progress-reporting-type.enum';
+import { EStepStatus } from '@modules/progress-reporting/enums/step-status.enum';
 
 export class ProgressReportingListDto {
   @ApiProperty({
@@ -22,4 +23,13 @@ export class ProgressReportingListDto {
   @IsInt()
   @IsOptional()
   year?: number;
+
+  @ApiProperty({
+    example: EStepStatus.COMPLETE,
+    description: 'Activity status',
+    required: false,
+  })
+  @IsEnum(EStepStatus)
+  @IsOptional()
+  status?: EStepStatus;
 }

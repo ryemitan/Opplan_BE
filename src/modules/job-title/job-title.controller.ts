@@ -51,10 +51,7 @@ export class JobTitleController {
   @ApiResponse(getJobTitlesResponse)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  @CheckPermission(
-    EPermissionAction.MANIPULATE_JOB_TILE,
-    JobTitlePermissionEntity,
-  )
+  @CheckPermission(EPermissionAction.VIEW_JOB_TILE, JobTitlePermissionEntity)
   async findAll(@Query() data: GetAllJobTitlesDto) {
     return this.jobTitleService.findAll(data);
   }

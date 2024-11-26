@@ -32,6 +32,6 @@ import { ActivityStepRepository } from '@modules/activity/repositories/activity-
     ActivityToOperationPlansRepository,
     ActivityStepRepository,
   ],
-  exports: [ActivityService, ActivityStepRepository],
+  exports: [ActivityService, ActivityStepRepository, ActivityRepository],
 })
 export class ActivityModule {}

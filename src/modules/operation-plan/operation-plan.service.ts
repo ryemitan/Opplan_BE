@@ -38,7 +38,6 @@ import {
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { UserRole } from '@common/database/models/user-role.model';
 import { Cron } from '@nestjs/schedule';
-import { cloneDeep } from 'lodash';
 import { EDepartmentType } from '@common/enums/department';
 import { GetObjectivesByOpDto } from '@modules/operation-plan/dto/get-objectives-by-op.dto';
 import { ObjectiveService } from '@modules/objective/objective.service';
@@ -59,7 +58,6 @@ import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
 import { UnitService } from '@modules/unit/unit.service';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
-import { Unit } from '@common/database/models/unit.model';
 import { Sequelize } from 'sequelize-typescript';
 import { InjectModel } from '@nestjs/sequelize';
 import { Measure } from '@common/database/models/measure.model';
@@ -74,6 +72,7 @@ import { PdfService } from '@modules/pdf/pdf.service';
 import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
 import { ActivityStepRepository } from '@modules/activity/repositories/activity-step.repository';
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
+import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 
 @Injectable()
 export class OperationPlanService {
@@ -1116,46 +1115,6 @@ export class OperationPlanService {
 
     let sectionFourTitle: string;
     let sectionManPowerResourcesTitle: string;
-    const sectionManPowerResourcesTable: Table = {
-      columns: [
-        {
-          header: `${opPlanEntity.shortName}`,
-          accessorKey: 'shortName',
-          size: 400,
-        },
-        {
-          header: `Current Staff ${new Date().getFullYear()}`,
-          accessorKey: 'currentStaff',
-          size: 219.5,
-        },
-        {
-          header: `Total ${new Date().getFullYear()}`,
-          accessorKey: 'total',
-          size: 219.5,
-        },
-        {
-          header: `Required Additional ${opPlanYear}`,
-          accessorKey: 'requiredAdditional',
-          size: 219.5,
-        },
-        {
-          header: `Total ${opPlanYear}`,
-          accessorKey: 'totalNext',
-          size: 219.5,
-        },
-      ],
-      data: [
-        {
-          shortName: `Total Number of ${opPlanEntity.shortName} STAFF`,
-          currentStaff: '',
-          total: '',
-          requiredAdditional: '',
-          totalNext: '',
-          totalNumberOfSTAFF: '',
-          nonEditableKeys: ['shortName'],
-        },
-      ],
-    };
 
     const sectionRisksTable: Table = {
       columns: [
@@ -1250,31 +1209,35 @@ export class OperationPlanService {
           ],
           entities: null,
           objectives: null,
+          manpower: null,
         },
         section2: {
           title: sectionTwoTitle,
           entities: null,
           objectives: null,
+          manpower: null,
         },
         section3: {
           title: sectionThreeTitle,
           table: sectionThreeTable,
           entities: null,
           objectives: null,
+          manpower: null,
         },
         section4: {
           title: sectionFourTitle,
           entities: [],
           objectives: null,
+          manpower: null,
         },
         section5: {
           title: sectionStrategicObjectiveTitle,
           entities: null,
           objectives: [],
+          manpower: null,
         },
         section6: {
           title: sectionManPowerResourcesTitle,
-          table: sectionManPowerResourcesTable,
           manpower: [],
           entities: null,
           content: [
@@ -1347,12 +1310,14 @@ export class OperationPlanService {
           },
           entities: null,
           objectives: null,
+          manpower: null,
         },
         section8: {
           title: 'Risks and mitigants',
           table: sectionRisksTable,
           entities: null,
           objectives: null,
+          manpower: null,
         },
       },
     };
@@ -1427,21 +1392,11 @@ export class OperationPlanService {
       ...opPlanPreFieldData,
     });
 
-    const stringifyResult = JSON.stringify(result);
-    const lexicalDocument = this.transformOpToLexicalJSON(stringifyResult, {
-      entityShortName: opPlanEntity.shortName,
-      entityFullName: opPlanEntity.fullName,
-    });
-    await this.operationPlanRepository.update(result._id, {
-      lexicalDocument,
-    } as unknown as OperationPlan);
-
     await this.changeHasOpFlag(entityType, entityId, true);
     await this.updateDashBoardData();
 
     return {
       ...result,
-      lexicalDocument,
       id: result._id,
     };
   }
@@ -1789,7 +1744,7 @@ export class OperationPlanService {
   async getAvailableUnits(
     getOpUnitsDto: GetOpUnitsDto,
     user: User,
-  ): Promise<PaginationOutputEntity<Unit>> {
+  ): Promise<PaginationOutputEntity<IDbUnit>> {
     const { entityId, ...filter } = getOpUnitsDto;
 
     const isPlatformAdmin = user.roles.some(
@@ -1931,11 +1886,6 @@ export class OperationPlanService {
     updatedOpPlan: Partial<OperationPlan> | OperationPlan,
     changedByUser: number,
   ): Promise<OperationPlan> {
-    const opEntity = await this.getOpPlanEntity(
-      updatedOpPlan.entityType,
-      updatedOpPlan.entityId,
-    );
-
     const operationPlanFields = {
       ...updatedOpPlan,
       changedByUser,
@@ -1945,15 +1895,9 @@ export class OperationPlanService {
       id,
       operationPlanFields,
     );
-    const inputForTransform = JSON.stringify(result);
-    const lexicalDocument = this.transformOpToLexicalJSON(inputForTransform, {
-      entityShortName: opEntity.shortName,
-      entityFullName: opEntity.fullName,
-    });
     const updatedSections = await this.createAndAddStepsToOp(result);
 
     await this.operationPlanRepository.update(id, {
-      lexicalDocument,
       sections: updatedSections,
     } as unknown as OperationPlan);
 
@@ -2271,351 +2215,6 @@ export class OperationPlanService {
     );
   }
 
-  private parseTable(table: Table) {
-    const lexicalTable = {
-      children: [],
-      direction: null,
-      format: '',
-      indent: 0,
-      type: 'table',
-      version: 1,
-    };
-    const tableCellExample = {
-      children: [],
-      direction: null,
-      format: '',
-      indent: 0,
-      type: 'tablecell',
-      version: 1,
-      backgroundColor: null,
-      colSpan: 1,
-      headerState: 3,
-      rowSpan: 1,
-    };
-    const tableRowExample = {
-      children: [],
-      direction: null,
-      format: '',
-      indent: 0,
-      type: 'tablerow',
-      version: 1,
-    };
-
-    const tableHeader = cloneDeep(tableRowExample);
-    table.columns.forEach((column) => {
-      const cell = cloneDeep(tableCellExample);
-      cell.children.push({
-        children: [
-          {
-            detail: 0,
-            format: 0,
-            mode: 'normal',
-            style: '',
-            text: column.header,
-            type: 'text',
-            version: 1,
-          },
-        ],
-        direction: null,
-        format: '',
-        indent: 0,
-        type: 'paragraph',
-        version: 1,
-        textFormat: 0,
-        textStyle: '',
-      });
-      tableHeader.children.push(cell);
-    });
-    lexicalTable.children.push(tableHeader);
-
-    table.data.forEach((row) => {
-      const tableRaw = cloneDeep(tableRowExample);
-      Object.keys(row).forEach((key) => {
-        const cell = cloneDeep(tableCellExample);
-        cell.children.push({
-          children: [
-            {
-              detail: 0,
-              format: 0,
-              mode: 'normal',
-              style: '',
-              text: row[key],
-              type: 'text',
-              version: 1,
-            },
-          ],
-          direction: null,
-          format: '',
-          indent: 0,
-          type: 'paragraph',
-          version: 1,
-          textFormat: 0,
-          textStyle: '',
-        });
-        tableRaw.children.push(cell);
-      });
-      lexicalTable.children.push(tableRaw);
-    });
-
-    return lexicalTable;
-  }
-
-  private transformOpToLexicalJSON(
-    input: string,
-    data: {
-      entityFullName: string;
-      entityShortName: string;
-    },
-  ) {
-    const document = JSON.parse(input) as OperationPlan;
-    const lexicalDocument = {
-      editorState: {
-        root: {
-          children: [],
-          direction: null,
-          format: '',
-          indent: 0,
-          type: 'root',
-          version: 1,
-        },
-      },
-      version: 1,
-    };
-    const divExample = {
-      children: [],
-      direction: 'ltr',
-      format: '',
-      indent: 0,
-      type: 'heading',
-      version: 1,
-      className: 'some',
-      tag: 'div',
-    };
-    const mainDiv = cloneDeep(divExample);
-
-    const firstPageDiv = cloneDeep(divExample);
-    const titleDiv = cloneDeep(divExample);
-    const bankNameDiv = cloneDeep(divExample);
-    bankNameDiv.children.push({
-      altText: 'Logo',
-      caption: {
-        editorState: {
-          root: {
-            children: [],
-            direction: null,
-            format: '',
-            indent: 0,
-            type: 'root',
-            version: 1,
-          },
-        },
-      },
-      height: 0,
-      maxWidth: 500,
-      showCaption: false,
-      src: 'https://www-op-plan.develop.inpd.afreximbank.net/assets/AfLogo-Og8Ow9kX.png',
-      type: 'image',
-      version: 1,
-      width: 0,
-    });
-    bankNameDiv.children.push({
-      children: [
-        {
-          detail: 0,
-          format: 0,
-          mode: 'normal',
-          style: '',
-          text: "AFRICAN EXPORT-IMPORT BANK BANQUE AFRICAINE D'IMPORT-EXPORT (AFREXIMBANK)",
-          type: 'text',
-          version: 1,
-        },
-      ],
-      direction: 'ltr',
-      format: '',
-      indent: 0,
-      type: 'paragraph',
-      version: 1,
-      textFormat: 0,
-      textStyle: '',
-    });
-    firstPageDiv.children.push(bankNameDiv);
-    titleDiv.children.push({
-      children: [
-        {
-          detail: 0,
-          format: 0,
-          mode: 'normal',
-          style: '',
-          text: document.title,
-          type: 'text',
-          version: 1,
-        },
-      ],
-      direction: 'ltr',
-      format: '',
-      indent: 0,
-      type: 'paragraph',
-      version: 1,
-      textFormat: 0,
-      textStyle: '',
-    });
-    firstPageDiv.children.push(titleDiv);
-    mainDiv.children.push(firstPageDiv);
-
-    const secondPageDiv = cloneDeep(divExample);
-    const entityTypeDiv = cloneDeep(divExample);
-    const entityNameDiv = cloneDeep(divExample);
-    const entityType =
-      document.entityType === EOperationPlanEntityType.DEPARTMENT
-        ? 'Departmental Operational Plan'
-        : ' Divisional Operational Plan';
-    entityTypeDiv.children.push({
-      children: [
-        {
-          detail: 0,
-          format: 0,
-          mode: 'normal',
-          style: '',
-          text: entityType,
-          type: 'text',
-          version: 1,
-        },
-      ],
-      direction: 'ltr',
-      format: '',
-      indent: 0,
-      type: 'paragraph',
-      version: 1,
-      textFormat: 0,
-      textStyle: '',
-    });
-    secondPageDiv.children.push(entityTypeDiv);
-    entityNameDiv.children.push({
-      children: [
-        {
-          detail: 0,
-          format: 0,
-          mode: 'normal',
-          style: '',
-          text: `${data.entityFullName} ${document.entityType} (${data.entityShortName})`,
-          type: 'text',
-          version: 1,
-        },
-      ],
-      direction: 'ltr',
-      format: '',
-      indent: 0,
-      type: 'paragraph',
-      version: 1,
-      textFormat: 0,
-      textStyle: '',
-    });
-    secondPageDiv.children.push(entityNameDiv);
-    mainDiv.children.push(secondPageDiv);
-
-    const sectionsNames = Object.keys(document.sections);
-
-    sectionsNames.forEach((sectionName, sectionIndex) => {
-      const sectionDiv = cloneDeep(divExample);
-      const section = document.sections[sectionName];
-
-      if (section['title']) {
-        sectionDiv.children.push({
-          children: [
-            {
-              detail: 0,
-              format: 0,
-              mode: 'normal',
-              style: '',
-              text: `${sectionIndex + 1}. ${section['title']}`,
-              type: 'text',
-              version: 1,
-            },
-          ],
-          direction: 'ltr',
-          format: '',
-          indent: 0,
-          type: 'heading',
-          version: 1,
-          tag: 'h1',
-        });
-      }
-
-      if (section.content) {
-        let counter = 1;
-        const subSectionsNames = Object.keys(section.content);
-        subSectionsNames
-          .map((subSectionName) => {
-            if (Object.keys(section.content[subSectionName]).length === 0) {
-              return [
-                {
-                  children: [],
-                  direction: 'ltr',
-                  format: '',
-                  indent: 0,
-                  type: 'paragraph',
-                  version: 1,
-                  textFormat: 0,
-                  textStyle: '',
-                },
-              ];
-            }
-
-            if (section.content[subSectionName].type === 'subsection') {
-              const subSection =
-                typeof section.content[subSectionName].value === 'string'
-                  ? JSON.parse(section.content[subSectionName].value)
-                  : section.content[subSectionName].value;
-
-              if (!subSection.root.children[0].children.length) {
-                return subSection.root.children;
-              }
-
-              const subSectionTitle =
-                subSection.root.children[0].children[0].text;
-              subSection.root.children[0].children[0].text = `${sectionIndex + 1}.${counter}. ${subSectionTitle}`;
-
-              counter += 1;
-
-              return subSection.root.children;
-            }
-
-            if (typeof section.content[subSectionName].value === 'string') {
-              return JSON.parse(section.content[subSectionName].value).root
-                .children;
-            }
-
-            return section.content[subSectionName].value.root.children;
-          })
-          .flat()
-          .forEach((el) => sectionDiv.children.push(el));
-
-        counter = 1;
-      }
-
-      if (section.table) {
-        sectionDiv.children.push(this.parseTable(section.table));
-      }
-
-      sectionDiv.children.push({
-        children: [],
-        direction: 'ltr',
-        format: '',
-        indent: 0,
-        type: 'paragraph',
-        version: 1,
-        textFormat: 0,
-        textStyle: '',
-      });
-
-      mainDiv.children.push(sectionDiv);
-    });
-
-    lexicalDocument.editorState.root.children.push(mainDiv);
-
-    return JSON.stringify(lexicalDocument);
-  }
-
   async getOPTitlesArr(opIds: string[]) {
     const opPlans = await this.operationPlanRepository.getOPTitles(opIds);
     return opPlans.map((op) => op.title);
@@ -2632,5 +2231,10 @@ export class OperationPlanService {
     const years = opPlans.map((op) => op.year);
 
     return [...new Set(years)].sort();
+  }
+
+  async manpowerMigrate() {
+    await this.operationPlanRepository.migrateManpower();
+    return 'Success';
   }
 }

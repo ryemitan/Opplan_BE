@@ -52,9 +52,6 @@ export class OperationPlan extends Document {
   @Prop({ required: false })
   pdfFilename?: string;
 
-  @Prop({ required: false })
-  lexicalDocument?: string;
-
   createdAt?: Date;
   updatedAt?: Date;
 }

@@ -15,6 +15,10 @@ import {
   BudgetData,
   BudgetDataSchema,
 } from '@common/database/schemas/budget-data.schema';
+import {
+  Manpower,
+  ManpowerSchema,
+} from '@common/database/schemas/manpower.schema';
 
 @Schema({ _id: false })
 export class Section {
@@ -32,6 +36,12 @@ export class Section {
     required: false,
   })
   entities?: Types.Array<Unit | Activity | Programme | Initiative | Department>;
+
+  @Prop({
+    type: [ManpowerSchema],
+    required: false,
+  })
+  manpower?: Types.Array<Manpower>;
 
   @Prop({
     type: String,

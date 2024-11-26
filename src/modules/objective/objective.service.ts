@@ -245,22 +245,37 @@ export class ObjectiveService {
     if (isExecutiveOrPlatformAdmin) {
       return this.findAllWithoutRestrictions(entityFilter);
     }
+    let repositoryFilter: ObjectivesFilterDto;
+    const personalAssistant = await this.isJustPersonalAssistant(userRoles);
 
-    const [allowedDivisionIds, allowedDepartmentIds] = await Promise.all([
-      this.getAllowedDivisionIds(userRoles),
-      this.getAllowedDepartmentIds(userRoles),
-    ]);
+    if (personalAssistant.isPersonalAssistant) {
+      repositoryFilter = {
+        ...filter,
+        divisionIds: [...personalAssistant.divisionIds],
+        childDepartmentIds: [...personalAssistant.childDepartmentIds],
+        departmentIds: [...personalAssistant.departmentIds],
+        isPersonalAssistant: true,
+      };
+    } else {
+      const [allowedDivisionIds, allowedDepartmentIds] = await Promise.all([
+        this.getAllowedDivisionIds(userRoles),
+        this.getAllowedDepartmentIds(userRoles),
+      ]);
 
-    const repositoryFilter: ObjectivesFilterDto = {
-      ...filter,
-      divisionIds: [...allowedDivisionIds],
-      departmentIds: [...allowedDepartmentIds],
-    };
+      repositoryFilter = {
+        ...filter,
+        divisionIds: [...allowedDivisionIds],
+        departmentIds: [...allowedDepartmentIds],
+        isPersonalAssistant: false,
+      };
+    }
 
     if (filter.entityType) {
       switch (filter.entityType) {
         case EOperationPlanEntityType.DIVISION:
-          if (!Array.from(allowedDivisionIds).includes(filter.entityId)) {
+          if (
+            !Array.from(repositoryFilter.divisionIds).includes(filter.entityId)
+          ) {
             return {
               rows: [],
               count: 0,
@@ -269,7 +284,11 @@ export class ObjectiveService {
           repositoryFilter.divisionIds = [filter.entityId];
           break;
         case EOperationPlanEntityType.DEPARTMENT:
-          if (!Array.from(allowedDepartmentIds).includes(filter.entityId)) {
+          if (
+            !Array.from(repositoryFilter.departmentIds).includes(
+              filter.entityId,
+            )
+          ) {
             return {
               rows: [],
               count: 0,
@@ -513,7 +532,8 @@ export class ObjectiveService {
     for (const { role, roleAssignments } of userRoles) {
       if (
         role === ERole.MANAGING_DIRECTOR ||
-        role === ERole.DIVISION_ADMINISTRATOR
+        role === ERole.DIVISION_ADMINISTRATOR ||
+        role === ERole.PERSONAL_ASSISTANT
       ) {
         for (const roleAssignment of roleAssignments) {
           if (roleAssignment.entityType === EUserAssignment.DIVISION) {
@@ -526,6 +546,60 @@ export class ObjectiveService {
     return allowedDivisionIds;
   }
 
+  private async isJustPersonalAssistant(userRoles: UserRole[]) {
+    if (userRoles.length === 2) {
+      const personalAssistant = userRoles.find(
+        (userRole) => userRole.role === ERole.PERSONAL_ASSISTANT,
+      );
+      const standardUser = userRoles.find(
+        (userRoles) => userRoles.role === ERole.STANDARD_USER,
+      );
+
+      if (personalAssistant && standardUser) {
+        const divisionIds = personalAssistant.roleAssignments
+          .map((assignment) => {
+            if (assignment.entityType === EUserAssignment.DIVISION) {
+              return assignment.entityId;
+            }
+          })
+          .filter((item) => item);
+
+        const childDepartmentIds: number[] = [];
+
+        if (divisionIds.length) {
+          const childDivDepartmentIds =
+            await this.departmentService.getDepartmentIdsByDivisionIdsArr(
+              divisionIds,
+            );
+
+          if (childDivDepartmentIds.length) {
+            childDepartmentIds.push(...childDivDepartmentIds);
+          }
+        }
+
+        return {
+          isPersonalAssistant: true,
+          divisionIds,
+          childDepartmentIds,
+          departmentIds: personalAssistant.roleAssignments
+            .map((assignment) => {
+              if (assignment.entityType === EUserAssignment.DEPARTMENT) {
+                return assignment.entityId;
+              }
+            })
+            .filter((item) => item),
+        };
+      }
+    }
+
+    return {
+      isPersonalAssistant: false,
+      divisionIds: [],
+      departmentIds: [],
+      childDepartmentIds: [],
+    };
+  }
+
   private async getAllowedDepartmentIds(
     userRoles: UserRole[],
   ): Promise<Set<number>> {
@@ -536,6 +610,7 @@ export class ObjectiveService {
         [
           ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
           ERole.DEPARTMENT_ADMINISTRATOR,
+          ERole.PERSONAL_ASSISTANT,
         ].includes(role)
       ) {
         for (const { entityType, entityId } of roleAssignments) {
