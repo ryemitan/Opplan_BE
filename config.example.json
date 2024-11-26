@@ -55,5 +55,9 @@
     "provider": "provider",
     "id": "24cd2090-b1ed-4a3d-83f2-41319cd9728d",
     "type": "dashboard"
+  },
+  "redis": {
+    "host": "127.0.0.1",
+    "port": 6379
   }
 }

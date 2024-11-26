@@ -48,7 +48,6 @@ export class OperationalPlanVersionService {
       sections,
       changedByUser,
       createdByUser,
-      onEdit,
     } = document;
 
     await this.operationalPlanVersionRepository.create({
@@ -60,7 +59,6 @@ export class OperationalPlanVersionService {
       sections,
       changedByUser,
       createdByUser,
-      onEdit,
       version,
       documentId,
       versionCreatedBy: {

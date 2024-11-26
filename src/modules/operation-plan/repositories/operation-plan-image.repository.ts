@@ -22,4 +22,15 @@ export class OperationPlanImageRepository extends MongoAbstractRepository<Operat
       .lean()
       .exec();
   }
+
+  async removeOPImages(operationPlanIds: string[]) {
+    const filter = {
+      operationPlanId: { $in: operationPlanIds },
+    };
+
+    const imagesToDelete = await this.operationPlanImageModel.find(filter);
+    await this.operationPlanImageModel.deleteMany(filter);
+
+    return imagesToDelete;
+  }
 }

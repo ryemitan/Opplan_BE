@@ -3,11 +3,11 @@ import {
   Controller,
   Get,
   Param,
-  Patch,
   Post,
   Put,
   Query,
   Res,
+  Sse,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -19,13 +19,15 @@ import {
 } from '@common/response-samples/department.response';
 import { IdDtoMongo } from '@common/validation/common.dto';
 import {
+  cancelOpEditResponse,
   createOperationPlanResponse,
+  getDiffBetweenTwoOPVersions,
+  getEditingUsers,
   getOperationPlanResponse,
   getOpPlanListResponse,
   getOpPlanSettingResponse,
   getYearsFilterResponse,
   operationPLanNotFoundResponse,
-  updateOperationPlanOnEditFlagResponse,
   updateOperationPlanResponse,
 } from '@common/response-samples/operation-plan.response';
 import { GetUser } from '@common/decorators/get-user.decorator';
@@ -35,7 +37,6 @@ import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-opera
 import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
-import { UpdateOnEditOpFlagDto } from '@modules/operation-plan/dto/update-on-edit-op-flag.dto';
 import { GetOperationPlanPermissionsDto } from '@modules/operation-plan/dto/get-operation-plan-permissions.dto';
 import { GetObjectivesByOpDto } from '@modules/operation-plan/dto/get-objectives-by-op.dto';
 import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
@@ -55,12 +56,19 @@ import { Measure } from '@common/database/models/measure.model';
 import { GetAvailableMeasureDto } from '@modules/operation-plan/dto/get-available-measure.dto';
 import { OperationPlanPermissionEntity } from '@common/permissions/entities';
 import { Response } from 'express';
+import { TOperationPlanCopy } from '@common/types/operation-plan.types';
 import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
+import { DiffResult } from '@common/interfaces/operation-plan.interface';
+import { TUserBase } from '@common/types/user.types';
+import { OperationPlanEventService } from '@modules/operation-plan/operation-plan-event.service';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
 export class OperationPlanController {
-  constructor(protected readonly operationPlanService: OperationPlanService) {}
+  constructor(
+    protected readonly operationPlanService: OperationPlanService,
+    protected readonly operationPlanEventService: OperationPlanEventService,
+  ) {}
 
   @Post()
   @UseGuards(OktaAuthGuard)
@@ -131,15 +139,12 @@ export class OperationPlanController {
     @GetUser() user: User,
     @Param() idDto: IdDtoMongo,
     @Body() updateOperationPlanDto: any,
-    @Res() res: Response,
   ) {
-    const result = await this.operationPlanService.updateOpPlan(
+    await this.operationPlanService.updateOpPlan(
       idDto.id,
       updateOperationPlanDto,
       user,
     );
-    res.json(result);
-    await this.operationPlanService.saveOpPdf(idDto.id, user['token']);
   }
 
   @UseGuards(OktaAuthGuard)
@@ -155,24 +160,96 @@ export class OperationPlanController {
     );
   }
 
-  @Patch(':id')
+  @Post(':id/edit/start')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
     EPermissionAction.UPDATE_OP_PLAN,
     OperationPlanPermissionEntity,
   )
   @ApiBearerAuth()
-  @ApiResponse(updateOperationPlanOnEditFlagResponse)
-  async updateOnEditFlag(
+  @ApiResponse(createOperationPlanResponse)
+  async operationPlanEditStart(
     @GetUser() user: User,
     @Param() idDto: IdDtoMongo,
-    @Body() updateOnEditOpFlagDto: UpdateOnEditOpFlagDto,
+  ): Promise<TOperationPlanCopy> {
+    return this.operationPlanService.editStart(idDto.id, user);
+  }
+
+  @Post(':id/edit/cancel')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiResponse(cancelOpEditResponse)
+  async operationPlanEditCancel(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
   ): Promise<void> {
-    return this.operationPlanService.updateOnEditFlag(
+    return this.operationPlanService.editCancel(idDto.id, user);
+  }
+
+  @Post(':id/edit/publish')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  async operationPlanPublishEditResult(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
+    @Res() res: Response,
+  ): Promise<void> {
+    const result = await this.operationPlanService.publishEditResult(
       idDto.id,
-      updateOnEditOpFlagDto.onEdit,
-      user.id,
+      user,
     );
+
+    res.json(result);
+    await this.operationPlanService.saveOpPdf(result.id, user['token']);
+  }
+
+  @Get(':id/edit/get/changes')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiResponse(getDiffBetweenTwoOPVersions)
+  async getChangesFromMainFile(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
+  ): Promise<DiffResult[]> {
+    return this.operationPlanService.getChanges(idDto.id, user);
+  }
+
+  @Get(':id/edit/get/users')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiResponse(getEditingUsers)
+  async getEditingUsers(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
+  ): Promise<TUserBase[]> {
+    return this.operationPlanService.getEditingUsers(idDto.id, user.id);
+  }
+
+  @Get(':id/sse')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.CREATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @Sse()
+  async sse(@Param() { id }: IdDtoMongo) {
+    return this.operationPlanEventService.sendSSEEvents(id);
   }
 
   @Get('/available/objectives/:id')

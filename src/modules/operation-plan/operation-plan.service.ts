@@ -7,7 +7,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
-import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
 import { DepartmentService } from '@modules/department/department.service';
 import { DivisionService } from '@modules/division/division.service';
 import {
@@ -35,7 +34,10 @@ import {
   createIncludedChildrenStyles,
   createSubsectionObject,
 } from '@common/helpers/op.helper';
-import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
+import {
+  DiffResult,
+  IOPEntityIds,
+} from '@common/interfaces/operation-plan.interface';
 import { UserRole } from '@common/database/models/user-role.model';
 import { Cron } from '@nestjs/schedule';
 import { EDepartmentType } from '@common/enums/department';
@@ -73,6 +75,14 @@ import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
 import { ActivityStepRepository } from '@modules/activity/repositories/activity-step.repository';
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
 import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
+import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
+import { TOperationPlanCopy } from '@common/types/operation-plan.types';
+import { RedisService } from '@modules/redis/redis.service';
+import { OperationPlanEventService } from '@modules/operation-plan/operation-plan-event.service';
+import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
+import { compareObjects } from '@common/helpers/object.helper';
+import { TUserBase } from '@common/types/user.types';
+import { getOPOnEditEventKey } from '@modules/operation-plan/events/operation-plan.events';
 
 @Injectable()
 export class OperationPlanService {
@@ -81,6 +91,7 @@ export class OperationPlanService {
     private readonly operationPlanImageRepository: OperationPlanImageRepository,
     private readonly dashboardDataRepository: DashboardDataRepository,
     private readonly activityStepRepository: ActivityStepRepository,
+    private readonly operationPlanCopyRepository: OperationPlanCopyRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
     private readonly userService: UserService,
@@ -93,8 +104,24 @@ export class OperationPlanService {
     private readonly sequelize: Sequelize,
     private readonly operationPlanToMeasureService: OperationPlanToMeasureService,
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
+    private readonly redisService: RedisService,
+    private readonly operationPlanEventService: OperationPlanEventService,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
   ) {}
+
+  private findDifferencesBetweenTwoOPsWithDateCheck(
+    mainOperationPlan: OperationPlan,
+    operationPlanCopy: OperationPlanCopy,
+  ): DiffResult[] {
+    if (
+      new Date(mainOperationPlan.updatedAt) <=
+      new Date(operationPlanCopy.createdAt)
+    ) {
+      return [];
+    }
+
+    return compareObjects(mainOperationPlan, operationPlanCopy);
+  }
 
   async getOPByStatusAndEntityId(
     status: EOperationPlanStatus,
@@ -1412,8 +1439,11 @@ export class OperationPlanService {
     return op;
   }
 
-  async findOne(id: string, user: User) {
-    const operationPlan = await this.getOPById(id, true);
+  async findOne(id: string, user: User, copy = false) {
+    const operationPlan = copy
+      ? await this.getOpCopyById(id, user.id)
+      : await this.getOPById(id, true);
+
     const opPlanEntityIds = await this.getUserOPPermissions(
       user,
       EPermissionAction.VIEW_OP_PLAN,
@@ -1443,21 +1473,33 @@ export class OperationPlanService {
       operationPlan.createdByUser,
     );
 
-    const changedByUser = operationPlan.changedByUser
-      ? await this.userService.getUserNameById(operationPlan.changedByUser)
-      : null;
+    let changedByUser = null;
 
-    const [opWithVersion] =
-      await this.operationalPlanVersionService.addPreviousVersionsToOpPlans([
-        operationPlan,
-      ]);
+    if (!copy) {
+      changedByUser = await this.userService.getUserNameById(
+        (operationPlan as OperationPlan).changedByUser,
+      );
+
+      const [opWithVersion] =
+        await this.operationalPlanVersionService.addPreviousVersionsToOpPlans([
+          operationPlan as OperationPlan,
+        ]);
+
+      return {
+        id: operationPlan._id,
+        ...operationPlan,
+        changedByUser,
+        createdByUser,
+        previousVersions: opWithVersion.previousVersions,
+        [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
+      };
+    }
 
     return {
       id: operationPlan._id,
       ...operationPlan,
       changedByUser,
       createdByUser,
-      previousVersions: opWithVersion.previousVersions,
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
     };
   }
@@ -1799,7 +1841,7 @@ export class OperationPlanService {
   }
 
   findEntityIds(
-    data: ManipulateOperationPlanDto,
+    data: OperationPlan | OperationPlanCopy,
     entityType: EOperationPlanSubsectionEntityType,
   ): number[] {
     const activityIds = [];
@@ -1822,7 +1864,7 @@ export class OperationPlanService {
     return activityIds;
   }
 
-  getObjectiveItemsId(data: ManipulateOperationPlanDto) {
+  getObjectiveItemsId(data: OperationPlan | OperationPlanCopy) {
     const ids: number[] = [];
 
     function recurse(obj) {
@@ -1883,32 +1925,35 @@ export class OperationPlanService {
 
   async updateOpAndRelatedEntity(
     id: string,
-    updatedOpPlan: Partial<OperationPlan> | OperationPlan,
+    updatedOpPlan: Partial<OperationPlanCopy> | Partial<OperationPlan>,
     changedByUser: number,
+    isCopy = false,
   ): Promise<OperationPlan> {
     const operationPlanFields = {
       ...updatedOpPlan,
       changedByUser,
     } as unknown as OperationPlan;
 
-    const result = await this.operationPlanRepository.update(
-      id,
-      operationPlanFields,
-    );
-    const updatedSections = await this.createAndAddStepsToOp(result);
+    const result = isCopy
+      ? await this.operationPlanCopyRepository.update(
+          id,
+          operationPlanFields as unknown as OperationPlanCopy,
+        )
+      : await this.operationPlanRepository.update(id, operationPlanFields);
 
+    const updatedSections = await this.createAndAddStepsToOp(result);
     await this.operationPlanRepository.update(id, {
       sections: updatedSections,
     } as unknown as OperationPlan);
 
-    return this.operationPlanRepository.findOne(id);
+    return (await this.operationPlanRepository.findOne(id)) as OperationPlan;
   }
 
-  async updateOpPlan(id: string, data: ManipulateOperationPlanDto, user: User) {
+  async updateOpPlan(id: string, data: OperationPlan, user: User) {
     const transaction = await this.sequelize.transaction();
     try {
       const { entityType, entityId } = data;
-      await this.findOne(id, user);
+      await this.findOne(id, user, true);
 
       await this.checkOPermissions(
         user,
@@ -1918,9 +1963,7 @@ export class OperationPlanService {
       );
 
       const { updatedOpPlan, newImageUrls } =
-        await this.fileService.processObjectAndUploadImages(
-          data as unknown as Partial<OperationPlan>,
-        );
+        await this.fileService.processObjectAndUploadImages(data);
 
       await this.removeUnusedOpPlanImages(newImageUrls, id);
       await this.operationPlanImageRepository.insertMany(
@@ -1932,61 +1975,7 @@ export class OperationPlanService {
         }),
       );
 
-      const updatedOP = await this.updateOpAndRelatedEntity(
-        id,
-        updatedOpPlan,
-        user.id,
-      );
-
-      await this.activityService.unAssignActivitiesFromOP(
-        id,
-        null,
-        transaction,
-      );
-
-      const usedActivities = this.findEntityIds(
-        data,
-        EOperationPlanSubsectionEntityType.ACTIVITY,
-      );
-
-      if (usedActivities.length) {
-        await this.activityService.assignActivityToOP(
-          usedActivities,
-          updatedOP._id.toString(),
-          transaction,
-        );
-      }
-
-      await this.objectiveService.unAssignObjectiveFromOP(
-        id,
-        null,
-        transaction,
-      );
-
-      const usedObjectives = this.getObjectiveItemsId(data);
-
-      if (usedObjectives.length) {
-        await this.objectiveService.assignObjectiveToOP(
-          usedObjectives,
-          updatedOP._id.toString(),
-          transaction,
-        );
-      }
-
-      await this.operationPlanToMeasureService.unassignMeasureFromOP(
-        id,
-        null,
-        transaction,
-      );
-      const usedMeasures = this.collectMeasureIds(data);
-
-      if (usedMeasures.length) {
-        await this.operationPlanToMeasureService.assignMeasureToOP(
-          usedMeasures,
-          updatedOP._id.toString(),
-          transaction,
-        );
-      }
+      await this.updateOpAndRelatedEntity(id, updatedOpPlan, user.id, true);
 
       await this.operationPlanRepository.update(id, {
         pdfFilename: 'generating',
@@ -1994,8 +1983,9 @@ export class OperationPlanService {
 
       await this.updateDashBoardData();
       await transaction.commit();
+
       return {
-        id: updatedOP._id,
+        id,
         ...updatedOpPlan,
       };
     } catch (error) {
@@ -2017,7 +2007,7 @@ export class OperationPlanService {
   }
 
   async createAndAddStepsToOp(
-    operationPlan: OperationPlan,
+    operationPlan: OperationPlan | OperationPlanCopy,
     transaction?: Transaction,
   ) {
     const existedStepsIds = (
@@ -2048,16 +2038,18 @@ export class OperationPlanService {
     }
 
     const modifiedEntities = [];
-    for (const entity of operationPlan.sections.get('section4').entities) {
-      const modifiedEntity = await this.mapActivities(
-        entity,
-        operationPlan._id.toString(),
-        transaction,
-      );
-      modifiedEntities.push(modifiedEntity);
+    if (operationPlan.sections.get('section4')?.entities) {
+      for (const entity of operationPlan.sections.get('section4').entities) {
+        const modifiedEntity = await this.mapActivities(
+          entity,
+          operationPlan._id.toString(),
+          transaction,
+        );
+        modifiedEntities.push(modifiedEntity);
+      }
+      operationPlan.sections.get('section4').entities =
+        modifiedEntities as unknown as any;
     }
-    operationPlan.sections.get('section4').entities =
-      modifiedEntities as unknown as any;
 
     return operationPlan.sections;
   }
@@ -2198,21 +2190,230 @@ export class OperationPlanService {
     return opPlanPermissions;
   }
 
-  async updateOnEditFlag(
-    id: string,
-    onEdit: boolean,
-    userId: number,
-  ): Promise<void> {
-    await this.operationPlanRepository.updateOnEditFlag(id, onEdit, userId);
+  async getOPCopyByOPIdForEdit(mainOperationPlanId: string, userId: number) {
+    const existsCopy =
+      await this.operationPlanCopyRepository.getOPCopyByMainOpIdAndUserId(
+        mainOperationPlanId,
+        userId,
+      );
+
+    if (existsCopy) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.COPY_ALREADY_CREATED,
+      );
+    }
+
+    return existsCopy;
   }
 
-  // Temporary logic, will be removed after the implementation of multi-collaboration mode
-  @Cron('*/10 * * * *')
-  async handleNotActiveEditCron() {
-    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
-    await this.operationPlanRepository.updateOnEditFlagWhereEditNotActive(
-      tenMinutesAgo,
+  async getOpCopyById(
+    operationPlanId: string,
+    userId: number,
+    throwError = true,
+  ) {
+    const existsCopy =
+      await this.operationPlanCopyRepository.getOPCopyByIdAndUserId(
+        operationPlanId,
+        userId,
+      );
+
+    if (!existsCopy && throwError) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+      );
+    }
+
+    return existsCopy;
+  }
+
+  async editStart(id: string, user: User): Promise<TOperationPlanCopy> {
+    await this.getOPCopyByOPIdForEdit(id, user.id);
+
+    const operationPlan = await this.getOPById(id, true);
+    const { entityType, entityId, year, title, status, sections, _id } =
+      operationPlan;
+
+    const opCopy = await this.operationPlanCopyRepository.create({
+      entityType,
+      entityId,
+      year,
+      title,
+      status,
+      sections,
+      createdByUser: user.id,
+      mainOpPlanId: _id,
+    });
+
+    await this.operationPlanEventService.addUserToEditList(
+      _id.toString(),
+      user.id,
     );
+
+    return {
+      id: opCopy._id,
+      ...opCopy,
+    };
+  }
+
+  async getChanges(
+    operationPlanCopyId: string,
+    user: User,
+  ): Promise<DiffResult[]> {
+    const opCopy = await this.getOpCopyById(operationPlanCopyId, user.id);
+    const mainOperationPlan = await this.getOPById(
+      opCopy.mainOpPlanId.toString(),
+      true,
+    );
+
+    return this.findDifferencesBetweenTwoOPsWithDateCheck(
+      mainOperationPlan,
+      opCopy,
+    );
+  }
+
+  async editCancel(id: string, user: User): Promise<void> {
+    const existsCopy = await this.getOpCopyById(id, user.id, true);
+    await this.operationPlanCopyRepository.getOPCopyByMainOpIdAndUserId(
+      id,
+      user.id,
+    );
+
+    await this.operationPlanEventService.removeUserFromEditList(
+      existsCopy.mainOpPlanId.toString(),
+      user.id,
+    );
+
+    await this.operationPlanCopyRepository.delete(id);
+  }
+
+  async publishEditResult(id: string, user: User): Promise<OperationPlan> {
+    const transaction = await this.sequelize.transaction();
+    try {
+      const copy = await this.getOpCopyById(id, user.id, true);
+      if (copy.createdByUser !== user.id) {
+        throw new NotFoundException(
+          OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+        );
+      }
+
+      const { entityType, entityId } = copy;
+      const mainOperationPlanId = copy.mainOpPlanId.toString();
+
+      await this.checkOPermissions(
+        user,
+        entityId,
+        entityType,
+        EPermissionAction.UPDATE_OP_PLAN,
+      );
+
+      const mainOp = await this.getOPById(mainOperationPlanId, true);
+      const diffBetweenTwoVersions =
+        this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
+
+      if (diffBetweenTwoVersions.length) {
+        throw new BadRequestException(
+          OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
+        );
+      }
+
+      const { updatedOpPlan, newImageUrls } =
+        await this.fileService.processObjectAndUploadImages(copy);
+
+      await this.removeUnusedOpPlanImages(
+        newImageUrls,
+        copy.mainOpPlanId.toString(),
+      );
+
+      await this.operationPlanImageRepository.insertMany(
+        newImageUrls.map((url) => {
+          return {
+            url,
+            operationPlanId: mainOperationPlanId,
+          } as OperationPlanImage;
+        }),
+      );
+
+      delete updatedOpPlan?._id;
+      await this.updateOpAndRelatedEntity(
+        mainOperationPlanId,
+        updatedOpPlan,
+        user.id,
+      );
+
+      await this.activityService.unAssignActivitiesFromOP(
+        mainOperationPlanId,
+        null,
+        transaction,
+      );
+
+      const usedActivities = this.findEntityIds(
+        copy,
+        EOperationPlanSubsectionEntityType.ACTIVITY,
+      );
+
+      if (usedActivities.length) {
+        await this.activityService.assignActivityToOP(
+          usedActivities,
+          mainOperationPlanId,
+          transaction,
+        );
+      }
+
+      await this.objectiveService.unAssignObjectiveFromOP(
+        mainOperationPlanId,
+        null,
+        transaction,
+      );
+
+      const usedObjectives = this.getObjectiveItemsId(copy);
+
+      if (usedObjectives.length) {
+        await this.objectiveService.assignObjectiveToOP(
+          usedObjectives,
+          mainOperationPlanId,
+          transaction,
+        );
+      }
+
+      await this.operationPlanToMeasureService.unassignMeasureFromOP(
+        mainOperationPlanId,
+        null,
+        transaction,
+      );
+      const usedMeasures = this.collectMeasureIds(copy);
+
+      if (usedMeasures.length) {
+        await this.operationPlanToMeasureService.assignMeasureToOP(
+          usedMeasures,
+          mainOperationPlanId,
+          transaction,
+        );
+      }
+
+      await this.operationPlanRepository.update(mainOperationPlanId, {
+        pdfFilename: 'generating',
+      } as unknown as OperationPlan);
+
+      await this.updateDashBoardData();
+      await transaction.commit();
+
+      await this.operationPlanEventService.removeUserFromEditList(
+        mainOperationPlanId,
+        user.id,
+      );
+      this.operationPlanEventService.emitDocumentUpdate(
+        getOPOnEditEventKey(mainOperationPlanId),
+        mainOperationPlanId,
+      );
+
+      return {
+        id: mainOperationPlanId,
+        ...updatedOpPlan,
+      } as OperationPlan;
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(error?.response, error?.status || 500);
+    }
   }
 
   async getOPTitlesArr(opIds: string[]) {
@@ -2231,6 +2432,43 @@ export class OperationPlanService {
     const years = opPlans.map((op) => op.year);
 
     return [...new Set(years)].sort();
+  }
+
+  async getEditingUsers(
+    operationPlanId: string,
+    excludeUserId: number,
+  ): Promise<TUserBase[]> {
+    const userIds = (await this.redisService.getEditingUsers(operationPlanId))
+      .map((id: string) => Number(id))
+      .filter((id) => id !== excludeUserId);
+
+    if (userIds.length) {
+      return this.userService.getBaseDataByIds(userIds);
+    }
+
+    return [];
+  }
+
+  @Cron('0 */6 * * *')
+  async handleNotActiveEditCron() {
+    const threeDaysAgo = new Date();
+    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+
+    const removedCopyIds =
+      await this.operationPlanCopyRepository.removeOPCopies(threeDaysAgo);
+
+    if (removedCopyIds.length) {
+      const images =
+        await this.operationPlanImageRepository.removeOPImages(removedCopyIds);
+      if (images.length) {
+        for (const image of images) {
+          await Promise.all([
+            this.operationPlanImageRepository.delete(String(image._id)),
+            this.fileService.deleteImageFromS3(image.url),
+          ]);
+        }
+      }
+    }
   }
 
   async manpowerMigrate() {

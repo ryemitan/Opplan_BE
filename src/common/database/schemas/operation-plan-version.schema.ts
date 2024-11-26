@@ -47,9 +47,6 @@ export class OperationalPlanVersion extends Document {
   @Prop({ required: true })
   createdByUser: number;
 
-  @Prop({ required: true, default: false })
-  onEdit: boolean;
-
   @Prop({ required: true })
   documentId: string;
 

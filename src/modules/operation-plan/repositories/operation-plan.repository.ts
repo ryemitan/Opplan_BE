@@ -189,26 +189,6 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec()) as unknown as { _id: string; status: EOperationPlanStatus };
   }
 
-  async updateOnEditFlag(
-    id: string,
-    onEdit: boolean,
-    changedByUser: number,
-  ): Promise<void> {
-    await this.operationPlanModel
-      .findByIdAndUpdate(id, {
-        onEdit,
-        changedByUser,
-      })
-      .exec();
-  }
-
-  async updateOnEditFlagWhereEditNotActive(activityRestrictionDate: Date) {
-    await this.operationPlanModel.updateMany(
-      { onEdit: true, updatedAt: { $lt: activityRestrictionDate } },
-      { $set: { onEdit: false } },
-    );
-  }
-
   async collectDashboardData() {
     const layer1 = await this.operationPlanModel.aggregate([
       {

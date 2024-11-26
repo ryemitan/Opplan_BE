@@ -28,7 +28,6 @@ export const operationPlanBase: IOperationPlanBaseResponse = {
   division: divisionWithoutJoins,
   createdAt: new Date(),
   updatedAt: new Date(),
-  onEdit: true,
 };
 
 export const createOperationPlanResponse: IBaseResponseSample = {
@@ -47,6 +46,35 @@ export const createOperationPlanResponse: IBaseResponseSample = {
       createdAt: new Date(),
       updatedAt: new Date(),
     },
+  },
+};
+
+export const getDiffBetweenTwoOPVersions = {
+  status: 200,
+  description: 'Get diff between two operation plan versions',
+  schema: {
+    example: [
+      {
+        path: 'sections.section1.title',
+        valueInMain: 'test 1',
+        valueInCopy: 'test 2',
+      },
+    ],
+  },
+};
+
+export const getEditingUsers = {
+  status: 200,
+  description: 'Get operation plan editing users',
+  schema: {
+    example: [
+      {
+        id: 1,
+        email: 'test@gmail.com',
+        firstName: 'test',
+        lastName: 'test',
+      },
+    ],
   },
 };
 
@@ -82,9 +110,9 @@ export const updateOperationPlanResponse: IBaseResponseSample = {
   },
 };
 
-export const updateOperationPlanOnEditFlagResponse: IBaseResponseSample = {
+export const cancelOpEditResponse: IBaseResponseSample = {
   status: 200,
-  description: 'Update operation plan onEdit flag',
+  description: 'Cancel operation plan edit',
 };
 
 export const getOpPlanListResponse: IBaseResponseSample & {
