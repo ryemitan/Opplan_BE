@@ -41,21 +41,24 @@ export class ProgressReportingService {
     const permissions = await this.getPermissionList(user);
     const allOPs = await this.operationPlanRepository.findAll();
 
-    const divisionsOps = allOPs.filter(
+    let OPs = allOPs.filter(
       (OP) =>
-        OP.entityType === EOperationPlanEntityType.DIVISION &&
-        permissions.divisionsIds.includes(OP.entityId),
+        (OP.entityType === EOperationPlanEntityType.DIVISION &&
+          permissions.divisionsIds.includes(OP.entityId)) ||
+        (OP.entityType === EOperationPlanEntityType.DEPARTMENT &&
+          permissions.departmentsIds.includes(OP.entityId)),
     );
-    const departmentsOps = allOPs.filter(
+    let externalOPs = allOPs.filter(
       (OP) =>
-        OP.entityType === EOperationPlanEntityType.DEPARTMENT &&
-        permissions.departmentsIds.includes(OP.entityId),
+        (OP.entityType === EOperationPlanEntityType.DIVISION &&
+          permissions.externalDivisionsIds.includes(OP.entityId)) ||
+        (OP.entityType === EOperationPlanEntityType.DEPARTMENT &&
+          permissions.externalDepartmentsIds.includes(OP.entityId)),
     );
-
-    let OPs = [...divisionsOps, ...departmentsOps];
 
     if (data.year) {
       OPs = OPs.filter((OP) => OP.year === data.year);
+      externalOPs = externalOPs.filter((OP) => OP.year === data.year);
     }
 
     if (
@@ -73,6 +76,7 @@ export class ProgressReportingService {
             OP.entityType === assignmentType &&
             OP.entityId === permissions.mainAssignmentId,
         );
+        externalOPs = [];
       }
 
       if (data.type === EProgressReportingType.EXTERNAL) {
@@ -87,9 +91,10 @@ export class ProgressReportingService {
     const sections = OPs.map((op) => op.sections['section4']);
     const sectionEntities = sections.map((section) => section.entities);
 
-    let activities = sectionEntities
-      .filter((entities) => entities.length)
-      .flat();
+    let activities = [
+      ...sectionEntities.filter((entities) => entities.length).flat(),
+      ...this.filterActivitiesByUserId(externalOPs, user.id),
+    ];
 
     if (data.status) {
       if (data.status === EStepStatus.COMPLETE) {
@@ -206,11 +211,25 @@ export class ProgressReportingService {
       }
     }
 
+    const { externalDivisionIds, externalDepartmentIds } =
+      await this.operationPlanRepository.findAllDivisionsAndDepartmentsWithUsersActivities(
+        user.id,
+      );
+
+    const finalExternalDivisions = externalDivisionIds.filter(
+      (id) => !divisionsIds.includes(id),
+    );
+    const finalExternalDepartments = externalDepartmentIds.filter(
+      (id) => !divisionsIds.includes(id),
+    );
+
     return {
       mainAssignmentId,
       mainAssignmentType,
       divisionsIds: [...new Set(divisionsIds)],
       departmentsIds: [...new Set(departmentsIds)],
+      externalDivisionsIds: [...new Set(finalExternalDivisions)],
+      externalDepartmentsIds: [...new Set(finalExternalDepartments)],
     };
   }
 
@@ -292,13 +311,13 @@ export class ProgressReportingService {
 
         if (hasAnOpPlan) {
           departmentIds.push(assignment.entityId);
-        }
+        } else {
+          const { hasAnOpPlan: divisionHasOP } =
+            await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
 
-        const { hasAnOpPlan: divisionHasOP } =
-          await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
-
-        if (divisionHasOP) {
-          divisionIds.push(divisionId);
+          if (divisionHasOP) {
+            divisionIds.push(divisionId);
+          }
         }
       }
     }
@@ -518,5 +537,37 @@ export class ProgressReportingService {
           activity.info && activity.info.status === EStepStatus.INCOMPLETE,
       )
       .flat();
+  }
+
+  private filterActivitiesByUserId(OPs: OperationPlan[], userId: number) {
+    const sections = OPs.map((op) => op.sections['section4']);
+    const sectionEntities = sections.map((section) => section.entities);
+
+    const activities = sectionEntities
+      .filter((entities) => entities.length)
+      .flat();
+    function filter(activity: IActivityEntity) {
+      let result = false;
+      if (activity.children.length) {
+        const containUser = activity.children.some(
+          (child) =>
+            child.manpower && child.manpower.some((el) => el.id === userId),
+        );
+        if (containUser) {
+          result = true;
+        }
+
+        for (const child of activity.children) {
+          const childResult = filter(child);
+          if (childResult) {
+            result = true;
+          }
+        }
+      }
+
+      return result;
+    }
+
+    return activities.filter(filter).flat();
   }
 }

@@ -602,6 +602,41 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .map((elem) => elem.step.item.id);
   }
 
+  async findAllDivisionsAndDepartmentsWithUsersActivities(userId: number) {
+    const ops = await this.operationPlanModel.aggregate([
+      {
+        $unwind: {
+          path: '$sections.section4.entities',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.entities.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $match: {
+          'sections.section4.entities.children.manpower.id': userId,
+        },
+      },
+    ]);
+
+    const externalDivisionIds: number[] = [];
+    const externalDepartmentIds: number[] = [];
+
+    ops.forEach((op) => {
+      if (op.entityType === EOperationPlanEntityType.DIVISION) {
+        externalDivisionIds.push(op.entityId);
+      } else {
+        externalDepartmentIds.push(op.entityId);
+      }
+    });
+
+    return { externalDivisionIds, externalDepartmentIds };
+  }
+
   async migrateManpower() {
     await this.operationPlanModel.updateMany(
       {
