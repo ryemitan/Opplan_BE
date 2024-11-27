@@ -74,6 +74,7 @@ import { ActivityStepRepository } from '@modules/activity/repositories/activity-
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
 import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 import { ProgressReportingService } from '@modules/progress-reporting/progress-reporting.service';
+import { CreatedByUser } from '@common/database/schemas/created-by-user.schema';
 
 @Injectable()
 export class OperationPlanService {
@@ -1886,7 +1887,7 @@ export class OperationPlanService {
   async updateOpAndRelatedEntity(
     id: string,
     updatedOpPlan: Partial<OperationPlan> | OperationPlan,
-    changedByUser: number,
+    changedByUser: number | CreatedByUser,
   ): Promise<OperationPlan> {
     const operationPlanFields = {
       ...updatedOpPlan,
@@ -1898,11 +1899,6 @@ export class OperationPlanService {
       operationPlanFields,
     );
     const updatedSections = await this.createAndAddStepsToOp(result);
-    updatedSections['section4'].entities =
-      this.progressReportingService.updateActivitiesStatuses(
-        updatedSections['section4'].entities,
-      );
-
     await this.operationPlanRepository.update(id, {
       sections: updatedSections,
     } as unknown as OperationPlan);
@@ -2062,8 +2058,9 @@ export class OperationPlanService {
       );
       modifiedEntities.push(modifiedEntity);
     }
-    operationPlan.sections.get('section4').entities =
-      modifiedEntities as unknown as any;
+    const result =
+      this.progressReportingService.updateActivitiesStatuses(modifiedEntities);
+    operationPlan.sections.get('section4').entities = result as any;
 
     return operationPlan.sections;
   }

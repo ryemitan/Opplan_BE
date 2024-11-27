@@ -58,9 +58,10 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     });
   }
 
-  async getUserWithAssignedRoles(id: number) {
+  async getUserWithAssignedRoles(id: number | { id: number }) {
+    const userId = typeof id === 'number' ? id : id.id;
     return this.userModel.findAll({
-      where: { id },
+      where: { id: userId },
       include: [
         {
           model: UserRole,
