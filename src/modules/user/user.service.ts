@@ -724,11 +724,12 @@ export class UserService {
   }
 
   async getUserNameById(
-    id: number,
+    id: number | { id: number },
     throwError = false,
     transaction?: Transaction,
   ): Promise<User> {
-    const user = await this.userRepository.getUserNameById(id, transaction);
+    const userId = typeof id === 'number' ? id : id.id;
+    const user = await this.userRepository.getUserNameById(userId, transaction);
 
     if (!user && throwError) {
       throw new NotFoundException(USER_ERROR_VOCABULARY.USER_NOT_FOUND);
