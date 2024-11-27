@@ -5,6 +5,7 @@ export interface IActivityEntity {
   type: EActivityType | 'STEP';
   item: { id: number };
   children: IActivityEntity[];
+  manpower?: { id: number }[];
   info?: {
     status: EStepStatus;
     timeSpent?: number;
