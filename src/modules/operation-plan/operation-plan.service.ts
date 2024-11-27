@@ -84,6 +84,7 @@ import { compareObjects } from '@common/helpers/object.helper';
 import { TUserBase } from '@common/types/user.types';
 import { getOPOnEditEventKey } from '@modules/operation-plan/events/operation-plan.events';
 import { ProgressReportingService } from '@modules/progress-reporting/progress-reporting.service';
+import { CreatedByUser } from '@common/database/schemas/created-by-user.schema';
 
 @Injectable()
 export class OperationPlanService {
@@ -1928,7 +1929,7 @@ export class OperationPlanService {
   async updateOpAndRelatedEntity(
     id: string,
     updatedOpPlan: Partial<OperationPlanCopy> | Partial<OperationPlan>,
-    changedByUser: number,
+    changedByUser: number | CreatedByUser,
     isCopy = false,
   ): Promise<OperationPlan> {
     const operationPlanFields = {
@@ -1944,10 +1945,6 @@ export class OperationPlanService {
       : await this.operationPlanRepository.update(id, operationPlanFields);
 
     const updatedSections = await this.createAndAddStepsToOp(result);
-    updatedSections['section4'].entities =
-      this.progressReportingService.updateActivitiesStatuses(
-        updatedSections['section4'].entities,
-      );
     await this.operationPlanRepository.update(id, {
       sections: updatedSections,
     } as unknown as OperationPlan);
@@ -2053,8 +2050,11 @@ export class OperationPlanService {
         );
         modifiedEntities.push(modifiedEntity);
       }
-      operationPlan.sections.get('section4').entities =
-        modifiedEntities as unknown as any;
+      const result =
+        this.progressReportingService.updateActivitiesStatuses(
+          modifiedEntities,
+        );
+      operationPlan.sections.get('section4').entities = result as any;
     }
 
     return operationPlan.sections;

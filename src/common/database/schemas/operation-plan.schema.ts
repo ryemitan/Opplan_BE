@@ -1,5 +1,5 @@
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
-import { Document } from 'mongoose';
+import { Document, Schema as TypesSchemas } from 'mongoose';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import {
@@ -10,6 +10,7 @@ import {
   ApprovedByUser,
   ApprovedByUserSchema,
 } from '@common/database/schemas/approved-by-user.schema';
+import { CreatedByUser } from '@common/database/schemas/created-by-user.schema';
 
 @Schema({ collection: 'operationplan', timestamps: true })
 export class OperationPlan extends Document {
@@ -40,11 +41,11 @@ export class OperationPlan extends Document {
   @Prop({ type: Map, of: SectionSchema, required: true })
   sections: Map<string, Section>;
 
-  @Prop({ required: false })
-  changedByUser?: number;
+  @Prop({ required: false, type: TypesSchemas.Types.Mixed })
+  changedByUser?: number | CreatedByUser;
 
-  @Prop({ required: true })
-  createdByUser: number;
+  @Prop({ required: true, type: TypesSchemas.Types.Mixed })
+  createdByUser: number | CreatedByUser;
 
   @Prop({ required: false })
   pdfFilename?: string;
