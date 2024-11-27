@@ -73,6 +73,7 @@ import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
 import { ActivityStepRepository } from '@modules/activity/repositories/activity-step.repository';
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
 import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
+import { ProgressReportingService } from '@modules/progress-reporting/progress-reporting.service';
 
 @Injectable()
 export class OperationPlanService {
@@ -94,6 +95,7 @@ export class OperationPlanService {
     private readonly operationPlanToMeasureService: OperationPlanToMeasureService,
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
+    private readonly progressReportingService: ProgressReportingService,
   ) {}
 
   async getOPByStatusAndEntityId(
@@ -1896,6 +1898,10 @@ export class OperationPlanService {
       operationPlanFields,
     );
     const updatedSections = await this.createAndAddStepsToOp(result);
+    updatedSections['section4'].entities =
+      this.progressReportingService.updateActivitiesStatuses(
+        updatedSections['section4'].entities,
+      );
 
     await this.operationPlanRepository.update(id, {
       sections: updatedSections,
