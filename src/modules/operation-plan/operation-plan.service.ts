@@ -83,6 +83,7 @@ import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.
 import { compareObjects } from '@common/helpers/object.helper';
 import { TUserBase } from '@common/types/user.types';
 import { getOPOnEditEventKey } from '@modules/operation-plan/events/operation-plan.events';
+import { ProgressReportingService } from '@modules/progress-reporting/progress-reporting.service';
 
 @Injectable()
 export class OperationPlanService {
@@ -106,6 +107,7 @@ export class OperationPlanService {
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
     private readonly redisService: RedisService,
     private readonly operationPlanEventService: OperationPlanEventService,
+    private readonly progressReportingService: ProgressReportingService,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
   ) {}
 
@@ -1942,6 +1944,10 @@ export class OperationPlanService {
       : await this.operationPlanRepository.update(id, operationPlanFields);
 
     const updatedSections = await this.createAndAddStepsToOp(result);
+    updatedSections['section4'].entities =
+      this.progressReportingService.updateActivitiesStatuses(
+        updatedSections['section4'].entities,
+      );
     await this.operationPlanRepository.update(id, {
       sections: updatedSections,
     } as unknown as OperationPlan);
