@@ -30,6 +30,7 @@ import {
 import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
 import { OperationalPlanVersionModule } from '@modules/operational-plan-version/operational-plan-version.module';
 import { PdfModule } from '@modules/pdf/pdf.module';
+import { ProgressReportingModule } from '@modules/progress-reporting/progress-reporting.module';
 
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { PdfModule } from '@modules/pdf/pdf.module';
     OperationPlanToMeasureModule,
     OperationalPlanVersionModule,
     PdfModule,
+    ProgressReportingModule,
   ],
   providers: [
     OperationPlanRepository,

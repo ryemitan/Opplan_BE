@@ -484,7 +484,7 @@ export class ProgressReportingService {
     return entities.map((entity) => findStepAndAdd(entity)).flat();
   }
 
-  private updateActivitiesStatuses(entities: IActivityEntity[]) {
+  updateActivitiesStatuses(entities: IActivityEntity[]) {
     function updateStatus(entity: IActivityEntity) {
       if (entity.type !== 'STEP' && entity.children.length) {
         const completedAll = entity.children.every(
