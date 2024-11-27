@@ -2050,17 +2050,21 @@ export class OperationPlanService {
     }
 
     const modifiedEntities = [];
-    for (const entity of operationPlan.sections.get('section4').entities) {
-      const modifiedEntity = await this.mapActivities(
-        entity,
-        operationPlan._id.toString(),
-        transaction,
-      );
-      modifiedEntities.push(modifiedEntity);
+    if (operationPlan.sections.get('section4')?.entities) {
+      for (const entity of operationPlan.sections.get('section4').entities) {
+        const modifiedEntity = await this.mapActivities(
+          entity,
+          operationPlan._id.toString(),
+          transaction,
+        );
+        modifiedEntities.push(modifiedEntity);
+      }
+      const result =
+        this.progressReportingService.updateActivitiesStatuses(
+          modifiedEntities,
+        );
+      operationPlan.sections.get('section4').entities = result as any;
     }
-    const result =
-      this.progressReportingService.updateActivitiesStatuses(modifiedEntities);
-    operationPlan.sections.get('section4').entities = result as any;
 
     return operationPlan.sections;
   }
