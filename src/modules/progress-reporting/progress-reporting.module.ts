@@ -32,5 +32,6 @@ import { StepInfo } from '@common/database/models/step-info.model';
     StepInfoRepository,
   ],
   controllers: [ProgressReportingController],
+  exports: [ProgressReportingService],
 })
 export class ProgressReportingModule {}
