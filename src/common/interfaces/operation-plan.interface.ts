@@ -24,6 +24,9 @@ export interface IOperationPlanBaseResponse {
   changedByUser: IOPPlanUser;
   createdByUser: IOPPlanUser;
   approvedByUser: IOPPlanUser;
+  copies?: {
+    _id: string;
+  }[];
 }
 
 export interface ISubsectionIncludedStyles {

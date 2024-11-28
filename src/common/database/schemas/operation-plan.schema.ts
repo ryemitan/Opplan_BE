@@ -1,5 +1,5 @@
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
-import { Document, Schema as TypesSchemas } from 'mongoose';
+import { Document, Schema as TypesSchemas, Types } from 'mongoose';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import {
@@ -11,6 +11,7 @@ import {
   ApprovedByUserSchema,
 } from '@common/database/schemas/approved-by-user.schema';
 import { CreatedByUser } from '@common/database/schemas/created-by-user.schema';
+import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 
 @Schema({ collection: 'operationplan', timestamps: true })
 export class OperationPlan extends Document {
@@ -49,6 +50,12 @@ export class OperationPlan extends Document {
 
   @Prop({ required: false })
   pdfFilename?: string;
+
+  @Prop({
+    type: [{ type: Types.ObjectId, ref: OperationPlanCopy.name }],
+    default: [],
+  })
+  copies: OperationPlanCopy[];
 
   createdAt?: Date;
   updatedAt?: Date;
