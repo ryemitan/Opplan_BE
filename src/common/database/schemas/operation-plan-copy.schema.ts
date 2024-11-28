@@ -31,7 +31,11 @@ export class OperationPlanCopy extends Document {
   @Prop({ required: true })
   createdByUser: number;
 
-  @Prop({ type: Types.ObjectId, ref: OperationPlan.name, required: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'operationplan',
+    required: true,
+  })
   mainOpPlanId: OperationPlan;
 
   @Prop({ required: false })

@@ -128,7 +128,16 @@ export const getOpPlanListResponse: IBaseResponseSample & {
   schema: {
     example: {
       count: 1,
-      rows: [operationPlanBase],
+      rows: [
+        {
+          ...operationPlanBase,
+          copies: [
+            {
+              _id: '66a1e8c74d373f766447957c',
+            },
+          ],
+        },
+      ],
     },
   },
 };

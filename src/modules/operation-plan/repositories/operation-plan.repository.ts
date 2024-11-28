@@ -1,4 +1,4 @@
-import { Model } from 'mongoose';
+import { Model, ObjectId } from 'mongoose';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
@@ -9,6 +9,7 @@ import {
 } from '@common/enums/operation-plan.enum';
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
+import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 
 @Injectable()
 export class OperationPlanRepository extends MongoAbstractRepository<OperationPlan> {
@@ -23,6 +24,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     filter: EOperationPlanFilter,
     opPlanEntityIds: IOPEntityIds,
     options: { page?: number; limit?: number; sort?: any } = {},
+    userId: number,
   ) {
     const { page, limit, sort } = options;
     const { departmentIds, divisionIds } = opPlanEntityIds;
@@ -64,6 +66,14 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         .find({
           ...filterObj,
           $or: queryConditions,
+        })
+        .populate({
+          path: 'copies',
+          model: OperationPlanCopy.name,
+          select: ['_id'],
+          match: {
+            createdByUser: userId,
+          },
         })
         .skip((page - 1) * limit)
         .limit(limit ? limit : null)
@@ -655,5 +665,27 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         'sections.section6.manpower': [],
       },
     );
+  }
+
+  async pushCopyIdToOPCopies(id: string, copyId: ObjectId) {
+    return this.operationPlanModel
+      .findByIdAndUpdate(id, {
+        $push: {
+          copies: copyId,
+        },
+      })
+      .lean()
+      .exec();
+  }
+
+  async pullCopyIdFromOPCopies(id: string, copyId: ObjectId) {
+    return this.operationPlanModel
+      .findByIdAndUpdate(id, {
+        $pull: {
+          copies: copyId,
+        },
+      })
+      .lean()
+      .exec();
   }
 }

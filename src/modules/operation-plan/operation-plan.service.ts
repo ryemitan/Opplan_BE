@@ -85,6 +85,7 @@ import { TUserBase } from '@common/types/user.types';
 import { getOPOnEditEventKey } from '@modules/operation-plan/events/operation-plan.events';
 import { ProgressReportingService } from '@modules/progress-reporting/progress-reporting.service';
 import { CreatedByUser } from '@common/database/schemas/created-by-user.schema';
+import { ObjectId, Types } from 'mongoose';
 
 @Injectable()
 export class OperationPlanService {
@@ -1564,6 +1565,7 @@ export class OperationPlanService {
         {
           sort: { title: 1 },
         },
+        user.id,
       );
 
     if (!count) {
@@ -2250,7 +2252,7 @@ export class OperationPlanService {
     }
 
     const operationPlan = await this.getOPById(id, true);
-    const { entityType, entityId, year, title, status, sections, _id } =
+    const { entityType, entityId, year, title, status, sections } =
       operationPlan;
 
     await this.operationPlanCopyRepository.create({
@@ -2261,15 +2263,15 @@ export class OperationPlanService {
       status,
       sections,
       createdByUser: user.id,
-      mainOpPlanId: _id,
+      mainOpPlanId: new Types.ObjectId(id),
     });
 
-    await this.operationPlanEventService.addUserToEditList(
-      _id.toString(),
-      user.id,
-    );
-
+    await this.operationPlanEventService.addUserToEditList(id, user.id);
     const newCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
+    await this.operationPlanRepository.pushCopyIdToOPCopies(
+      id,
+      newCopy._id as ObjectId,
+    );
 
     return {
       id: newCopy._id,
@@ -2305,6 +2307,10 @@ export class OperationPlanService {
       user.id,
     );
 
+    await this.operationPlanRepository.pullCopyIdFromOPCopies(
+      existsCopy.mainOpPlanId.toString(),
+      existsCopy._id as ObjectId,
+    );
     await this.operationPlanCopyRepository.delete(id);
   }
 
