@@ -2329,13 +2329,19 @@ export class OperationPlanService {
       );
 
       const mainOp = await this.getOPById(mainOperationPlanId, true);
-      const diffBetweenTwoVersions =
-        this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
 
-      if (diffBetweenTwoVersions.length) {
-        throw new BadRequestException(
-          OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
-        );
+      if (
+        new Date(mainOp.updatedAt).getTime() >
+        new Date(copy.createdAt).getTime()
+      ) {
+        const diffBetweenTwoVersions =
+          this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
+
+        if (diffBetweenTwoVersions.length) {
+          throw new BadRequestException(
+            OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
+          );
+        }
       }
 
       const { updatedOpPlan, newImageUrls } =
