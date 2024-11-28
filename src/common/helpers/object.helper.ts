@@ -50,6 +50,12 @@ export const compareObjects = (
         'updatedAt',
         'mainOpPlanId',
         'onEdit',
+        'pdfFilename',
+        'changedByUser',
+        'createdByUser',
+        'approvedByUser',
+        'opPlanHTML',
+        'lexicalDocument',
       ].includes(key)
     ) {
       continue;
