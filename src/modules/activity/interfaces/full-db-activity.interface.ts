@@ -1,5 +1,7 @@
 import { EActivityType } from '@common/enums/activity-type.enum';
 import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
+import { Department } from '@common/database/models/department.model';
+import { Division } from '@common/database/models/division.model';
 
 export interface IFullDbActivity {
   id: number;
@@ -7,19 +9,7 @@ export interface IFullDbActivity {
   type: EActivityType;
   createdAt: Date;
   updatedAt: Date;
-  responsibleDepartments?: IActivityDepartment[];
-  responsibleDivisions?: IActivityDivision[];
+  responsibleDepartment?: Pick<Department, 'id' | 'shortName' | 'hasAnOpPlan'>;
+  responsibleDivision?: Pick<Division, 'id' | 'shortName' | 'hasAnOpPlan'>;
   activitiesToOperationPlans?: ActivitiesToOperationPlans[];
-}
-
-export interface IActivityDepartment {
-  id: number;
-  shortName: string;
-  hasAnOpPlan: boolean;
-}
-
-export interface IActivityDivision {
-  id: number;
-  shortName: string;
-  hasAnOpPlan: boolean;
 }

@@ -279,6 +279,13 @@ export class ActivityService {
             continue;
           }
 
+          if (
+            operationalPlansToDelete.includes(operationalPlan._id.toString())
+          ) {
+            activitiesToDelete.push(activity.id);
+            continue;
+          }
+
           if (operationalPlan.entityType === 'Division') {
             activitiesToUpdate.push({
               activityId: activity.id,

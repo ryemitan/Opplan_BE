@@ -85,29 +85,23 @@ export class ActivityRepository {
         },
         {
           model: Department,
-          as: 'responsibleDepartments',
+          as: 'responsibleDepartment',
           required: false,
           attributes: [
             'id',
             'shortName',
             'hasAnOpPlan',
           ] satisfies (keyof Department)[],
-          through: {
-            attributes: [],
-          },
         },
         {
           model: Division,
-          as: 'responsibleDivisions',
+          as: 'responsibleDivision',
           required: false,
           attributes: [
             'id',
             'shortName',
             'hasAnOpPlan',
           ] satisfies (keyof Division)[],
-          through: {
-            attributes: [],
-          },
         },
       ],
       where: { id },
@@ -152,16 +146,13 @@ export class ActivityRepository {
         case EResponsibleEntityType.DEPARTMENT:
           include.push({
             model: Department,
-            as: 'responsibleDepartments',
+            as: 'responsibleDepartment',
             required: true,
             attributes: [
               'id',
               'shortName',
               'hasAnOpPlan',
             ] satisfies (keyof Department)[],
-            through: {
-              attributes: [],
-            },
             where: {
               id: responsibleEntityId,
             },
@@ -170,51 +161,40 @@ export class ActivityRepository {
         case EResponsibleEntityType.DIVISION:
           include.push({
             model: Division,
-            as: 'responsibleDivisions',
+            as: 'responsibleDivision',
             required: true,
             attributes: [
               'id',
               'shortName',
               'hasAnOpPlan',
             ] satisfies (keyof Division)[],
-            through: {
-              attributes: [],
-            },
             where: {
               id: responsibleEntityId,
             },
           });
-          break;
-        default:
           break;
       }
     } else {
       include.push(
         {
           model: Department,
-          as: 'responsibleDepartments',
+          as: 'responsibleDepartment',
           required: false,
           attributes: [
             'id',
             'shortName',
             'hasAnOpPlan',
           ] satisfies (keyof Department)[],
-          through: {
-            attributes: [],
-          },
         },
         {
           model: Division,
-          as: 'responsibleDivisions',
+          as: 'responsibleDivision',
           required: false,
           attributes: [
             'id',
             'shortName',
             'hasAnOpPlan',
           ] satisfies (keyof Division)[],
-          through: {
-            attributes: [],
-          },
         },
       );
     }
