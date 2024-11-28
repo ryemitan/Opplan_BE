@@ -2196,14 +2196,18 @@ export class OperationPlanService {
     return opPlanPermissions;
   }
 
-  async getOPCopyByOPIdForEdit(mainOperationPlanId: string, userId: number) {
+  async getOPCopyByOPIdForEdit(
+    mainOperationPlanId: string,
+    userId: number,
+    throwError = false,
+  ): Promise<OperationPlanCopy> {
     const existsCopy =
       await this.operationPlanCopyRepository.getOPCopyByMainOpIdAndUserId(
         mainOperationPlanId,
         userId,
       );
 
-    if (existsCopy) {
+    if (existsCopy && throwError) {
       throw new BadRequestException(
         OPERATION_PLAN_ERROR_VOCABULARY.COPY_ALREADY_CREATED,
       );
@@ -2216,7 +2220,7 @@ export class OperationPlanService {
     operationPlanId: string,
     userId: number,
     throwError = true,
-  ) {
+  ): Promise<OperationPlanCopy> {
     const existsCopy =
       await this.operationPlanCopyRepository.getOPCopyByIdAndUserId(
         operationPlanId,
@@ -2233,13 +2237,23 @@ export class OperationPlanService {
   }
 
   async editStart(id: string, user: User): Promise<TOperationPlanCopy> {
-    await this.getOPCopyByOPIdForEdit(id, user.id);
+    const previouslyCreatedCopy = await this.getOPCopyByOPIdForEdit(
+      id,
+      user.id,
+    );
+
+    if (previouslyCreatedCopy) {
+      return {
+        id: previouslyCreatedCopy._id,
+        ...previouslyCreatedCopy,
+      } as TOperationPlanCopy;
+    }
 
     const operationPlan = await this.getOPById(id, true);
     const { entityType, entityId, year, title, status, sections, _id } =
       operationPlan;
 
-    const opCopy = await this.operationPlanCopyRepository.create({
+    await this.operationPlanCopyRepository.create({
       entityType,
       entityId,
       year,
@@ -2255,10 +2269,12 @@ export class OperationPlanService {
       user.id,
     );
 
+    const newCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
+
     return {
-      id: opCopy._id,
-      ...opCopy,
-    };
+      id: newCopy._id,
+      ...newCopy,
+    } as TOperationPlanCopy;
   }
 
   async getChanges(
