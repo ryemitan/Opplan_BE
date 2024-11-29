@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -37,13 +38,36 @@ export class ActivityService {
     private readonly divisionRepository: DivisionRepository,
   ) {}
 
-  async create(dto: CreateActivityDto) {
+  async create(dto: CreateActivityDto, user: User) {
     const { name, type, responsibleDivisionId, responsibleDepartmentId } = dto;
 
     if (dto.type === EActivityType.ACTIVITY) {
       if (responsibleDepartmentId && responsibleDivisionId) {
         throw new BadRequestException(
           ACTIVITY_ERROR_VOCABULARY.WRONG_RESPONSIBLE,
+        );
+      }
+
+      const { divisionsIds, departmentsIds } = await this.getPermissions(
+        user,
+        false,
+      );
+
+      if (
+        responsibleDepartmentId &&
+        !departmentsIds.includes(responsibleDepartmentId)
+      ) {
+        throw new ForbiddenException(
+          ACTIVITY_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_ACTIVITY,
+        );
+      }
+
+      if (
+        responsibleDivisionId &&
+        !divisionsIds.includes(responsibleDivisionId)
+      ) {
+        throw new ForbiddenException(
+          ACTIVITY_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_ACTIVITY,
         );
       }
     }
@@ -119,7 +143,7 @@ export class ActivityService {
     };
   }
 
-  async findOne(id: number): Promise<ActivityEntity> {
+  async findOne(id: number, user: User): Promise<ActivityEntity> {
     const activityFromDb =
       await this.activityRepository.getFullActivityById(id);
 
@@ -127,6 +151,28 @@ export class ActivityService {
       throw new NotFoundException(
         ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
       );
+    }
+
+    if (activityFromDb.type === EActivityType.ACTIVITY) {
+      const { divisionsIds, departmentsIds } = await this.getPermissions(user);
+
+      if (
+        activityFromDb.responsibleDepartment &&
+        !departmentsIds.includes(activityFromDb.responsibleDepartment.id)
+      ) {
+        throw new NotFoundException(
+          ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND,
+        );
+      }
+
+      if (
+        activityFromDb.responsibleDivision &&
+        !divisionsIds.includes(activityFromDb.responsibleDivision.id)
+      ) {
+        throw new NotFoundException(
+          ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND,
+        );
+      }
     }
 
     const activity = ActivityEntity.fromFullDbActivity(activityFromDb);
@@ -152,8 +198,13 @@ export class ActivityService {
     return this.activityRepository.findAllByIds(ids);
   }
 
-  async update(id: number, dto: UpdateActivityDto): Promise<void> {
-    const activity = await this.findOne(id);
+  async update(id: number, dto: UpdateActivityDto, user: User): Promise<void> {
+    const activity = await this.activityRepository.findOneById(id);
+    if (!activity) {
+      throw new NotFoundException(
+        ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
+      );
+    }
     const { name, type, responsibleDivisionId, responsibleDepartmentId } = dto;
 
     if (
@@ -163,6 +214,37 @@ export class ActivityService {
       throw new BadRequestException(
         ACTIVITY_ERROR_VOCABULARY.NO_RESPONSIBLE_PROGRAMME_INITIATIVE,
       );
+    }
+
+    if (type === EActivityType.ACTIVITY) {
+      if (responsibleDepartmentId && responsibleDivisionId) {
+        throw new BadRequestException(
+          ACTIVITY_ERROR_VOCABULARY.WRONG_RESPONSIBLE,
+        );
+      }
+
+      const { divisionsIds, departmentsIds } = await this.getPermissions(
+        user,
+        false,
+      );
+
+      if (
+        responsibleDepartmentId &&
+        !departmentsIds.includes(responsibleDepartmentId)
+      ) {
+        throw new ForbiddenException(
+          ACTIVITY_ERROR_VOCABULARY.FORBIDDEN_TO_UPDATE_ACTIVITY,
+        );
+      }
+
+      if (
+        responsibleDivisionId &&
+        !divisionsIds.includes(responsibleDivisionId)
+      ) {
+        throw new ForbiddenException(
+          ACTIVITY_ERROR_VOCABULARY.FORBIDDEN_TO_UPDATE_ACTIVITY,
+        );
+      }
     }
 
     const foundActivity =
@@ -253,9 +335,35 @@ export class ActivityService {
     return !!assignedActivity;
   }
 
-  async delete(id: number): Promise<void> {
-    // Check if exist
-    await this.findOne(id);
+  async delete(id: number, user: User): Promise<void> {
+    const activity = await this.activityRepository.findOneById(id);
+    if (!activity) {
+      throw new NotFoundException(
+        ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
+      );
+    }
+
+    if (activity.type === EActivityType.ACTIVITY) {
+      const { divisionsIds, departmentsIds } = await this.getPermissions(user);
+
+      if (
+        activity.responsibleDepartment &&
+        !departmentsIds.includes(activity.responsibleDepartment.id)
+      ) {
+        throw new NotFoundException(
+          ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND,
+        );
+      }
+
+      if (
+        activity.responsibleDivision &&
+        !divisionsIds.includes(activity.responsibleDivision.id)
+      ) {
+        throw new NotFoundException(
+          ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND,
+        );
+      }
+    }
 
     const isAssigned = await this.checkIsActivityAssignedToOP(id);
 

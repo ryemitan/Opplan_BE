@@ -28,4 +28,12 @@ export const ACTIVITY_ERROR_VOCABULARY = {
     error_code: 71,
     message: 'Activity can not be deleted because it used in OP',
   },
+  FORBIDDEN_TO_CREATE_ACTIVITY: {
+    error_code: 85,
+    message: 'Forbidden to create activity in division or department',
+  },
+  FORBIDDEN_TO_UPDATE_ACTIVITY: {
+    error_code: 86,
+    message: 'Forbidden to update activity in division or department',
+  },
 } as const satisfies IErrorVocabulary;

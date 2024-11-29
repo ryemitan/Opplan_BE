@@ -43,8 +43,8 @@ export class ActivityController {
     ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
   )
   @ApiResponse(unauthorizedExceptionResponse)
-  async create(@Body() dto: CreateActivityDto) {
-    await this.activityService.create(dto);
+  async create(@Body() dto: CreateActivityDto, @GetUser() user: User) {
+    await this.activityService.create(dto, user);
   }
 
   @Get('/transit')
@@ -80,8 +80,11 @@ export class ActivityController {
     NotFoundException,
     ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
   )
-  async findOne(@Param('id') id: number): Promise<ActivityEntity> {
-    return await this.activityService.findOne(id);
+  async findOne(
+    @Param('id') id: number,
+    @GetUser() user: User,
+  ): Promise<ActivityEntity> {
+    return await this.activityService.findOne(id, user);
   }
 
   @Put(':id')
@@ -94,8 +97,9 @@ export class ActivityController {
   async update(
     @Param('id') id: number,
     @Body() dto: UpdateActivityDto,
+    @GetUser() user: User,
   ): Promise<void> {
-    return await this.activityService.update(id, dto);
+    return await this.activityService.update(id, dto, user);
   }
 
   @Delete(':id')
@@ -105,7 +109,7 @@ export class ActivityController {
     NotFoundException,
     ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
   )
-  async delete(@Param('id') id: number): Promise<void> {
-    return await this.activityService.delete(id);
+  async delete(@Param('id') id: number, @GetUser() user: User): Promise<void> {
+    return await this.activityService.delete(id, user);
   }
 }
