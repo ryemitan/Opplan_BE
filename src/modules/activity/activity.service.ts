@@ -18,6 +18,11 @@ import { OperationPlanComponentService } from '@modules/operation-plan-component
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { Sequelize } from 'sequelize-typescript';
 import { GetProgrammesInitiativesFilterDto } from '@modules/activity/dto/get-programmes-initiatives-filter.dto';
+import { User } from '@common/database/models/user.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { DivisionRepository } from '@modules/division/division.repository';
+import { DepartmentRepository } from '@modules/department/department.repository';
 
 @Injectable()
 export class ActivityService {
@@ -28,6 +33,8 @@ export class ActivityService {
     private operationPlanComponentService: OperationPlanComponentService,
     private readonly sequelize: Sequelize,
     private readonly operationPlanRepository: OperationPlanRepository,
+    private readonly departmentRepository: DepartmentRepository,
+    private readonly divisionRepository: DivisionRepository,
   ) {}
 
   async create(dto: CreateActivityDto) {
@@ -63,9 +70,14 @@ export class ActivityService {
 
   async findManyActivities(
     filter: GetActivitiesFilterDto,
+    user: User,
   ): Promise<IPaginationOutput<ActivityEntity>> {
-    const { rows, count } =
-      await this.activityRepository.getFullActivities(filter);
+    const { divisionsIds, departmentsIds } = await this.getPermissions(user);
+    const { rows, count } = await this.activityRepository.getFullActivities({
+      ...filter,
+      divisionsIds,
+      departmentsIds,
+    });
 
     return {
       count,
@@ -254,6 +266,68 @@ export class ActivityService {
     }
 
     return await this.activityRepository.delete(id);
+  }
+
+  private async getPermissions(user: User, view = true) {
+    if (
+      user.roles.some((userRole) =>
+        [
+          ERole.EXECUTIVE,
+          ERole.DELEGATED_AUTHORITY,
+          ERole.PLATFORM_ADMINISTRATOR,
+        ].includes(userRole.role),
+      )
+    ) {
+      const allDepartmentsIds = await this.departmentRepository.getAllIds();
+      const allDivisionsIds = await this.divisionRepository.getAllIds();
+      return {
+        divisionsIds: allDivisionsIds,
+        departmentsIds: allDepartmentsIds,
+      };
+    }
+
+    const divisionsIds: number[] = [];
+    const departmentsIds: number[] = [];
+
+    for (const userRole of user.roles) {
+      if (
+        [
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ERole.DEPARTMENT_ADMINISTRATOR,
+          ERole.MANAGING_DIRECTOR,
+          ERole.DIVISION_ADMINISTRATOR,
+          ERole.PERSONAL_ASSISTANT,
+        ].includes(userRole.role)
+      ) {
+        for (const roleAssignment of userRole.roleAssignments) {
+          switch (roleAssignment.entityType) {
+            case EUserAssignment.DIVISION:
+              divisionsIds.push(roleAssignment.entityId);
+              const childrenIds = (
+                await this.departmentRepository.findAllByDivisionIdsArr([
+                  roleAssignment.entityId,
+                ])
+              ).map((child) => child.id);
+              departmentsIds.push(...childrenIds);
+              break;
+            case EUserAssignment.DEPARTMENT:
+              departmentsIds.push(roleAssignment.entityId);
+
+              if (view) {
+                const department = await this.departmentRepository.findOne(
+                  roleAssignment.entityId,
+                );
+                if (department.divisionId) {
+                  divisionsIds.push(department.divisionId);
+                }
+              }
+              break;
+          }
+        }
+      }
+    }
+
+    return { divisionsIds, departmentsIds };
   }
 
   async transitionToNewFlow() {

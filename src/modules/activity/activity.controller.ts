@@ -27,6 +27,8 @@ import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { ActivityPermissionEntity } from '@common/permissions/entities';
 import { GetProgrammesInitiativesFilterDto } from '@modules/activity/dto/get-programmes-initiatives-filter.dto';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
 
 @ApiTags('Activity')
 @Controller('activity')
@@ -56,8 +58,9 @@ export class ActivityController {
   @ApiPagePaginatedRes(ActivityEntity)
   async findManyActivity(
     @Query() filter: GetActivitiesFilterDto,
+    @GetUser() user: User,
   ): Promise<IPaginationOutput<ActivityEntity>> {
-    return await this.activityService.findManyActivities(filter);
+    return await this.activityService.findManyActivities(filter, user);
   }
 
   @Get('/programmes-initiatives')

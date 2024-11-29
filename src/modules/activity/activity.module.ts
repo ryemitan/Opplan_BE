@@ -17,6 +17,9 @@ import {
 } from '@common/database/schemas/operation-plan.schema';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { Department } from '@common/database/models/department.model';
+import { DivisionRepository } from '@modules/division/division.repository';
+import { DepartmentRepository } from '@modules/department/department.repository';
+import { Division } from '@common/database/models/division.model';
 
 @Module({
   imports: [
@@ -25,6 +28,7 @@ import { Department } from '@common/database/models/department.model';
       ActivitiesToOperationPlans,
       ActivityStep,
       Department,
+      Division,
     ]),
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
@@ -39,6 +43,8 @@ import { Department } from '@common/database/models/department.model';
     ActivityToOperationPlansRepository,
     ActivityStepRepository,
     OperationPlanRepository,
+    DivisionRepository,
+    DepartmentRepository,
   ],
   exports: [ActivityService, ActivityStepRepository, ActivityRepository],
 })
