@@ -26,6 +26,7 @@ import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { ActivityPermissionEntity } from '@common/permissions/entities';
+import { GetProgrammesInitiativesFilterDto } from '@modules/activity/dto/get-programmes-initiatives-filter.dto';
 
 @ApiTags('Activity')
 @Controller('activity')
@@ -49,14 +50,24 @@ export class ActivityController {
     return this.activityService.transitionToNewFlow();
   }
 
-  @Get()
+  @Get('/activities')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.MANIPULATE, ActivityPermissionEntity)
   @ApiPagePaginatedRes(ActivityEntity)
-  async findMany(
+  async findManyActivity(
     @Query() filter: GetActivitiesFilterDto,
   ): Promise<IPaginationOutput<ActivityEntity>> {
-    return await this.activityService.findMany(filter);
+    return await this.activityService.findManyActivities(filter);
+  }
+
+  @Get('/programmes-initiatives')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.MANIPULATE, ActivityPermissionEntity)
+  @ApiPagePaginatedRes(ActivityEntity)
+  async findManyProgrammesInitiatives(
+    @Query() filter: GetProgrammesInitiativesFilterDto,
+  ): Promise<IPaginationOutput<ActivityEntity>> {
+    return await this.activityService.findManyProgrammesInitiatives(filter);
   }
 
   @Get(':id')

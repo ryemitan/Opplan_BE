@@ -52,10 +52,7 @@ import {
 import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities-by-op.dto';
 import { ActivityService } from '@modules/activity/activity.service';
 import { ActivityEntity } from '@modules/activity/entities/activity.entity';
-import {
-  EActivityType,
-  EResponsibleEntityType,
-} from '@common/enums/activity-type.enum';
+import { EActivityType } from '@common/enums/activity-type.enum';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
 import { UnitService } from '@modules/unit/unit.service';
@@ -1684,9 +1681,10 @@ export class OperationPlanService {
           };
         }
 
+        const department = await this.departmentService.findById(op.entityId);
         return this.activityService.findManyByOP({
-          responsibleEntityType: EResponsibleEntityType.DEPARTMENT,
-          responsibleEntityId: op.entityId,
+          departmentsIds: [department.id],
+          divisionsIds: department.divisionId ? [department.divisionId] : [],
           ...getActivitiesByOpDto,
         });
       case EOperationPlanEntityType.DIVISION:
@@ -1697,9 +1695,13 @@ export class OperationPlanService {
           };
         }
 
+        const departmentsIds =
+          await this.departmentService.getDepartmentIdsByDivisionIdsArr([
+            op.entityId,
+          ]);
         return this.activityService.findManyByOP({
-          responsibleEntityType: EResponsibleEntityType.DIVISION,
-          responsibleEntityId: op.entityId,
+          departmentsIds,
+          divisionsIds: [op.entityId],
           ...getActivitiesByOpDto,
         });
       default:

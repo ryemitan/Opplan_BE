@@ -9,12 +9,10 @@ import { IPaginationOutput } from '@common/interfaces/pagination-output.interfac
 import { Division } from '@common/database/models/division.model';
 import { IFullDbActivity } from '@modules/activity/interfaces/full-db-activity.interface';
 import { IUpdateActivityDbInput } from '@modules/activity/interfaces/update-activity-db-input.interface';
-import {
-  EActivityType,
-  EResponsibleEntityType,
-} from '@common/enums/activity-type.enum';
+import { EActivityType } from '@common/enums/activity-type.enum';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
+import { GetProgrammesInitiativesFilterDto } from '@modules/activity/dto/get-programmes-initiatives-filter.dto';
 
 @Injectable()
 export class ActivityRepository {
@@ -109,94 +107,17 @@ export class ActivityRepository {
   }
 
   async getFullActivities(
-    filter: GetActivitiesFilterDto,
+    filter: GetActivitiesFilterDto & {
+      divisionsIds?: number[];
+      departmentsIds?: number[];
+    },
   ): Promise<IPaginationOutput<IFullDbActivity>> {
-    const {
-      search,
-      type,
-      page,
-      limit,
-      exclude,
-      responsibleEntityType,
-      responsibleEntityId,
-    } = filter;
-    const whereCondition: Record<keyof Activity, any> | Record<string, any> =
-      {};
-
-    const include: object[] = [
-      {
-        model: ActivitiesToOperationPlans,
-        as: 'activitiesToOperationPlans',
-      },
-    ];
-
+    const { search, page, limit, departmentsIds, divisionsIds } = filter;
+    const whereCondition: Record<keyof Activity, any> | Record<string, any> = {
+      type: EActivityType.ACTIVITY,
+    };
     if (search) {
       whereCondition.name = { [Op.iLike]: `%${search}%` };
-    }
-    if (type) {
-      whereCondition.type = type;
-    }
-
-    if (exclude && exclude.length) {
-      whereCondition.id = { [Op.notIn]: exclude };
-    }
-
-    if (responsibleEntityType && responsibleEntityId) {
-      switch (responsibleEntityType) {
-        case EResponsibleEntityType.DEPARTMENT:
-          include.push({
-            model: Department,
-            as: 'responsibleDepartment',
-            required: true,
-            attributes: [
-              'id',
-              'shortName',
-              'hasAnOpPlan',
-            ] satisfies (keyof Department)[],
-            where: {
-              id: responsibleEntityId,
-            },
-          });
-          break;
-        case EResponsibleEntityType.DIVISION:
-          include.push({
-            model: Division,
-            as: 'responsibleDivision',
-            required: true,
-            attributes: [
-              'id',
-              'shortName',
-              'hasAnOpPlan',
-            ] satisfies (keyof Division)[],
-            where: {
-              id: responsibleEntityId,
-            },
-          });
-          break;
-      }
-    } else {
-      include.push(
-        {
-          model: Department,
-          as: 'responsibleDepartment',
-          required: false,
-          attributes: [
-            'id',
-            'shortName',
-            'hasAnOpPlan',
-          ] satisfies (keyof Department)[],
-        },
-        {
-          model: Division,
-          as: 'responsibleDivision',
-          required: false,
-          attributes: [
-            'id',
-            'shortName',
-            'hasAnOpPlan',
-          ] satisfies (keyof Division)[],
-        },
-      );
     }
 
     return (await Activity.findAndCountAll({
@@ -207,12 +128,85 @@ export class ActivityRepository {
         'createdAt',
         'updatedAt',
       ] satisfies (keyof Activity)[],
-      include,
       distinct: true,
       where: whereCondition,
       offset: (page - 1) * limit,
       limit,
       order: [['createdAt', 'DESC']],
+      include: [
+        {
+          model: ActivitiesToOperationPlans,
+          as: 'activitiesToOperationPlans',
+        },
+        {
+          model: Department,
+          as: 'responsibleDepartment',
+          required: false,
+          where:
+            departmentsIds && departmentsIds.length
+              ? { id: { [Op.in]: departmentsIds } }
+              : {},
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Department)[],
+        },
+        {
+          model: Division,
+          as: 'responsibleDivision',
+          required: false,
+          where:
+            divisionsIds && divisionsIds.length
+              ? { id: { [Op.in]: divisionsIds } }
+              : {},
+          attributes: [
+            'id',
+            'shortName',
+            'hasAnOpPlan',
+          ] satisfies (keyof Division)[],
+        },
+      ],
+    })) as IPaginationOutput<IFullDbActivity>;
+  }
+
+  async getFullProgrammesInitiative(
+    filter: GetProgrammesInitiativesFilterDto,
+  ): Promise<IPaginationOutput<IFullDbActivity>> {
+    const { search, page, limit, type } = filter;
+    const whereCondition: Record<keyof Activity, any> | Record<string, any> = {
+      type: EActivityType.ACTIVITY,
+    };
+    if (search) {
+      whereCondition.name = { [Op.iLike]: `%${search}%` };
+    }
+    if (type) {
+      whereCondition.type = type;
+    } else {
+      whereCondition.type = {
+        [Op.in]: [EActivityType.PROGRAMME, EActivityType.INITIATIVE],
+      };
+    }
+
+    return (await Activity.findAndCountAll({
+      attributes: [
+        'id',
+        'name',
+        'type',
+        'createdAt',
+        'updatedAt',
+      ] satisfies (keyof Activity)[],
+      distinct: true,
+      where: whereCondition,
+      offset: (page - 1) * limit,
+      limit,
+      order: [['createdAt', 'DESC']],
+      include: [
+        {
+          model: ActivitiesToOperationPlans,
+          as: 'activitiesToOperationPlans',
+        },
+      ],
     })) as IPaginationOutput<IFullDbActivity>;
   }
 

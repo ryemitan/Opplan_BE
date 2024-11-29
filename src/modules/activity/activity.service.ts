@@ -5,10 +5,7 @@ import {
 } from '@nestjs/common';
 import { CreateActivityDto } from './dto/create-activity.dto';
 import { ActivityRepository } from '@modules/activity/repositories/activity-repository';
-import {
-  EActivityType,
-  EResponsibleEntityType,
-} from '@common/enums/activity-type.enum';
+import { EActivityType } from '@common/enums/activity-type.enum';
 import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { GetActivitiesFilterDto } from '@modules/activity/dto/get-activities-filter.dto';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
@@ -20,6 +17,7 @@ import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { Sequelize } from 'sequelize-typescript';
+import { GetProgrammesInitiativesFilterDto } from '@modules/activity/dto/get-programmes-initiatives-filter.dto';
 
 @Injectable()
 export class ActivityService {
@@ -63,7 +61,7 @@ export class ActivityService {
     });
   }
 
-  async findMany(
+  async findManyActivities(
     filter: GetActivitiesFilterDto,
   ): Promise<IPaginationOutput<ActivityEntity>> {
     const { rows, count } =
@@ -77,12 +75,26 @@ export class ActivityService {
     };
   }
 
+  async findManyProgrammesInitiatives(
+    filter: GetProgrammesInitiativesFilterDto,
+  ): Promise<IPaginationOutput<ActivityEntity>> {
+    const { rows, count } =
+      await this.activityRepository.getFullProgrammesInitiative(filter);
+
+    return {
+      count,
+      rows: rows.map((activityFromDb) =>
+        ActivityEntity.fromFullDbActivity(activityFromDb),
+      ),
+    };
+  }
+
   async findManyByOP(filter: {
     type?: EActivityType;
     search?: string;
     exclude?: number[];
-    responsibleEntityType: EResponsibleEntityType;
-    responsibleEntityId: number;
+    divisionsIds: number[];
+    departmentsIds: number[];
   }): Promise<IPaginationOutput<ActivityEntity>> {
     const { rows, count } =
       await this.activityRepository.getFullActivities(filter);
