@@ -18,7 +18,6 @@ import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { Sequelize } from 'sequelize-typescript';
-import { GetProgrammesInitiativesFilterDto } from '@modules/activity/dto/get-programmes-initiatives-filter.dto';
 import { User } from '@common/database/models/user.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
@@ -102,20 +101,6 @@ export class ActivityService {
       divisionsIds,
       departmentsIds,
     });
-
-    return {
-      count,
-      rows: rows.map((activityFromDb) =>
-        ActivityEntity.fromFullDbActivity(activityFromDb),
-      ),
-    };
-  }
-
-  async findManyProgrammesInitiatives(
-    filter: GetProgrammesInitiativesFilterDto,
-  ): Promise<IPaginationOutput<ActivityEntity>> {
-    const { rows, count } =
-      await this.activityRepository.getFullProgrammesInitiative(filter);
 
     return {
       count,
