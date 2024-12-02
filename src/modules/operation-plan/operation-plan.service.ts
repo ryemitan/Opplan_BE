@@ -1477,8 +1477,9 @@ export class OperationPlanService {
     let changedByUser = null;
 
     if (!copy) {
+      const op = operationPlan as OperationPlan;
       changedByUser = await this.userService.getUserNameById(
-        (operationPlan as OperationPlan).changedByUser,
+        op?.changedByUser ? op.changedByUser : op.createdByUser,
       );
 
       const [opWithVersion] =
