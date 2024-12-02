@@ -80,6 +80,9 @@ import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.
 import { compareObjects } from '@common/helpers/object.helper';
 import { TUserBase } from '@common/types/user.types';
 import { getOPOnEditEventKey } from '@modules/operation-plan/events/operation-plan.events';
+import { ProgressReportingService } from '@modules/progress-reporting/progress-reporting.service';
+import { CreatedByUser } from '@common/database/schemas/created-by-user.schema';
+import { ObjectId, Types } from 'mongoose';
 
 @Injectable()
 export class OperationPlanService {
@@ -103,6 +106,7 @@ export class OperationPlanService {
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
     private readonly redisService: RedisService,
     private readonly operationPlanEventService: OperationPlanEventService,
+    private readonly progressReportingService: ProgressReportingService,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
   ) {}
 
@@ -1558,6 +1562,7 @@ export class OperationPlanService {
         {
           sort: { title: 1 },
         },
+        user.id,
       );
 
     if (!count) {
@@ -1928,7 +1933,7 @@ export class OperationPlanService {
   async updateOpAndRelatedEntity(
     id: string,
     updatedOpPlan: Partial<OperationPlanCopy> | Partial<OperationPlan>,
-    changedByUser: number,
+    changedByUser: number | CreatedByUser,
     isCopy = false,
   ): Promise<OperationPlan> {
     const operationPlanFields = {
@@ -2049,8 +2054,11 @@ export class OperationPlanService {
         );
         modifiedEntities.push(modifiedEntity);
       }
-      operationPlan.sections.get('section4').entities =
-        modifiedEntities as unknown as any;
+      const result =
+        this.progressReportingService.updateActivitiesStatuses(
+          modifiedEntities,
+        );
+      operationPlan.sections.get('section4').entities = result as any;
     }
 
     return operationPlan.sections;
@@ -2192,14 +2200,18 @@ export class OperationPlanService {
     return opPlanPermissions;
   }
 
-  async getOPCopyByOPIdForEdit(mainOperationPlanId: string, userId: number) {
+  async getOPCopyByOPIdForEdit(
+    mainOperationPlanId: string,
+    userId: number,
+    throwError = false,
+  ): Promise<OperationPlanCopy> {
     const existsCopy =
       await this.operationPlanCopyRepository.getOPCopyByMainOpIdAndUserId(
         mainOperationPlanId,
         userId,
       );
 
-    if (existsCopy) {
+    if (existsCopy && throwError) {
       throw new BadRequestException(
         OPERATION_PLAN_ERROR_VOCABULARY.COPY_ALREADY_CREATED,
       );
@@ -2212,7 +2224,7 @@ export class OperationPlanService {
     operationPlanId: string,
     userId: number,
     throwError = true,
-  ) {
+  ): Promise<OperationPlanCopy> {
     const existsCopy =
       await this.operationPlanCopyRepository.getOPCopyByIdAndUserId(
         operationPlanId,
@@ -2229,13 +2241,23 @@ export class OperationPlanService {
   }
 
   async editStart(id: string, user: User): Promise<TOperationPlanCopy> {
-    await this.getOPCopyByOPIdForEdit(id, user.id);
+    const previouslyCreatedCopy = await this.getOPCopyByOPIdForEdit(
+      id,
+      user.id,
+    );
+
+    if (previouslyCreatedCopy) {
+      return {
+        id: previouslyCreatedCopy._id,
+        ...previouslyCreatedCopy,
+      } as TOperationPlanCopy;
+    }
 
     const operationPlan = await this.getOPById(id, true);
-    const { entityType, entityId, year, title, status, sections, _id } =
+    const { entityType, entityId, year, title, status, sections } =
       operationPlan;
 
-    const opCopy = await this.operationPlanCopyRepository.create({
+    await this.operationPlanCopyRepository.create({
       entityType,
       entityId,
       year,
@@ -2243,18 +2265,20 @@ export class OperationPlanService {
       status,
       sections,
       createdByUser: user.id,
-      mainOpPlanId: _id,
+      mainOpPlanId: new Types.ObjectId(id),
     });
 
-    await this.operationPlanEventService.addUserToEditList(
-      _id.toString(),
-      user.id,
+    await this.operationPlanEventService.addUserToEditList(id, user.id);
+    const newCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
+    await this.operationPlanRepository.pushCopyIdToOPCopies(
+      id,
+      newCopy._id as ObjectId,
     );
 
     return {
-      id: opCopy._id,
-      ...opCopy,
-    };
+      id: newCopy._id,
+      ...newCopy,
+    } as TOperationPlanCopy;
   }
 
   async getChanges(
@@ -2285,6 +2309,10 @@ export class OperationPlanService {
       user.id,
     );
 
+    await this.operationPlanRepository.pullCopyIdFromOPCopies(
+      existsCopy.mainOpPlanId.toString(),
+      existsCopy._id as ObjectId,
+    );
     await this.operationPlanCopyRepository.delete(id);
   }
 
@@ -2309,13 +2337,19 @@ export class OperationPlanService {
       );
 
       const mainOp = await this.getOPById(mainOperationPlanId, true);
-      const diffBetweenTwoVersions =
-        this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
 
-      if (diffBetweenTwoVersions.length) {
-        throw new BadRequestException(
-          OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
-        );
+      if (
+        new Date(mainOp.updatedAt).getTime() >
+        new Date(copy.createdAt).getTime()
+      ) {
+        const diffBetweenTwoVersions =
+          this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
+
+        if (diffBetweenTwoVersions.length) {
+          throw new BadRequestException(
+            OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
+          );
+        }
       }
 
       const { updatedOpPlan, newImageUrls } =

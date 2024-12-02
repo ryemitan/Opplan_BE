@@ -37,6 +37,7 @@ import {
 import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
 import { OPRedisModule } from '@modules/redis/redis.module';
 import { OperationPlanEventService } from '@modules/operation-plan/operation-plan-event.service';
+import { ProgressReportingModule } from '@modules/progress-reporting/progress-reporting.module';
 
 @Module({
   imports: [
@@ -59,6 +60,7 @@ import { OperationPlanEventService } from '@modules/operation-plan/operation-pla
     OperationalPlanVersionModule,
     PdfModule,
     OPRedisModule,
+    ProgressReportingModule,
   ],
   providers: [
     OperationPlanRepository,

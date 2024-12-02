@@ -13,14 +13,17 @@ export class OperationPlanCopyRepository extends MongoAbstractRepository<Operati
     super(operationPlanCopyModel);
   }
 
-  async getOPCopyByMainOpIdAndUserId(mainOpPlanId: string, userId: number) {
-    return this.operationPlanCopyModel
+  async getOPCopyByMainOpIdAndUserId(
+    mainOpPlanId: string,
+    userId: number,
+  ): Promise<OperationPlanCopy> {
+    return (await this.operationPlanCopyModel
       .findOne({
         mainOpPlanId: new Types.ObjectId(mainOpPlanId),
         createdByUser: userId,
       })
       .lean()
-      .exec();
+      .exec()) as unknown as OperationPlanCopy;
   }
 
   async getOPCopyByIdAndUserId(

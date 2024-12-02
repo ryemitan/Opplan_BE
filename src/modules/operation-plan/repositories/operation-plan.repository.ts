@@ -1,4 +1,4 @@
-import { Model } from 'mongoose';
+import { Model, ObjectId } from 'mongoose';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
@@ -9,6 +9,7 @@ import {
 } from '@common/enums/operation-plan.enum';
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
+import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 
 @Injectable()
 export class OperationPlanRepository extends MongoAbstractRepository<OperationPlan> {
@@ -29,6 +30,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     filter: EOperationPlanFilter,
     opPlanEntityIds: IOPEntityIds,
     options: { page?: number; limit?: number; sort?: any } = {},
+    userId: number,
   ) {
     const { page, limit, sort } = options;
     const { departmentIds, divisionIds } = opPlanEntityIds;
@@ -70,6 +72,14 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         .find({
           ...filterObj,
           $or: queryConditions,
+        })
+        .populate({
+          path: 'copies',
+          model: OperationPlanCopy.name,
+          select: ['_id'],
+          match: {
+            createdByUser: userId,
+          },
         })
         .skip((page - 1) * limit)
         .limit(limit ? limit : null)
@@ -608,6 +618,41 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .map((elem) => elem.step.item.id);
   }
 
+  async findAllDivisionsAndDepartmentsWithUsersActivities(userId: number) {
+    const ops = await this.operationPlanModel.aggregate([
+      {
+        $unwind: {
+          path: '$sections.section4.entities',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.entities.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $match: {
+          'sections.section4.entities.children.manpower.id': userId,
+        },
+      },
+    ]);
+
+    const externalDivisionIds: number[] = [];
+    const externalDepartmentIds: number[] = [];
+
+    ops.forEach((op) => {
+      if (op.entityType === EOperationPlanEntityType.DIVISION) {
+        externalDivisionIds.push(op.entityId);
+      } else {
+        externalDepartmentIds.push(op.entityId);
+      }
+    });
+
+    return { externalDivisionIds, externalDepartmentIds };
+  }
+
   async migrateManpower() {
     await this.operationPlanModel.updateMany(
       {
@@ -626,5 +671,27 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         'sections.section6.manpower': [],
       },
     );
+  }
+
+  async pushCopyIdToOPCopies(id: string, copyId: ObjectId) {
+    return this.operationPlanModel
+      .findByIdAndUpdate(id, {
+        $push: {
+          copies: copyId,
+        },
+      })
+      .lean()
+      .exec();
+  }
+
+  async pullCopyIdFromOPCopies(id: string, copyId: ObjectId) {
+    return this.operationPlanModel
+      .findByIdAndUpdate(id, {
+        $pull: {
+          copies: copyId,
+        },
+      })
+      .lean()
+      .exec();
   }
 }
