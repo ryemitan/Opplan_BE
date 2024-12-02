@@ -434,15 +434,10 @@ export class ProgressReportingService {
         const activityWithDivDep = activitiesWithDivDep.find(
           (elem) => elem.id === activity.item.id,
         );
-        if (activityWithDivDep) {
-          const { responsibleDivisions, responsibleDepartments } =
-            activityWithDivDep;
-          activity.item['responsibleDivisions'] = responsibleDivisions;
-          activity.item['responsibleDepartments'] = responsibleDepartments;
-        } else {
-          activity.item['responsibleDivisions'] = [];
-          activity.item['responsibleDepartments'] = [];
-        }
+        const { responsibleDivision, responsibleDepartment } =
+          activityWithDivDep;
+        activity.item['responsibleDivision'] = responsibleDivision;
+        activity.item['responsibleDepartment'] = responsibleDepartment;
       }
 
       if (activity.children.length) {

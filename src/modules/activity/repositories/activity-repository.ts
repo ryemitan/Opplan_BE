@@ -253,12 +253,14 @@ export class ActivityRepository {
         {
           model: Department,
           attributes: ['id', 'shortName', 'fullName'],
-          through: { attributes: [] },
+          as: 'responsibleDepartment',
+          required: false,
         },
         {
           model: Division,
           attributes: ['id', 'shortName', 'fullName'],
-          through: { attributes: [] },
+          as: 'responsibleDivision',
+          required: false,
         },
       ],
       attributes: ['id'],
