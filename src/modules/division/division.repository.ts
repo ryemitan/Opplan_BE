@@ -148,4 +148,10 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       include,
     });
   }
+
+  async getAllIds(): Promise<number[]> {
+    return (await this.divisionModel.findAll({ attributes: ['id'] })).map(
+      (division) => division.id,
+    );
+  }
 }

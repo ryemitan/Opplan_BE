@@ -1,19 +1,12 @@
 import {
   BadRequestException,
-  ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  CreateActivityDto,
-  SetActivitiResponsibleDto,
-} from './dto/create-activity.dto';
+import { CreateActivityDto } from './dto/create-activity.dto';
 import { ActivityRepository } from '@modules/activity/repositories/activity-repository';
-import { EActivityResponsibleType } from '@modules/activity/enums/activity-responsible-type.enum';
-import {
-  EActivityType,
-  EResponsibleEntityType,
-} from '@common/enums/activity-type.enum';
+import { EActivityType } from '@common/enums/activity-type.enum';
 import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { GetActivitiesFilterDto } from '@modules/activity/dto/get-activities-filter.dto';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
@@ -23,6 +16,14 @@ import { ActivityToOperationPlansRepository } from '@modules/activity/repositori
 import { Transaction } from 'sequelize/types';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
+import { Sequelize } from 'sequelize-typescript';
+import { GetProgrammesInitiativesFilterDto } from '@modules/activity/dto/get-programmes-initiatives-filter.dto';
+import { User } from '@common/database/models/user.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { DivisionRepository } from '@modules/division/division.repository';
+import { DepartmentRepository } from '@modules/department/department.repository';
 
 @Injectable()
 export class ActivityService {
@@ -31,36 +32,90 @@ export class ActivityService {
     private activityToOperationPlansRepository: ActivityToOperationPlansRepository,
     private logger: AppLogger,
     private operationPlanComponentService: OperationPlanComponentService,
+    private readonly sequelize: Sequelize,
+    private readonly operationPlanRepository: OperationPlanRepository,
+    private readonly departmentRepository: DepartmentRepository,
+    private readonly divisionRepository: DivisionRepository,
   ) {}
 
-  async create(dto: CreateActivityDto) {
-    const { name, type, responsibleList } = dto;
+  async create(dto: CreateActivityDto, user: User) {
+    const { name, type, responsibleDivisionId, responsibleDepartmentId } = dto;
 
-    const foundActivity =
-      await this.activityRepository.getActivityIdByNameCaseInsensitive(name);
+    if (dto.type === EActivityType.ACTIVITY) {
+      if (responsibleDepartmentId && responsibleDivisionId) {
+        throw new BadRequestException(
+          ACTIVITY_ERROR_VOCABULARY.WRONG_RESPONSIBLE,
+        );
+      }
 
-    if (foundActivity) {
-      throw new ConflictException(
-        ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
+      const { divisionsIds, departmentsIds } = await this.getPermissions(
+        user,
+        false,
       );
+
+      if (
+        responsibleDepartmentId &&
+        !departmentsIds.includes(responsibleDepartmentId)
+      ) {
+        throw new ForbiddenException(
+          ACTIVITY_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_ACTIVITY,
+        );
+      }
+
+      if (
+        responsibleDivisionId &&
+        !divisionsIds.includes(responsibleDivisionId)
+      ) {
+        throw new ForbiddenException(
+          ACTIVITY_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_ACTIVITY,
+        );
+      }
     }
 
-    const { departmentIds, divisionIds } =
-      this.mapResponsibleListToDepartmentDivisionIds(responsibleList);
+    const nameExists =
+      await this.activityRepository.checkIfActivityNameExists(dto);
+    if (nameExists) {
+      throw new BadRequestException(ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME);
+    }
 
     await this.activityRepository.create({
       name,
       type: type,
-      departmentIds,
-      divisionIds,
+      responsibleDivisionId:
+        type === EActivityType.ACTIVITY && responsibleDivisionId
+          ? responsibleDivisionId
+          : null,
+      responsibleDepartmentId:
+        type === EActivityType.ACTIVITY && responsibleDepartmentId
+          ? responsibleDepartmentId
+          : null,
     });
   }
 
-  async findMany(
+  async findManyActivities(
     filter: GetActivitiesFilterDto,
+    user: User,
+  ): Promise<IPaginationOutput<ActivityEntity>> {
+    const { divisionsIds, departmentsIds } = await this.getPermissions(user);
+    const { rows, count } = await this.activityRepository.getFullActivities({
+      ...filter,
+      divisionsIds,
+      departmentsIds,
+    });
+
+    return {
+      count,
+      rows: rows.map((activityFromDb) =>
+        ActivityEntity.fromFullDbActivity(activityFromDb),
+      ),
+    };
+  }
+
+  async findManyProgrammesInitiatives(
+    filter: GetProgrammesInitiativesFilterDto,
   ): Promise<IPaginationOutput<ActivityEntity>> {
     const { rows, count } =
-      await this.activityRepository.getFullActivities(filter);
+      await this.activityRepository.getFullProgrammesInitiative(filter);
 
     return {
       count,
@@ -74,8 +129,8 @@ export class ActivityService {
     type?: EActivityType;
     search?: string;
     exclude?: number[];
-    responsibleEntityType: EResponsibleEntityType;
-    responsibleEntityId: number;
+    divisionsIds: number[];
+    departmentsIds: number[];
   }): Promise<IPaginationOutput<ActivityEntity>> {
     const { rows, count } =
       await this.activityRepository.getFullActivities(filter);
@@ -88,7 +143,7 @@ export class ActivityService {
     };
   }
 
-  async findOne(id: number): Promise<ActivityEntity> {
+  async findOne(id: number, user: User): Promise<ActivityEntity> {
     const activityFromDb =
       await this.activityRepository.getFullActivityById(id);
 
@@ -96,6 +151,28 @@ export class ActivityService {
       throw new NotFoundException(
         ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
       );
+    }
+
+    if (activityFromDb.type === EActivityType.ACTIVITY) {
+      const { divisionsIds, departmentsIds } = await this.getPermissions(user);
+
+      if (
+        activityFromDb.responsibleDepartment &&
+        !departmentsIds.includes(activityFromDb.responsibleDepartment.id)
+      ) {
+        throw new NotFoundException(
+          ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND,
+        );
+      }
+
+      if (
+        activityFromDb.responsibleDivision &&
+        !divisionsIds.includes(activityFromDb.responsibleDivision.id)
+      ) {
+        throw new NotFoundException(
+          ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND,
+        );
+      }
     }
 
     const activity = ActivityEntity.fromFullDbActivity(activityFromDb);
@@ -121,29 +198,73 @@ export class ActivityService {
     return this.activityRepository.findAllByIds(ids);
   }
 
-  async update(id: number, dto: UpdateActivityDto): Promise<void> {
-    // Check if exist
-    const activity = await this.findOne(id);
-    const { name, type, responsibleList } = dto;
+  async update(id: number, dto: UpdateActivityDto, user: User): Promise<void> {
+    const activity = await this.activityRepository.findOneById(id);
+    if (!activity) {
+      throw new NotFoundException(
+        ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
+      );
+    }
+    const { name, type, responsibleDivisionId, responsibleDepartmentId } = dto;
 
-    const foundActivity =
-      await this.activityRepository.getActivityIdByNameCaseInsensitive(name);
-
-    // Check if we found not the same Activity
-    if (foundActivity && foundActivity.id !== id) {
-      throw new ConflictException(
-        ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
+    if (
+      type !== EActivityType.ACTIVITY &&
+      (responsibleDivisionId || responsibleDepartmentId)
+    ) {
+      throw new BadRequestException(
+        ACTIVITY_ERROR_VOCABULARY.NO_RESPONSIBLE_PROGRAMME_INITIATIVE,
       );
     }
 
-    const { departmentIds, divisionIds } =
-      this.mapResponsibleListToDepartmentDivisionIds(responsibleList);
+    if (type === EActivityType.ACTIVITY) {
+      if (responsibleDepartmentId && responsibleDivisionId) {
+        throw new BadRequestException(
+          ACTIVITY_ERROR_VOCABULARY.WRONG_RESPONSIBLE,
+        );
+      }
+
+      const { divisionsIds, departmentsIds } = await this.getPermissions(
+        user,
+        false,
+      );
+
+      if (
+        responsibleDepartmentId &&
+        !departmentsIds.includes(responsibleDepartmentId)
+      ) {
+        throw new ForbiddenException(
+          ACTIVITY_ERROR_VOCABULARY.FORBIDDEN_TO_UPDATE_ACTIVITY,
+        );
+      }
+
+      if (
+        responsibleDivisionId &&
+        !divisionsIds.includes(responsibleDivisionId)
+      ) {
+        throw new ForbiddenException(
+          ACTIVITY_ERROR_VOCABULARY.FORBIDDEN_TO_UPDATE_ACTIVITY,
+        );
+      }
+    }
+
+    const foundActivity =
+      await this.activityRepository.checkIfActivityNameExists(dto);
+    if (foundActivity && foundActivity.id !== id) {
+      throw new BadRequestException(ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME);
+    }
+
+    const isAssigned = await this.checkIsActivityAssignedToOP(id);
+    if (isAssigned && (responsibleDivisionId || responsibleDepartmentId)) {
+      throw new BadRequestException(
+        ACTIVITY_ERROR_VOCABULARY.CANNOT_MODIFY_RESPONSIBLE,
+      );
+    }
 
     await this.activityRepository.update(id, {
       name,
       type: type,
-      departmentIds,
-      divisionIds,
+      responsibleDivisionId,
+      responsibleDepartmentId,
     });
 
     if (name && activity.name !== name) {
@@ -214,9 +335,35 @@ export class ActivityService {
     return !!assignedActivity;
   }
 
-  async delete(id: number): Promise<void> {
-    // Check if exist
-    await this.findOne(id);
+  async delete(id: number, user: User): Promise<void> {
+    const activity = await this.activityRepository.findOneById(id);
+    if (!activity) {
+      throw new NotFoundException(
+        ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
+      );
+    }
+
+    if (activity.type === EActivityType.ACTIVITY) {
+      const { divisionsIds, departmentsIds } = await this.getPermissions(user);
+
+      if (
+        activity.responsibleDepartment &&
+        !departmentsIds.includes(activity.responsibleDepartment.id)
+      ) {
+        throw new NotFoundException(
+          ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND,
+        );
+      }
+
+      if (
+        activity.responsibleDivision &&
+        !divisionsIds.includes(activity.responsibleDivision.id)
+      ) {
+        throw new NotFoundException(
+          ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND,
+        );
+      }
+    }
 
     const isAssigned = await this.checkIsActivityAssignedToOP(id);
 
@@ -229,22 +376,154 @@ export class ActivityService {
     return await this.activityRepository.delete(id);
   }
 
-  private mapResponsibleListToDepartmentDivisionIds(
-    responsibleList: SetActivitiResponsibleDto[],
-  ) {
-    const departmentIds: number[] = [];
-    const divisionIds: number[] = [];
+  private async getPermissions(user: User, view = true) {
+    if (
+      user.roles.some((userRole) =>
+        [
+          ERole.EXECUTIVE,
+          ERole.DELEGATED_AUTHORITY,
+          ERole.PLATFORM_ADMINISTRATOR,
+        ].includes(userRole.role),
+      )
+    ) {
+      const allDepartmentsIds = await this.departmentRepository.getAllIds();
+      const allDivisionsIds = await this.divisionRepository.getAllIds();
+      return {
+        divisionsIds: allDivisionsIds,
+        departmentsIds: allDepartmentsIds,
+      };
+    }
 
-    for (const responsible of responsibleList) {
-      if (responsible.type === EActivityResponsibleType.DEPARTMENT) {
-        departmentIds.push(responsible.id);
-        continue;
-      }
-      if (responsible.type === EActivityResponsibleType.DIVISION) {
-        divisionIds.push(responsible.id);
+    const divisionsIds: number[] = [];
+    const departmentsIds: number[] = [];
+
+    for (const userRole of user.roles) {
+      if (
+        [
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ERole.DEPARTMENT_ADMINISTRATOR,
+          ERole.MANAGING_DIRECTOR,
+          ERole.DIVISION_ADMINISTRATOR,
+          ERole.PERSONAL_ASSISTANT,
+        ].includes(userRole.role)
+      ) {
+        for (const roleAssignment of userRole.roleAssignments) {
+          switch (roleAssignment.entityType) {
+            case EUserAssignment.DIVISION:
+              divisionsIds.push(roleAssignment.entityId);
+              const childrenIds = (
+                await this.departmentRepository.findAllByDivisionIdsArr([
+                  roleAssignment.entityId,
+                ])
+              ).map((child) => child.id);
+              departmentsIds.push(...childrenIds);
+              break;
+            case EUserAssignment.DEPARTMENT:
+              departmentsIds.push(roleAssignment.entityId);
+
+              if (view) {
+                const department = await this.departmentRepository.findOne(
+                  roleAssignment.entityId,
+                );
+                if (department.divisionId) {
+                  divisionsIds.push(department.divisionId);
+                }
+              }
+              break;
+          }
+        }
       }
     }
 
-    return { departmentIds, divisionIds };
+    return { divisionsIds, departmentsIds };
+  }
+
+  async transitionToNewFlow() {
+    const transaction = await this.sequelize.transaction();
+    try {
+      const activities =
+        await this.activityRepository.findActivitiesWithRelations(transaction);
+
+      const activitiesToDelete = [];
+      const activitiesToUpdate = [];
+      const operationalPlansToDelete = [];
+
+      for (const activity of activities) {
+        if (!activity.activitiesToOperationPlans.length) {
+          activitiesToDelete.push(activity.id);
+          continue;
+        }
+
+        if (activity.activitiesToOperationPlans.length > 1) {
+          const ids = activity.activitiesToOperationPlans.map(
+            (op) => op.operationPlanId,
+          );
+          activitiesToDelete.push(activity.id);
+          operationalPlansToDelete.push(...ids);
+          continue;
+        }
+
+        if (activity.activitiesToOperationPlans.length === 1) {
+          const operationalPlan = await this.operationPlanRepository.findOne(
+            activity.activitiesToOperationPlans[0].operationPlanId,
+          );
+
+          if (!operationalPlan) {
+            activitiesToDelete.push(activity.id);
+            continue;
+          }
+
+          if (
+            operationalPlansToDelete.includes(operationalPlan._id.toString())
+          ) {
+            activitiesToDelete.push(activity.id);
+            continue;
+          }
+
+          if (operationalPlan.entityType === 'Division') {
+            activitiesToUpdate.push({
+              activityId: activity.id,
+              divisionId: operationalPlan.entityId,
+            });
+            continue;
+          }
+
+          if (operationalPlan.entityType === 'Department') {
+            activitiesToUpdate.push({
+              activityId: activity.id,
+              departmentId: operationalPlan.entityId,
+            });
+          }
+        }
+      }
+
+      await this.activityRepository.deleteMany(activitiesToDelete, transaction);
+
+      for (const item of activitiesToUpdate) {
+        const activityToUpdate = activities.find(
+          (activity) => activity.id === item.activityId,
+        );
+
+        if (activityToUpdate) {
+          await activityToUpdate.update({
+            responsibleDivisionId: item.divisionId ? item.divisionId : null,
+            responsibleDepartmentId: item.departmentId
+              ? item.departmentId
+              : null,
+          });
+        }
+      }
+
+      await this.operationPlanRepository.deleteMany(operationalPlansToDelete);
+
+      await transaction.commit();
+
+      this.logger.log('OPS_TO_DELETE', { list: operationalPlansToDelete });
+      this.logger.log('ACTIVITIES_TO_DELETE', { list: activitiesToDelete });
+      this.logger.log('ACTIVITIES_TO_UPDATE', { list: activitiesToUpdate });
+    } catch (error) {
+      await transaction.rollback();
+      this.logger.error('ERROR_WHILE_ACTIVITIES_TRANSITION', error);
+    }
   }
 }

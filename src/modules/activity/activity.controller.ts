@@ -5,7 +5,6 @@ import {
   Body,
   Param,
   Query,
-  BadRequestException,
   NotFoundException,
   ConflictException,
   Delete,
@@ -27,6 +26,9 @@ import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { ActivityPermissionEntity } from '@common/permissions/entities';
+import { GetProgrammesInitiativesFilterDto } from '@modules/activity/dto/get-programmes-initiatives-filter.dto';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
 
 @ApiTags('Activity')
 @Controller('activity')
@@ -37,32 +39,38 @@ export class ActivityController {
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.MANIPULATE, ActivityPermissionEntity)
   @ApiHttpExceptionRes(
-    NotFoundException,
-    ACTIVITY_ERROR_VOCABULARY.PARENT_ACTIVITY_NOT_FOUND.message,
-  )
-  @ApiHttpExceptionRes(
     ConflictException,
     ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
   )
-  @ApiHttpExceptionRes(
-    BadRequestException,
-    ACTIVITY_ERROR_VOCABULARY.WRONG_PARENT_ACTIVITY_TYPE.message,
-    ACTIVITY_ERROR_VOCABULARY.INITIATIVE_ACTIVITY_SHOULD_NOT_HAVE_PARENTS
-      .message,
-  )
   @ApiResponse(unauthorizedExceptionResponse)
-  async create(@Body() dto: CreateActivityDto): Promise<void> {
-    await this.activityService.create(dto);
+  async create(@Body() dto: CreateActivityDto, @GetUser() user: User) {
+    await this.activityService.create(dto, user);
   }
 
-  @Get()
+  @Get('/transit')
+  async transitionToNewFlow() {
+    return this.activityService.transitionToNewFlow();
+  }
+
+  @Get('/activities')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.MANIPULATE, ActivityPermissionEntity)
   @ApiPagePaginatedRes(ActivityEntity)
-  async findMany(
+  async findManyActivity(
     @Query() filter: GetActivitiesFilterDto,
+    @GetUser() user: User,
   ): Promise<IPaginationOutput<ActivityEntity>> {
-    return await this.activityService.findMany(filter);
+    return await this.activityService.findManyActivities(filter, user);
+  }
+
+  @Get('/programmes-initiatives')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.MANIPULATE, ActivityPermissionEntity)
+  @ApiPagePaginatedRes(ActivityEntity)
+  async findManyProgrammesInitiatives(
+    @Query() filter: GetProgrammesInitiativesFilterDto,
+  ): Promise<IPaginationOutput<ActivityEntity>> {
+    return await this.activityService.findManyProgrammesInitiatives(filter);
   }
 
   @Get(':id')
@@ -72,33 +80,26 @@ export class ActivityController {
     NotFoundException,
     ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
   )
-  async findOne(@Param('id') id: number): Promise<ActivityEntity> {
-    return await this.activityService.findOne(id);
+  async findOne(
+    @Param('id') id: number,
+    @GetUser() user: User,
+  ): Promise<ActivityEntity> {
+    return await this.activityService.findOne(id, user);
   }
 
   @Put(':id')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.MANIPULATE, ActivityPermissionEntity)
   @ApiHttpExceptionRes(
-    NotFoundException,
-    ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
-    ACTIVITY_ERROR_VOCABULARY.PARENT_ACTIVITY_NOT_FOUND.message,
-  )
-  @ApiHttpExceptionRes(
     ConflictException,
     ACTIVITY_ERROR_VOCABULARY.NOT_UNIQUE_NAME.message,
-  )
-  @ApiHttpExceptionRes(
-    BadRequestException,
-    ACTIVITY_ERROR_VOCABULARY.WRONG_PARENT_ACTIVITY_TYPE.message,
-    ACTIVITY_ERROR_VOCABULARY.INITIATIVE_ACTIVITY_SHOULD_NOT_HAVE_PARENTS
-      .message,
   )
   async update(
     @Param('id') id: number,
     @Body() dto: UpdateActivityDto,
+    @GetUser() user: User,
   ): Promise<void> {
-    return await this.activityService.update(id, dto);
+    return await this.activityService.update(id, dto, user);
   }
 
   @Delete(':id')
@@ -108,7 +109,7 @@ export class ActivityController {
     NotFoundException,
     ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
   )
-  async delete(@Param('id') id: number): Promise<void> {
-    return await this.activityService.delete(id);
+  async delete(@Param('id') id: number, @GetUser() user: User): Promise<void> {
+    return await this.activityService.delete(id, user);
   }
 }

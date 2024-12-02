@@ -138,4 +138,12 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       include,
     });
   }
+
+  async getAllIds(): Promise<number[]> {
+    return (
+      await this.departmentModel.findAll({
+        attributes: ['id'],
+      })
+    ).map((department) => department.id);
+  }
 }

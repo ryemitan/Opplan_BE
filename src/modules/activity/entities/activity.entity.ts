@@ -1,65 +1,31 @@
 import { EActivityType } from '@common/enums/activity-type.enum';
 import { IFullDbActivity } from '@modules/activity/interfaces/full-db-activity.interface';
 import { plainToInstance } from 'class-transformer';
-import { EActivityResponsibleType } from '@modules/activity/enums/activity-responsible-type.enum';
-import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
+import { Department } from '@common/database/models/department.model';
+import { Division } from '@common/database/models/division.model';
 
 export class ActivityEntity {
   id: number;
   name: string;
   type: EActivityType;
   hasAnOpPlan: boolean;
-  responsibleList: ActivityResponsibleEntity[];
   opTitles?: string[];
+  responsibleDivision?: Pick<Division, 'id' | 'shortName' | 'hasAnOpPlan'>;
+  responsibleDepartment?: Pick<Department, 'id' | 'shortName' | 'hasAnOpPlan'>;
 
   static fromFullDbActivity(fullDbActivity: IFullDbActivity): ActivityEntity {
-    const responsibleList: ActivityResponsibleEntity[] = [];
-    const {
-      responsibleDivisions,
-      responsibleDepartments,
-      activitiesToOperationPlans,
-    } = fullDbActivity;
+    const { activitiesToOperationPlans } = fullDbActivity;
     const hasAnOpPlan = !!(
       activitiesToOperationPlans && activitiesToOperationPlans.length
     );
-
-    if (responsibleDepartments && responsibleDepartments.length) {
-      for (const responsibleDepartment of responsibleDepartments) {
-        responsibleList.push(
-          plainToInstance(ActivityResponsibleEntity, {
-            id: responsibleDepartment.id,
-            type: EActivityResponsibleType.DEPARTMENT,
-            name: responsibleDepartment.shortName,
-          } satisfies ActivityResponsibleEntity),
-        );
-      }
-    }
-
-    if (responsibleDivisions && responsibleDivisions.length) {
-      for (const responsibleDivision of responsibleDivisions) {
-        responsibleList.push(
-          plainToInstance(ActivityResponsibleEntity, {
-            id: responsibleDivision.id,
-            type: EActivityResponsibleType.DIVISION,
-            name: responsibleDivision.shortName,
-          } satisfies ActivityResponsibleEntity),
-        );
-      }
-    }
 
     return plainToInstance(ActivityEntity, {
       id: fullDbActivity.id,
       name: fullDbActivity.name,
       type: fullDbActivity.type,
-      responsibleList,
       hasAnOpPlan,
+      responsibleDivision: fullDbActivity.responsibleDivision,
+      responsibleDepartment: fullDbActivity.responsibleDepartment,
     } satisfies ActivityEntity);
   }
-}
-
-export class ActivityResponsibleEntity {
-  id: number;
-  type: EActivityResponsibleType;
-  name: string;
-  activitiesToOperationPlans?: ActivitiesToOperationPlans[];
 }
