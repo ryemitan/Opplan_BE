@@ -83,6 +83,7 @@ import { getOPOnEditEventKey } from '@modules/operation-plan/events/operation-pl
 import { ProgressReportingService } from '@modules/progress-reporting/progress-reporting.service';
 import { CreatedByUser } from '@common/database/schemas/created-by-user.schema';
 import { ObjectId, Types } from 'mongoose';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @Injectable()
 export class OperationPlanService {
@@ -108,6 +109,7 @@ export class OperationPlanService {
     private readonly operationPlanEventService: OperationPlanEventService,
     private readonly progressReportingService: ProgressReportingService,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
+    private readonly logger: AppLogger,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -2242,6 +2244,11 @@ export class OperationPlanService {
   }
 
   async editStart(id: string, user: User): Promise<TOperationPlanCopy> {
+    this.logger.log('OP_START_EDIT', {
+      id,
+      userId: user.id,
+    });
+
     const previouslyCreatedCopy = await this.getOPCopyByOPIdForEdit(
       id,
       user.id,
@@ -2276,6 +2283,12 @@ export class OperationPlanService {
       newCopy._id as ObjectId,
     );
 
+    this.logger.log('OP_START_EDIT_OP_COPY_CREATED', {
+      id,
+      userId: user.id,
+      newCopyId: newCopy?._id.toString(),
+    });
+
     return {
       id: newCopy._id,
       ...newCopy,
@@ -2299,6 +2312,11 @@ export class OperationPlanService {
   }
 
   async editCancel(id: string, user: User): Promise<void> {
+    this.logger.log('OP_CANCEL_EDIT', {
+      id,
+      userId: user.id,
+    });
+
     const existsCopy = await this.getOpCopyById(id, user.id, true);
     await this.operationPlanCopyRepository.getOPCopyByMainOpIdAndUserId(
       id,
@@ -2315,6 +2333,13 @@ export class OperationPlanService {
       existsCopy._id as ObjectId,
     );
     await this.operationPlanCopyRepository.delete(id);
+
+    this.logger.log('OP_EDIT_CANCELED', {
+      id,
+      userId: user.id,
+      existsCopyId: existsCopy?.id,
+      mainOpPlanId: existsCopy?.mainOpPlanId,
+    });
   }
 
   async publishEditResult(id: string, user: User): Promise<OperationPlan> {
