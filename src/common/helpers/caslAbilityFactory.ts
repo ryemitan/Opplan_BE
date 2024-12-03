@@ -206,6 +206,16 @@ export class CaslAbilityFactory {
         if (usersRolesWithAccessToActivity.length) {
           this.assignAllActions(can, [ActivityPermissionEntity]);
         }
+        const adminRoles = this.getUserRolesWithAccessToEntity(user, [
+          ERole.EXECUTIVE,
+          ERole.PLATFORM_ADMINISTRATOR,
+        ]);
+        if (adminRoles.length) {
+          can(
+            EPermissionAction.CAN_GET_ENTITIES_FOR_ACTIVITIES,
+            ActivityPermissionEntity,
+          );
+        }
         break;
       case AssessmentLevelPermissionEntity:
         if (

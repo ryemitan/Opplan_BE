@@ -28,6 +28,7 @@ import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { ActivityPermissionEntity } from '@common/permissions/entities';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
+import { getEntitiesForActivities } from '@common/response-samples/activity.response';
 
 @ApiTags('Activity')
 @Controller('activity')
@@ -60,6 +61,17 @@ export class ActivityController {
     @GetUser() user: User,
   ): Promise<IPaginationOutput<ActivityEntity>> {
     return await this.activityService.findManyActivities(filter, user);
+  }
+
+  @Get('/entities')
+  @UseGuards(OktaAuthGuard)
+  @ApiResponse(getEntitiesForActivities)
+  @CheckPermission(
+    EPermissionAction.CAN_GET_ENTITIES_FOR_ACTIVITIES,
+    ActivityPermissionEntity,
+  )
+  async getEntities() {
+    return await this.activityService.getAllEntities();
   }
 
   @Get(':id')
