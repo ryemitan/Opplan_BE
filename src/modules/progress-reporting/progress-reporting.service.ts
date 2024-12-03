@@ -517,7 +517,10 @@ export class ProgressReportingService {
     function filterInactive(activity: IActivityEntity) {
       if (activity.children.length) {
         activity.children = activity.children.filter(
-          (child) => child.info && child.info.status === EStepStatus.INCOMPLETE,
+          (child) =>
+            !child.info ||
+            !child.info.status ||
+            child.info.status === EStepStatus.INCOMPLETE,
         );
         const modifiedChildren = [];
         for (const child of activity.children) {
@@ -534,7 +537,9 @@ export class ProgressReportingService {
       .map((activity) => filterInactive(activity))
       .filter(
         (activity) =>
-          activity.info && activity.info.status === EStepStatus.INCOMPLETE,
+          !activity.info ||
+          !activity.info.status ||
+          activity.info.status === EStepStatus.INCOMPLETE,
       )
       .flat();
   }
