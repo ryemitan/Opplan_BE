@@ -2269,7 +2269,7 @@ export class OperationPlanService {
       mainOpPlanId: new Types.ObjectId(id),
     });
 
-    // await this.operationPlanEventService.addUserToEditList(id, user.id);
+    await this.operationPlanEventService.addUserToEditList(id, user.id);
     const newCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
     await this.operationPlanRepository.pushCopyIdToOPCopies(
       id,
