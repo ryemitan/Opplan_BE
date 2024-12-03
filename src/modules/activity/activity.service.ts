@@ -361,6 +361,23 @@ export class ActivityService {
     return await this.activityRepository.delete(id);
   }
 
+  async getAllEntities() {
+    const allDepartmentsIds = await this.departmentRepository.findAll();
+    const allDivisionsIds = await this.divisionRepository.findAll();
+    return {
+      divisionsIds: allDivisionsIds.map((item) => ({
+        id: item.id,
+        shortName: item.shortName,
+        fullName: item.fullName,
+      })),
+      departmentsIds: allDepartmentsIds.map((item) => ({
+        id: item.id,
+        shortName: item.shortName,
+        fullName: item.fullName,
+      })),
+    };
+  }
+
   private async getPermissions(user: User, view = true) {
     if (
       user.roles.some((userRole) =>
