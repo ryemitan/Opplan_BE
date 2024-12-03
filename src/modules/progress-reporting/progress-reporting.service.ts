@@ -228,8 +228,12 @@ export class ProgressReportingService {
       mainAssignmentType,
       divisionsIds: [...new Set(divisionsIds)],
       departmentsIds: [...new Set(departmentsIds)],
-      externalDivisionsIds: [...new Set(finalExternalDivisions)],
-      externalDepartmentsIds: [...new Set(finalExternalDepartments)],
+      externalDivisionsIds: [...new Set(finalExternalDivisions)].filter(
+        (id) => !divisionsIds.includes(id),
+      ),
+      externalDepartmentsIds: [...new Set(finalExternalDepartments)].filter(
+        (id) => !departmentsIds.includes(id),
+      ),
     };
   }
 
