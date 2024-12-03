@@ -9,6 +9,14 @@ import { RedisService } from '@modules/redis/redis.service';
       useFactory: async (appConfigService: AppConfigService) => ({
         type: 'single',
         url: `${appConfigService.redisConfig.host}:${appConfigService.redisConfig.port}`,
+        password: appConfigService.redisConfig.tlsEnabled
+          ? appConfigService.redisConfig.passwordTLS
+          : null,
+        tls: appConfigService.redisConfig.tlsEnabled
+          ? {
+              rejectUnauthorized: false,
+            }
+          : undefined,
       }),
       inject: [AppConfigService],
     }),

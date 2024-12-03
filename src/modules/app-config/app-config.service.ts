@@ -116,6 +116,8 @@ export class AppConfigService {
     return {
       host: this.configService.get<string>('redis.host'),
       port: this.configService.get<number>('redis.port'),
+      passwordTLS: this.configService.get<number>('redis.passwordTLS'),
+      tlsEnabled: this.appEnv !== ENodeEnv.LOCAL,
     };
   }
 }
