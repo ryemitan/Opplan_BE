@@ -61,6 +61,7 @@ import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 import { DiffResult } from '@common/interfaces/operation-plan.interface';
 import { TUserBase } from '@common/types/user.types';
 import { OperationPlanEventService } from '@modules/operation-plan/operation-plan-event.service';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -68,6 +69,7 @@ export class OperationPlanController {
   constructor(
     protected readonly operationPlanService: OperationPlanService,
     protected readonly operationPlanEventService: OperationPlanEventService,
+    private readonly logger: AppLogger,
   ) {}
 
   @Post()
@@ -202,10 +204,19 @@ export class OperationPlanController {
     @Param() idDto: IdDtoMongo,
     @Res() res: Response,
   ): Promise<void> {
+    this.logger.log('CALL_OP_PUBLISH', {
+      userId: user.id,
+      operationPlanId: idDto.id,
+    });
+
     const result = await this.operationPlanService.publishEditResult(
       idDto.id,
       user,
     );
+
+    this.logger.log('OP_PUBLISHED', {
+      operationPlanId: result?.id,
+    });
 
     res.json(result);
     await this.operationPlanService.saveOpPdf(result.id, user['token']);

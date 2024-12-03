@@ -7,24 +7,39 @@ import {
   SseEvent,
 } from '@modules/operation-plan/events/operation-plan.events';
 import { EOperationPlanSSEEventsType } from '@common/enums/operation-plan.enum';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @Injectable()
 export class OperationPlanEventService {
   constructor(
     private readonly eventEmitter: EventEmitter2,
     private readonly redisService: RedisService,
+    private readonly logger: AppLogger,
   ) {}
 
   async publishUserUpdate(operationPlanId: string): Promise<void> {
+    this.logger.log('CALL_PUBLISH_USER_UPDATE_EVENT', {
+      operationPlanId,
+    });
+
     const channel =
       this.redisService.getUserStartedOPEditRedisKey(operationPlanId);
     await this.redisService.publishRedisEvent(channel, '');
+
+    this.logger.log('NEW_USER_UPDATE_EVENT_PUBLISHED_TO_THE_CHANEL', {
+      channel,
+      operationPlanId,
+    });
   }
 
   async addUserToEditList(
     operationPlanId: string,
     userId: string,
   ): Promise<void> {
+    this.logger.log('ADD_USER_TO_OP_EDIT_LIST', {
+      userId,
+      operationPlanId,
+    });
     await this.redisService.addUserToEditList(operationPlanId, userId);
     await this.publishUserUpdate(operationPlanId);
   }
@@ -33,6 +48,10 @@ export class OperationPlanEventService {
     operationPlanId: string,
     userId: string,
   ): Promise<void> {
+    this.logger.log('REMOVE_USER_FROM_OP_EDIT_LIST', {
+      userId,
+      operationPlanId,
+    });
     await this.redisService.removeUserFromEditList(operationPlanId, userId);
     await this.publishUserUpdate(operationPlanId);
   }
