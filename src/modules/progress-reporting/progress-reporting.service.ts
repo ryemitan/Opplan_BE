@@ -211,17 +211,20 @@ export class ProgressReportingService {
       }
     }
 
-    const { externalDivisionIds, externalDepartmentIds } =
-      await this.operationPlanRepository.findAllDivisionsAndDepartmentsWithUsersActivities(
-        user.id,
-      );
+    const {
+      allDivisionIdsWhereUserHasActivity,
+      allDepartmentIdsWhereUserHasActivity,
+    } = await this.operationPlanRepository.findAllEntitiesWhereUserHasActivity(
+      user.id,
+    );
 
-    const finalExternalDivisions = externalDivisionIds.filter(
+    const finalExternalDivisions = allDivisionIdsWhereUserHasActivity.filter(
       (id) => !divisionsIds.includes(id),
     );
-    const finalExternalDepartments = externalDepartmentIds.filter(
-      (id) => !divisionsIds.includes(id),
-    );
+    const finalExternalDepartments =
+      allDepartmentIdsWhereUserHasActivity.filter(
+        (id) => !divisionsIds.includes(id),
+      );
 
     return {
       mainAssignmentId,

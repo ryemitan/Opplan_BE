@@ -1089,8 +1089,8 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .map((elem) => elem.step.item.id);
   }
 
-  async findAllDivisionsAndDepartmentsWithUsersActivities(userId: number) {
-    const ops = await this.operationPlanModel.aggregate([
+  async findAllEntitiesWhereUserHasActivity(userId: number) {
+    const layer1 = await this.operationPlanModel.aggregate([
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -1105,23 +1105,130 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       },
       {
         $match: {
+          'sections.section4.entities.children.type': 'STEP',
           'sections.section4.entities.children.manpower.id': userId,
         },
       },
     ]);
 
-    const externalDivisionIds: number[] = [];
-    const externalDepartmentIds: number[] = [];
+    const layer2 = await this.operationPlanModel.aggregate([
+      {
+        $unwind: {
+          path: '$sections.section4.entities',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.entities.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.entities.children.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $match: {
+          'sections.section4.entities.children.children.type': 'STEP',
+          'sections.section4.entities.children.children.manpower.id': userId,
+        },
+      },
+    ]);
+
+    const layer3 = await this.operationPlanModel.aggregate([
+      {
+        $unwind: {
+          path: '$sections.section4.entities',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.entities.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.entities.children.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.entities.children.children.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $match: {
+          'sections.section4.entities.children.children.children.type': 'STEP',
+          'sections.section4.entities.children.children.children.manpower.id':
+            userId,
+        },
+      },
+    ]);
+
+    const layer4 = await this.operationPlanModel.aggregate([
+      {
+        $unwind: {
+          path: '$sections.section4.entities',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.entities.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.entities.children.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.entities.children.children.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.entities.children.children.children.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $match: {
+          'sections.section4.entities.children.children.children.children.type':
+            'STEP',
+          'sections.section4.entities.children.children.children.children.manpower.id':
+            userId,
+        },
+      },
+    ]);
+    const ops = [...layer1, ...layer2, ...layer3, ...layer4];
+
+    const allDivisionIdsWhereUserHasActivity: number[] = [];
+    const allDepartmentIdsWhereUserHasActivity: number[] = [];
 
     ops.forEach((op) => {
       if (op.entityType === EOperationPlanEntityType.DIVISION) {
-        externalDivisionIds.push(op.entityId);
+        allDivisionIdsWhereUserHasActivity.push(op.entityId);
       } else {
-        externalDepartmentIds.push(op.entityId);
+        allDepartmentIdsWhereUserHasActivity.push(op.entityId);
       }
     });
 
-    return { externalDivisionIds, externalDepartmentIds };
+    return {
+      allDivisionIdsWhereUserHasActivity,
+      allDepartmentIdsWhereUserHasActivity,
+    };
   }
 
   async migrateManpower() {
