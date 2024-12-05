@@ -8,10 +8,13 @@ import {
 // import { configValidationSchema } from '@modules/app-config/validation';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { Config } from '@modules/app-config/config.interface';
+import { Logger } from '@nestjs/common';
 
 const client = new SecretsManagerClient({
   region: process.env.AWS_REGION || 'eu-west-1',
 });
+
+const logger = new Logger('loadLocalConfig');
 
 const loadLocalConfig = (pathToConfig: string): Config => {
   if (!fs.existsSync(pathToConfig)) {
@@ -20,9 +23,17 @@ const loadLocalConfig = (pathToConfig: string): Config => {
 
   let parsedConfig: any;
   try {
+    logger.log('LOADING_CONFIG_STARTED', {
+      env: process.env.NODE_ENV,
+    });
+
     const configFile = fs.readFileSync(pathToConfig, 'utf8');
     parsedConfig = JSON.parse(configFile);
   } catch (error) {
+    logger.log('LOADING_CONFIG_ERROR', {
+      env: process.env.NODE_ENV,
+      error,
+    });
     throw new Error('Could not parse config file to json');
   }
   //
