@@ -67,6 +67,9 @@ export const loadConfig = async (): Promise<Config> => {
       process.env.NODE_ENV as ENodeEnv,
     )
   ) {
+    logger.log('AWS_LOADING_CONFIG_STARTED', {
+      env: process.env.NODE_ENV,
+    });
     const awsSecrets = await loadAwsSecrets();
     // const { error } = configValidationSchema.validate(
     //   Object.assign({}, ...Object.values(awsSecrets)),
@@ -82,6 +85,9 @@ export const loadConfig = async (): Promise<Config> => {
 
     return awsSecrets;
   } else {
+    logger.log('LOCAL_LOADING_CONFIG_STARTED', {
+      env: process.env.NODE_ENV,
+    });
     return loadLocalConfig(path.join(process.cwd(), '/config.local.json'));
   }
 };
