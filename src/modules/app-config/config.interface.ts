@@ -74,6 +74,4 @@ export interface SupersetConfig {
   username: string;
   password: string;
   provider: string;
-  id: string;
-  type: string;
 }

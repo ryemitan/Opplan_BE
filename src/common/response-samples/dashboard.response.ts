@@ -3,7 +3,8 @@ export const getDashboardTokenResponse = {
   description: 'Superset guest token',
   schema: {
     example: {
-      token: 'generated-token',
+      guestToken: 'generated-token',
+      accessToken: 'generated-token',
     },
   },
 };

@@ -107,8 +107,6 @@ export class AppConfigService {
       username: this.configService.get('superset.username'),
       password: this.configService.get('superset.password'),
       provider: this.configService.get('superset.provider'),
-      id: this.configService.get('superset.id'),
-      type: this.configService.get('superset.type'),
     };
   }
 

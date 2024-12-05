@@ -11,10 +11,9 @@ export class DashboardService {
     private readonly httpService: HttpService,
   ) {}
 
-  async getToken() {
+  async getToken(ids: string[]) {
     try {
-      const { url, username, password, provider, type, id } =
-        this.config.supersetConfig;
+      const { url, username, password, provider } = this.config.supersetConfig;
       const { access_token } = (
         await this.httpService.axiosRef.request({
           method: 'POST',
@@ -40,6 +39,7 @@ export class DashboardService {
           Authorization: `Bearer ${access_token}`,
         },
       });
+      const resources = ids.map((id) => ({ id, type: 'dashboard' }));
       const result = (
         await this.httpService.axiosRef.request({
           method: 'POST',
@@ -52,12 +52,7 @@ export class DashboardService {
             Authorization: `Bearer ${access_token}`,
           },
           data: JSON.stringify({
-            resources: [
-              {
-                type,
-                id,
-              },
-            ],
+            resources,
             rls: [],
             user: {
               username,
@@ -66,7 +61,7 @@ export class DashboardService {
         })
       ).data;
 
-      return { token: result.token };
+      return { guestToken: result.token, accessToken: access_token };
     } catch (error) {
       this.logger.error('ERROR_WHILE_SUPERSET_TOKEN_GENERATION', error);
       throw new HttpException('Error while token generation', 500);
