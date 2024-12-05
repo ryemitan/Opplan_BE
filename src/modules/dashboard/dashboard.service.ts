@@ -1,6 +1,5 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { AppConfigService } from '@modules/app-config/app-config.service';
-import { HttpService } from '@nestjs/axios';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @Injectable()
@@ -8,60 +7,84 @@ export class DashboardService {
   constructor(
     private readonly logger: AppLogger,
     private readonly config: AppConfigService,
-    private readonly httpService: HttpService,
   ) {}
 
-  async getToken(ids: string[]) {
-    try {
-      const { url, username, password, provider } = this.config.supersetConfig;
-      const { access_token } = (
-        await this.httpService.axiosRef.request({
-          method: 'POST',
-          maxBodyLength: Infinity,
-          url: `${url}/api/v1/security/login`,
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          data: JSON.stringify({
-            username,
-            password,
-            provider,
+  private async getAccessToken(): Promise<string> {
+    const headers = new Headers();
+    headers.append('Content-Type', 'application/json');
 
-            refresh: true,
-          }),
-        })
-      ).data;
-      const csrfResponse = await this.httpService.axiosRef.request({
-        method: 'GET',
-        maxBodyLength: Infinity,
-        url: `${url}/api/v1/security/csrf_token`,
-        headers: {
-          Authorization: `Bearer ${access_token}`,
+    const { url, username, password, provider } = this.config.supersetConfig;
+    const response = await fetch(`${url}/api/v1/security/login`, {
+      method: 'POST',
+      headers: headers,
+      body: JSON.stringify({
+        username: username,
+        password: password,
+        provider: provider,
+      }),
+    });
+    return (await response.json()).access_token;
+  }
+
+  private async getCSRFToken(
+    accessToken: string,
+  ): Promise<{ cookie: string; csrfToken: string }> {
+    const myHeaders = new Headers();
+    myHeaders.append('Authorization', `Bearer ${accessToken}`);
+
+    const { url } = this.config.supersetConfig;
+    const response = await fetch(`${url}/api/v1/security/csrf_token/`, {
+      method: 'GET',
+      headers: myHeaders,
+    });
+
+    return {
+      cookie: response.headers.get('set-cookie').split(';')[0],
+      csrfToken: (await response.json()).result,
+    };
+  }
+
+  private async getGuestToken(
+    accessToken: string,
+    csrfToken: string,
+    cookie: string,
+    resources: { id: string; type: string }[],
+  ) {
+    const myHeaders = new Headers();
+    myHeaders.append('X-CSRFToken', csrfToken);
+    myHeaders.append('Cookie', cookie);
+    myHeaders.append('Content-Type', 'application/json');
+    myHeaders.append('Authorization', `Bearer ${accessToken}`);
+
+    const { url, username } = this.config.supersetConfig;
+    const response = await fetch(`${url}/api/v1/security/guest_token/`, {
+      method: 'POST',
+      headers: myHeaders,
+      body: JSON.stringify({
+        resources,
+        rls: [],
+        user: {
+          username,
         },
-      });
-      const resources = ids.map((id) => ({ id, type: 'dashboard' }));
-      const result = (
-        await this.httpService.axiosRef.request({
-          method: 'POST',
-          maxBodyLength: Infinity,
-          url: `${url}/api/v1/security/guest_token/`,
-          headers: {
-            'X-CSRFToken': csrfResponse.data.result,
-            Cookie: `${csrfResponse.headers['set-cookie'][0].split(';')[0]}`,
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${access_token}`,
-          },
-          data: JSON.stringify({
-            resources,
-            rls: [],
-            user: {
-              username,
-            },
-          }),
-        })
-      ).data;
+      }),
+    });
 
-      return { guestToken: result.token, accessToken: access_token };
+    return (await response.json()).token;
+  }
+
+  async getTokens(ids: string[]) {
+    try {
+      const resources = ids.map((id) => ({ id, type: 'dashboard' }));
+      const accessToken = await this.getAccessToken();
+      const { csrfToken, cookie } = await this.getCSRFToken(accessToken);
+      const guestToken = await this.getGuestToken(
+        accessToken,
+        csrfToken,
+        cookie,
+        resources,
+      );
+
+      return { accessToken, guestToken };
     } catch (error) {
       this.logger.error('ERROR_WHILE_SUPERSET_TOKEN_GENERATION', error);
       throw new HttpException('Error while token generation', 500);
