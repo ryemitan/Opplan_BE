@@ -4,7 +4,6 @@ export const getDashboardTokenResponse = {
   schema: {
     example: {
       guestToken: 'generated-token',
-      accessToken: 'generated-token',
     },
   },
 };
