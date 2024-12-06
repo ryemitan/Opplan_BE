@@ -61,7 +61,7 @@ const loadAwsSecrets = async (): Promise<Config> => {
       env: process.env.NODE_ENV,
       error,
     });
-    throw new Error(`Failed to retrieve secrets + ${JSON.stringify(error)}`);
+    throw new Error(`Failed to retrieve secrets ${error.message}`);
   }
 };
 
