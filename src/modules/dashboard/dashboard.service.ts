@@ -87,7 +87,7 @@ export class DashboardService {
       return { accessToken, guestToken };
     } catch (error) {
       this.logger.error('ERROR_WHILE_SUPERSET_TOKEN_GENERATION', error);
-      throw new HttpException('Error while token generation', 500);
+      throw error;
     }
   }
 }
