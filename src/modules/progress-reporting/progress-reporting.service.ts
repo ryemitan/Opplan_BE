@@ -493,6 +493,15 @@ export class ProgressReportingService {
 
   updateActivitiesStatuses(entities: IActivityEntity[]) {
     function updateStatus(entity: IActivityEntity) {
+      if (entity.children.length) {
+        const modifiedChildren = [];
+        for (const child of entity.children) {
+          const modifiedChild = updateStatus(child);
+          modifiedChildren.push(modifiedChild);
+        }
+        entity.children = modifiedChildren;
+      }
+
       if (entity.type !== 'STEP' && entity.children.length) {
         const completedAll = entity.children.every(
           (child) => child.info && child.info.status === EStepStatus.COMPLETE,
@@ -503,15 +512,6 @@ export class ProgressReportingService {
         } else {
           entity.info = { status: EStepStatus.INCOMPLETE };
         }
-      }
-
-      if (entity.children.length) {
-        const modifiedChildren = [];
-        for (const child of entity.children) {
-          const modifiedChild = updateStatus(child);
-          modifiedChildren.push(modifiedChild);
-        }
-        entity.children = modifiedChildren;
       }
 
       return entity;
