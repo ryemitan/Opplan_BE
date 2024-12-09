@@ -209,6 +209,7 @@ export class CaslAbilityFactory {
         const adminRoles = this.getUserRolesWithAccessToEntity(user, [
           ERole.EXECUTIVE,
           ERole.PLATFORM_ADMINISTRATOR,
+          ERole.DELEGATED_AUTHORITY,
         ]);
         if (adminRoles.length) {
           can(
