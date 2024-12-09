@@ -580,6 +580,33 @@ export class ProgressReportingService {
       return result;
     }
 
-    return activities.filter(filter).flat();
+    const filteredActivities = activities.filter(filter).flat();
+
+    function removeForbiddenSteps(activity: IActivityEntity) {
+      if (activity.children.length) {
+        const childrenIsStep = activity.children.every(
+          (child) => child.type === 'STEP',
+        );
+        if (childrenIsStep) {
+          activity.children = activity.children.filter(
+            (child) =>
+              child.manpower && child.manpower.some((el) => el.id === userId),
+          );
+        }
+
+        const modifiedChildren = [];
+        for (const child of activity.children) {
+          const modifiedChild = removeForbiddenSteps(child);
+          modifiedChildren.push(modifiedChild);
+        }
+        activity.children = modifiedChildren;
+      }
+
+      return activity;
+    }
+
+    return filteredActivities
+      .map((activity) => removeForbiddenSteps(activity))
+      .flat();
   }
 }
