@@ -35,7 +35,7 @@ export class GeneratePdfDto {
   })
   @IsString()
   @IsOptional()
-  global_filters: string;
+  global_filters?: string;
 
   @ApiProperty({
     example: 'local_filter',
@@ -44,5 +44,5 @@ export class GeneratePdfDto {
   })
   @IsString()
   @IsOptional()
-  local_filters: string;
+  local_filters?: string;
 }

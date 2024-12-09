@@ -38,6 +38,11 @@ import { OperationPlanCopyRepository } from '@modules/operation-plan/repositorie
 import { OPRedisModule } from '@modules/redis/redis.module';
 import { OperationPlanEventService } from '@modules/operation-plan/operation-plan-event.service';
 import { ProgressReportingModule } from '@modules/progress-reporting/progress-reporting.module';
+import {
+  DashboardItemsData,
+  DashboardItemsDataSchema,
+} from '@common/database/schemas/dashboard-items-data.schema';
+import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
 
 @Module({
   imports: [
@@ -47,6 +52,7 @@ import { ProgressReportingModule } from '@modules/progress-reporting/progress-re
       { name: OperationPlanImage.name, schema: OperationPlanImageSchema },
       { name: DashboardData.name, schema: DashboardDataSchema },
       { name: OperationPlanCopy.name, schema: OperationalPlanCopySchema },
+      { name: DashboardItemsData.name, schema: DashboardItemsDataSchema },
     ]),
     DepartmentModule,
     DivisionModule,
@@ -69,6 +75,7 @@ import { ProgressReportingModule } from '@modules/progress-reporting/progress-re
     OperationPlanImageRepository,
     OperationPlanCopyRepository,
     DashboardDataRepository,
+    DashboardItemsDataRepository,
   ],
   controllers: [OperationPlanController],
   exports: [OperationPlanRepository, OperationPlanService],
