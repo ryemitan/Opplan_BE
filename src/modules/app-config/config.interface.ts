@@ -6,6 +6,7 @@ export interface Config {
   okta: OktaConfig;
   aws: AWSConfig;
   mailing: MailingConfig;
+  redisConfig: RedisConfig;
 }
 
 export interface AppConfig {
@@ -74,4 +75,11 @@ export interface SupersetConfig {
   username: string;
   password: string;
   provider: string;
+}
+
+export interface RedisConfig {
+  host: string;
+  port: number;
+  passwordTLS: string;
+  tlsEnabled: boolean;
 }

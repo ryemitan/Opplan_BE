@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import {
+  RedisConfig,
   SESConfig,
   SMTPConfig,
   SupersetConfig,
@@ -110,10 +111,10 @@ export class AppConfigService {
     };
   }
 
-  get redisConfig() {
+  get redisConfig(): RedisConfig {
     return {
       host: this.configService.get<string>('redis.host'),
-      port: this.configService.get<string>('redis.port'),
+      port: Number(this.configService.get<string>('redis.port')),
       passwordTLS: this.configService.get<string>('redis.passwordTLS'),
       tlsEnabled: this.appEnv !== ENodeEnv.LOCAL,
     };
