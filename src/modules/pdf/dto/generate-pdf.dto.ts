@@ -27,4 +27,22 @@ export class GeneratePdfDto {
   })
   @IsEnum(EPdfType)
   type: EPdfType;
+
+  @ApiProperty({
+    example: 'global_filter',
+    description: 'Filter for dashboard PDF',
+    required: false,
+  })
+  @IsString()
+  @IsOptional()
+  global_filters: string;
+
+  @ApiProperty({
+    example: 'local_filter',
+    description: 'Filter for dashboard PDF',
+    required: false,
+  })
+  @IsString()
+  @IsOptional()
+  local_filters: string;
 }
