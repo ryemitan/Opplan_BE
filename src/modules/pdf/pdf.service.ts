@@ -12,6 +12,7 @@ import { merge } from 'merge-pdf-buffers';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { PDF_ERROR_VOCABULARY } from '@common/error-vocabularies/pdf.error.vocabulary';
+import { IGenerateDashboardPdf } from '@modules/pdf/interfaces/generate-dashboard-pdf.interface';
 
 @Injectable()
 export class PdfService {
@@ -24,6 +25,7 @@ export class PdfService {
   private whiteListLinks = [
     '/v1/operation-plan/',
     '/v1/operational-plan-version/',
+    '/v1/dashboard/token',
   ];
 
   async getPdfByFilename(filename: string) {
@@ -37,7 +39,8 @@ export class PdfService {
   async generatePDF(data: GeneratePdfDto, token: string) {
     try {
       let pdfBuffer: string;
-      const { documentId, type, filename } = data;
+      const { documentId, type, filename, local_filters, global_filters } =
+        data;
 
       switch (data.type) {
         case EPdfType.OPERATIONAL_PLAN:
@@ -47,7 +50,11 @@ export class PdfService {
           pdfBuffer = await this.opPDf({ documentId, type, token });
           break;
         case EPdfType.DASHBOARD:
-          pdfBuffer = await this.dashboardPdf();
+          pdfBuffer = await this.dashboardPdf({
+            global_filters,
+            local_filters,
+            token,
+          });
           break;
       }
 
@@ -99,7 +106,7 @@ export class PdfService {
       waitUntil: 'networkidle0',
     });
 
-    await page.waitForSelector('.pdf-generation-preview', { visible: true });
+    await page.waitForSelector(data.selector, { visible: true });
 
     const pdfBuffer = await page.pdf({
       format: 'A4',
@@ -124,6 +131,7 @@ export class PdfService {
       token,
       link: headerLink,
       landscape: false,
+      selector: '.pdf-generation-preview',
     });
 
     const bodyLink = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview/2?isPreviousVersion=${isPreviousVersion}`;
@@ -131,6 +139,7 @@ export class PdfService {
       token,
       link: bodyLink,
       landscape: true,
+      selector: '.pdf-generation-preview',
     });
 
     const bottomLink = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview/3?isPreviousVersion=${isPreviousVersion}`;
@@ -138,6 +147,7 @@ export class PdfService {
       token,
       link: bottomLink,
       landscape: false,
+      selector: '.pdf-generation-preview',
     });
 
     const merged = await merge([headerBuffer, bodyBuffer, bottomBuffer]);
@@ -145,7 +155,29 @@ export class PdfService {
     return Buffer.from(merged).toString('base64');
   }
 
-  private async dashboardPdf() {
-    return 'Should be implemented';
+  private async dashboardPdf(data: IGenerateDashboardPdf) {
+    const { token, global_filters, local_filters } = data;
+    let link = `${this.config.clientUrl}/dashboard/preview-content`;
+
+    if (global_filters) {
+      link = `${link}?global_filters=${global_filters}`;
+    }
+
+    if (local_filters) {
+      if (global_filters) {
+        link = `${link}&local_filters=${local_filters}`;
+      } else {
+        link = `${link}?local_filters=${local_filters}`;
+      }
+    }
+
+    const buffer = await this.generatePDFBuffer({
+      token,
+      link: link,
+      landscape: false,
+      selector: '',
+    });
+
+    return Buffer.from(buffer).toString('base64');
   }
 }
