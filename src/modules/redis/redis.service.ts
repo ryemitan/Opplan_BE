@@ -1,20 +1,57 @@
 import { Injectable } from '@nestjs/common';
-import { Redis } from 'ioredis';
-import { InjectRedis } from '@nestjs-modules/ioredis';
+import Redis from 'ioredis';
 import { ERedisChannels } from '@common/enums/redis.enum';
+import { AppConfigService } from '@modules/app-config/app-config.service';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @Injectable()
 export class RedisService {
-  constructor(@InjectRedis() private readonly redis: Redis) {}
-  getUserStartedOPEditRedisKey(operationPlanId: string) {
+  private readonly redis: Redis;
+  private readonly appConfigService: AppConfigService;
+  private readonly logger: AppLogger;
+
+  constructor() {
+    this.redis = new Redis(
+      +this.appConfigService.redisConfig.port,
+      this.appConfigService.redisConfig.host,
+      {
+        password: this.appConfigService.redisConfig.passwordTLS,
+        tls: {
+          rejectUnauthorized: false,
+        },
+      },
+    );
+
+    this.redis.on('connect', () => {
+      this.logger.log('Connected to Redis!');
+    });
+
+    this.redis.on('ready', () => {
+      this.logger.log('Redis connection is ready!');
+    });
+
+    this.redis.on('error', (err) => {
+      this.logger.error('Redis connection error:', err);
+    });
+
+    this.redis.on('close', () => {
+      this.logger.log('Redis connection closed');
+    });
+  }
+
+  getUserStartedOPEditRedisKey(operationPlanId: string): string {
     return `${ERedisChannels.USER_STARTED_OP_EDIT}:${operationPlanId}`;
   }
 
   async createRedisSubscriber(): Promise<Redis> {
-    return this.redis.duplicate();
+    const duplicate = this.redis.duplicate();
+    duplicate.on('connect', () => {
+      this.logger.log('Duplicate Redis client connected');
+    });
+    return duplicate;
   }
 
-  async publishRedisEvent(channel: string, message: string) {
+  async publishRedisEvent(channel: string, message: string): Promise<void> {
     await this.redis.publish(channel, message);
   }
 
