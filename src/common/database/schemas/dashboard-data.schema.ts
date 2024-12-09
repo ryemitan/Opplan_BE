@@ -7,7 +7,6 @@ import {
   TierTrackingLevel,
   TierTrackingLevelSchema,
 } from '@common/database/schemas/tier-tracking-level.schema';
-import { EActivityType } from '@common/enums/activity-type.enum';
 
 @Schema({ collection: 'dashboard_data', timestamps: true })
 export class DashboardData extends Document {
@@ -36,7 +35,16 @@ export class DashboardData extends Document {
   tier: Types.Array<TierTrackingLevel>;
 
   @Prop({ required: false })
-  type?: EActivityType;
+  activity_id?: number;
+
+  @Prop({ required: false })
+  step_budget?: number;
+
+  @Prop({ required: true, type: Object })
+  step: Object;
+
+  @Prop({ type: [Object], required: false })
+  manpower?: Object[];
 
   createdAt?: Date;
   updatedAt?: Date;

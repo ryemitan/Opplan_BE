@@ -84,6 +84,7 @@ import { ProgressReportingService } from '@modules/progress-reporting/progress-r
 import { CreatedByUser } from '@common/database/schemas/created-by-user.schema';
 import { ObjectId, Types } from 'mongoose';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
 
 @Injectable()
 export class OperationPlanService {
@@ -91,6 +92,7 @@ export class OperationPlanService {
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly operationPlanImageRepository: OperationPlanImageRepository,
     private readonly dashboardDataRepository: DashboardDataRepository,
+    private readonly dashboardItemsDataRepository: DashboardItemsDataRepository,
     private readonly activityStepRepository: ActivityStepRepository,
     private readonly operationPlanCopyRepository: OperationPlanCopyRepository,
     private readonly departmentService: DepartmentService,
@@ -2487,6 +2489,11 @@ export class OperationPlanService {
     const data = await this.operationPlanRepository.collectDashboardData();
     await this.dashboardDataRepository.clearCollection();
     await this.dashboardDataRepository.bulkCreate(data);
+
+    const itemsData =
+      await this.operationPlanRepository.collectDashboardItemsData();
+    await this.dashboardItemsDataRepository.clearCollection();
+    await this.dashboardItemsDataRepository.bulkCreate(itemsData);
   }
 
   async getYearsForFilter() {
