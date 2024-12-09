@@ -7,12 +7,13 @@ import { AppLogger } from '@modules/app-logger/app-logger.service';
 @Injectable()
 export class RedisService {
   private readonly redis: Redis;
-  private readonly appConfigService: AppConfigService;
-  private readonly logger: AppLogger;
 
-  constructor() {
+  constructor(
+    private readonly appConfigService: AppConfigService,
+    private readonly logger: AppLogger,
+  ) {
     this.redis = new Redis(
-      +this.appConfigService.redisConfig.port,
+      this.appConfigService.redisConfig.port,
       this.appConfigService.redisConfig.host,
       {
         password: this.appConfigService.redisConfig.passwordTLS,
