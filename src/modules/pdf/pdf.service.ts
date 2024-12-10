@@ -26,6 +26,7 @@ export class PdfService {
     '/v1/operation-plan/',
     '/v1/operational-plan-version/',
     '/v1/dashboard/token',
+    '/v1/assessment-level/',
   ];
 
   async getPdfByFilename(filename: string) {
@@ -106,7 +107,9 @@ export class PdfService {
       waitUntil: 'networkidle0',
     });
 
-    await page.waitForSelector(data.selector, { visible: true });
+    if (data.selector) {
+      await page.waitForSelector(data.selector, { visible: true });
+    }
 
     const pdfBuffer = await page.pdf({
       format: 'A4',
@@ -175,7 +178,6 @@ export class PdfService {
       token,
       link: link,
       landscape: false,
-      selector: '',
     });
 
     return Buffer.from(buffer).toString('base64');
