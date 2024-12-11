@@ -124,8 +124,18 @@ export class OperationPlanService {
     ) {
       return [];
     }
+    const compareResult = compareObjects(mainOperationPlan, operationPlanCopy);
 
-    return compareObjects(mainOperationPlan, operationPlanCopy);
+    if (
+      compareResult.length &&
+      operationPlanCopy.isConflictsResolved &&
+      new Date(mainOperationPlan.updatedAt) <=
+        new Date(operationPlanCopy.updatedAt)
+    ) {
+      return [];
+    }
+
+    return compareResult;
   }
 
   async getOPByStatusAndEntityId(
@@ -2371,19 +2381,13 @@ export class OperationPlanService {
 
       const mainOp = await this.getOPById(mainOperationPlanId, true);
 
-      if (
-        new Date(mainOp.updatedAt).getTime() >
-          new Date(copy.updatedAt).getTime() ||
-        !copy.isConflictsResolved
-      ) {
-        const diffBetweenTwoVersions =
-          this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
+      const diffBetweenTwoVersions =
+        this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
 
-        if (diffBetweenTwoVersions.length) {
-          throw new BadRequestException(
-            OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
-          );
-        }
+      if (diffBetweenTwoVersions.length) {
+        throw new BadRequestException(
+          OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
+        );
       }
 
       const { updatedOpPlan, newImageUrls } =
