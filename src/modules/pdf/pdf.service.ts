@@ -84,7 +84,7 @@ export class PdfService {
     }
   }
 
-  private async generatePDFBuffer(data: IGeneratePdfData) {
+  async generatePDFBuffer(data: IGeneratePdfData) {
     const browser = await puppeteer.launch({
       args: ['--no-sandbox', '--disable-setuid-sandbox'],
     });
@@ -111,19 +111,28 @@ export class PdfService {
       await page.waitForSelector(data.selector, { visible: true });
     }
 
-    const pdfBuffer = await page.pdf({
-      format: 'A4',
-      landscape: data.landscape,
-      printBackground: true,
-      margin: {
-        top: '40px',
-        bottom: '40px',
-      },
-    });
+    let buffer: Uint8Array;
+
+    if (data.image) {
+      buffer = await page.screenshot({
+        type: 'png',
+        fullPage: true,
+      });
+    } else {
+      buffer = await page.pdf({
+        format: 'A4',
+        landscape: data.landscape,
+        printBackground: true,
+        margin: {
+          top: '40px',
+          bottom: '40px',
+        },
+      });
+    }
 
     await browser.close();
 
-    return pdfBuffer;
+    return buffer;
   }
 
   private async opPDf(data: IGenerateOpPdf) {
