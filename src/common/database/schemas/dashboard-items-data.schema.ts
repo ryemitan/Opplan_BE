@@ -32,8 +32,8 @@ export class DashboardItemsData extends Document {
   @Prop({ required: false })
   department_id?: number;
 
-  @Prop({ required: true, type: [TierTrackingLevelSchema] })
-  tier: Types.Array<TierTrackingLevel>;
+  @Prop({ required: false, type: [TierTrackingLevelSchema] })
+  tier?: Types.Array<TierTrackingLevel>;
 
   @Prop({ required: false })
   type?: EActivityType;
