@@ -119,8 +119,9 @@ export class OperationPlanService {
     operationPlanCopy: OperationPlanCopy,
   ): DiffResult[] {
     if (
+      mainOperationPlan.copies.length === 1 ||
       new Date(mainOperationPlan.updatedAt) <=
-      new Date(operationPlanCopy.createdAt)
+        new Date(operationPlanCopy.createdAt)
     ) {
       return [];
     }
