@@ -20,6 +20,6 @@ import { OperationPlanRepository } from '@modules/operation-plan/repositories/op
   ],
   providers: [PdfService, OperationPlanRepository],
   controllers: [PdfController],
-  exports: [PdfService],
+  exports: [PdfService, PdfService],
 })
 export class PdfModule {}
