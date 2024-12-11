@@ -73,7 +73,7 @@ import { ActivityStepRepository } from '@modules/activity/repositories/activity-
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
 import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
-import { TOperationPlanCopy } from '@common/types/operation-plan.types';
+import { TOperationPlanCopyWithEntity } from '@common/types/operation-plan.types';
 import { RedisService } from '@modules/redis/redis.service';
 import { OperationPlanEventService } from '@modules/operation-plan/operation-plan-event.service';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
@@ -2261,7 +2261,10 @@ export class OperationPlanService {
     return existsCopy;
   }
 
-  async editStart(id: string, user: User): Promise<TOperationPlanCopy> {
+  async editStart(
+    id: string,
+    user: User,
+  ): Promise<TOperationPlanCopyWithEntity> {
     this.logger.log('OP_START_EDIT', {
       id,
       userId: user.id,
@@ -2273,10 +2276,17 @@ export class OperationPlanService {
     );
 
     if (previouslyCreatedCopy) {
+      const operationPlanEntity = await this.getOpPlanEntity(
+        previouslyCreatedCopy.entityType,
+        previouslyCreatedCopy.entityId,
+      );
+
       return {
         id: previouslyCreatedCopy._id,
         ...previouslyCreatedCopy,
-      } as TOperationPlanCopy;
+        [String(previouslyCreatedCopy.entityType).toLowerCase()]:
+          operationPlanEntity,
+      } as TOperationPlanCopyWithEntity;
     }
 
     const operationPlan = await this.getOPById(id, true);
@@ -2307,10 +2317,16 @@ export class OperationPlanService {
       newCopyId: newCopy?._id.toString(),
     });
 
+    const operationPlanEntity = await this.getOpPlanEntity(
+      operationPlan.entityType,
+      operationPlan.entityId,
+    );
+
     return {
       id: newCopy._id,
       ...newCopy,
-    } as TOperationPlanCopy;
+      [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
+    } as TOperationPlanCopyWithEntity;
   }
 
   async getChanges(
