@@ -1993,7 +1993,6 @@ export class OperationPlanService {
         pdfFilename: 'generating',
       } as unknown as OperationPlan);
 
-      await this.updateDashBoardData();
       await transaction.commit();
 
       return {
