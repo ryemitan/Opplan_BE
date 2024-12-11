@@ -1,12 +1,18 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { GetImageDto } from '@modules/dashboard/dto/get-image.dto';
+import { PdfService } from '@modules/pdf/pdf.service';
+import { Readable } from 'stream';
+import { ENodeEnv } from '@common/enums/node-env.enum';
+import * as fs from 'fs';
 
 @Injectable()
 export class DashboardService {
   constructor(
     private readonly logger: AppLogger,
     private readonly config: AppConfigService,
+    private readonly pdfService: PdfService,
   ) {}
 
   private async getAccessToken(): Promise<string> {
@@ -89,5 +95,36 @@ export class DashboardService {
       this.logger.error('ERROR_WHILE_SUPERSET_TOKEN_GENERATION', error);
       throw new HttpException('Error while token generation', 500);
     }
+  }
+
+  async getImage(data: GetImageDto, token: string) {
+    let link = `${this.config.clientUrl}/dashboard/preview-content`;
+
+    if (data.global_filters) {
+      link = `${link}?global_filters=${data.global_filters}`;
+    }
+
+    if (data.local_filters) {
+      if (data.global_filters) {
+        link = `${link}&local_filters=${data.local_filters}`;
+      } else {
+        link = `${link}?local_filters=${data.local_filters}`;
+      }
+    }
+    const imageBuffer = await this.pdfService.generatePDFBuffer({
+      link,
+      token,
+      landscape: false,
+      image: true,
+    });
+
+    const base64 = Buffer.from(imageBuffer).toString('base64');
+
+    if (this.config.appEnv === ENodeEnv.LOCAL) {
+      fs.writeFileSync(`${data.filename}.png`, base64, 'base64');
+      return 'Image generated';
+    }
+
+    return Readable.from(base64);
   }
 }
