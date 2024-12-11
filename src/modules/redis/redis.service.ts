@@ -3,6 +3,7 @@ import Redis from 'ioredis';
 import { ERedisChannels } from '@common/enums/redis.enum';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { ENodeEnv } from '@common/enums/node-env.enum';
 
 @Injectable()
 export class RedisService {
@@ -15,12 +16,14 @@ export class RedisService {
     this.redis = new Redis(
       this.appConfigService.redisConfig.port,
       this.appConfigService.redisConfig.host,
-      {
-        password: this.appConfigService.redisConfig.passwordTLS,
-        tls: {
-          rejectUnauthorized: false,
-        },
-      },
+      this.appConfigService.appEnv !== ENodeEnv.LOCAL
+        ? {
+            password: this.appConfigService.redisConfig.passwordTLS,
+            tls: {
+              rejectUnauthorized: false,
+            },
+          }
+        : null,
     );
 
     this.redis.on('connect', () => {
