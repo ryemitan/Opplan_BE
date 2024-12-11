@@ -56,6 +56,7 @@ export const compareObjects = (
         'approvedByUser',
         'opPlanHTML',
         'lexicalDocument',
+        'copies',
       ].includes(key)
     ) {
       continue;

@@ -41,6 +41,9 @@ export class OperationPlanCopy extends Document {
   @Prop({ required: false })
   lexicalDocument?: string;
 
+  @Prop({ required: true, default: false })
+  isConflictsResolved: boolean;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

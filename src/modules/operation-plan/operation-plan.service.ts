@@ -1961,7 +1961,12 @@ export class OperationPlanService {
     return (await this.operationPlanRepository.findOne(id)) as OperationPlan;
   }
 
-  async updateOpPlan(id: string, data: OperationPlan, user: User) {
+  async updateOpPlan(
+    id: string,
+    data: OperationPlan,
+    user: User,
+    isConflictsResolved = false,
+  ) {
     const transaction = await this.sequelize.transaction();
     try {
       const { entityType, entityId } = data;
@@ -1989,9 +1994,10 @@ export class OperationPlanService {
 
       await this.updateOpAndRelatedEntity(id, updatedOpPlan, user.id, true);
 
-      await this.operationPlanRepository.update(id, {
+      await this.operationPlanCopyRepository.update(id, {
         pdfFilename: 'generating',
-      } as unknown as OperationPlan);
+        isConflictsResolved,
+      } as unknown as OperationPlanCopy);
 
       await transaction.commit();
 
@@ -2367,7 +2373,8 @@ export class OperationPlanService {
 
       if (
         new Date(mainOp.updatedAt).getTime() >
-        new Date(copy.createdAt).getTime()
+          new Date(copy.updatedAt).getTime() ||
+        !copy.isConflictsResolved
       ) {
         const diffBetweenTwoVersions =
           this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);

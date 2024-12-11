@@ -149,6 +149,32 @@ export class OperationPlanController {
     );
   }
 
+  @Put(':id/conflicts/resolve')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiResponse(updateOperationPlanResponse)
+  @ApiResponse(departmentNotFoundResponse)
+  @ApiBody({
+    description: 'Resolve OP conflicts',
+    type: ManipulateOperationPlanDto,
+  })
+  async resolveConflicts(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
+    @Body() updateOperationPlanDto: any,
+  ) {
+    await this.operationPlanService.updateOpPlan(
+      idDto.id,
+      updateOperationPlanDto,
+      user,
+      true,
+    );
+  }
+
   @UseGuards(OktaAuthGuard)
   @Get('permissions/list')
   @ApiResponse(getOpPlanSettingResponse)
