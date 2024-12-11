@@ -45,6 +45,7 @@ export const createOperationPlanResponse: IBaseResponseSample = {
       id: '66a1e8c74d373f766447957c',
       createdAt: new Date(),
       updatedAt: new Date(),
+      division: divisionWithoutJoins,
     },
   },
 };
