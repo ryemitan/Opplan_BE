@@ -211,17 +211,20 @@ export class ProgressReportingService {
       }
     }
 
-    const { externalDivisionIds, externalDepartmentIds } =
-      await this.operationPlanRepository.findAllDivisionsAndDepartmentsWithUsersActivities(
-        user.id,
-      );
+    const {
+      allDivisionIdsWhereUserHasActivity,
+      allDepartmentIdsWhereUserHasActivity,
+    } = await this.operationPlanRepository.findAllEntitiesWhereUserHasActivity(
+      user.id,
+    );
 
-    const finalExternalDivisions = externalDivisionIds.filter(
+    const finalExternalDivisions = allDivisionIdsWhereUserHasActivity.filter(
       (id) => !divisionsIds.includes(id),
     );
-    const finalExternalDepartments = externalDepartmentIds.filter(
-      (id) => !divisionsIds.includes(id),
-    );
+    const finalExternalDepartments =
+      allDepartmentIdsWhereUserHasActivity.filter(
+        (id) => !divisionsIds.includes(id),
+      );
 
     return {
       mainAssignmentId,
@@ -485,6 +488,15 @@ export class ProgressReportingService {
 
   updateActivitiesStatuses(entities: IActivityEntity[]) {
     function updateStatus(entity: IActivityEntity) {
+      if (entity.children.length) {
+        const modifiedChildren = [];
+        for (const child of entity.children) {
+          const modifiedChild = updateStatus(child);
+          modifiedChildren.push(modifiedChild);
+        }
+        entity.children = modifiedChildren;
+      }
+
       if (entity.type !== 'STEP' && entity.children.length) {
         const completedAll = entity.children.every(
           (child) => child.info && child.info.status === EStepStatus.COMPLETE,
@@ -495,15 +507,6 @@ export class ProgressReportingService {
         } else {
           entity.info = { status: EStepStatus.INCOMPLETE };
         }
-      }
-
-      if (entity.children.length) {
-        const modifiedChildren = [];
-        for (const child of entity.children) {
-          const modifiedChild = updateStatus(child);
-          modifiedChildren.push(modifiedChild);
-        }
-        entity.children = modifiedChildren;
       }
 
       return entity;
@@ -572,6 +575,33 @@ export class ProgressReportingService {
       return result;
     }
 
-    return activities.filter(filter).flat();
+    const filteredActivities = activities.filter(filter).flat();
+
+    function removeForbiddenSteps(activity: IActivityEntity) {
+      if (activity.children.length) {
+        const childrenIsStep = activity.children.every(
+          (child) => child.type === 'STEP',
+        );
+        if (childrenIsStep) {
+          activity.children = activity.children.filter(
+            (child) =>
+              child.manpower && child.manpower.some((el) => el.id === userId),
+          );
+        }
+
+        const modifiedChildren = [];
+        for (const child of activity.children) {
+          const modifiedChild = removeForbiddenSteps(child);
+          modifiedChildren.push(modifiedChild);
+        }
+        activity.children = modifiedChildren;
+      }
+
+      return activity;
+    }
+
+    return filteredActivities
+      .map((activity) => removeForbiddenSteps(activity))
+      .flat();
   }
 }

@@ -48,6 +48,9 @@ export class OperationPlan extends Document {
   @Prop({ required: true, type: TypesSchemas.Types.Mixed })
   createdByUser: number | CreatedByUser;
 
+  @Prop({ required: true, default: false })
+  onEdit: boolean;
+
   @Prop({ required: false })
   pdfFilename?: string;
 
