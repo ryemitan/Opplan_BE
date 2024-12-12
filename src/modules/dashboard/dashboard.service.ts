@@ -98,24 +98,28 @@ export class DashboardService {
   }
 
   async getImage(data: GetImageDto, token: string) {
-    let link = `${this.config.clientUrl}/dashboard/preview-content`;
+    const { global_filters, local_filters } = data;
+    const filters = [];
 
-    if (data.global_filters) {
-      link = `${link}?global_filters=${data.global_filters}`;
+    if (global_filters) {
+      filters.push(`global_filters=${global_filters}`);
     }
 
-    if (data.local_filters) {
-      if (data.global_filters) {
-        link = `${link}&local_filters=${data.local_filters}`;
-      } else {
-        link = `${link}?local_filters=${data.local_filters}`;
-      }
+    if (local_filters) {
+      filters.push(`local_filters=${local_filters}`);
     }
+
+    const link =
+      global_filters || local_filters
+        ? `${this.config.clientUrl}/dashboard/preview-content?for=image&${filters.join('&')}`
+        : '${this.config.clientUrl}/dashboard/preview-content?for=pdf';
+
     const imageBuffer = await this.pdfService.generatePDFBuffer({
       link,
       token,
       landscape: false,
       image: true,
+      selector: '#dashboard-preview',
     });
 
     const base64 = Buffer.from(imageBuffer).toString('base64');
