@@ -26,7 +26,9 @@ export class PdfService {
     '/v1/operation-plan/',
     '/v1/operational-plan-version/',
     '/v1/dashboard/token',
-    '/v1/assessment-level/',
+    '/v1/assessment-level',
+    '/v1/progress-reporting/',
+    '/v1//progress-reporting/complete/permissions/',
   ];
 
   async getPdfByFilename(filename: string) {
@@ -103,12 +105,14 @@ export class PdfService {
       }
     });
 
-    await page.goto(data.link, {
-      waitUntil: 'networkidle0',
-    });
+    await page.goto(data.link);
+    await page.waitForNetworkIdle({ idleTime: 3000, timeout: 0 });
 
     if (data.selector) {
-      await page.waitForSelector(data.selector, { visible: true });
+      await page.waitForSelector(data.selector, {
+        visible: true,
+        timeout: 60000,
+      });
     }
 
     let buffer: Uint8Array;
@@ -169,24 +173,26 @@ export class PdfService {
 
   private async dashboardPdf(data: IGenerateDashboardPdf) {
     const { token, global_filters, local_filters } = data;
-    let link = `${this.config.clientUrl}/dashboard/preview-content`;
+    const filters = [];
 
     if (global_filters) {
-      link = `${link}?global_filters=${global_filters}`;
+      filters.push(`global_filters=${global_filters}`);
     }
 
     if (local_filters) {
-      if (global_filters) {
-        link = `${link}&local_filters=${local_filters}`;
-      } else {
-        link = `${link}?local_filters=${local_filters}`;
-      }
+      filters.push(`local_filters=${local_filters}`);
     }
+
+    const link =
+      global_filters || local_filters
+        ? `${this.config.clientUrl}/dashboard/preview-content?for=pdf&${filters.join('&')}`
+        : '${this.config.clientUrl}/dashboard/preview-content?for=pdf';
 
     const buffer = await this.generatePDFBuffer({
       token,
       link: link,
       landscape: false,
+      selector: '#dashboard-preview',
     });
 
     return Buffer.from(buffer).toString('base64');
