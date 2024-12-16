@@ -1,4 +1,4 @@
-import { IsEnum, IsNumber, IsString } from 'class-validator';
+import { IsEnum, IsNumber, IsOptional, IsString } from 'class-validator';
 import { EActivityType } from '@common/enums/activity-type.enum';
 
 export class CreateActivityDto {
@@ -9,8 +9,10 @@ export class CreateActivityDto {
   type: EActivityType;
 
   @IsNumber()
+  @IsOptional()
   responsibleDivisionId: number;
 
   @IsNumber()
+  @IsOptional()
   responsibleDepartmentId: number;
 }

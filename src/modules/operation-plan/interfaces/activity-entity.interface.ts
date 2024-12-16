@@ -3,7 +3,7 @@ import { EStepStatus } from '@modules/progress-reporting/enums/step-status.enum'
 
 export interface IActivityEntity {
   type: EActivityType | 'STEP';
-  item: { id: number };
+  item: { id: number; name: string };
   children: IActivityEntity[];
   manpower?: { id: number }[];
   info?: {
