@@ -1685,31 +1685,30 @@ export class OperationPlanService {
   }
 
   async getAvailableActivitiesByOP(
-    opId: string,
-    getActivitiesByOpDto: GetActivitiesByOpDto,
+    data: GetActivitiesByOpDto,
     user: User,
   ): Promise<{ rows: ActivityEntity[]; count: number }> {
-    const op = await this.getOPById(opId, true);
     const { divisionIds, departmentIds } =
       (await this.getUserOPUpdatePermissions(user)) as IOPEntityIds;
+    const { entityId, entityType, ...pagination } = data;
 
-    switch (op.entityType) {
+    switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
-        if (!departmentIds.length || !departmentIds.includes(op.entityId)) {
+        if (!departmentIds.length || !departmentIds.includes(entityId)) {
           return {
             count: 0,
             rows: [],
           };
         }
 
-        const department = await this.departmentService.findById(op.entityId);
+        const department = await this.departmentService.findById(entityId);
         return this.activityService.findManyByOP({
           departmentsIds: [department.id],
           divisionsIds: department.divisionId ? [department.divisionId] : [],
-          ...getActivitiesByOpDto,
+          ...pagination,
         });
       case EOperationPlanEntityType.DIVISION:
-        if (!divisionIds.length || !divisionIds.includes(op.entityId)) {
+        if (!divisionIds.length || !divisionIds.includes(entityId)) {
           return {
             count: 0,
             rows: [],
@@ -1718,12 +1717,12 @@ export class OperationPlanService {
 
         const departmentsIds =
           await this.departmentService.getDepartmentIdsByDivisionIdsArr([
-            op.entityId,
+            entityId,
           ]);
         return this.activityService.findManyByOP({
           departmentsIds,
-          divisionsIds: [op.entityId],
-          ...getActivitiesByOpDto,
+          divisionsIds: [entityId],
+          ...pagination,
         });
       default:
         break;

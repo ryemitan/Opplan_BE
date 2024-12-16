@@ -1,7 +1,15 @@
 import { PaginationDto } from '@common/validation/common.dto';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsOptional, MinLength } from 'class-validator';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  MinLength,
+} from 'class-validator';
 import { Transform } from 'class-transformer';
+import { EActivityType } from '@common/enums/activity-type.enum';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 
 export class GetActivitiesByOpDto extends PaginationDto {
   @ApiProperty({
@@ -14,4 +22,31 @@ export class GetActivitiesByOpDto extends PaginationDto {
   @Transform(({ value }) => value.toLowerCase())
   @MinLength(1)
   search?: string;
+
+  @ApiProperty({
+    example: EActivityType.ACTIVITY,
+    description: 'Activity type',
+    required: false,
+  })
+  @IsOptional()
+  @IsNotEmpty()
+  @IsEnum(EActivityType)
+  type?: EActivityType;
+
+  @ApiProperty({
+    example: 77,
+    description: 'Entity id',
+    required: false,
+  })
+  @Transform(({ value }) => +value)
+  @IsNumber()
+  entityId: number;
+
+  @ApiProperty({
+    example: EOperationPlanEntityType.DEPARTMENT,
+    description: 'Entity type',
+    required: false,
+  })
+  @IsEnum(EOperationPlanEntityType)
+  entityType: EOperationPlanEntityType;
 }

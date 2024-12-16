@@ -308,7 +308,7 @@ export class OperationPlanController {
     );
   }
 
-  @Get('/available/activities/:id')
+  @Get('/available/activities')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
     EPermissionAction.UPDATE_OP_PLAN,
@@ -317,11 +317,9 @@ export class OperationPlanController {
   @ApiPagePaginatedRes(ActivityEntity)
   findAvailableActivities(
     @GetUser() user: User,
-    @Param() idDto: IdDtoMongo,
     @Query() getActivitiesByOpDto: GetActivitiesByOpDto,
   ): Promise<{ rows: ActivityEntity[]; count: number }> {
     return this.operationPlanService.getAvailableActivitiesByOP(
-      idDto.id,
       getActivitiesByOpDto,
       user,
     );
