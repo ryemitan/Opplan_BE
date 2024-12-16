@@ -7,6 +7,7 @@ import { Activity } from '@common/database/models/activity.model';
 import { Section } from '@common/database/schemas/section.schema';
 import { Objective } from '@common/database/models/objective.model';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
+import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
 
 @Injectable()
 export class OperationPlanComponentService {
@@ -19,40 +20,37 @@ export class OperationPlanComponentService {
     data: OperationPlan,
     activityToUpdate: Activity,
   ): Map<string, Section> {
-    const seenObjects = new WeakSet();
-
-    function recurse(obj) {
-      if (obj !== null && typeof obj === 'object') {
-        if (seenObjects.has(obj)) {
-          return obj;
-        }
-        seenObjects.add(obj);
+    function recurse(entity: IActivityEntity) {
+      if (
+        entity.type === EActivityType.ACTIVITY &&
+        entity.item &&
+        entity.item.id === activityToUpdate.id
+      ) {
+        entity.item.name = activityToUpdate.name;
       }
 
-      if (Array.isArray(obj)) {
-        return obj.map((item) => recurse(item));
-      } else if (typeof obj === 'object' && obj !== null) {
-        if (
-          obj.type === EActivityType.ACTIVITY &&
-          obj.item &&
-          obj.item.id === activityToUpdate.id &&
-          obj.item.name !== activityToUpdate.name
-        ) {
-          obj.item.name = activityToUpdate.name;
+      if (entity.children.length) {
+        const modifiedChildren = [];
+        for (const child of entity.children) {
+          const modifiedChild = recurse(child);
+          modifiedChildren.push(modifiedChild);
         }
-
-        const updatedObj = {};
-        Object.keys(obj).forEach((key) => {
-          updatedObj[key] = recurse(obj[key]);
-        });
-
-        return updatedObj;
+        entity.children = modifiedChildren;
       }
 
-      return obj;
+      return entity;
     }
 
-    return recurse(data.sections);
+    const sectionsKeys = Object.keys(data.sections);
+    for (const sectionKey of sectionsKeys) {
+      if (data.sections[sectionKey].entities) {
+        data.sections[sectionKey].entities = data.sections[sectionKey].entities
+          .map((entity) => recurse(entity))
+          .flat();
+      }
+    }
+
+    return data.sections;
   }
 
   updateObjectiveNamesWithCycleCheck(
@@ -69,7 +67,7 @@ export class OperationPlanComponentService {
         seenObjects.add(obj);
       }
 
-      if (Array.isArray(obj)) {
+      if (obj && Array.isArray(obj)) {
         return obj.map((item) => recurse(item));
       } else if (typeof obj === 'object' && obj !== null) {
         if (typeof obj.toObject === 'function') {
