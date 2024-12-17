@@ -1690,7 +1690,7 @@ export class OperationPlanService {
   ): Promise<{ rows: ActivityEntity[]; count: number }> {
     const { divisionIds, departmentIds } =
       (await this.getUserOPUpdatePermissions(user)) as IOPEntityIds;
-    const { entityId, entityType, ...pagination } = data;
+    const { entityId, entityType, onlyEntityActivities, ...pagination } = data;
 
     switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
@@ -1704,7 +1704,10 @@ export class OperationPlanService {
         const department = await this.departmentService.findById(entityId);
         return this.activityService.findManyByOP({
           departmentsIds: [department.id],
-          divisionsIds: department.divisionId ? [department.divisionId] : [],
+          divisionsIds:
+            department.divisionId && !onlyEntityActivities
+              ? [department.divisionId]
+              : [],
           ...pagination,
         });
       case EOperationPlanEntityType.DIVISION:
@@ -1720,7 +1723,7 @@ export class OperationPlanService {
             entityId,
           ]);
         return this.activityService.findManyByOP({
-          departmentsIds,
+          departmentsIds: onlyEntityActivities ? [] : departmentsIds,
           divisionsIds: [entityId],
           ...pagination,
         });

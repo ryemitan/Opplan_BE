@@ -1,6 +1,7 @@
 import { PaginationDto } from '@common/validation/common.dto';
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsEnum,
   IsNotEmpty,
   IsNumber,
@@ -36,7 +37,7 @@ export class GetActivitiesByOpDto extends PaginationDto {
   @ApiProperty({
     example: 77,
     description: 'Entity id',
-    required: false,
+    required: true,
   })
   @Transform(({ value }) => +value)
   @IsNumber()
@@ -45,8 +46,17 @@ export class GetActivitiesByOpDto extends PaginationDto {
   @ApiProperty({
     example: EOperationPlanEntityType.DEPARTMENT,
     description: 'Entity type',
-    required: false,
+    required: true,
   })
   @IsEnum(EOperationPlanEntityType)
   entityType: EOperationPlanEntityType;
+
+  @ApiProperty({
+    example: true,
+    description: 'Flag to show which activities to return',
+    required: true,
+  })
+  @Transform(({ value }) => value === 'true')
+  @IsBoolean()
+  onlyEntityActivities: boolean;
 }
