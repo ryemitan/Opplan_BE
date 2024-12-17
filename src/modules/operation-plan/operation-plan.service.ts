@@ -2499,6 +2499,11 @@ export class OperationPlanService {
         mainOperationPlanId,
       );
 
+      await this.operationPlanRepository.pullCopyIdFromOPCopies(
+        mainOperationPlanId,
+        new Types.ObjectId(id),
+      );
+
       return {
         id: mainOperationPlanId,
         ...updatedOpPlan,
