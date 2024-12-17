@@ -1,4 +1,4 @@
-import { Model, ObjectId } from 'mongoose';
+import { Model, ObjectId, Types } from 'mongoose';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
@@ -1585,7 +1585,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec();
   }
 
-  async pullCopyIdFromOPCopies(id: string, copyId: ObjectId) {
+  async pullCopyIdFromOPCopies(id: string, copyId: ObjectId | Types.ObjectId) {
     return this.operationPlanModel
       .findByIdAndUpdate(id, {
         $pull: {

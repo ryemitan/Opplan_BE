@@ -2501,7 +2501,7 @@ export class OperationPlanService {
 
       await this.operationPlanRepository.pullCopyIdFromOPCopies(
         mainOperationPlanId,
-        copy._id as ObjectId,
+        new Types.ObjectId(id),
       );
 
       return {
