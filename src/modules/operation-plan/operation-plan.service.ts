@@ -2552,6 +2552,14 @@ export class OperationPlanService {
     return [];
   }
 
+  async uploadAttachment() {}
+
+  async downloadAttachment() {}
+
+  async getAttachmentList() {}
+
+  async deleteAttachment() {}
+
   @Cron('0 */6 * * *')
   async handleNotActiveEditCron() {
     const threeDaysAgo = new Date();

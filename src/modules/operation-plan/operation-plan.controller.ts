@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Post,
@@ -17,7 +18,7 @@ import {
   departmentNotFoundResponse,
   getDepartmentListResponse,
 } from '@common/response-samples/department.response';
-import { IdDtoMongo } from '@common/validation/common.dto';
+import { IdDtoMongo, IdDtoPG } from '@common/validation/common.dto';
 import {
   cancelOpEditResponse,
   createOperationPlanResponse,
@@ -382,6 +383,26 @@ export class OperationPlanController {
     @Query() paginationDto: GetAvailableMeasureDto,
   ): Promise<{ rows: Measure[]; count: number }> {
     return this.operationPlanService.getMeasuresList(paginationDto);
+  }
+
+  @Post('/attachment')
+  async uploadAttachment() {
+    return this.operationPlanService.uploadAttachment();
+  }
+
+  @Get('/attachment')
+  async getAttachmentList() {
+    return this.operationPlanService.getAttachmentList();
+  }
+
+  @Get('/attachment/:id')
+  async downloadAttachment(@Param() idDto: IdDtoPG) {
+    return this.operationPlanService.downloadAttachment();
+  }
+
+  @Delete('/attachment/:id')
+  async deleteAttachment(@Param() idDto: IdDtoPG) {
+    return this.operationPlanService.deleteAttachment();
   }
 
   @Get('/manpower/migrate')
