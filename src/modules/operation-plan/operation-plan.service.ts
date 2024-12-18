@@ -2601,7 +2601,56 @@ export class OperationPlanService {
     return this.opAttachmentRepository.findAllByOpId(documentId);
   }
 
-  async downloadAttachment() {}
+  async downloadAttachment(attachmentId: number, user: User) {
+    const attachment = await this.opAttachmentRepository.findOne(attachmentId);
+    if (!attachment) {
+      new BadRequestException();
+    }
+
+    const document = await this.operationPlanRepository.findOne(
+      attachment.documentId,
+    );
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+      );
+    }
+
+    const opPlanEntityIds = await this.getUserOPPermissions(
+      user,
+      EPermissionAction.VIEW_OP_PLAN,
+    );
+    if (
+      !opPlanEntityIds.divisionIds.length &&
+      !opPlanEntityIds.departmentIds.length
+    ) {
+      throw new ForbiddenException();
+    }
+
+    if (
+      document.entityType === EOperationPlanEntityType.DEPARTMENT &&
+      !opPlanEntityIds.departmentIds.includes(document.entityId)
+    ) {
+      throw new ForbiddenException();
+    }
+
+    if (
+      document.entityType === EOperationPlanEntityType.DIVISION &&
+      !opPlanEntityIds.divisionIds.includes(document.entityId)
+    ) {
+      throw new ForbiddenException();
+    }
+
+    const { stream } = await this.fileService.downloadAttachmentFromS3(
+      attachment.path,
+    );
+
+    return {
+      stream,
+      filename: attachment.filename,
+      mimeType: attachment.mimeType,
+    };
+  }
 
   async getAttachmentList(documentId: string, user: User) {
     const document = await this.operationPlanRepository.findOne(documentId);

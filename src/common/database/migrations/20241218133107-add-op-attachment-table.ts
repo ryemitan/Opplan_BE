@@ -11,6 +11,10 @@ module.exports = {
         type: Sequelize.STRING,
         allowNull: false,
       },
+      mimeType: {
+        type: Sequelize.STRING,
+        allowNull: false,
+      },
       filename: {
         type: Sequelize.STRING,
         allowNull: false,

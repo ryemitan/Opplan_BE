@@ -519,4 +519,20 @@ export class FileService {
       );
     }
   }
+
+  async downloadAttachmentFromS3(path: string) {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const downloadParams = {
+        Bucket: this.appConfigService.awsS3AttachmentsBucketName,
+        Key: path,
+      };
+
+      const downloadCommand = new GetObjectCommand(downloadParams);
+      const response = await this.s3.send(downloadCommand);
+
+      return { stream: response.Body as Readable };
+    }
+
+    return { stream: new Readable() };
+  }
 }

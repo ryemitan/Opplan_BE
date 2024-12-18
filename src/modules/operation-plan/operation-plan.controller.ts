@@ -453,8 +453,22 @@ export class OperationPlanController {
   }
 
   @Get('/attachment/download/:id')
-  async downloadAttachment(@Param() idDto: IdDtoPG, @GetUser() user: User) {
-    return this.operationPlanService.downloadAttachment();
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  async downloadAttachment(
+    @Param() idDto: IdDtoPG,
+    @GetUser() user: User,
+    @Res() res: Response,
+  ) {
+    const { stream, filename, mimeType } =
+      await this.operationPlanService.downloadAttachment(idDto.id, user);
+
+    res.header('Content-Type', mimeType);
+    res.header('Content-Disposition', `attachment; filename=${filename}`);
+
+    stream.pipe(res);
   }
 
   @Delete('/attachment/drop/:id')

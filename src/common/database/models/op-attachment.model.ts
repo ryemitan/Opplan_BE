@@ -12,6 +12,12 @@ export class OpAttachment extends Model {
     type: DataType.STRING,
     allowNull: false,
   })
+  mimeType: string;
+
+  @Column({
+    type: DataType.STRING,
+    allowNull: false,
+  })
   filename: string;
 
   @Column({
