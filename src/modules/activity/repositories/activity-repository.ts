@@ -59,7 +59,7 @@ export class ActivityRepository {
       }
     } else {
       where['type'] = {
-        [Op.in]: [EActivityType.ACTIVITY, EActivityType.PROGRAMME],
+        [Op.in]: [EActivityType.INITIATIVE, EActivityType.PROGRAMME],
       };
     }
 
