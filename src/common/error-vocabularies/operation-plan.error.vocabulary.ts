@@ -37,4 +37,8 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     error_code: 82,
     message: 'Operation plan can not be published automatically',
   },
+  CANNOT_UPLOAD_MORE_ATTACHMENTS: {
+    error_code: 87,
+    message: 'Limit reached. You can upload only 10 files.',
+  },
 } as const satisfies IErrorVocabulary;

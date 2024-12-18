@@ -7,6 +7,10 @@ module.exports = {
         primaryKey: true,
         type: Sequelize.INTEGER,
       },
+      path: {
+        type: Sequelize.STRING,
+        allowNull: false,
+      },
       filename: {
         type: Sequelize.STRING,
         allowNull: false,

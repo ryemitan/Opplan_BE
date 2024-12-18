@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -9,9 +10,17 @@ import {
   Query,
   Res,
   Sse,
+  UploadedFiles,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
 import {
@@ -24,6 +33,7 @@ import {
   createOperationPlanResponse,
   getDiffBetweenTwoOPVersions,
   getEditingUsers,
+  getOpAttachmentsResponse,
   getOperationPlanResponse,
   getOpPlanListResponse,
   getOpPlanSettingResponse,
@@ -63,6 +73,11 @@ import { DiffResult } from '@common/interfaces/operation-plan.interface';
 import { TUserBase } from '@common/types/user.types';
 import { OperationPlanEventService } from '@modules/operation-plan/operation-plan-event.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import { TEN_MEGA_BYTES_IN_BYTES } from '@common/constanst/constants';
+import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
+import { invalidFileTypeResponse } from '@common/response-samples/user.response';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -385,9 +400,43 @@ export class OperationPlanController {
     return this.operationPlanService.getMeasuresList(paginationDto);
   }
 
-  @Post('/attachment')
-  async uploadAttachment() {
-    return this.operationPlanService.uploadAttachment();
+  @Post('/attachment/:id')
+  @ApiConsumes('multipart/form-data')
+  @ApiResponse(invalidFileTypeResponse)
+  @ApiResponse(getOpAttachmentsResponse)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @UseInterceptors(
+    FilesInterceptor('files', 10, {
+      storage: memoryStorage(),
+      limits: { files: 10, fileSize: TEN_MEGA_BYTES_IN_BYTES },
+      fileFilter: (_req, file, cb) => {
+        const allowedMimeTypes = ['application/x-sql'];
+        if (!allowedMimeTypes.includes(file.mimetype)) {
+          cb(
+            new BadRequestException(CONTENT_ERROR_VOCABULARY.INVALID_FILE_TYPE),
+            false,
+          );
+        } else if (file?.size > TEN_MEGA_BYTES_IN_BYTES) {
+          cb(
+            new BadRequestException(
+              CONTENT_ERROR_VOCABULARY.MAX_FILE_SIZE_REACHED,
+            ),
+            false,
+          );
+        }
+        cb(null, true);
+      },
+    }),
+  )
+  async uploadAttachment(
+    @GetUser() user: User,
+    @Param() param: IdDtoMongo,
+    @UploadedFiles() files: Array<Express.Multer.File>,
+  ) {
+    return this.operationPlanService.uploadAttachment(files, param.id, user);
   }
 
   @Get('/attachment')

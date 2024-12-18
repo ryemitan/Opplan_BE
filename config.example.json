@@ -32,6 +32,7 @@
     "s3": {
       "opPlanBucketName": "test",
       "opPlanPdfBucketName": "test",
+      "attachmentsBucketName": "test",
       "usersBulkUploadTemplateBucketName": "test",
       "usersBulkUploadTemplateFileName": "users-upload-template.csv"
     },

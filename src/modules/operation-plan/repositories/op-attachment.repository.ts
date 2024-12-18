@@ -2,6 +2,7 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { OpAttachment } from '@common/database/models/op-attachment.model';
+import { Transaction } from 'sequelize';
 
 @Injectable()
 export class OpAttachmentRepository extends PostgresAbstractRepository<OpAttachment> {
@@ -10,5 +11,17 @@ export class OpAttachmentRepository extends PostgresAbstractRepository<OpAttachm
     private readonly opAttachmentModel: typeof OpAttachment,
   ) {
     super(opAttachmentModel);
+  }
+
+  async findAllByOpId(opId: string, transaction?: Transaction) {
+    return this.opAttachmentModel.findAll({
+      transaction,
+      where: { documentId: opId },
+      attributes: [
+        'id',
+        'documentId',
+        'filename',
+      ] satisfies (keyof OpAttachment)[],
+    });
   }
 }

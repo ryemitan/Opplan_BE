@@ -499,4 +499,24 @@ export class FileService {
 
     return { stream: response.Body as Readable, fileName };
   }
+
+  async uploadAttachments(data: { path: string; file: Express.Multer.File }[]) {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      await Promise.all(
+        data.map(async (value) => {
+          const { file, path } = value;
+          const uploadParams = {
+            Bucket: this.appConfigService.awsS3AttachmentsBucketName,
+            Key: path,
+            Body: file.buffer,
+            ContentEncoding: 'base64',
+            ContentType: file.mimetype,
+          };
+
+          const uploadCommand = new PutObjectCommand(uploadParams);
+          await this.s3.send(uploadCommand);
+        }),
+      );
+    }
+  }
 }
