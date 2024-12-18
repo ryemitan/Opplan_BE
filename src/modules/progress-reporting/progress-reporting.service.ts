@@ -415,7 +415,7 @@ export class ProgressReportingService {
         ids.push(entity.item.id);
       }
 
-      if (entity.children.length) {
+      if (entity.children && entity.children.length) {
         const childrenIds = [];
         for (const child of entity.children) {
           const childIds = getEntityIds(child);
@@ -447,7 +447,7 @@ export class ProgressReportingService {
         activity.item['responsibleDepartment'] = responsibleDepartment;
       }
 
-      if (activity.children.length) {
+      if (activity.children && activity.children.length) {
         const modifiedChildren = [];
         for (const child of activity.children) {
           const modifiedChild = addDepDiv(child, activitiesWithDivDep);
@@ -555,7 +555,7 @@ export class ProgressReportingService {
       .flat();
     function filter(activity: IActivityEntity) {
       let result = false;
-      if (activity.children.length) {
+      if (activity.children && activity.children.length) {
         const containUser = activity.children.some(
           (child) =>
             child.manpower && child.manpower.some((el) => el.id === userId),
@@ -578,7 +578,7 @@ export class ProgressReportingService {
     const filteredActivities = activities.filter(filter).flat();
 
     function removeForbiddenSteps(activity: IActivityEntity) {
-      if (activity.children.length) {
+      if (activity.children && activity.children.length) {
         const childrenIsStep = activity.children.every(
           (child) => child.type === 'STEP',
         );
