@@ -78,6 +78,7 @@ import { memoryStorage } from 'multer';
 import { TEN_MEGA_BYTES_IN_BYTES } from '@common/constanst/constants';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { invalidFileTypeResponse } from '@common/response-samples/user.response';
+import { GetAttachmentListDto } from '@modules/operation-plan/dto/get-attachment-list.dto';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -439,18 +440,25 @@ export class OperationPlanController {
     return this.operationPlanService.uploadAttachment(files, param.id, user);
   }
 
-  @Get('/attachment')
-  async getAttachmentList() {
-    return this.operationPlanService.getAttachmentList();
+  @Get('/attachment/list')
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  async getAttachmentList(
+    @GetUser() user: User,
+    @Query() query: GetAttachmentListDto,
+  ) {
+    return this.operationPlanService.getAttachmentList(query.documentId, user);
   }
 
-  @Get('/attachment/:id')
-  async downloadAttachment(@Param() idDto: IdDtoPG) {
+  @Get('/attachment/download/:id')
+  async downloadAttachment(@Param() idDto: IdDtoPG, @GetUser() user: User) {
     return this.operationPlanService.downloadAttachment();
   }
 
-  @Delete('/attachment/:id')
-  async deleteAttachment(@Param() idDto: IdDtoPG) {
+  @Delete('/attachment/drop/:id')
+  async deleteAttachment(@Param() idDto: IdDtoPG, @GetUser() user: User) {
     return this.operationPlanService.deleteAttachment();
   }
 

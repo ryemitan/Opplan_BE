@@ -2603,7 +2603,41 @@ export class OperationPlanService {
 
   async downloadAttachment() {}
 
-  async getAttachmentList() {}
+  async getAttachmentList(documentId: string, user: User) {
+    const document = await this.operationPlanRepository.findOne(documentId);
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+      );
+    }
+
+    const opPlanEntityIds = await this.getUserOPPermissions(
+      user,
+      EPermissionAction.VIEW_OP_PLAN,
+    );
+    if (
+      !opPlanEntityIds.divisionIds.length &&
+      !opPlanEntityIds.departmentIds.length
+    ) {
+      return [];
+    }
+
+    if (
+      document.entityType === EOperationPlanEntityType.DIVISION &&
+      !opPlanEntityIds.divisionIds.includes(document.entityId)
+    ) {
+      return [];
+    }
+
+    if (
+      document.entityType === EOperationPlanEntityType.DEPARTMENT &&
+      !opPlanEntityIds.departmentIds.includes(document.entityId)
+    ) {
+      return [];
+    }
+
+    return this.opAttachmentRepository.findAllByOpId(documentId);
+  }
 
   async deleteAttachment() {}
 
