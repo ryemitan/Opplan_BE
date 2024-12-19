@@ -71,6 +71,7 @@ export interface SMTPConfig {
 
 export interface SupersetConfig {
   url: string;
+  apiToken: string;
   username: string;
   password: string;
   provider: string;
