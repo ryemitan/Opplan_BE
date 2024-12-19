@@ -17,8 +17,8 @@ export class DashboardController {
   @Get('/token')
   @UseGuards(OktaAuthGuard)
   @ApiResponse(getDashboardTokenResponse)
-  getToken(@Query() query: GetTokenDto) {
-    return this.dashboardService.getTokens(query.ids);
+  getToken(@Query() query: GetTokenDto, @GetUser() user: User) {
+    return this.dashboardService.getTokens(query.ids, user);
   }
 
   @Get('/image')
