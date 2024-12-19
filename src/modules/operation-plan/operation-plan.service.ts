@@ -2604,7 +2604,9 @@ export class OperationPlanService {
   async downloadAttachment(attachmentId: number, user: User) {
     const attachment = await this.opAttachmentRepository.findOne(attachmentId);
     if (!attachment) {
-      new BadRequestException();
+      new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.ATTACHMENT_NOT_FOUND,
+      );
     }
 
     const document = await this.operationPlanRepository.findOne(
@@ -2624,21 +2626,27 @@ export class OperationPlanService {
       !opPlanEntityIds.divisionIds.length &&
       !opPlanEntityIds.departmentIds.length
     ) {
-      throw new ForbiddenException();
+      throw new ForbiddenException(
+        OPERATION_PLAN_ERROR_VOCABULARY.FORBIDDEN_TO_GET_ATTACHMENT,
+      );
     }
 
     if (
       document.entityType === EOperationPlanEntityType.DEPARTMENT &&
       !opPlanEntityIds.departmentIds.includes(document.entityId)
     ) {
-      throw new ForbiddenException();
+      throw new ForbiddenException(
+        OPERATION_PLAN_ERROR_VOCABULARY.FORBIDDEN_TO_GET_ATTACHMENT,
+      );
     }
 
     if (
       document.entityType === EOperationPlanEntityType.DIVISION &&
       !opPlanEntityIds.divisionIds.includes(document.entityId)
     ) {
-      throw new ForbiddenException();
+      throw new ForbiddenException(
+        OPERATION_PLAN_ERROR_VOCABULARY.FORBIDDEN_TO_GET_ATTACHMENT,
+      );
     }
 
     const { stream } = await this.fileService.downloadAttachmentFromS3(

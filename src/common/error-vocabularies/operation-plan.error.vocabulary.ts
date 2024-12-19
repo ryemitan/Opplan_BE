@@ -41,4 +41,12 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     error_code: 87,
     message: 'Limit reached. You can upload only 10 files.',
   },
+  ATTACHMENT_NOT_FOUND: {
+    error_code: 88,
+    message: 'Cannot find attachment by id.',
+  },
+  FORBIDDEN_TO_GET_ATTACHMENT: {
+    error_code: 89,
+    message: 'Forbidden to get an attachment',
+  },
 } as const satisfies IErrorVocabulary;
