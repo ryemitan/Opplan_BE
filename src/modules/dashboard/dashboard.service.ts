@@ -57,6 +57,7 @@ export class DashboardService {
     accessToken: string,
     csrfToken: string,
     cookie: string,
+    email: string,
     resources: { id: string; type: string }[],
   ) {
     const myHeaders = new Headers();
@@ -65,7 +66,8 @@ export class DashboardService {
     myHeaders.append('Content-Type', 'application/json');
     myHeaders.append('Authorization', `Bearer ${accessToken}`);
 
-    const { url, username } = this.config.supersetConfig;
+    const { url } = this.config.supersetConfig;
+    const username = email.split('@')[0];
     const response = await fetch(`${url}/api/v1/security/guest_token/`, {
       method: 'POST',
       headers: myHeaders,
@@ -90,6 +92,7 @@ export class DashboardService {
         accessToken,
         csrfToken,
         cookie,
+        user.email,
         resources,
       );
 
