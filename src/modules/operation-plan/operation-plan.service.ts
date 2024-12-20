@@ -2095,14 +2095,16 @@ export class OperationPlanService {
     transaction: Transaction,
   ) {
     if (entity.type === 'STEP' && !entity.item) {
-      const step = await this.activityStepRepository.create(
-        {
-          documentId,
-          activityId: this.PREVIOUS_ACTIVITY.item.id,
-        },
-        transaction,
-      );
-      entity.item = { id: step.id };
+      if (this.PREVIOUS_ACTIVITY.item) {
+        const step = await this.activityStepRepository.create(
+          {
+            documentId,
+            activityId: this.PREVIOUS_ACTIVITY.item.id,
+          },
+          transaction,
+        );
+        entity.item = { id: step.id };
+      }
     }
 
     if (entity.type === EActivityType.ACTIVITY) {
