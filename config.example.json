@@ -50,7 +50,6 @@
   },
   "superset": {
     "url": "https://superset.inpd.afreximbank.net",
-    "username": "username",
     "password": "password",
     "provider": "provider",
     "apiToken": "string"
