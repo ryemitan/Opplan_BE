@@ -472,8 +472,12 @@ export class OperationPlanController {
   }
 
   @Delete('/attachment/drop/:id')
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   async deleteAttachment(@Param() idDto: IdDtoPG, @GetUser() user: User) {
-    return this.operationPlanService.deleteAttachment();
+    return this.operationPlanService.deleteAttachment(idDto.id, user);
   }
 
   @Get('/manpower/migrate')

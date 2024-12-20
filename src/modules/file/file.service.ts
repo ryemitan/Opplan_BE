@@ -535,4 +535,16 @@ export class FileService {
 
     return { stream: new Readable() };
   }
+
+  async deleteAttachmentFromS3(path: string) {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const deleteParams = {
+        Bucket: this.appConfigService.awsS3AttachmentsBucketName,
+        Key: path,
+      };
+
+      const downloadCommand = new DeleteObjectCommand(deleteParams);
+      await this.s3.send(downloadCommand);
+    }
+  }
 }

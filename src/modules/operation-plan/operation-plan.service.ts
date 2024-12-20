@@ -2696,7 +2696,33 @@ export class OperationPlanService {
     return this.opAttachmentRepository.findAllByOpId(documentId);
   }
 
-  async deleteAttachment() {}
+  async deleteAttachment(attachmentId: number, user: User) {
+    const attachment = await this.opAttachmentRepository.findOne(attachmentId);
+    if (!attachment) {
+      new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.ATTACHMENT_NOT_FOUND,
+      );
+    }
+
+    const document = await this.operationPlanRepository.findOne(
+      attachment.documentId,
+    );
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+      );
+    }
+
+    await this.checkOPermissions(
+      user,
+      document.entityId,
+      document.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+    );
+
+    await this.fileService.deleteAttachmentFromS3(attachment.path);
+    await this.opAttachmentRepository.delete({ where: { id: attachmentId } });
+  }
 
   @Cron('0 */6 * * *')
   async handleNotActiveEditCron() {
