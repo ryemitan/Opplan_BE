@@ -76,6 +76,7 @@ export class DashboardService {
         rls: [],
         user: {
           username,
+          email
         },
       }),
     });
