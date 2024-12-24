@@ -2402,14 +2402,14 @@ export class OperationPlanService {
 
       const mainOp = await this.getOPById(mainOperationPlanId, true);
 
-      const diffBetweenTwoVersions =
-        this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
-
-      if (diffBetweenTwoVersions.length) {
-        throw new BadRequestException(
-          OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
-        );
-      }
+      // const diffBetweenTwoVersions =
+      //   this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
+      //
+      // if (diffBetweenTwoVersions.length) {
+      //   throw new BadRequestException(
+      //     OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
+      //   );
+      // } // TODO Temporarily disabled until the FE team completes their part to avoid blocking other features
 
       const { updatedOpPlan, newImageUrls } =
         await this.fileService.processObjectAndUploadImages(copy);
