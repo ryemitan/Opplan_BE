@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { MongoAbstractRepository } from '@common/helpers/mongo-abstract.repository';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
+import { IRemoveOPCopyResponse } from '@common/interfaces/operation-plan.interface';
 
 @Injectable()
 export class OperationPlanCopyRepository extends MongoAbstractRepository<OperationPlanCopy> {
@@ -39,15 +40,15 @@ export class OperationPlanCopyRepository extends MongoAbstractRepository<Operati
       .exec()) as unknown as OperationPlanCopy;
   }
 
-  async removeOPCopies(lastUpdateDate: Date): Promise<string[]> {
+  async removeOPCopies(lastUpdateDate: Date): Promise<IRemoveOPCopyResponse[]> {
     const documentsToDelete = await this.operationPlanCopyModel.find(
       { updatedAt: { $lt: lastUpdateDate } },
-      { _id: 1 },
+      { _id: 1, mainOpPlanId: 1 },
     );
 
     const idsToDelete = documentsToDelete.map((doc) => doc._id.toString());
     await this.operationPlanCopyModel.deleteMany({ _id: { $in: idsToDelete } });
 
-    return idsToDelete;
+    return documentsToDelete as unknown as IRemoveOPCopyResponse[];
   }
 }
