@@ -2559,12 +2559,20 @@ export class OperationPlanService {
     const threeDaysAgo = new Date();
     threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
 
-    const removedCopyIds =
+    const removedCopies =
       await this.operationPlanCopyRepository.removeOPCopies(threeDaysAgo);
 
-    if (removedCopyIds.length) {
-      const images =
-        await this.operationPlanImageRepository.removeOPImages(removedCopyIds);
+    if (removedCopies.length) {
+      for (const removedCopy of removedCopies) {
+        await this.operationPlanRepository.pullCopyIdFromOPCopies(
+          removedCopy.mainOpPlanId.toString(),
+          removedCopy._id,
+        );
+      }
+
+      const images = await this.operationPlanImageRepository.removeOPImages(
+        removedCopies.map((copy) => copy._id.toString()),
+      );
       if (images.length) {
         for (const image of images) {
           await Promise.all([
