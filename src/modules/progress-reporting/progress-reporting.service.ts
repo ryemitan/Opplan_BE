@@ -441,7 +441,7 @@ export class ProgressReportingService {
         const activityWithDivDep = activitiesWithDivDep.find(
           (elem) => elem.id === activity.item.id,
         );
-        if (activitiesWithDivDep) {
+        if (activityWithDivDep) {
           const { responsibleDivision, responsibleDepartment } =
             activityWithDivDep;
           activity.item['responsibleDivision'] = responsibleDivision;
