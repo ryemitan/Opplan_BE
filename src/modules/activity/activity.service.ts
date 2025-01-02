@@ -279,26 +279,19 @@ export class ActivityService {
     operationPlanId: string,
     transaction?: Transaction,
   ) {
-    const data = activityIds.map((id) => {
-      return {
-        activityId: id,
-        operationPlanId,
-      };
-    });
+    const activitiesInDb = (await this.findManyByIds(activityIds)).map(
+      (activity) => activity.id,
+    );
+    const data = activityIds
+      .map((id) => {
+        return {
+          activityId: id,
+          operationPlanId,
+        };
+      })
+      .filter((item) => activitiesInDb.includes(item.activityId));
 
-    const activitiesInDb = await this.findManyByIds(activityIds);
-
-    if (activityIds.length === activitiesInDb.length) {
-      await this.activityToOperationPlansRepository.bulkCreate(
-        data,
-        transaction,
-      );
-    } else {
-      this.logger.error('Failed to assign activity', {
-        activityIds,
-        operationPlanId,
-      });
-    }
+    await this.activityToOperationPlansRepository.bulkCreate(data, transaction);
   }
 
   async unAssignActivitiesFromOP(
