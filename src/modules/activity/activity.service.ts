@@ -193,7 +193,7 @@ export class ActivityService {
     const { name, type, responsibleDivisionId, responsibleDepartmentId } = dto;
 
     if (
-      type !== EActivityType.ACTIVITY &&
+      activity.type !== EActivityType.ACTIVITY &&
       (responsibleDivisionId || responsibleDepartmentId)
     ) {
       throw new BadRequestException(
@@ -201,7 +201,7 @@ export class ActivityService {
       );
     }
 
-    if (type === EActivityType.ACTIVITY) {
+    if (activity.type === EActivityType.ACTIVITY) {
       if (responsibleDepartmentId && responsibleDivisionId) {
         throw new BadRequestException(
           ACTIVITY_ERROR_VOCABULARY.WRONG_RESPONSIBLE,
@@ -245,9 +245,15 @@ export class ActivityService {
       );
     }
 
+    if (isAssigned && activity.type !== type) {
+      throw new ForbiddenException(
+        ACTIVITY_ERROR_VOCABULARY.FORBIDDEN_TO_UPDATE_ACTIVITY,
+      );
+    }
+
     await this.activityRepository.update(id, {
       name,
-      type: type,
+      type,
       responsibleDivisionId,
       responsibleDepartmentId,
     });
