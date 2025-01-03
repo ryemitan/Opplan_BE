@@ -1865,17 +1865,14 @@ export class OperationPlanService {
     }
   }
 
-  findEntityIds(
-    data: OperationPlan | OperationPlanCopy,
-    entityType: EOperationPlanSubsectionEntityType,
-  ): number[] {
+  findEntityIds(data: OperationPlan | OperationPlanCopy): number[] {
     const activityIds = [];
 
     function recurse(obj) {
       if (Array.isArray(obj)) {
         obj.forEach((item) => recurse(item));
       } else if (typeof obj === 'object' && obj !== null) {
-        if (obj.type === entityType && obj.item && obj.item.id) {
+        if (obj.item && obj.item.id) {
           activityIds.push(obj.item.id);
         }
 
@@ -2441,10 +2438,7 @@ export class OperationPlanService {
         transaction,
       );
 
-      const usedActivities = this.findEntityIds(
-        copy,
-        EOperationPlanSubsectionEntityType.ACTIVITY,
-      );
+      const usedActivities = this.findEntityIds(copy);
 
       if (usedActivities.length) {
         await this.activityService.assignActivityToOP(
