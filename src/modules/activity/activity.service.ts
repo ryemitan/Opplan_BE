@@ -279,10 +279,11 @@ export class ActivityService {
     operationPlanId: string,
     transaction?: Transaction,
   ) {
-    const activitiesInDb = (await this.findManyByIds(activityIds)).map(
+    const uniqueIds = [...new Set(activityIds)];
+    const activitiesInDb = (await this.findManyByIds(uniqueIds)).map(
       (activity) => activity.id,
     );
-    const data = activityIds
+    const data = uniqueIds
       .map((id) => {
         return {
           activityId: id,
