@@ -41,6 +41,12 @@ export class ActivityService {
     const { name, type, responsibleDivisionId, responsibleDepartmentId } = dto;
 
     if (dto.type === EActivityType.ACTIVITY) {
+      if (!responsibleDepartmentId && !responsibleDivisionId) {
+        throw new BadRequestException(
+          ACTIVITY_ERROR_VOCABULARY.WRONG_RESPONSIBLE,
+        );
+      }
+
       if (responsibleDepartmentId && responsibleDivisionId) {
         throw new BadRequestException(
           ACTIVITY_ERROR_VOCABULARY.WRONG_RESPONSIBLE,
