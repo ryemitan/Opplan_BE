@@ -698,7 +698,11 @@ export class OperationalPlanReviewService {
           clusterId,
           data.transaction,
         );
-        leftBy = `by ${user.firstName} ${user.lastName} for ${executive.firstName} ${executive.lastName}`;
+        if (executive) {
+          leftBy = `by ${user.firstName} ${user.lastName} for ${executive.firstName} ${executive.lastName}`;
+        } else {
+          leftBy = `by ${user.firstName} ${user.lastName}`;
+        }
       }
     } else {
       leftBy = `by ${user.firstName} ${user.lastName}`;
@@ -749,9 +753,9 @@ export class OperationalPlanReviewService {
                 firstName: user.firstName,
                 lastName: user.lastName,
                 approvedFor: {
-                  id: executive.id,
-                  firstName: executive.firstName,
-                  lastName: executive.lastName,
+                  id: executive ? executive.id : null,
+                  firstName: executive ? executive.firstName : null,
+                  lastName: executive ? executive.lastName : null,
                 },
               },
             } as unknown as OperationPlan,
@@ -763,9 +767,9 @@ export class OperationalPlanReviewService {
           firstName: user.firstName,
           lastName: user.lastName,
           approvedFor: {
-            id: executive.id,
-            firstName: executive.firstName,
-            lastName: executive.lastName,
+            id: executive ? executive.id : null,
+            firstName: executive ? executive.firstName : null,
+            lastName: executive ? executive.lastName : null,
           },
         };
       }
