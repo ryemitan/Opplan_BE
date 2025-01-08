@@ -196,15 +196,17 @@ export class ActivityService {
         ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
       );
     }
-    const { name, type, responsibleDivisionId, responsibleDepartmentId } = dto;
+
+    let responsibleDivisionId = dto.responsibleDivisionId;
+    let responsibleDepartmentId = dto.responsibleDepartmentId;
+    const { name, type } = dto;
 
     if (
-      activity.type !== EActivityType.ACTIVITY &&
+      type !== EActivityType.ACTIVITY &&
       (responsibleDivisionId || responsibleDepartmentId)
     ) {
-      throw new BadRequestException(
-        ACTIVITY_ERROR_VOCABULARY.NO_RESPONSIBLE_PROGRAMME_INITIATIVE,
-      );
+      responsibleDivisionId = null;
+      responsibleDepartmentId = null;
     }
 
     if (activity.type === EActivityType.ACTIVITY) {
@@ -260,8 +262,8 @@ export class ActivityService {
     await this.activityRepository.update(id, {
       name,
       type,
-      responsibleDivisionId,
-      responsibleDepartmentId,
+      responsibleDivisionId: responsibleDivisionId ?? null,
+      responsibleDepartmentId: responsibleDepartmentId ?? null,
     });
 
     if (name && activity.name !== name) {

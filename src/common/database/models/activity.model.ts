@@ -27,11 +27,11 @@ export class Activity extends Model<
   type: EActivityType;
 
   @ForeignKey(() => Division)
-  @Column
+  @Column({ allowNull: true })
   responsibleDivisionId?: number;
 
   @ForeignKey(() => Department)
-  @Column
+  @Column({ allowNull: true })
   responsibleDepartmentId?: number;
 
   @BelongsTo(() => Division)
