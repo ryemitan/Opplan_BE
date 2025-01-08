@@ -43,10 +43,12 @@ import {
   DashboardItemsDataSchema,
 } from '@common/database/schemas/dashboard-items-data.schema';
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
+import { OpAttachment } from '@common/database/models/op-attachment.model';
+import { OpAttachmentRepository } from '@modules/operation-plan/repositories/op-attachment.repository';
 
 @Module({
   imports: [
-    SequelizeModule.forFeature([Measure]),
+    SequelizeModule.forFeature([Measure, OpAttachment]),
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
       { name: OperationPlanImage.name, schema: OperationPlanImageSchema },
@@ -76,6 +78,7 @@ import { DashboardItemsDataRepository } from '@modules/operation-plan/repositori
     OperationPlanCopyRepository,
     DashboardDataRepository,
     DashboardItemsDataRepository,
+    OpAttachmentRepository,
   ],
   controllers: [OperationPlanController],
   exports: [OperationPlanRepository, OperationPlanService],

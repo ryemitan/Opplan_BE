@@ -77,6 +77,16 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
     return this.model.destroy({ ...options, transaction });
   }
 
+  async count(
+    whereOptions: WhereOptions<T>,
+    transaction?: Transaction,
+  ): Promise<number> {
+    return this.model.count({
+      transaction,
+      where: whereOptions,
+    });
+  }
+
   async findOneWithConditions(
     transaction?: Transaction,
     where?: WhereOptions<Attributes<T>>,

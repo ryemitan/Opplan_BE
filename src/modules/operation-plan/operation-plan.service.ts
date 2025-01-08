@@ -84,6 +84,7 @@ import { CreatedByUser } from '@common/database/schemas/created-by-user.schema';
 import { ObjectId, Types } from 'mongoose';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
+import { OpAttachmentRepository } from '@modules/operation-plan/repositories/op-attachment.repository';
 
 @Injectable()
 export class OperationPlanService {
@@ -109,6 +110,7 @@ export class OperationPlanService {
     private readonly redisService: RedisService,
     private readonly operationPlanEventService: OperationPlanEventService,
     private readonly progressReportingService: ProgressReportingService,
+    private readonly opAttachmentRepository: OpAttachmentRepository,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
     private readonly logger: AppLogger,
   ) {}
@@ -2545,6 +2547,176 @@ export class OperationPlanService {
     }
 
     return [];
+  }
+
+  async uploadAttachment(
+    files: Array<Express.Multer.File>,
+    documentId: string,
+    user: User,
+  ) {
+    const document = await this.operationPlanRepository.findOne(documentId);
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+      );
+    }
+    await this.checkOPermissions(
+      user,
+      document.entityId,
+      document.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+    );
+
+    const savedFilesCount = await this.opAttachmentRepository.count({
+      documentId,
+    });
+    if (savedFilesCount + files.length > 10) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.CANNOT_UPLOAD_MORE_ATTACHMENTS,
+      );
+    }
+
+    const filesToUpload = files.map((file) => {
+      const path = `${new Date().getTime()}-${file.originalname}`;
+      return {
+        path,
+        file,
+      };
+    });
+
+    await this.fileService.uploadAttachments(filesToUpload);
+
+    const filesToSave = filesToUpload.map((item) => ({
+      documentId,
+      path: item.path,
+      filename: item.file.originalname,
+    }));
+
+    await this.opAttachmentRepository.bulkCreate(filesToSave);
+    return this.opAttachmentRepository.findAllByOpId(documentId);
+  }
+
+  async downloadAttachment(attachmentId: number, user: User) {
+    const attachment = await this.opAttachmentRepository.findOne(attachmentId);
+    if (!attachment) {
+      new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.ATTACHMENT_NOT_FOUND,
+      );
+    }
+
+    const document = await this.operationPlanRepository.findOne(
+      attachment.documentId,
+    );
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+      );
+    }
+
+    const opPlanEntityIds = await this.getUserOPPermissions(
+      user,
+      EPermissionAction.VIEW_OP_PLAN,
+    );
+    if (
+      !opPlanEntityIds.divisionIds.length &&
+      !opPlanEntityIds.departmentIds.length
+    ) {
+      throw new ForbiddenException(
+        OPERATION_PLAN_ERROR_VOCABULARY.FORBIDDEN_TO_GET_ATTACHMENT,
+      );
+    }
+
+    if (
+      document.entityType === EOperationPlanEntityType.DEPARTMENT &&
+      !opPlanEntityIds.departmentIds.includes(document.entityId)
+    ) {
+      throw new ForbiddenException(
+        OPERATION_PLAN_ERROR_VOCABULARY.FORBIDDEN_TO_GET_ATTACHMENT,
+      );
+    }
+
+    if (
+      document.entityType === EOperationPlanEntityType.DIVISION &&
+      !opPlanEntityIds.divisionIds.includes(document.entityId)
+    ) {
+      throw new ForbiddenException(
+        OPERATION_PLAN_ERROR_VOCABULARY.FORBIDDEN_TO_GET_ATTACHMENT,
+      );
+    }
+
+    const { stream } = await this.fileService.downloadAttachmentFromS3(
+      attachment.path,
+    );
+
+    return {
+      stream,
+      filename: attachment.filename,
+      mimeType: attachment.mimeType,
+    };
+  }
+
+  async getAttachmentList(documentId: string, user: User) {
+    const document = await this.operationPlanRepository.findOne(documentId);
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+      );
+    }
+
+    const opPlanEntityIds = await this.getUserOPPermissions(
+      user,
+      EPermissionAction.VIEW_OP_PLAN,
+    );
+    if (
+      !opPlanEntityIds.divisionIds.length &&
+      !opPlanEntityIds.departmentIds.length
+    ) {
+      return [];
+    }
+
+    if (
+      document.entityType === EOperationPlanEntityType.DIVISION &&
+      !opPlanEntityIds.divisionIds.includes(document.entityId)
+    ) {
+      return [];
+    }
+
+    if (
+      document.entityType === EOperationPlanEntityType.DEPARTMENT &&
+      !opPlanEntityIds.departmentIds.includes(document.entityId)
+    ) {
+      return [];
+    }
+
+    return this.opAttachmentRepository.findAllByOpId(documentId);
+  }
+
+  async deleteAttachment(attachmentId: number, user: User) {
+    const attachment = await this.opAttachmentRepository.findOne(attachmentId);
+    if (!attachment) {
+      new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.ATTACHMENT_NOT_FOUND,
+      );
+    }
+
+    const document = await this.operationPlanRepository.findOne(
+      attachment.documentId,
+    );
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+      );
+    }
+
+    await this.checkOPermissions(
+      user,
+      document.entityId,
+      document.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+    );
+
+    await this.fileService.deleteAttachmentFromS3(attachment.path);
+    await this.opAttachmentRepository.delete({ where: { id: attachmentId } });
   }
 
   @Cron('0 */6 * * *')

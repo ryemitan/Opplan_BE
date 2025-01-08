@@ -499,4 +499,52 @@ export class FileService {
 
     return { stream: response.Body as Readable, fileName };
   }
+
+  async uploadAttachments(data: { path: string; file: Express.Multer.File }[]) {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      await Promise.all(
+        data.map(async (value) => {
+          const { file, path } = value;
+          const uploadParams = {
+            Bucket: this.appConfigService.awsS3AttachmentsBucketName,
+            Key: path,
+            Body: file.buffer,
+            ContentEncoding: 'base64',
+            ContentType: file.mimetype,
+          };
+
+          const uploadCommand = new PutObjectCommand(uploadParams);
+          await this.s3.send(uploadCommand);
+        }),
+      );
+    }
+  }
+
+  async downloadAttachmentFromS3(path: string) {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const downloadParams = {
+        Bucket: this.appConfigService.awsS3AttachmentsBucketName,
+        Key: path,
+      };
+
+      const downloadCommand = new GetObjectCommand(downloadParams);
+      const response = await this.s3.send(downloadCommand);
+
+      return { stream: response.Body as Readable };
+    }
+
+    return { stream: new Readable() };
+  }
+
+  async deleteAttachmentFromS3(path: string) {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const deleteParams = {
+        Bucket: this.appConfigService.awsS3AttachmentsBucketName,
+        Key: path,
+      };
+
+      const downloadCommand = new DeleteObjectCommand(deleteParams);
+      await this.s3.send(downloadCommand);
+    }
+  }
 }

@@ -169,3 +169,19 @@ export const getYearsFilterResponse: IBaseResponseSample = {
     example: [2024, 2025, 2026],
   },
 };
+
+export const getOpAttachmentsResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Get operation plan attachments',
+  schema: {
+    example: [
+      {
+        id: 1,
+        filename: 'attachment-file.svg',
+        documentId: '507f1f77bcf86cd799439011',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ],
+  },
+};
