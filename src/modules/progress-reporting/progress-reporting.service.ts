@@ -15,8 +15,6 @@ import { ProgressReportingListDto } from '@modules/progress-reporting/dto/progre
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { EProgressReportingType } from '@modules/progress-reporting/enums/progress-reporting-type.enum';
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
-import { ActivityRepository } from '@modules/activity/repositories/activity-repository';
-import { Activity } from '@common/database/models/activity.model';
 import { MarkAsCompleteDto } from '@modules/progress-reporting/dto/mark-as-complete.dto';
 import { PROGRESS_REPORTING_ERROR_VOCABULARY } from '@common/error-vocabularies/progress-reporting.error';
 import { StepInfoRepository } from '@modules/progress-reporting/step-info.repository';
@@ -24,6 +22,8 @@ import { Sequelize } from 'sequelize-typescript';
 import { EStepStatus } from '@modules/progress-reporting/enums/step-status.enum';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { UserRepository } from '@modules/user/user.repository';
+import { Department } from '@common/database/models/department.model';
+import { Division } from '@common/database/models/division.model';
 
 @Injectable()
 export class ProgressReportingService {
@@ -31,7 +31,6 @@ export class ProgressReportingService {
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
-    private readonly activityRepository: ActivityRepository,
     private readonly stepInfoRepository: StepInfoRepository,
     private readonly userRepository: UserRepository,
     private readonly sequelize: Sequelize,
@@ -88,8 +87,18 @@ export class ProgressReportingService {
       }
     }
 
-    const sections = OPs.map((op) => op.sections['section4']);
-    const sectionEntities = sections.map((section) => section.entities);
+    const sections = OPs.map((op) => ({
+      sections: op.sections['section4'],
+      entityId: op.entityId,
+      entityType: op.entityType,
+    }));
+    const sectionEntities = sections.map((elem) => {
+      return elem.sections.entities.map((entity: object) => ({
+        ...entity,
+        opEntityId: elem.entityId,
+        opEntityType: elem.entityType,
+      }));
+    });
 
     let activities = [
       ...sectionEntities.filter((entities) => entities.length).flat(),
@@ -107,10 +116,26 @@ export class ProgressReportingService {
       }
     }
 
-    const activitiesIds = this.getActivityIds(activities);
-    const activitiesWithEntities =
-      await this.activityRepository.findAllWithEntities(activitiesIds);
-    return this.addResponsibleDepDiv(activities, activitiesWithEntities);
+    const departmentsIds = activities
+      .map((activity) =>
+        activity.opEntityType === EOperationPlanEntityType.DEPARTMENT
+          ? activity.opEntityId
+          : null,
+      )
+      .filter((id) => !!id);
+    const divisionsIds = activities
+      .map((activity) =>
+        activity.opEntityType === EOperationPlanEntityType.DIVISION
+          ? activity.opEntityId
+          : null,
+      )
+      .filter((id) => !!id);
+    const departments =
+      await this.departmentService.getAllByIds(departmentsIds);
+    const divisions = await this.divisionService.getAllByIds(divisionsIds);
+
+    const divisionsDepartments = { departments, divisions };
+    return this.addResponsibleDepDiv(activities, divisionsDepartments);
   }
 
   async markAsComplete(user: User, stepId: number, data: MarkAsCompleteDto) {
@@ -407,50 +432,23 @@ export class ProgressReportingService {
     return stepsIds;
   }
 
-  private getActivityIds(entities: IActivityEntity[]) {
-    function getEntityIds(entity: IActivityEntity) {
-      const ids = [];
-
-      if (entity.type !== 'STEP' && entity.item) {
-        ids.push(entity.item.id);
-      }
-
-      if (entity.children.length) {
-        const childrenIds = [];
-        for (const child of entity.children) {
-          const childIds = getEntityIds(child);
-          childrenIds.push(...childIds);
-        }
-        ids.push(...childrenIds);
-      }
-
-      return ids;
-    }
-    return entities.map((elem) => getEntityIds(elem)).flat();
-  }
-
   private addResponsibleDepDiv(
     activities: IActivityEntity[],
-    depsDivs: Activity[],
+    depsDivs: { divisions: Division[]; departments: Department[] },
   ) {
-    function addDepDiv(
-      activity: IActivityEntity,
-      activitiesWithDivDep: Activity[],
-    ) {
-      if (activity.type !== 'STEP' && activity.item) {
-        const activityWithDivDep = activitiesWithDivDep.find(
-          (elem) => elem.id === activity.item.id,
-        );
-        const { responsibleDivision, responsibleDepartment } =
-          activityWithDivDep;
+    let responsibleDivision: Partial<Division> | null;
+    let responsibleDepartment: Partial<Department> | null;
+
+    function addDepDiv(activity: IActivityEntity) {
+      if (activity && activity.item) {
         activity.item['responsibleDivision'] = responsibleDivision;
         activity.item['responsibleDepartment'] = responsibleDepartment;
       }
 
-      if (activity.children.length) {
+      if (activity.children && activity.children.length) {
         const modifiedChildren = [];
         for (const child of activity.children) {
-          const modifiedChild = addDepDiv(child, activitiesWithDivDep);
+          const modifiedChild = addDepDiv(child);
           modifiedChildren.push(modifiedChild);
         }
         activity.children = modifiedChildren;
@@ -458,7 +456,41 @@ export class ProgressReportingService {
 
       return activity;
     }
-    return activities.map((elem) => addDepDiv(elem, depsDivs)).flat();
+
+    return activities
+      .map((elem) => {
+        responsibleDivision = null;
+        responsibleDepartment = null;
+
+        if (elem['opEntityType'] === EOperationPlanEntityType.DIVISION) {
+          const div = depsDivs.divisions.find(
+            (division) => division.id === elem['opEntityId'],
+          );
+          if (div) {
+            responsibleDivision = {
+              id: div.id,
+              shortName: div.shortName,
+              fullName: div.fullName,
+            };
+          }
+        }
+
+        if (elem['opEntityType'] === EOperationPlanEntityType.DEPARTMENT) {
+          const dep = depsDivs.departments.find(
+            (department) => department.id === elem['opEntityId'],
+          );
+          if (dep) {
+            responsibleDepartment = {
+              id: dep.id,
+              shortName: dep.shortName,
+              fullName: dep.fullName,
+            };
+          }
+        }
+
+        return addDepDiv(elem);
+      })
+      .flat();
   }
 
   private addInfoToStep(
@@ -547,15 +579,25 @@ export class ProgressReportingService {
   }
 
   private filterActivitiesByUserId(OPs: OperationPlan[], userId: number) {
-    const sections = OPs.map((op) => op.sections['section4']);
-    const sectionEntities = sections.map((section) => section.entities);
+    const sections = OPs.map((op) => ({
+      sections: op.sections['section4'],
+      entityId: op.entityId,
+      entityType: op.entityType,
+    }));
+    const sectionEntities = sections.map((elem) => {
+      return elem.sections.entities.map((entity: object) => ({
+        ...entity,
+        opEntityId: elem.entityId,
+        opEntityType: elem.entityType,
+      }));
+    });
 
     const activities = sectionEntities
       .filter((entities) => entities.length)
       .flat();
     function filter(activity: IActivityEntity) {
       let result = false;
-      if (activity.children.length) {
+      if (activity.children && activity.children.length) {
         const containUser = activity.children.some(
           (child) =>
             child.manpower && child.manpower.some((el) => el.id === userId),
@@ -578,7 +620,7 @@ export class ProgressReportingService {
     const filteredActivities = activities.filter(filter).flat();
 
     function removeForbiddenSteps(activity: IActivityEntity) {
-      if (activity.children.length) {
+      if (activity.children && activity.children.length) {
         const childrenIsStep = activity.children.every(
           (child) => child.type === 'STEP',
         );

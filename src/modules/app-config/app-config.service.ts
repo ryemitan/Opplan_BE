@@ -109,7 +109,7 @@ export class AppConfigService {
   get supersetConfig(): SupersetConfig {
     return {
       url: this.configService.get('superset.url'),
-      username: this.configService.get('superset.username'),
+      apiToken: this.configService.get('superset.apiToken'),
       password: this.configService.get('superset.password'),
       provider: this.configService.get('superset.provider'),
     };

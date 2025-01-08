@@ -2,7 +2,7 @@ import { Sequelize } from 'sequelize-typescript';
 import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { ClusterService } from '@modules/cluster/cluster.service';
-import { Transaction } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { DepartmentRepository } from '@modules/department/department.repository';
 import { IManipulateDepartmentRequest } from '@modules/department/interfaces/department.interface';
 import { DivisionService } from '@modules/division/division.service';
@@ -403,5 +403,13 @@ export class DepartmentService {
       await this.departmentRepository.findAllByDivisionIdsArr(divisionIdsArr);
 
     return departments.map((department) => department.id);
+  }
+
+  async getAllByIds(ids: number[], transaction?: Transaction) {
+    return this.departmentRepository.findAll(transaction, {
+      id: {
+        [Op.in]: ids,
+      },
+    });
   }
 }

@@ -41,6 +41,12 @@ export class ActivityService {
     const { name, type, responsibleDivisionId, responsibleDepartmentId } = dto;
 
     if (dto.type === EActivityType.ACTIVITY) {
+      if (!responsibleDepartmentId && !responsibleDivisionId) {
+        throw new BadRequestException(
+          ACTIVITY_ERROR_VOCABULARY.WRONG_RESPONSIBLE,
+        );
+      }
+
       if (responsibleDepartmentId && responsibleDivisionId) {
         throw new BadRequestException(
           ACTIVITY_ERROR_VOCABULARY.WRONG_RESPONSIBLE,
@@ -190,18 +196,20 @@ export class ActivityService {
         ACTIVITY_ERROR_VOCABULARY.ACTIVITY_NOT_FOUND.message,
       );
     }
-    const { name, type, responsibleDivisionId, responsibleDepartmentId } = dto;
+
+    let responsibleDivisionId = dto.responsibleDivisionId;
+    let responsibleDepartmentId = dto.responsibleDepartmentId;
+    const { name, type } = dto;
 
     if (
       type !== EActivityType.ACTIVITY &&
       (responsibleDivisionId || responsibleDepartmentId)
     ) {
-      throw new BadRequestException(
-        ACTIVITY_ERROR_VOCABULARY.NO_RESPONSIBLE_PROGRAMME_INITIATIVE,
-      );
+      responsibleDivisionId = null;
+      responsibleDepartmentId = null;
     }
 
-    if (type === EActivityType.ACTIVITY) {
+    if (activity.type === EActivityType.ACTIVITY) {
       if (responsibleDepartmentId && responsibleDivisionId) {
         throw new BadRequestException(
           ACTIVITY_ERROR_VOCABULARY.WRONG_RESPONSIBLE,
@@ -245,11 +253,17 @@ export class ActivityService {
       );
     }
 
+    if (isAssigned && activity.type !== type) {
+      throw new ForbiddenException(
+        ACTIVITY_ERROR_VOCABULARY.FORBIDDEN_TO_UPDATE_ACTIVITY,
+      );
+    }
+
     await this.activityRepository.update(id, {
       name,
-      type: type,
-      responsibleDivisionId,
-      responsibleDepartmentId,
+      type,
+      responsibleDivisionId: responsibleDivisionId ?? null,
+      responsibleDepartmentId: responsibleDepartmentId ?? null,
     });
 
     if (name && activity.name !== name) {
@@ -273,26 +287,20 @@ export class ActivityService {
     operationPlanId: string,
     transaction?: Transaction,
   ) {
-    const data = activityIds.map((id) => {
-      return {
-        activityId: id,
-        operationPlanId,
-      };
-    });
+    const uniqueIds = [...new Set(activityIds)];
+    const activitiesInDb = (await this.findManyByIds(uniqueIds)).map(
+      (activity) => activity.id,
+    );
+    const data = uniqueIds
+      .map((id) => {
+        return {
+          activityId: id,
+          operationPlanId,
+        };
+      })
+      .filter((item) => activitiesInDb.includes(item.activityId));
 
-    const activitiesInDb = await this.findManyByIds(activityIds);
-
-    if (activityIds.length === activitiesInDb.length) {
-      await this.activityToOperationPlansRepository.bulkCreate(
-        data,
-        transaction,
-      );
-    } else {
-      this.logger.error('Failed to assign activity', {
-        activityIds,
-        operationPlanId,
-      });
-    }
+    await this.activityToOperationPlansRepository.bulkCreate(data, transaction);
   }
 
   async unAssignActivitiesFromOP(

@@ -10,7 +10,6 @@ import { Division } from '@common/database/models/division.model';
 import { IFullDbActivity } from '@modules/activity/interfaces/full-db-activity.interface';
 import { IUpdateActivityDbInput } from '@modules/activity/interfaces/update-activity-db-input.interface';
 import { EActivityType } from '@common/enums/activity-type.enum';
-import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
 
 @Injectable()
@@ -27,7 +26,7 @@ export class ActivityRepository {
   }
 
   async update(id: number, data: IUpdateActivityDbInput): Promise<void> {
-    await this.activityModel.update(removeEmptyValuesFromObject(data), {
+    await this.activityModel.update(data, {
       where: { id },
     });
   }

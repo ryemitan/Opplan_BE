@@ -51,9 +51,10 @@
   },
   "superset": {
     "url": "https://superset.inpd.afreximbank.net",
-    "username": "username",
     "password": "password",
-    "provider": "provider"
+    "provider": "provider",
+    "apiToken": "string"
+
   },
   "redis": {
     "host": "127.0.0.1",

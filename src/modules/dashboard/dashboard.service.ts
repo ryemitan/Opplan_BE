@@ -6,6 +6,7 @@ import { PdfService } from '@modules/pdf/pdf.service';
 import { Readable } from 'stream';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import * as fs from 'fs';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class DashboardService {
@@ -15,18 +16,20 @@ export class DashboardService {
     private readonly pdfService: PdfService,
   ) {}
 
-  private async getAccessToken(): Promise<string> {
+  private async getAccessToken(email: string): Promise<string> {
+    const { url, password, apiToken, provider } = this.config.supersetConfig;
     const headers = new Headers();
     headers.append('Content-Type', 'application/json');
+    headers.append('X-App-Token', apiToken);
 
-    const { url, username, password, provider } = this.config.supersetConfig;
     const response = await fetch(`${url}/api/v1/security/login`, {
       method: 'POST',
       headers: headers,
       body: JSON.stringify({
-        username: username,
+        username: email,
         password: password,
         provider: provider,
+        refresh: true,
       }),
     });
     return (await response.json()).access_token;
@@ -54,6 +57,7 @@ export class DashboardService {
     accessToken: string,
     csrfToken: string,
     cookie: string,
+    email: string,
     resources: { id: string; type: string }[],
   ) {
     const myHeaders = new Headers();
@@ -62,7 +66,8 @@ export class DashboardService {
     myHeaders.append('Content-Type', 'application/json');
     myHeaders.append('Authorization', `Bearer ${accessToken}`);
 
-    const { url, username } = this.config.supersetConfig;
+    const { url } = this.config.supersetConfig;
+    const username = email.split('@')[0];
     const response = await fetch(`${url}/api/v1/security/guest_token/`, {
       method: 'POST',
       headers: myHeaders,
@@ -71,6 +76,7 @@ export class DashboardService {
         rls: [],
         user: {
           username,
+          email,
         },
       }),
     });
@@ -78,15 +84,16 @@ export class DashboardService {
     return (await response.json()).token;
   }
 
-  async getTokens(ids: string[]) {
+  async getTokens(ids: string[], user: User) {
     try {
       const resources = ids.map((id) => ({ id, type: 'dashboard' }));
-      const accessToken = await this.getAccessToken();
+      const accessToken = await this.getAccessToken(user.email);
       const { csrfToken, cookie } = await this.getCSRFToken(accessToken);
       const guestToken = await this.getGuestToken(
         accessToken,
         csrfToken,
         cookie,
+        user.email,
         resources,
       );
 
@@ -132,3 +139,4 @@ export class DashboardService {
     return Readable.from(base64);
   }
 }
+

@@ -11,7 +11,6 @@ import { DepartmentService } from '@modules/department/department.service';
 import { DivisionService } from '@modules/division/division.service';
 import {
   EOperationPlanEntityType,
-  EOperationPlanSubsectionEntityType,
   ESectionContentType,
 } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
@@ -1867,17 +1866,14 @@ export class OperationPlanService {
     }
   }
 
-  findEntityIds(
-    data: OperationPlan | OperationPlanCopy,
-    entityType: EOperationPlanSubsectionEntityType,
-  ): number[] {
+  findEntityIds(data: OperationPlan | OperationPlanCopy): number[] {
     const activityIds = [];
 
     function recurse(obj) {
       if (Array.isArray(obj)) {
         obj.forEach((item) => recurse(item));
       } else if (typeof obj === 'object' && obj !== null) {
-        if (obj.type === entityType && obj.item && obj.item.id) {
+        if (obj.item && obj.item.id) {
           activityIds.push(obj.item.id);
         }
 
@@ -2097,14 +2093,16 @@ export class OperationPlanService {
     transaction: Transaction,
   ) {
     if (entity.type === 'STEP' && !entity.item) {
-      const step = await this.activityStepRepository.create(
-        {
-          documentId,
-          activityId: this.PREVIOUS_ACTIVITY.item.id,
-        },
-        transaction,
-      );
-      entity.item = { id: step.id };
+      if (this.PREVIOUS_ACTIVITY.item) {
+        const step = await this.activityStepRepository.create(
+          {
+            documentId,
+            activityId: this.PREVIOUS_ACTIVITY.item.id,
+          },
+          transaction,
+        );
+        entity.item = { id: step.id };
+      }
     }
 
     if (entity.type === EActivityType.ACTIVITY) {
@@ -2402,14 +2400,14 @@ export class OperationPlanService {
 
       const mainOp = await this.getOPById(mainOperationPlanId, true);
 
-      const diffBetweenTwoVersions =
-        this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
-
-      if (diffBetweenTwoVersions.length) {
-        throw new BadRequestException(
-          OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
-        );
-      }
+      // const diffBetweenTwoVersions =
+      //   this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
+      //
+      // if (diffBetweenTwoVersions.length) {
+      //   throw new BadRequestException(
+      //     OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
+      //   );
+      // } // TODO Temporarily disabled until the FE team completes their part to avoid blocking other features
 
       const { updatedOpPlan, newImageUrls } =
         await this.fileService.processObjectAndUploadImages(copy);
@@ -2441,10 +2439,7 @@ export class OperationPlanService {
         transaction,
       );
 
-      const usedActivities = this.findEntityIds(
-        copy,
-        EOperationPlanSubsectionEntityType.ACTIVITY,
-      );
+      const usedActivities = this.findEntityIds(copy);
 
       if (usedActivities.length) {
         await this.activityService.assignActivityToOP(
@@ -2729,12 +2724,20 @@ export class OperationPlanService {
     const threeDaysAgo = new Date();
     threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
 
-    const removedCopyIds =
+    const removedCopies =
       await this.operationPlanCopyRepository.removeOPCopies(threeDaysAgo);
 
-    if (removedCopyIds.length) {
-      const images =
-        await this.operationPlanImageRepository.removeOPImages(removedCopyIds);
+    if (removedCopies.length) {
+      for (const removedCopy of removedCopies) {
+        await this.operationPlanRepository.pullCopyIdFromOPCopies(
+          removedCopy.mainOpPlanId.toString(),
+          removedCopy._id,
+        );
+      }
+
+      const images = await this.operationPlanImageRepository.removeOPImages(
+        removedCopies.map((copy) => copy._id.toString()),
+      );
       if (images.length) {
         for (const image of images) {
           await Promise.all([

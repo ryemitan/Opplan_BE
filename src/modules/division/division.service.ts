@@ -9,7 +9,7 @@ import { UserService } from '@modules/user/user.service';
 import { DivisionRepository } from '@modules/division/division.repository';
 import { ClusterService } from '@modules/cluster/cluster.service';
 import { GetAllDivisionsDto } from '@modules/division/dto/division.dto';
-import { Transaction } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
 import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
 import { ERole } from '@modules/user-role/enums/role.enum';
@@ -385,5 +385,13 @@ export class DivisionService {
     }
 
     return result;
+  }
+
+  async getAllByIds(ids: number[], transaction?: Transaction) {
+    return this.divisionRepository.findAll(transaction, {
+      id: {
+        [Op.in]: ids,
+      },
+    });
   }
 }
