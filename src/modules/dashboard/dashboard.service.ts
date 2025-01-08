@@ -76,7 +76,7 @@ export class DashboardService {
         rls: [],
         user: {
           username,
-          email
+          email,
         },
       }),
     });
@@ -139,3 +139,4 @@ export class DashboardService {
     return Readable.from(base64);
   }
 }
+
