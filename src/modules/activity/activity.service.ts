@@ -197,8 +197,8 @@ export class ActivityService {
       );
     }
 
-    let responsibleDivisionId = dto.responsibleDivisionId;
-    let responsibleDepartmentId = dto.responsibleDepartmentId;
+    let responsibleDivisionId = dto.responsibleDivisionId || null;
+    let responsibleDepartmentId = dto.responsibleDepartmentId || null;
     const { name, type } = dto;
 
     if (
@@ -247,7 +247,11 @@ export class ActivityService {
     }
 
     const isAssigned = await this.checkIsActivityAssignedToOP(id);
-    if (isAssigned && (responsibleDivisionId || responsibleDepartmentId)) {
+    if (
+      isAssigned &&
+      (responsibleDivisionId !== activity.responsibleDivisionId ||
+        responsibleDepartmentId !== activity.responsibleDepartmentId)
+    ) {
       throw new BadRequestException(
         ACTIVITY_ERROR_VOCABULARY.CANNOT_MODIFY_RESPONSIBLE,
       );
