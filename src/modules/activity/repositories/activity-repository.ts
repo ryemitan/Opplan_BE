@@ -54,7 +54,17 @@ export class ActivityRepository {
       }
 
       if (responsibleDivisionId) {
-        where['responsibleDivisionId'] = responsibleDivisionId;
+        const childDepartmentsIds = (
+          await this.departmentModel.findAll({
+            where: { divisionId: responsibleDivisionId },
+          })
+        ).map((department) => department.id);
+        where[Op.or] = {
+          responsibleDivisionId,
+          responsibleDepartmentId: {
+            [Op.in]: childDepartmentsIds,
+          },
+        };
       }
     } else {
       where['type'] = {
