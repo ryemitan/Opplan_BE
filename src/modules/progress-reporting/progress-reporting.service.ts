@@ -117,11 +117,17 @@ export class ProgressReportingService {
     }
 
     const departmentsIds = activities
-      .map((activity) =>
-        activity.opEntityType === EOperationPlanEntityType.DEPARTMENT
-          ? activity.opEntityId
-          : null,
-      )
+      .map((activity) => {
+        if (activity.type === 'DEPARTMENT') {
+          return activity.id;
+        }
+
+        if (activity.opEntityType === EOperationPlanEntityType.DEPARTMENT) {
+          return activity.opEntityId;
+        }
+
+        return null;
+      })
       .filter((id) => !!id);
     const divisionsIds = activities
       .map((activity) =>
@@ -462,22 +468,9 @@ export class ProgressReportingService {
         responsibleDivision = null;
         responsibleDepartment = null;
 
-        if (elem['opEntityType'] === EOperationPlanEntityType.DIVISION) {
-          const div = depsDivs.divisions.find(
-            (division) => division.id === elem['opEntityId'],
-          );
-          if (div) {
-            responsibleDivision = {
-              id: div.id,
-              shortName: div.shortName,
-              fullName: div.fullName,
-            };
-          }
-        }
-
-        if (elem['opEntityType'] === EOperationPlanEntityType.DEPARTMENT) {
+        if ((elem.type as string) === 'DEPARTMENT') {
           const dep = depsDivs.departments.find(
-            (department) => department.id === elem['opEntityId'],
+            (department) => department.id === elem['id'],
           );
           if (dep) {
             responsibleDepartment = {
@@ -485,6 +478,32 @@ export class ProgressReportingService {
               shortName: dep.shortName,
               fullName: dep.fullName,
             };
+          }
+        } else {
+          if (elem['opEntityType'] === EOperationPlanEntityType.DIVISION) {
+            const div = depsDivs.divisions.find(
+              (division) => division.id === elem['opEntityId'],
+            );
+            if (div) {
+              responsibleDivision = {
+                id: div.id,
+                shortName: div.shortName,
+                fullName: div.fullName,
+              };
+            }
+          }
+
+          if (elem['opEntityType'] === EOperationPlanEntityType.DEPARTMENT) {
+            const dep = depsDivs.departments.find(
+              (department) => department.id === elem['opEntityId'],
+            );
+            if (dep) {
+              responsibleDepartment = {
+                id: dep.id,
+                shortName: dep.shortName,
+                fullName: dep.fullName,
+              };
+            }
           }
         }
 
