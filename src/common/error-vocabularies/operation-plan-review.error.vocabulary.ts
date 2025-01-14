@@ -49,4 +49,8 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     error_code: 79,
     message: 'User cannot request executive review',
   },
+  CANNOT_APPROVE_REJECT_DOCUMENT_SOMEONE_IS_EDITING: {
+    error_code: 90,
+    message: 'Cannot approve or reject a review someone is still editing ao OP',
+  },
 } as const satisfies IErrorVocabulary;
