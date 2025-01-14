@@ -414,7 +414,18 @@ export class OperationPlanController {
       storage: memoryStorage(),
       limits: { files: 10, fileSize: TEN_MEGA_BYTES_IN_BYTES },
       fileFilter: (_req, file, cb) => {
-        const allowedMimeTypes = ['application/x-sql'];
+        const allowedMimeTypes = [
+          'text/csv',
+          'image/png',
+          'image/jpeg',
+          'image/jfif',
+          'image/svg+xml',
+          'application/pdf',
+          'application/msword',
+          'application/vnd.ms-excel',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ];
         if (!allowedMimeTypes.includes(file.mimetype)) {
           cb(
             new BadRequestException(CONTENT_ERROR_VOCABULARY.INVALID_FILE_TYPE),
