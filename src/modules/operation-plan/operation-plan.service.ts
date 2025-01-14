@@ -2589,6 +2589,7 @@ export class OperationPlanService {
     const filesToSave = filesToUpload.map((item) => ({
       documentId,
       path: item.path,
+      mimeType: item.file.mimetype,
       filename: item.file.originalname,
     }));
 
