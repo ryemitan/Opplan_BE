@@ -10,6 +10,7 @@ import { forwardRef, Module } from '@nestjs/common';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { DivisionModule } from '@modules/division/division.module';
 import { OperationalPlanVersionModule } from '@modules/operational-plan-version/operational-plan-version.module';
+import { OPRedisModule } from '@modules/redis/redis.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { OperationalPlanVersionModule } from '@modules/operational-plan-version/
     DivisionModule,
     forwardRef(() => OperationPlanModule),
     OperationalPlanVersionModule,
+    OPRedisModule,
   ],
   providers: [OperationalPlanReviewService, OperationalPlanReviewRepository],
   controllers: [OperationalPlanReviewController],
