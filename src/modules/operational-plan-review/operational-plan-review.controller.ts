@@ -17,16 +17,17 @@ import {
   operationalPlanNotFound,
   reviewFeedbackResponse,
 } from '@common/response-samples/operation-plan-review.response';
-import { PaginationDto } from '@common/validation/common.dto';
+import { IdDtoPG, PaginationDto } from '@common/validation/common.dto';
 import {
   OpReviewDto,
   ReviewFeedbackDto,
 } from '@modules/operational-plan-review/dto/create-review-request.dto';
 import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
 import { ReviewFeedbackService } from '@modules/review-feedback/review-feedback.service';
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OperationPlanReviewPermissionEntity } from '@common/permissions/entities';
+import { FeedbackResponseDataDto } from '@modules/operational-plan-review/dto/feedback-response-data.dto';
 
 @ApiTags('OperationalPlanReview')
 @Controller('operational-plan-review')
@@ -130,5 +131,35 @@ export class OperationalPlanReviewController {
     @Query() query: PaginationDto,
   ) {
     return this.reviewFeedbackService.getFeedbacks(param.documentId, query);
+  }
+
+  @Post('feedback/:id/response')
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  async addFeedbackResponse(
+    @Param() idDto: IdDtoPG,
+    @Query() query: FeedbackResponseDataDto,
+    @GetUser() user: User,
+  ) {
+    return this.reviewFeedbackService.addResponse(
+      idDto.id,
+      query.response,
+      user,
+    );
+  }
+
+  @Put('feedback/response/:id')
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  async editFeedbackResponse(
+    @Param() idDto: IdDtoPG,
+    @Query() query: FeedbackResponseDataDto,
+    @GetUser() user: User,
+  ) {
+    return this.reviewFeedbackService.editResponse(
+      idDto.id,
+      query.response,
+      user,
+    );
   }
 }
