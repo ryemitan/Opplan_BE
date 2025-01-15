@@ -36,7 +36,6 @@ import { IAddFeedbackParams } from '@modules/review-feedback/interfaces/add-feed
 import { DivisionRepository } from '@modules/division/division.repository';
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
 import { INextStage } from '@modules/operational-plan-review/interfaces/next-stage.interface';
-import { RedisService } from '@modules/redis/redis.service';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -53,7 +52,6 @@ export class OperationalPlanReviewService {
     @Inject(forwardRef(() => OperationPlanService))
     private readonly operationPlanService: OperationPlanService,
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
-    private readonly redisService: RedisService,
   ) {}
 
   async createOpReviewRequest(documentId: string, user: User) {
@@ -374,13 +372,16 @@ export class OperationalPlanReviewService {
     const document = await this.operationPlanRepository.findOne(
       review.documentId,
     );
-    const editingUsers = await this.redisService.getEditingUsers(
+    const copies = await this.operationPlanService.getCopiesByOpId(
       review.documentId,
     );
-    if (editingUsers.length) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_APPROVE_REJECT_DOCUMENT_SOMEONE_IS_EDITING,
-      );
+    if (copies.length) {
+      const usersIds = copies.map((copy) => copy.createdByUser);
+      const users = await this.userRepository.getBaseDataByIds(usersIds);
+      throw new BadRequestException({
+        users,
+        ...OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_APPROVE_REJECT_DOCUMENT_SOMEONE_IS_EDITING,
+      });
     }
     const { divisionId, departmentId } = await this.getOrgStructure(document);
 
