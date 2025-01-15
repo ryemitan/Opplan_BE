@@ -51,4 +51,15 @@ export class OperationPlanCopyRepository extends MongoAbstractRepository<Operati
 
     return documentsToDelete as unknown as IRemoveOPCopyResponse[];
   }
+
+  async getCopiesByDocumentId(
+    documentId: string,
+  ): Promise<OperationPlanCopy[]> {
+    return (await this.operationPlanCopyModel
+      .find({
+        mainOpPlanId: new Types.ObjectId(documentId),
+      })
+      .lean()
+      .exec()) as unknown as OperationPlanCopy[];
+  }
 }

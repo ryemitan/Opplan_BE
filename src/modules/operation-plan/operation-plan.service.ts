@@ -2378,6 +2378,10 @@ export class OperationPlanService {
     });
   }
 
+  async getCopiesByOpId(id: string) {
+    return this.operationPlanCopyRepository.getCopiesByDocumentId(id);
+  }
+
   async publishEditResult(id: string, user: User): Promise<OperationPlan> {
     const transaction = await this.sequelize.transaction();
     try {
