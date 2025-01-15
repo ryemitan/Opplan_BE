@@ -9,6 +9,7 @@ import {
 import { IAddFeedbackParams } from '@modules/review-feedback/interfaces/add-feedback-params.interface';
 import { ReviewFeedbackResponseRepository } from '@modules/review-feedback/repositories/review-feedback-response.repository';
 import { User } from '@common/database/models/user.model';
+import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 
 @Injectable()
 export class ReviewFeedbackService {
@@ -57,15 +58,35 @@ export class ReviewFeedbackService {
     const feedbackResponse =
       await this.reviewFeedbackResponseRepository.findOne(id);
     if (!feedbackResponse) {
-      throw new NotFoundException('');
+      throw new NotFoundException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.REVIEW_FEEDBACK_NOT_FOUND,
+      );
     }
 
     if (feedbackResponse.userId !== user.id) {
-      throw new ForbiddenException('');
+      throw new ForbiddenException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.FORBIDDEN_TO_MANIPULATE_WITH_FEEDBACK_RESPONSE,
+      );
     }
 
     await feedbackResponse.update({ content: response });
   }
 
-  async deleteResponse(id: number, user: User) {}
+  async deleteResponse(id: number, user: User) {
+    const feedbackResponse =
+      await this.reviewFeedbackResponseRepository.findOne(id);
+    if (!feedbackResponse) {
+      throw new NotFoundException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.REVIEW_FEEDBACK_NOT_FOUND,
+      );
+    }
+
+    if (feedbackResponse.userId !== user.id) {
+      throw new ForbiddenException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.FORBIDDEN_TO_MANIPULATE_WITH_FEEDBACK_RESPONSE,
+      );
+    }
+
+    await feedbackResponse.destroy();
+  }
 }

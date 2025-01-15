@@ -24,7 +24,16 @@ import {
 } from '@modules/operational-plan-review/dto/create-review-request.dto';
 import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
 import { ReviewFeedbackService } from '@modules/review-feedback/review-feedback.service';
-import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OperationPlanReviewPermissionEntity } from '@common/permissions/entities';
 import { FeedbackResponseDataDto } from '@modules/operational-plan-review/dto/feedback-response-data.dto';
@@ -161,5 +170,12 @@ export class OperationalPlanReviewController {
       query.response,
       user,
     );
+  }
+
+  @Delete('feedback/response/:id')
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  async deleteFeedbackResponse(@Param() idDto: IdDtoPG, @GetUser() user: User) {
+    return this.reviewFeedbackService.deleteResponse(idDto.id, user);
   }
 }
