@@ -2283,6 +2283,8 @@ export class OperationPlanService {
         previouslyCreatedCopy.entityId,
       );
 
+      await this.operationPlanEventService.addUserToEditList(id, user.id);
+
       return {
         id: previouslyCreatedCopy._id,
         ...previouslyCreatedCopy,
