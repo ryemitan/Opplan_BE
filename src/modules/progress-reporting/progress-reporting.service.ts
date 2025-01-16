@@ -518,7 +518,7 @@ export class ProgressReportingService {
     info: MarkAsCompleteDto,
   ) {
     function findStepAndAdd(entity: IActivityEntity) {
-      if (entity.type === 'STEP' && entity.item.id == stepId) {
+      if (entity.type === 'STEP' && entity.item && entity.item.id == stepId) {
         entity.info = { ...info, status: EStepStatus.COMPLETE };
       }
 
