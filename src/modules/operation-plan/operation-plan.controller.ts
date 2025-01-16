@@ -79,6 +79,7 @@ import { TEN_MEGA_BYTES_IN_BYTES } from '@common/constanst/constants';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { invalidFileTypeResponse } from '@common/response-samples/user.response';
 import { GetAttachmentListDto } from '@modules/operation-plan/dto/get-attachment-list.dto';
+import { GetOpQueryParamsDto } from '@modules/operation-plan/dto/get-op-query-params.dto';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -123,8 +124,12 @@ export class OperationPlanController {
   )
   @ApiResponse(getOperationPlanResponse)
   @ApiResponse(operationPLanNotFoundResponse)
-  findById(@GetUser() user: User, @Param() idDto: IdDtoMongo) {
-    return this.operationPlanService.findOne(idDto.id, user);
+  findById(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
+    @Query() query: GetOpQueryParamsDto,
+  ) {
+    return this.operationPlanService.findOne(idDto.id, user, query.isCopy);
   }
 
   @Get('/')
