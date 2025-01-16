@@ -8,10 +8,12 @@ import {
 } from '@modules/operation-plan/events/operation-plan.events';
 import { EOperationPlanSSEEventsType } from '@common/enums/operation-plan.enum';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { UserService } from '@modules/user/user.service';
 
 @Injectable()
 export class OperationPlanEventService {
   constructor(
+    private readonly userService: UserService,
     private readonly eventEmitter: EventEmitter2,
     private readonly redisService: RedisService,
     private readonly logger: AppLogger,
@@ -24,7 +26,11 @@ export class OperationPlanEventService {
 
     const channel =
       this.redisService.getUserStartedOPEditRedisKey(operationPlanId);
-    await this.redisService.publishRedisEvent(channel, '');
+    const activeUsersIds = (
+      await this.redisService.getEditingUsers(operationPlanId)
+    ).map((id) => +id);
+    const users = await this.userService.getBaseDataByIds(activeUsersIds);
+    await this.redisService.publishRedisEvent(channel, JSON.stringify(users));
 
     this.logger.log('NEW_USER_UPDATE_EVENT_PUBLISHED_TO_THE_CHANEL', {
       channel,
