@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean } from 'class-validator';
+import { IsBoolean, IsOptional } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 export class GetOpQueryParamsDto {
@@ -9,6 +9,7 @@ export class GetOpQueryParamsDto {
     required: true,
   })
   @Transform(({ value }) => value === 'true')
+  @IsOptional()
   @IsBoolean()
   isCopy: boolean;
 }

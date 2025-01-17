@@ -2029,6 +2029,7 @@ export class OperationPlanService {
         documentId,
         filename: document.title,
         type: EPdfType.OPERATIONAL_PLAN,
+        isCopy: false,
       },
       token,
     );

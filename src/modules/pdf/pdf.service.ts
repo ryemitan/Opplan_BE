@@ -42,12 +42,18 @@ export class PdfService {
   async generatePDF(data: GeneratePdfDto, token: string) {
     try {
       let pdfBuffer: string;
-      const { documentId, type, filename, local_filters, global_filters } =
-        data;
+      const {
+        documentId,
+        type,
+        filename,
+        isCopy,
+        local_filters,
+        global_filters,
+      } = data;
 
       switch (data.type) {
         case EPdfType.OPERATIONAL_PLAN:
-          pdfBuffer = await this.opPDf({ documentId, type, token });
+          pdfBuffer = await this.opPDf({ documentId, type, token, isCopy });
           break;
         case EPdfType.OPERATIONAL_PLAN_VERSION:
           pdfBuffer = await this.opPDf({ documentId, type, token });
@@ -140,9 +146,9 @@ export class PdfService {
   }
 
   private async opPDf(data: IGenerateOpPdf) {
-    const { type, documentId, token } = data;
+    const { type, documentId, token, isCopy } = data;
     const isPreviousVersion = type === EPdfType.OPERATIONAL_PLAN_VERSION;
-    const headerLink = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview/1?isPreviousVersion=${isPreviousVersion}`;
+    const headerLink = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview/1?isPreviousVersion=${isPreviousVersion}&isCopy=${!!isCopy}`;
     const headerBuffer = await this.generatePDFBuffer({
       token,
       link: headerLink,
@@ -150,7 +156,7 @@ export class PdfService {
       selector: '.pdf-generation-preview',
     });
 
-    const bodyLink = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview/2?isPreviousVersion=${isPreviousVersion}`;
+    const bodyLink = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview/2?isPreviousVersion=${isPreviousVersion}&isCopy=${!!isCopy}`;
     const bodyBuffer = await this.generatePDFBuffer({
       token,
       link: bodyLink,
@@ -158,7 +164,7 @@ export class PdfService {
       selector: '.pdf-generation-preview',
     });
 
-    const bottomLink = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview/3?isPreviousVersion=${isPreviousVersion}`;
+    const bottomLink = `${this.config.clientUrl}/operational-plans/${documentId}/pdf-generation-preview/3?isPreviousVersion=${isPreviousVersion}&isCopy=${!!isCopy}`;
     const bottomBuffer = await this.generatePDFBuffer({
       token,
       link: bottomLink,
