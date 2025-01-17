@@ -4,4 +4,5 @@ export interface IGenerateOpPdf {
   documentId: string;
   type: EPdfType;
   token: string;
+  isCopy?: boolean;
 }
