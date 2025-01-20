@@ -33,10 +33,12 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OperationPlanReviewPermissionEntity } from '@common/permissions/entities';
 import { FeedbackResponseDataDto } from '@modules/operational-plan-review/dto/feedback-response-data.dto';
+import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 
 @ApiTags('OperationalPlanReview')
 @Controller('operational-plan-review')
@@ -143,11 +145,15 @@ export class OperationalPlanReviewController {
   }
 
   @Post('feedback/:id/response')
+  @CheckPermission(
+    EPermissionAction.CAN_VIEW_FEEDBACKS,
+    OperationPlanReviewPermissionEntity,
+  )
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   async addFeedbackResponse(
     @Param() idDto: IdDtoPG,
-    @Query() query: FeedbackResponseDataDto,
+    @Body() query: FeedbackResponseDataDto,
     @GetUser() user: User,
   ) {
     return this.reviewFeedbackService.addResponse(
@@ -158,11 +164,12 @@ export class OperationalPlanReviewController {
   }
 
   @Put('feedback/response/:id')
+  @UseGuards(OktaAuthGuard)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   async editFeedbackResponse(
     @Param() idDto: IdDtoPG,
-    @Query() query: FeedbackResponseDataDto,
+    @Body() query: FeedbackResponseDataDto,
     @GetUser() user: User,
   ) {
     return this.reviewFeedbackService.editResponse(
@@ -173,6 +180,7 @@ export class OperationalPlanReviewController {
   }
 
   @Delete('feedback/response/:id')
+  @UseGuards(OktaAuthGuard)
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   async deleteFeedbackResponse(@Param() idDto: IdDtoPG, @GetUser() user: User) {

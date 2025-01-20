@@ -4,9 +4,12 @@ import { ReviewFeedbackService } from '@modules/review-feedback/review-feedback.
 import { Module } from '@nestjs/common';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { ReviewFeedbackResponseRepository } from '@modules/review-feedback/repositories/review-feedback-response.repository';
+import { ReviewFeedbackResponse } from '@common/database/models/review-feedback-response.model';
 
 @Module({
-  imports: [SequelizeModule.forFeature([ReviewFeedback])],
+  imports: [
+    SequelizeModule.forFeature([ReviewFeedback, ReviewFeedbackResponse]),
+  ],
   providers: [
     ReviewFeedbackService,
     ReviewFeedbackRepository,

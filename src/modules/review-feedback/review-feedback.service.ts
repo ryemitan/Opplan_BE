@@ -10,6 +10,7 @@ import { IAddFeedbackParams } from '@modules/review-feedback/interfaces/add-feed
 import { ReviewFeedbackResponseRepository } from '@modules/review-feedback/repositories/review-feedback-response.repository';
 import { User } from '@common/database/models/user.model';
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
+import { ReviewFeedbackResponse } from '@common/database/models/review-feedback-response.model';
 
 @Injectable()
 export class ReviewFeedbackService {
@@ -32,6 +33,9 @@ export class ReviewFeedbackService {
         {
           model: OperationalPlanReview,
           where: { documentId },
+        },
+        {
+          model: ReviewFeedbackResponse,
         },
       ],
     });
