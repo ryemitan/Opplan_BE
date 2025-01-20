@@ -364,6 +364,25 @@ export class OperationalPlanReviewService {
     }
   }
 
+  async reopenDocument(documentId: string) {
+    const document = await this.operationPlanRepository.findOne(documentId);
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+      );
+    }
+
+    if (document.status !== EOperationPlanStatus.APPROVED) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_REOPEN_OP,
+      );
+    }
+
+    await this.operationPlanRepository.update(document._id, {
+      status: EOperationPlanStatus.DRAFT,
+    } as unknown as OperationPlan);
+  }
+
   async checkIfUserCanApproveRejectOp(
     review: OperationalPlanReview,
     user: User,

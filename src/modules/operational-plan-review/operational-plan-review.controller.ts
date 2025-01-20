@@ -186,4 +186,15 @@ export class OperationalPlanReviewController {
   async deleteFeedbackResponse(@Param() idDto: IdDtoPG, @GetUser() user: User) {
     return this.reviewFeedbackService.deleteResponse(idDto.id, user);
   }
+
+  @Post('reopen/:documentId')
+  @CheckPermission(
+    EPermissionAction.CAN_REOPEN_DOCUMENT,
+    OperationPlanReviewPermissionEntity,
+  )
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  async reopenDocument(@Param() idDto: OpReviewDto) {
+    return this.operationalPlanReviewService.reopenDocument(idDto.documentId);
+  }
 }
