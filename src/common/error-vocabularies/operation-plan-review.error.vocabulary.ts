@@ -61,4 +61,8 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     error_code: 92,
     message: 'Cannot update/delete feedback review',
   },
+  CANNOT_REOPEN_OP: {
+    error_code: 93,
+    message: "Cannot reopen OP because it's status is not approved",
+  },
 } as const satisfies IErrorVocabulary;

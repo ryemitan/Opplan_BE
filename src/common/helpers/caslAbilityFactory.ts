@@ -763,6 +763,17 @@ export class CaslAbilityFactory {
           );
         }
 
+        if (
+          user.roles.some((el) =>
+            [ERole.PLATFORM_ADMINISTRATOR].includes(el.role),
+          )
+        ) {
+          can(
+            EPermissionAction.CAN_REOPEN_DOCUMENT,
+            OperationPlanReviewPermissionEntity,
+          );
+        }
+
         const personalAssistantForReview = user.roles.find(
           (role) => role.role === ERole.PERSONAL_ASSISTANT,
         );
