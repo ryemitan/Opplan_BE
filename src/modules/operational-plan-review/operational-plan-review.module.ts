@@ -21,7 +21,6 @@ import { OPRedisModule } from '@modules/redis/redis.module';
     DivisionModule,
     forwardRef(() => OperationPlanModule),
     OperationalPlanVersionModule,
-    OPRedisModule,
   ],
   providers: [OperationalPlanReviewService, OperationalPlanReviewRepository],
   controllers: [OperationalPlanReviewController],

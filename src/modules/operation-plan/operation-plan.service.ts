@@ -2029,6 +2029,7 @@ export class OperationPlanService {
         documentId,
         filename: document.title,
         type: EPdfType.OPERATIONAL_PLAN,
+        isCopy: false,
       },
       token,
     );
@@ -2283,6 +2284,8 @@ export class OperationPlanService {
         previouslyCreatedCopy.entityId,
       );
 
+      await this.operationPlanEventService.addUserToEditList(id, user.id);
+
       return {
         id: previouslyCreatedCopy._id,
         ...previouslyCreatedCopy,
@@ -2376,6 +2379,10 @@ export class OperationPlanService {
       existsCopyId: existsCopy?.id,
       mainOpPlanId: existsCopy?.mainOpPlanId,
     });
+  }
+
+  async getCopiesByOpId(id: string) {
+    return this.operationPlanCopyRepository.getCopiesByDocumentId(id);
   }
 
   async publishEditResult(id: string, user: User): Promise<OperationPlan> {
