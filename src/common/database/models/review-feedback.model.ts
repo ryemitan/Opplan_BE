@@ -4,9 +4,11 @@ import {
   BelongsTo,
   Column,
   ForeignKey,
+  HasMany,
   Model,
   Table,
 } from 'sequelize-typescript';
+import { ReviewFeedbackResponse } from '@common/database/models/review-feedback-response.model';
 
 @Table({ tableName: 'review_feedback' })
 export class ReviewFeedback extends Model {
@@ -29,4 +31,7 @@ export class ReviewFeedback extends Model {
 
   @BelongsTo(() => User)
   user: User;
+
+  @HasMany(() => ReviewFeedbackResponse)
+  responses: ReviewFeedbackResponse[];
 }

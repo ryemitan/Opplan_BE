@@ -53,4 +53,12 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     error_code: 90,
     message: 'Cannot approve or reject a review someone is still editing ao OP',
   },
+  REVIEW_FEEDBACK_NOT_FOUND: {
+    error_code: 91,
+    message: 'Cannot found review feedback',
+  },
+  FORBIDDEN_TO_MANIPULATE_WITH_FEEDBACK_RESPONSE: {
+    error_code: 92,
+    message: 'Cannot update/delete feedback review',
+  },
 } as const satisfies IErrorVocabulary;

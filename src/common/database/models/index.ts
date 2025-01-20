@@ -24,6 +24,7 @@ import { MeasureToOperationPlan } from '@common/database/models/measure-to-opera
 import { ActivityStep } from '@common/database/models/activity-step.model';
 import { StepInfo } from '@common/database/models/step-info.model';
 import { OpAttachment } from '@common/database/models/op-attachment.model';
+import { ReviewFeedbackResponse } from '@common/database/models/review-feedback-response.model';
 
 export const databaseModels = [
   User,
@@ -52,4 +53,5 @@ export const databaseModels = [
   ActivityStep,
   StepInfo,
   OpAttachment,
+  ReviewFeedbackResponse,
 ];
