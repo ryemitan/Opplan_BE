@@ -658,11 +658,21 @@ export class ProgressReportingService {
         activity.children = modifiedChildren;
       }
 
+      if (activity.type !== 'STEP' && !activity.children.length) {
+        return null;
+      }
+
       return activity;
     }
 
     return filteredActivities
       .map((activity) => removeForbiddenSteps(activity))
-      .flat();
+      .flat()
+      .map((activity) => {
+        if (activity['children']) {
+          activity['children'] = activity['children'].filter((child) => child);
+        }
+        return activity;
+      });
   }
 }
