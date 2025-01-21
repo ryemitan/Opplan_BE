@@ -9,6 +9,7 @@ import {
 import { EOperationPlanSSEEventsType } from '@common/enums/operation-plan.enum';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { UserService } from '@modules/user/user.service';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class OperationPlanEventService {
@@ -62,8 +63,8 @@ export class OperationPlanEventService {
     await this.publishUserUpdate(operationPlanId);
   }
 
-  emitDocumentUpdate(key: string, operationPlanId: string): void {
-    this.eventEmitter.emit(key, operationPlanId);
+  emitDocumentUpdate(key: string, user: Partial<User>): void {
+    this.eventEmitter.emit(key, user);
   }
 
   async sendSSEEvents(operationPlanId: string) {
@@ -87,9 +88,10 @@ export class OperationPlanEventService {
         subscriber.next({ type: eventType, data });
       });
 
-      const documentUpdateListener = () => {
+      const documentUpdateListener = (data: { user: Partial<User> }) => {
         subscriber.next({
           type: EOperationPlanSSEEventsType.MAIN_DOCUMENT_UPDATED,
+          data: data as any,
         });
       };
 

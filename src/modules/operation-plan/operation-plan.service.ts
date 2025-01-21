@@ -2500,7 +2500,11 @@ export class OperationPlanService {
       );
       this.operationPlanEventService.emitDocumentUpdate(
         getOPOnEditEventKey(mainOperationPlanId),
-        mainOperationPlanId,
+        {
+          id: user.id,
+          firstName: user.firstName,
+          lastName: user.lastName,
+        },
       );
 
       await this.operationPlanRepository.pullCopyIdFromOPCopies(
