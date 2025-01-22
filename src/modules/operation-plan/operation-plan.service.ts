@@ -2611,7 +2611,7 @@ export class OperationPlanService {
   async downloadAttachment(attachmentId: number, user: User) {
     const attachment = await this.opAttachmentRepository.findOne(attachmentId);
     if (!attachment) {
-      new BadRequestException(
+      new NotFoundException(
         OPERATION_PLAN_ERROR_VOCABULARY.ATTACHMENT_NOT_FOUND,
       );
     }
@@ -2620,7 +2620,7 @@ export class OperationPlanService {
       attachment.documentId,
     );
     if (!document) {
-      throw new BadRequestException(
+      throw new NotFoundException(
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
       );
     }
@@ -2670,7 +2670,7 @@ export class OperationPlanService {
   async getAttachmentList(documentId: string, user: User) {
     const document = await this.operationPlanRepository.findOne(documentId);
     if (!document) {
-      throw new BadRequestException(
+      throw new NotFoundException(
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
       );
     }
@@ -2706,7 +2706,7 @@ export class OperationPlanService {
   async deleteAttachment(attachmentId: number, user: User) {
     const attachment = await this.opAttachmentRepository.findOne(attachmentId);
     if (!attachment) {
-      new BadRequestException(
+      new NotFoundException(
         OPERATION_PLAN_ERROR_VOCABULARY.ATTACHMENT_NOT_FOUND,
       );
     }
@@ -2715,7 +2715,7 @@ export class OperationPlanService {
       attachment.documentId,
     );
     if (!document) {
-      throw new BadRequestException(
+      throw new NotFoundException(
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
       );
     }
