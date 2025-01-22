@@ -21,6 +21,7 @@ export class OpAttachmentRepository extends PostgresAbstractRepository<OpAttachm
         'id',
         'documentId',
         'filename',
+        'createdAt',
       ] satisfies (keyof OpAttachment)[],
     });
   }
