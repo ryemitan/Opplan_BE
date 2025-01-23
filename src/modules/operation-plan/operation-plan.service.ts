@@ -1614,6 +1614,7 @@ export class OperationPlanService {
 
       opPlanWithRelations.push({
         ...opPlan,
+        copies: opPlan.copies ? opPlan.copies.map((copy) => copy._id) : [],
         id: opPlan._id,
         changedByUser,
         createdByUser,
