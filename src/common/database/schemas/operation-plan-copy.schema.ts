@@ -44,6 +44,9 @@ export class OperationPlanCopy extends Document {
   @Prop({ required: true, default: false })
   isConflictsResolved: boolean;
 
+  @Prop({ required: false })
+  lastTimeResolved?: Date;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

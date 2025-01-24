@@ -64,6 +64,19 @@ export const getDiffBetweenTwoOPVersions = {
   },
 };
 
+export const getCheckIfUpdatedInfo = {
+  status: 200,
+  description: 'Check info if main OP was updated',
+  schema: {
+    example: {
+      id: 1,
+      email: 'test@gmail.com',
+      firstName: 'test',
+      lastName: 'test',
+    },
+  },
+};
+
 export const getEditingUsers = {
   status: 200,
   description: 'Get operation plan editing users',

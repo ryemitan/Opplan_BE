@@ -31,6 +31,7 @@ import { IdDtoMongo, IdDtoPG } from '@common/validation/common.dto';
 import {
   cancelOpEditResponse,
   createOperationPlanResponse,
+  getCheckIfUpdatedInfo,
   getDiffBetweenTwoOPVersions,
   getEditingUsers,
   getOpAttachmentsResponse,
@@ -283,6 +284,21 @@ export class OperationPlanController {
     @Param() idDto: IdDtoMongo,
   ): Promise<DiffResult[]> {
     return this.operationPlanService.getChanges(idDto.id, user);
+  }
+
+  @Get(':id/check/update')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiResponse(getCheckIfUpdatedInfo)
+  async checkIfMainOpWasUpdated(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
+  ) {
+    return this.operationPlanService.checkIfMainOpWasUpdated(idDto.id, user);
   }
 
   @Get(':id/edit/get/users')

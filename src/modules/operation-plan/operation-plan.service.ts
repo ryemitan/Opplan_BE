@@ -119,20 +119,14 @@ export class OperationPlanService {
     mainOperationPlan: OperationPlan,
     operationPlanCopy: OperationPlanCopy,
   ): DiffResult[] {
-    if (
-      mainOperationPlan.copies.length === 1 ||
-      new Date(mainOperationPlan.updatedAt) <=
-        new Date(operationPlanCopy.createdAt)
-    ) {
-      return [];
-    }
     const compareResult = compareObjects(mainOperationPlan, operationPlanCopy);
 
     if (
       compareResult.length &&
       operationPlanCopy.isConflictsResolved &&
+      operationPlanCopy.lastTimeResolved &&
       new Date(mainOperationPlan.updatedAt) <=
-        new Date(operationPlanCopy.updatedAt)
+        new Date(operationPlanCopy.lastTimeResolved)
     ) {
       return [];
     }
@@ -2009,6 +2003,8 @@ export class OperationPlanService {
       await this.operationPlanCopyRepository.update(id, {
         pdfFilename: 'generating',
         isConflictsResolved,
+        lastTimeResolved: new Date(),
+        mainOpPlanId: new Types.ObjectId(updatedOpPlan['mainOpPlanId']),
       } as unknown as OperationPlanCopy);
 
       await transaction.commit();
@@ -2351,6 +2347,24 @@ export class OperationPlanService {
     );
   }
 
+  async checkIfMainOpWasUpdated(operationPlanCopyId: string, user: User) {
+    const opCopy = await this.getOpCopyById(operationPlanCopyId, user.id, true);
+    const mainOp = await this.getOPById(opCopy.mainOpPlanId.toString(), true);
+
+    if (
+      !opCopy.lastTimeResolved ||
+      new Date(opCopy.lastTimeResolved) <= new Date(mainOp.updatedAt)
+    ) {
+      const [lastEditor] = await this.userService.getBaseDataByIds([
+        mainOp.changedByUser as number,
+      ]);
+
+      return lastEditor ?? null;
+    }
+
+    return null;
+  }
+
   async editCancel(id: string, user: User): Promise<void> {
     this.logger.log('OP_CANCEL_EDIT', {
       id,
@@ -2388,35 +2402,35 @@ export class OperationPlanService {
 
   async publishEditResult(id: string, user: User): Promise<OperationPlan> {
     const transaction = await this.sequelize.transaction();
-    try {
-      const copy = await this.getOpCopyById(id, user.id, true);
-      if (copy.createdByUser !== user.id) {
-        throw new NotFoundException(
-          OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
-        );
-      }
-
-      const { entityType, entityId } = copy;
-      const mainOperationPlanId = copy.mainOpPlanId.toString();
-
-      await this.checkOPermissions(
-        user,
-        entityId,
-        entityType,
-        EPermissionAction.UPDATE_OP_PLAN,
+    const copy = await this.getOpCopyById(id, user.id, true);
+    if (copy.createdByUser !== user.id) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
       );
+    }
 
-      const mainOp = await this.getOPById(mainOperationPlanId, true);
+    const { entityType, entityId } = copy;
+    const mainOperationPlanId = copy.mainOpPlanId.toString();
 
-      // const diffBetweenTwoVersions =
-      //   this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
-      //
-      // if (diffBetweenTwoVersions.length) {
-      //   throw new BadRequestException(
-      //     OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
-      //   );
-      // } // TODO Temporarily disabled until the FE team completes their part to avoid blocking other features
+    await this.checkOPermissions(
+      user,
+      entityId,
+      entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+    );
 
+    const mainOp = await this.getOPById(mainOperationPlanId, true);
+
+    const diffBetweenTwoVersions =
+      this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
+
+    if (diffBetweenTwoVersions.length) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
+      );
+    }
+
+    try {
       const { updatedOpPlan, newImageUrls } =
         await this.fileService.processObjectAndUploadImages(copy);
 
@@ -2512,6 +2526,7 @@ export class OperationPlanService {
         mainOperationPlanId,
         new Types.ObjectId(id),
       );
+      await this.operationPlanCopyRepository.delete(id);
 
       return {
         id: mainOperationPlanId,
