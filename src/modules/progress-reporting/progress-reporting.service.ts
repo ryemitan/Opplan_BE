@@ -211,6 +211,38 @@ export class ProgressReportingService {
       }),
     );
 
+    const isForbiddenRole =
+      user.roles.length > 1 &&
+      user.roles.every((userRole) => {
+        if (userRole.role === ERole.PERSONAL_ASSISTANT) {
+          const isPersonalAssistantInCluster = userRole.roleAssignments.some(
+            (roleAssignment) =>
+              roleAssignment.entityType === EUserAssignment.CLUSTER,
+          );
+          if (isPersonalAssistantInCluster) {
+            return true;
+          }
+        }
+
+        return [
+          ERole.STANDARD_USER,
+          ERole.EXECUTIVE,
+          ERole.DELEGATED_AUTHORITY,
+          ERole.SPECIAL_ASSISTANT,
+        ].includes(userRole.role);
+      });
+
+    if (isForbiddenRole) {
+      return {
+        mainAssignmentId,
+        mainAssignmentType,
+        divisionsIds: [],
+        departmentsIds: [],
+        externalDivisionsIds: [],
+        externalDepartmentsIds: [],
+      };
+    }
+
     const departmentsIds: number[] = [];
     const divisionsIds: number[] = [];
 
