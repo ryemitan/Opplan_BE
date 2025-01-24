@@ -2347,6 +2347,24 @@ export class OperationPlanService {
     );
   }
 
+  async checkIfMainOpWasUpdated(operationPlanCopyId: string, user: User) {
+    const opCopy = await this.getOpCopyById(operationPlanCopyId, user.id, true);
+    const mainOp = await this.getOPById(opCopy.mainOpPlanId.toString(), true);
+
+    if (
+      !opCopy.lastTimeResolved ||
+      new Date(opCopy.lastTimeResolved) <= new Date(mainOp.updatedAt)
+    ) {
+      const [lastEditor] = await this.userService.getBaseDataByIds([
+        mainOp.changedByUser as number,
+      ]);
+
+      return lastEditor ?? null;
+    }
+
+    return null;
+  }
+
   async editCancel(id: string, user: User): Promise<void> {
     this.logger.log('OP_CANCEL_EDIT', {
       id,
