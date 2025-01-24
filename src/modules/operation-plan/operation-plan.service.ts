@@ -2350,15 +2350,18 @@ export class OperationPlanService {
   async checkIfMainOpWasUpdated(operationPlanCopyId: string, user: User) {
     const opCopy = await this.getOpCopyById(operationPlanCopyId, user.id, true);
     const mainOp = await this.getOPById(opCopy.mainOpPlanId.toString(), true);
+    const [lastEditor] = await this.userService.getBaseDataByIds([
+      mainOp.changedByUser as number,
+    ]);
 
     if (
-      !opCopy.lastTimeResolved ||
-      new Date(opCopy.lastTimeResolved) <= new Date(mainOp.updatedAt)
+      !opCopy.lastTimeResolved &&
+      new Date(mainOp.updatedAt) <= new Date(opCopy.createdAt)
     ) {
-      const [lastEditor] = await this.userService.getBaseDataByIds([
-        mainOp.changedByUser as number,
-      ]);
+      return lastEditor ?? null;
+    }
 
+    if (new Date(opCopy.lastTimeResolved) <= new Date(mainOp.updatedAt)) {
       return lastEditor ?? null;
     }
 
