@@ -85,6 +85,7 @@ import { ObjectId, Types } from 'mongoose';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
 import { OpAttachmentRepository } from '@modules/operation-plan/repositories/op-attachment.repository';
+import * as dayjs from 'dayjs';
 
 @Injectable()
 export class OperationPlanService {
@@ -119,6 +120,12 @@ export class OperationPlanService {
     mainOperationPlan: OperationPlan,
     operationPlanCopy: OperationPlanCopy,
   ): DiffResult[] {
+    const updated = dayjs(mainOperationPlan.updatedAt).set('milliseconds', 0);
+    const create = dayjs(operationPlanCopy.createdAt).set('milliseconds', 0);
+    if (updated.isBefore(create)) {
+      return [];
+    }
+
     const compareResult = compareObjects(mainOperationPlan, operationPlanCopy);
 
     if (
@@ -1976,7 +1983,7 @@ export class OperationPlanService {
     const transaction = await this.sequelize.transaction();
     try {
       const { entityType, entityId } = data;
-      await this.findOne(id, user, true);
+      const opDocument = await this.findOne(id, user, true);
 
       await this.checkOPermissions(
         user,
@@ -2003,8 +2010,8 @@ export class OperationPlanService {
       await this.operationPlanCopyRepository.update(id, {
         pdfFilename: 'generating',
         isConflictsResolved,
-        lastTimeResolved: new Date(),
-        mainOpPlanId: new Types.ObjectId(updatedOpPlan['mainOpPlanId']),
+        lastTimeResolved: isConflictsResolved ? new Date() : null,
+        mainOpPlanId: new Types.ObjectId(opDocument['mainOpPlanId']),
       } as unknown as OperationPlanCopy);
 
       await transaction.commit();
@@ -2354,15 +2361,16 @@ export class OperationPlanService {
       mainOp.changedByUser as number,
     ]);
 
-    if (
-      !opCopy.lastTimeResolved &&
-      new Date(mainOp.updatedAt) <= new Date(opCopy.createdAt)
-    ) {
-      return lastEditor ?? null;
-    }
-
-    if (new Date(opCopy.lastTimeResolved) <= new Date(mainOp.updatedAt)) {
-      return lastEditor ?? null;
+    if (!opCopy.lastTimeResolved) {
+      const updated = dayjs(mainOp.updatedAt).set('milliseconds', 0);
+      const create = dayjs(opCopy.createdAt).set('milliseconds', 0);
+      if (create.isBefore(updated)) {
+        return lastEditor ?? null;
+      }
+    } else {
+      if (new Date(opCopy.lastTimeResolved) <= new Date(mainOp.updatedAt)) {
+        return lastEditor ?? null;
+      }
     }
 
     return null;
