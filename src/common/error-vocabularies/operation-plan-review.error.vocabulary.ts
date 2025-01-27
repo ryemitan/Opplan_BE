@@ -65,4 +65,8 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     error_code: 93,
     message: "Cannot reopen OP because it's status is not approved",
   },
+  FEEDBACK_NOT_FOUND: {
+    error_code: 94,
+    message: 'Feedback not found',
+  },
 } as const satisfies IErrorVocabulary;

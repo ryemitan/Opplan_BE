@@ -11,10 +11,17 @@ import { ReviewFeedbackResponseRepository } from '@modules/review-feedback/repos
 import { User } from '@common/database/models/user.model';
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 import { ReviewFeedbackResponse } from '@common/database/models/review-feedback-response.model';
+import { EmailTemplateType } from '@common/email/enums/email-template-type.enum';
+import { EmailService } from '@common/email/services/email/email.service';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
+import { AppConfigService } from '@modules/app-config/app-config.service';
 
 @Injectable()
 export class ReviewFeedbackService {
   constructor(
+    private readonly config: AppConfigService,
+    private readonly emailService: EmailService,
+    private readonly operationPlanRepository: OperationPlanRepository,
     private readonly reviewFeedbackRepository: ReviewFeedbackRepository,
     private readonly reviewFeedbackResponseRepository: ReviewFeedbackResponseRepository,
   ) {}
@@ -50,12 +57,44 @@ export class ReviewFeedbackService {
   }
 
   async addResponse(feedbackId: number, response: string, user: User) {
-    return this.reviewFeedbackResponseRepository.create({
+    const feedback = await this.reviewFeedbackRepository.findOne(
       feedbackId,
-      userId: user.id,
-      content: response,
-      leftBy: `${user.firstName} ${user.lastName}`,
-    });
+      null,
+      [{ model: OperationalPlanReview, required: true }],
+    );
+    if (!feedback) {
+      throw new NotFoundException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.FEEDBACK_NOT_FOUND,
+      );
+    }
+
+    const feedbackResponse = await this.reviewFeedbackResponseRepository.create(
+      {
+        feedbackId,
+        userId: user.id,
+        content: response,
+        leftBy: `${user.firstName} ${user.lastName}`,
+      },
+    );
+    const operationalPlan = await this.operationPlanRepository.findOne(
+      feedback.review.documentId,
+    );
+
+    await this.emailService.sendEmail(
+      [],
+      {
+        type: EmailTemplateType.RESPONSE_TO_FEEDBACK,
+        data: {
+          response,
+          feedbackCreatedAt: feedback.createdAt,
+          operationPlanName: operationalPlan.title,
+          linkToResponse: `${this.config.clientUrl}/${feedbackResponse.id}`,
+        },
+      },
+      [],
+    );
+
+    return feedbackResponse;
   }
 
   async editResponse(id: number, response: string, user: User) {

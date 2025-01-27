@@ -32,6 +32,7 @@ export class EmailService {
   async sendEmail(
     receiverEmails: string[],
     payload: TEmailPayload,
+    ccEmails?: string[],
     customSubject?: string,
   ): Promise<void> {
     if (!receiverEmails.length) {
@@ -41,7 +42,7 @@ export class EmailService {
     const { subject, body } = await this.getEmailData(payload);
 
     await this.emailSender
-      .send(receiverEmails, customSubject ?? subject, body)
+      .send(receiverEmails, ccEmails ?? [], customSubject ?? subject, body)
       .catch((err) => {
         this.logger.error('Failed to send email', err);
         throw err;
@@ -54,6 +55,8 @@ export class EmailService {
       opPlanIsApproved,
       opPlanIsRejected,
       opIsCleared,
+      opIsReopened,
+      responseToFeedback,
     } = this.moduleOptions.emailTemplates.templateFilesNames;
     const { type, data } = payload;
 
@@ -107,6 +110,33 @@ export class EmailService {
 
       return {
         subject: `${data.operationPlanName} Requires Revision`,
+        body,
+      };
+    }
+    if (type === EmailTemplateType.OP_IS_REOPENED) {
+      const templatePath = this.getTemplatePath(opIsReopened);
+      const body = await ejs.renderFile(templatePath, {
+        link_to_op: data.linkToOp,
+        reopened_by: data.reopenedBy,
+        operational_plan_name: data.operationPlanName,
+      });
+
+      return {
+        subject: `Re-open Notification: ${data.operationPlanName}`,
+        body,
+      };
+    }
+    if (type === EmailTemplateType.RESPONSE_TO_FEEDBACK) {
+      const templatePath = this.getTemplatePath(responseToFeedback);
+      const body = await ejs.renderFile(templatePath, {
+        response: data.response,
+        link_to_response: data.linkToResponse,
+        feedback_created_at: data.feedbackCreatedAt,
+        operational_plan_name: data.operationPlanName,
+      });
+
+      return {
+        subject: `New Response to Your Feedback on ${data.operationPlanName}.`,
         body,
       };
     }

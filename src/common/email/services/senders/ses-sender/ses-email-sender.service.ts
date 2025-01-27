@@ -14,12 +14,14 @@ export class SesEmailSenderService implements IEmailSender {
 
   async send(
     receiverEmails: string[],
+    ccEmails: string[],
     subject: string,
     body: string,
   ): Promise<void> {
     const command = new SendEmailCommand({
       Destination: {
         ToAddresses: receiverEmails,
+        CcAddresses: ccEmails,
       },
       Message: {
         Body: {
