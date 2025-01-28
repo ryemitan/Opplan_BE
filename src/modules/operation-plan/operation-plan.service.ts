@@ -164,8 +164,13 @@ export class OperationPlanService {
             await this.departmentService.getHasAnOpPlanColumnValue(
               assignment.entityId,
             );
+          const hasThisYearOpPlan =
+            !!(await this.operationPlanRepository.getThisYearOpByEntity(
+              assignment.entityId,
+              EOperationPlanEntityType.DEPARTMENT,
+            ));
 
-          if (!hasAnOpPlan && canHasAnOpPlan) {
+          if ((!hasAnOpPlan || !hasThisYearOpPlan) && canHasAnOpPlan) {
             departmentIds.push(assignment.entityId);
           } else {
             const {
@@ -186,8 +191,17 @@ export class OperationPlanService {
           } = await this.divisionService.getHasAnOpPlanColumnValue(
             assignment.entityId,
           );
+          const divisionHasThisYearOpPlan =
+            !!(await this.operationPlanRepository.getThisYearOpByEntity(
+              assignment.entityId,
+              EOperationPlanEntityType.DIVISION,
+            ));
 
-          if (!divisionHasOP && divisionCanHasOP) {
+          if (
+            !divisionHasOP &&
+            !divisionHasThisYearOpPlan &&
+            divisionCanHasOP
+          ) {
             divisionIds.push(assignment.entityId);
           }
           break;
@@ -1399,8 +1413,13 @@ export class OperationPlanService {
   async create(data: CreateOperationPlanDto, user: User) {
     const { entityType, entityId } = data;
     const opPlanEntity = await this.getOpPlanEntity(entityType, entityId);
+    const hasThisYearOp =
+      !!(await this.operationPlanRepository.getThisYearOpByEntity(
+        entityId,
+        entityType,
+      ));
 
-    if (opPlanEntity.hasAnOpPlan) {
+    if (opPlanEntity.hasAnOpPlan && hasThisYearOp) {
       throw new BadRequestException(
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ALREADY_EXISTS,
       );

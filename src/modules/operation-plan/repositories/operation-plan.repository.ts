@@ -10,6 +10,7 @@ import {
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
+import * as dayjs from 'dayjs';
 
 @Injectable()
 export class OperationPlanRepository extends MongoAbstractRepository<OperationPlan> {
@@ -100,6 +101,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
   async getAllOPEntities() {
     return this.operationPlanModel
       .find({}, { entityId: 1, entityType: 1 })
+      .lean()
+      .exec();
+  }
+
+  async getThisYearOpByEntity(
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+  ) {
+    return this.operationPlanModel
+      .findOne({ entityId, entityType, year: dayjs().year() + 1 })
       .lean()
       .exec();
   }
