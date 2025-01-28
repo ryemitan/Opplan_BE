@@ -11,9 +11,11 @@ import {
   OperationPlanSchema,
 } from '@common/database/schemas/operation-plan.schema';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
+import { UserModule } from '@modules/user/user.module';
 
 @Module({
   imports: [
+    UserModule,
     SequelizeModule.forFeature([ReviewFeedback, ReviewFeedbackResponse]),
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },

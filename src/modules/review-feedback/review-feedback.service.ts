@@ -15,11 +15,14 @@ import { EmailTemplateType } from '@common/email/enums/email-template-type.enum'
 import { EmailService } from '@common/email/services/email/email.service';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { AppConfigService } from '@modules/app-config/app-config.service';
+import { ReviewFeedback } from '@common/database/models/review-feedback.model';
+import { UserService } from '@modules/user/user.service';
 
 @Injectable()
 export class ReviewFeedbackService {
   constructor(
     private readonly config: AppConfigService,
+    private readonly userService: UserService,
     private readonly emailService: EmailService,
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly reviewFeedbackRepository: ReviewFeedbackRepository,
@@ -60,7 +63,10 @@ export class ReviewFeedbackService {
     const feedback = await this.reviewFeedbackRepository.findOne(
       feedbackId,
       null,
-      [{ model: OperationalPlanReview, required: true }],
+      [
+        { model: User, required: true },
+        { model: OperationalPlanReview, required: true },
+      ],
     );
     if (!feedback) {
       throw new NotFoundException(
@@ -76,23 +82,8 @@ export class ReviewFeedbackService {
         leftBy: `${user.firstName} ${user.lastName}`,
       },
     );
-    const operationalPlan = await this.operationPlanRepository.findOne(
-      feedback.review.documentId,
-    );
 
-    await this.emailService.sendEmail(
-      [],
-      {
-        type: EmailTemplateType.RESPONSE_TO_FEEDBACK,
-        data: {
-          response,
-          feedbackCreatedAt: feedback.createdAt,
-          operationPlanName: operationalPlan.title,
-          linkToResponse: `${this.config.clientUrl}/${feedbackResponse.id}`,
-        },
-      },
-      [],
-    );
+    await this.sendResponseNotification(feedback, feedbackResponse);
 
     return feedbackResponse;
   }
@@ -131,5 +122,30 @@ export class ReviewFeedbackService {
     }
 
     await feedbackResponse.destroy();
+  }
+
+  async sendResponseNotification(
+    feedback: ReviewFeedback,
+    response: ReviewFeedbackResponse,
+  ) {
+    const operationalPlan = await this.operationPlanRepository.findOne(
+      feedback.review.documentId,
+    );
+    const ccEmails = await this.userService.getExecutiveOrDelegatedByUser(
+      feedback.userId,
+    );
+    await this.emailService.sendEmail(
+      [feedback.user.email],
+      {
+        type: EmailTemplateType.RESPONSE_TO_FEEDBACK,
+        data: {
+          response: response.content,
+          feedbackCreatedAt: feedback.createdAt,
+          operationPlanName: operationalPlan.title,
+          linkToResponse: `${this.config.clientUrl}/${response.id}`,
+        },
+      },
+      ccEmails,
+    );
   }
 }

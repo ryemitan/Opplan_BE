@@ -787,4 +787,47 @@ export class UserService {
 
     return roleAssignments;
   }
+
+  async getExecutiveOrDelegatedByUser(userId: number) {
+    const [user] = await this.userRepository.getUserWithAssignedRoles(userId);
+    if (!user) {
+      return [];
+    }
+
+    const isExecutive = user.roles.find(
+      (userRole) => userRole.role === ERole.EXECUTIVE,
+    );
+    if (isExecutive) {
+      const assignment = isExecutive.roleAssignments.find(
+        (elem) => elem.entityType === EUserAssignment.CLUSTER,
+      );
+      if (assignment) {
+        const delegatedUser = await this.userRepository.getDelegatedAuthority(
+          assignment.entityId,
+        );
+        if (delegatedUser) {
+          return [delegatedUser.email];
+        }
+      }
+    }
+
+    const isDelegatedAuthority = user.roles.find(
+      (userRole) => userRole.role === ERole.DELEGATED_AUTHORITY,
+    );
+    if (isDelegatedAuthority) {
+      const assignment = isDelegatedAuthority.roleAssignments.find(
+        (elem) => elem.entityType === EUserAssignment.CLUSTER,
+      );
+      if (assignment) {
+        const executiveUser = await this.userRepository.getExecutive(
+          assignment.entityId,
+        );
+        if (executiveUser) {
+          return [executiveUser.email];
+        }
+      }
+    }
+
+    return [];
+  }
 }
