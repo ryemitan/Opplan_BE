@@ -306,4 +306,17 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       transaction,
     });
   }
+
+  async findAllPlatformAdmins(transaction?: Transaction) {
+    return this.userModel.findAll({
+      include: [
+        {
+          model: UserRole,
+          required: true,
+          where: { role: ERole.PLATFORM_ADMINISTRATOR },
+        },
+      ],
+      transaction,
+    });
+  }
 }
