@@ -194,7 +194,10 @@ export class OperationalPlanReviewController {
   )
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
-  async reopenDocument(@Param() idDto: OpReviewDto) {
-    return this.operationalPlanReviewService.reopenDocument(idDto.documentId);
+  async reopenDocument(@Param() idDto: OpReviewDto, @GetUser() user: User) {
+    return this.operationalPlanReviewService.reopenDocument(
+      idDto.documentId,
+      user,
+    );
   }
 }
