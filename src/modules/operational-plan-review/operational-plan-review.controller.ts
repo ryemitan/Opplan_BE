@@ -146,7 +146,7 @@ export class OperationalPlanReviewController {
 
   @Post('feedback/:id/response')
   @CheckPermission(
-    EPermissionAction.CAN_VIEW_FEEDBACKS,
+    EPermissionAction.CAN_ADD_FEEDBACK_RESPONSE,
     OperationPlanReviewPermissionEntity,
   )
   @ApiResponse(unauthorizedExceptionResponse)

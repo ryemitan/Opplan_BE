@@ -160,7 +160,7 @@ export class CaslAbilityFactory {
     entity: PermissionEntity,
     action: EPermissionAction,
   ) {
-    const { can, build } = new AbilityBuilder(createMongoAbility);
+    const { can, cannot, build } = new AbilityBuilder(createMongoAbility);
 
     switch (entity) {
       case ActivityPermissionEntity:
@@ -770,6 +770,35 @@ export class CaslAbilityFactory {
         ) {
           can(
             EPermissionAction.CAN_REOPEN_DOCUMENT,
+            OperationPlanReviewPermissionEntity,
+          );
+        }
+
+        can(
+          EPermissionAction.CAN_ADD_FEEDBACK_RESPONSE,
+          OperationPlanReviewPermissionEntity,
+        );
+
+        const isForbiddenRole =
+          user.roles.length > 1 &&
+          user.roles.every((userRole) => {
+            if (userRole.role === ERole.PERSONAL_ASSISTANT) {
+              const isPersonalAssistantInCluster =
+                userRole.roleAssignments.some(
+                  (roleAssignment) =>
+                    roleAssignment.entityType === EUserAssignment.CLUSTER,
+                );
+              if (isPersonalAssistantInCluster) {
+                return true;
+              }
+            }
+
+            return [ERole.SPECIAL_ASSISTANT].includes(userRole.role);
+          });
+
+        if (isForbiddenRole) {
+          cannot(
+            EPermissionAction.CAN_ADD_FEEDBACK_RESPONSE,
             OperationPlanReviewPermissionEntity,
           );
         }

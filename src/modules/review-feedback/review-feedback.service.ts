@@ -50,6 +50,13 @@ export class ReviewFeedbackService {
   }
 
   async addResponse(feedbackId: number, response: string, user: User) {
+    const feedback = await this.reviewFeedbackRepository.findOne(feedbackId);
+    if (!feedback) {
+      throw new NotFoundException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.FEEDBACK_NOT_FOUND,
+      );
+    }
+
     return this.reviewFeedbackResponseRepository.create({
       feedbackId,
       userId: user.id,
