@@ -59,6 +59,8 @@ export const compareObjects = (
         'copies',
         'isConflictsResolved',
         'lastTimeResolved',
+        'textStyle',
+        'textFormat',
       ].includes(key)
     ) {
       continue;
