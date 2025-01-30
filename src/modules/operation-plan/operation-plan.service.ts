@@ -178,8 +178,16 @@ export class OperationPlanService {
               canHasAnOpPlan: divisionCanHasAnOpPlan,
             } =
               await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
+            const divisionHasThisYearOpPlan =
+              !!(await this.operationPlanRepository.getThisYearOpByEntity(
+                assignment.entityId,
+                EOperationPlanEntityType.DIVISION,
+              ));
 
-            if (!divisionHasOP && divisionCanHasAnOpPlan) {
+            if (
+              (!divisionHasOP || !divisionHasThisYearOpPlan) &&
+              divisionCanHasAnOpPlan
+            ) {
               divisionIds.push(divisionId);
             }
           }
@@ -198,8 +206,7 @@ export class OperationPlanService {
             ));
 
           if (
-            !divisionHasOP &&
-            !divisionHasThisYearOpPlan &&
+            (!divisionHasOP || !divisionHasThisYearOpPlan) &&
             divisionCanHasOP
           ) {
             divisionIds.push(assignment.entityId);
