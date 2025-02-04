@@ -782,6 +782,9 @@ export class CaslAbilityFactory {
         const isForbiddenRole =
           user.roles.length > 1 &&
           user.roles.every((userRole) => {
+            if (userRole.role === ERole.STANDARD_USER) {
+              return true;
+            }
             if (userRole.role === ERole.PERSONAL_ASSISTANT) {
               const isPersonalAssistantInCluster =
                 userRole.roleAssignments.some(
