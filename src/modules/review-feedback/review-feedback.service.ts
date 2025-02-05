@@ -142,7 +142,7 @@ export class ReviewFeedbackService {
           response: response.content,
           feedbackCreatedAt: feedback.createdAt,
           operationPlanName: operationalPlan.title,
-          linkToResponse: `${this.config.clientUrl}/${response.id}`,
+          linkToResponse: `${this.config.clientUrl}/operational-plans/${operationalPlan._id}/review?show_feedback=true&response_id=${response.id}`,
         },
       },
       ccEmails,
