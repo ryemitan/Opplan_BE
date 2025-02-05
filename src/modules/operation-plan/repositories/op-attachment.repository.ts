@@ -23,6 +23,7 @@ export class OpAttachmentRepository extends PostgresAbstractRepository<OpAttachm
         'filename',
         'createdAt',
       ] satisfies (keyof OpAttachment)[],
+      order: [['createdAt', 'DESC']],
     });
   }
 }

@@ -58,6 +58,9 @@ export const compareObjects = (
         'lexicalDocument',
         'copies',
         'isConflictsResolved',
+        'lastTimeResolved',
+        'textStyle',
+        'textFormat',
       ].includes(key)
     ) {
       continue;
