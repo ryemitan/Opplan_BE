@@ -129,8 +129,8 @@ export class EmailService {
     if (type === EmailTemplateType.RESPONSE_TO_FEEDBACK) {
       const templatePath = this.getTemplatePath(responseToFeedback);
       const body = await ejs.renderFile(templatePath, {
-        response: data.response,
-        link_to_response: data.linkToResponse,
+        response_content: data.response,
+        response_url: data.linkToResponse,
         feedback_created_at: data.feedbackCreatedAt,
         operational_plan_name: data.operationPlanName,
       });
