@@ -364,7 +364,7 @@ export class OperationalPlanReviewService {
     }
   }
 
-  async reopenDocument(documentId: string) {
+  async reopenDocument(documentId: string, user: User) {
     const document = await this.operationPlanRepository.findOne(documentId);
     if (!document) {
       throw new BadRequestException(
@@ -381,6 +381,8 @@ export class OperationalPlanReviewService {
     await this.operationPlanRepository.update(document._id, {
       status: EOperationPlanStatus.DRAFT,
     } as unknown as OperationPlan);
+
+    await this.sendReopenNotification(document, user);
   }
 
   async checkIfUserCanApproveRejectOp(
@@ -1296,5 +1298,44 @@ export class OperationalPlanReviewService {
           },
         });
     }
+  }
+
+  async sendReopenNotification(document: OperationPlan, user: User) {
+    let clusterId: number;
+    if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
+      const department = await this.departmentRepository.findOne(
+        document.entityId,
+      );
+      clusterId = department.clusterId;
+    } else {
+      const division = await this.divisionRepository.findOne(document.entityId);
+      clusterId = division.clusterId;
+    }
+
+    const cc = [];
+    const executive = await this.userRepository.getExecutive(clusterId);
+    if (executive) cc.push(executive.email);
+    const delegated =
+      await this.userRepository.getDelegatedAuthority(clusterId);
+    if (delegated) cc.push(delegated.email);
+    const platformAdministrators = (
+      await this.userRepository.findAllPlatformAdmins()
+    )
+      .map((elem) => elem.email)
+      .filter((elem) => elem !== user.email);
+    cc.push(...platformAdministrators);
+
+    await this.emailService.sendEmail(
+      [user.email],
+      {
+        type: EmailTemplateType.OP_IS_REOPENED,
+        data: {
+          operationPlanName: document.title,
+          reopenedBy: `${user.firstName} ${user.lastName}`,
+          linkToOp: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+        },
+      },
+      cc,
+    );
   }
 }

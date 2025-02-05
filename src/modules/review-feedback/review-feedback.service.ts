@@ -11,10 +11,20 @@ import { ReviewFeedbackResponseRepository } from '@modules/review-feedback/repos
 import { User } from '@common/database/models/user.model';
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 import { ReviewFeedbackResponse } from '@common/database/models/review-feedback-response.model';
+import { EmailTemplateType } from '@common/email/enums/email-template-type.enum';
+import { EmailService } from '@common/email/services/email/email.service';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
+import { AppConfigService } from '@modules/app-config/app-config.service';
+import { ReviewFeedback } from '@common/database/models/review-feedback.model';
+import { UserService } from '@modules/user/user.service';
 
 @Injectable()
 export class ReviewFeedbackService {
   constructor(
+    private readonly config: AppConfigService,
+    private readonly userService: UserService,
+    private readonly emailService: EmailService,
+    private readonly operationPlanRepository: OperationPlanRepository,
     private readonly reviewFeedbackRepository: ReviewFeedbackRepository,
     private readonly reviewFeedbackResponseRepository: ReviewFeedbackResponseRepository,
   ) {}
@@ -50,19 +60,32 @@ export class ReviewFeedbackService {
   }
 
   async addResponse(feedbackId: number, response: string, user: User) {
-    const feedback = await this.reviewFeedbackRepository.findOne(feedbackId);
+    const feedback = await this.reviewFeedbackRepository.findOne(
+      feedbackId,
+      null,
+      [
+        { model: User, required: true },
+        { model: OperationalPlanReview, required: true },
+      ],
+    );
     if (!feedback) {
       throw new NotFoundException(
         OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.FEEDBACK_NOT_FOUND,
       );
     }
 
-    return this.reviewFeedbackResponseRepository.create({
-      feedbackId,
-      userId: user.id,
-      content: response,
-      leftBy: `${user.firstName} ${user.lastName}`,
-    });
+    const feedbackResponse = await this.reviewFeedbackResponseRepository.create(
+      {
+        feedbackId,
+        userId: user.id,
+        content: response,
+        leftBy: `${user.firstName} ${user.lastName}`,
+      },
+    );
+
+    await this.sendResponseNotification(feedback, feedbackResponse);
+
+    return feedbackResponse;
   }
 
   async editResponse(id: number, response: string, user: User) {
@@ -99,5 +122,30 @@ export class ReviewFeedbackService {
     }
 
     await feedbackResponse.destroy();
+  }
+
+  async sendResponseNotification(
+    feedback: ReviewFeedback,
+    response: ReviewFeedbackResponse,
+  ) {
+    const operationalPlan = await this.operationPlanRepository.findOne(
+      feedback.review.documentId,
+    );
+    const ccEmails = await this.userService.getExecutiveOrDelegatedByUser(
+      feedback.userId,
+    );
+    await this.emailService.sendEmail(
+      [feedback.user.email],
+      {
+        type: EmailTemplateType.RESPONSE_TO_FEEDBACK,
+        data: {
+          response: response.content,
+          feedbackCreatedAt: feedback.createdAt,
+          operationPlanName: operationalPlan.title,
+          linkToResponse: `${this.config.clientUrl}/operational-plans/${operationalPlan._id}/review?show_feedback=true&response_id=${response.id}`,
+        },
+      },
+      ccEmails,
+    );
   }
 }

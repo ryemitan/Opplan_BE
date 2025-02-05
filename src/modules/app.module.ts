@@ -119,6 +119,8 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
               opPlanIsApproved: 'OPIsApprovedEmail.ejs',
               opPlanIsRejected: 'OPIsRejectedEmail.ejs',
               opIsCleared: 'OPIsClearedEmail.ejs',
+              opIsReopened: 'OpIsReopenedEmail.ejs',
+              responseToFeedback: 'ResponseToFeedbackEmail.ejs',
             },
           },
         } satisfies IEmailModuleOptions;

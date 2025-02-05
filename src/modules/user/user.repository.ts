@@ -283,4 +283,40 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       transaction,
     });
   }
+
+  async getDelegatedAuthority(clusterId: number, transaction?: Transaction) {
+    return this.userModel.findOne({
+      include: [
+        {
+          model: UserRole,
+          required: true,
+          where: { role: ERole.DELEGATED_AUTHORITY },
+          include: [
+            {
+              model: RoleAssignment,
+              where: {
+                entityId: clusterId,
+                entityType: EUserAssignment.CLUSTER,
+              },
+              required: true,
+            },
+          ],
+        },
+      ],
+      transaction,
+    });
+  }
+
+  async findAllPlatformAdmins(transaction?: Transaction) {
+    return this.userModel.findAll({
+      include: [
+        {
+          model: UserRole,
+          required: true,
+          where: { role: ERole.PLATFORM_ADMINISTRATOR },
+        },
+      ],
+      transaction,
+    });
+  }
 }
