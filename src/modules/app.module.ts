@@ -44,6 +44,7 @@ import { ProgressReportingModule } from '@modules/progress-reporting/progress-re
 import { DashboardModule } from '@modules/dashboard/dashboard.module';
 import { OPRedisModule } from '@modules/redis/redis.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { OPRecallModule } from './operation-plan-recall/operational-plan-recall.module';
 
 @Module({
   imports: [
@@ -152,6 +153,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
     OperationPlanToMeasureModule,
     OperationPlanComponentModule,
     OperationalPlanVersionModule,
+    OPRecallModule,
     SharedModule,
     PdfModule,
     ProgressReportingModule,
