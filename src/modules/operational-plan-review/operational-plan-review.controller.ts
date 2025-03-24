@@ -200,4 +200,32 @@ export class OperationalPlanReviewController {
       user,
     );
   }
+
+  @Delete('/recall/:documentId')
+  @UseGuards(OktaAuthGuard)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @CheckPermission(
+    EPermissionAction.REQUEST_DOCUMENT_REVIEW,
+    OperationPlanReviewPermissionEntity,
+  )
+  async makeRecall(@Param() data: OpReviewDto, @GetUser() user: User) {
+    return this.operationalPlanReviewService.recallDocument(
+      data.documentId,
+      user,
+    );
+  }
+
+  @Put('altered/:id')
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(baseOperationPlanResponse)
+  @ApiResponse(operationalPlanNotFound)
+  @ApiResponse(activeReviewIsOpened)
+  async setReviewerActions(@GetUser() user: User, @Param() data: OpReviewDto) {
+    return this.operationalPlanReviewService.reviewerEditedDocument(
+      data.documentId,
+      user,
+    );
+  }
 }

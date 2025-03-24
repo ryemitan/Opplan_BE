@@ -1338,4 +1338,92 @@ export class OperationalPlanReviewService {
       cc,
     );
   }
+
+  async recallDocument(documentId: string, user: User) {
+    const document = await this.operationPlanRepository.findOne(documentId);
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+      );
+    }
+
+    const existedReview = await this.operationalPlanReviewRepository.findAll(
+      null,
+      {
+        documentId: documentId,
+        isClosed: false,
+        status: EOperationalPlanReviewStatus.PENDING,
+      },
+    );
+    if (existedReview.length) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ACTIVE_REVIEW_IS_OPENED,
+      );
+    }
+
+    const { Department, Division } =
+      await this.operationPlanService.getOpPermissions(
+        user,
+        EPermissionAction.REQUEST_DOCUMENT_REVIEW,
+      );
+
+    if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
+      if (!Department.REQUEST_DOCUMENT_REVIEW.includes(document.entityId)) {
+        throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
+      }
+
+      await this.operationPlanRepository.update(document._id, {
+        status: EOperationPlanStatus.DRAFT,
+      } as unknown as OperationPlan);
+      const reviewStage =
+      document.entityType === EOperationPlanEntityType.DEPARTMENT
+        ? EOperationalPlanReviewStage.DEPARTMENT_REVIEW
+        : EOperationalPlanReviewStage.DIVISION_REVIEW;
+
+      this.operationalPlanReviewRepository.deleteByDocumentId(
+        documentId,
+        reviewStage,
+      );
+    }
+  }
+
+  async reviewerEditedDocument(documentId: string, user: User) {
+    const transaction = await this.sequelize.transaction();
+    const document = await this.operationPlanRepository.findOne(documentId);
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+      );
+    }
+
+    try {
+      const review = await this.operationalPlanReviewRepository.findReview({
+        where: {
+          documentId,
+          status: EOperationalPlanReviewStatus.PENDING,
+          isClosed: false,
+        },
+        throwError: true,
+        transaction,
+      });
+
+      await this.checkIfUserCanApproveRejectOp(review, user, 'approve');
+
+      await review.update(
+        {
+          reviewerId: user.id,
+          status: EOperationalPlanReviewStatus.ALTERED,
+        },
+        { transaction },
+      );
+
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response || error?.message,
+        error?.status || 500,
+      );
+    }
+  }
 }
