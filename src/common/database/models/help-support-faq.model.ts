@@ -4,7 +4,10 @@ import {
     Table,
   } from 'sequelize-typescript';
 
-@Table({ tableName: 'help_support_faq' })
+@Table({ 
+    tableName: 'help_support_faq',
+    timestamps: true,
+ })
 export class FAQ extends Model {
     @Column({
         primaryKey: true,

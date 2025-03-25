@@ -45,6 +45,7 @@ import { DashboardModule } from '@modules/dashboard/dashboard.module';
 import { OPRedisModule } from '@modules/redis/redis.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { OPRecallModule } from './operation-plan-recall/operational-plan-recall.module';
+import { FAQModule } from './faq/faq.module';
 
 @Module({
   imports: [
@@ -143,6 +144,7 @@ import { OPRecallModule } from './operation-plan-recall/operational-plan-recall.
     ActivityModule,
     OperationalPlanReviewModule,
     RoleAssignmentModule,
+    FAQModule,
     FileModule,
     UnitModule,
     ReviewFeedbackModule,

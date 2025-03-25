@@ -48,16 +48,10 @@ export class FAQController {
     await this.faqService.deleteFAQ(id);
   }
 
-  @Get('all')
-  @ApiResponse({ status: 200, description: 'Get all FAQs including hidden' })
-  async getAllFAQsWithHidden(): Promise<FAQ[]> {
-    return this.faqService.getAllFAQs(true);
-  }
-
   @Put(':id/visibility')
   @ApiResponse({ status: 200, description: 'FAQ visibility toggled successfully' })
   @ApiResponse({ status: 400, description: 'Failed to toggle FAQ visibility' })
   async toggleFAQVisibility(@Param('id') id: number): Promise<void> {
-    await this.faqService.toggleVisibility(id);
+    await this.faqService.toggleFAQVisibility(id);
   }
 } 
