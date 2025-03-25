@@ -46,7 +46,7 @@ export class OperationalPlanReviewController {
   constructor(
     protected readonly operationalPlanReviewService: OperationalPlanReviewService,
     protected readonly reviewFeedbackService: ReviewFeedbackService,
-  ) {}
+  ) { }
 
   @Post('/request/:documentId')
   @ApiResponse(unauthorizedExceptionResponse)
@@ -216,13 +216,17 @@ export class OperationalPlanReviewController {
     );
   }
 
-  @Put('altered/:id')
+  @Put('/altered/:documentId')
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(baseOperationPlanResponse)
   @ApiResponse(operationalPlanNotFound)
   @ApiResponse(activeReviewIsOpened)
-  async setReviewerActions(@GetUser() user: User, @Param() data: OpReviewDto) {
+  @CheckPermission(
+    EPermissionAction.REQUEST_DOCUMENT_REVIEW,
+    OperationPlanReviewPermissionEntity,
+  )
+  async reviewWasEdited(@Param() data: OpReviewDto, @GetUser() user: User) {
     return this.operationalPlanReviewService.reviewerEditedDocument(
       data.documentId,
       user,
