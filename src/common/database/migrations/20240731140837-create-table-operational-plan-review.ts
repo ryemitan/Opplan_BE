@@ -46,7 +46,7 @@ module.exports = {
         allowNull: false,
       },
       status: {
-        type: Sequelize.ENUM(['approved', 'pending', 'rejected']),
+        type: Sequelize.ENUM(['approved', 'pending', 'rejected', 'altered']),
         allowNull: false,
         defaultValue: 'pending',
       },

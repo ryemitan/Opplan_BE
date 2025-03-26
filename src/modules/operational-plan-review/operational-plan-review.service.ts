@@ -1352,31 +1352,38 @@ export class OperationalPlanReviewService {
       {
         documentId: documentId,
         isClosed: false,
+        requesterId: user.id,
         status: {
-          [Op.in]: [
+          [Op.notIn]: [
             EOperationalPlanReviewStatus.APPROVED,
             EOperationalPlanReviewStatus.REJECTED,
             EOperationalPlanReviewStatus.ALTERED,
           ],
-        }
+        },
       },
     );
-    if (existedReview.length) {
+
+    const unreachableStatus = await this.operationPlanRepository.findOne(documentId);
+
+    if (existedReview.length === 0) {
       throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ACTIVE_REVIEW_IS_OPENED,
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILIBLE,
+      );
+    }
+    if (
+      unreachableStatus.status === EOperationPlanStatus.CLEARED ||
+      unreachableStatus.status === EOperationPlanStatus.EXECUTIVE_REVIEW
+    ) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_REACHABLE,
       );
     }
 
-    const { Department, Division } =
-      await this.operationPlanService.getOpPermissions(
-        user,
-        EPermissionAction.REQUEST_DOCUMENT_REVIEW,
-      );
-
-    const previousStatus = await this.getPreviousDocumentStatus(document);
+    const previousStatus = await this.getPreviousStatusForRecall(document);
     await this.operationPlanRepository.update(document._id, {
       status: previousStatus,
     } as unknown as OperationPlan);
+
     const reviewStage =
       document.entityType === EOperationPlanEntityType.DEPARTMENT
         ? EOperationalPlanReviewStage.DEPARTMENT_REVIEW
@@ -1416,6 +1423,44 @@ export class OperationalPlanReviewService {
         error?.response || error?.message,
         error?.status || 500,
       );
+    }
+  }
+
+  async getPreviousStatusForRecall(document: OperationPlan) {
+    let departmentId: number;
+    let divisionId: number;
+
+    if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
+      departmentId = document.entityId;
+      const department = await this.departmentRepository.findOne(
+        document.entityId,
+      );
+      divisionId = department.divisionId;
+    }
+
+    if (document.entityType === EOperationPlanEntityType.DIVISION) {
+      const division = await this.divisionRepository.findOne(document.entityId);
+      divisionId = document.entityId;
+    }
+
+    switch (document.status) {
+      case EOperationPlanStatus.EXECUTIVE_REVIEW:
+        if (divisionId) {
+          return EOperationPlanStatus.DIVISION_REVIEW;
+        }
+        return EOperationPlanStatus.DEPARTMENT_REVIEW;
+      case EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW:
+        if (divisionId) {
+          return EOperationPlanStatus.DIVISION_REVIEW;
+        }
+        return EOperationPlanStatus.DEPARTMENT_REVIEW;
+      case EOperationPlanStatus.DIVISION_REVIEW:
+        if (departmentId) {
+          return EOperationPlanStatus.DEPARTMENT_REVIEW;
+        }
+        return EOperationPlanStatus.DRAFT;
+      case EOperationPlanStatus.DEPARTMENT_REVIEW:
+        return EOperationPlanStatus.DRAFT;
     }
   }
 }
