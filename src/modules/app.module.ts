@@ -45,6 +45,7 @@ import { DashboardModule } from '@modules/dashboard/dashboard.module';
 import { OPRedisModule } from '@modules/redis/redis.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { OPRecallModule } from './operation-plan-recall/operational-plan-recall.module';
+import { SystemModule } from '@modules/system/system.module';
 
 @Module({
   imports: [
@@ -159,6 +160,7 @@ import { OPRecallModule } from './operation-plan-recall/operational-plan-recall.
     ProgressReportingModule,
     DashboardModule,
     EventEmitterModule.forRoot(),
+    SystemModule,
   ],
 })
 export class AppModule {}
