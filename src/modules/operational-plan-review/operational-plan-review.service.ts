@@ -1352,9 +1352,20 @@ export class OperationalPlanReviewService {
       {
         documentId: documentId,
         isClosed: false,
-        status: EOperationalPlanReviewStatus.PENDING,
+        status: {
+          [Op.in]: [
+            EOperationalPlanReviewStatus.APPROVED,
+            EOperationalPlanReviewStatus.REJECTED,
+            EOperationalPlanReviewStatus.ALTERED,
+          ],
+        }
       },
     );
+    if (existedReview.length) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ACTIVE_REVIEW_IS_OPENED,
+      );
+    }
 
     const { Department, Division } =
       await this.operationPlanService.getOpPermissions(
@@ -1362,8 +1373,9 @@ export class OperationalPlanReviewService {
         EPermissionAction.REQUEST_DOCUMENT_REVIEW,
       );
 
+    const previousStatus = await this.getPreviousDocumentStatus(document);
     await this.operationPlanRepository.update(document._id, {
-      status: EOperationPlanStatus.DRAFT,
+      status: previousStatus,
     } as unknown as OperationPlan);
     const reviewStage =
       document.entityType === EOperationPlanEntityType.DEPARTMENT
@@ -1378,8 +1390,6 @@ export class OperationalPlanReviewService {
 
   async reviewerEditedDocument(documentId: string, user: User) {
     const transaction = await this.sequelize.transaction();
-
-
     try {
       const review = await this.operationalPlanReviewRepository.findReview({
         where: {
