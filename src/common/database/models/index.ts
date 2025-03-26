@@ -26,6 +26,7 @@ import { StepInfo } from '@common/database/models/step-info.model';
 import { OpAttachment } from '@common/database/models/op-attachment.model';
 import { ReviewFeedbackResponse } from '@common/database/models/review-feedback-response.model';
 import { FAQ } from './help-support-faq.model';
+import { SystemSetting } from '@common/database/models/system-setting.model';
 
 export const databaseModels = [
   User,
@@ -56,4 +57,5 @@ export const databaseModels = [
   OpAttachment,
   ReviewFeedbackResponse,
   FAQ,
+  SystemSetting,
 ];
