@@ -2,9 +2,11 @@ module.exports = {
   async up(queryInterface, Sequelize) {
     await queryInterface.dropTable('review_feedback');
     await queryInterface.dropTable('operational_plan_review');
+
     await queryInterface.sequelize.query(
-      'drop type enum_operational_plan_review_status;',
+      'DROP TYPE IF EXISTS enum_operational_plan_review_status CASCADE;'
     );
+
     await queryInterface.createTable('operational_plan_review', {
       id: {
         type: Sequelize.INTEGER,
@@ -47,17 +49,17 @@ module.exports = {
         defaultValue: false,
       },
       status: {
-        type: Sequelize.ENUM(['approved', 'pending', 'rejected', 'altered']),
+        type: Sequelize.ENUM('approved', 'pending', 'rejected', 'altered'),
         allowNull: false,
         defaultValue: 'pending',
       },
       reviewStage: {
-        type: Sequelize.ENUM([
+        type: Sequelize.ENUM(
           'department_review',
           'division_review',
           'platform_administrator_review',
-          'executive_review',
-        ]),
+          'executive_review'
+        ),
         allowNull: false,
       },
       createdAt: {
@@ -76,7 +78,7 @@ module.exports = {
   async down(queryInterface) {
     await queryInterface.dropTable('operational_plan_review');
     await queryInterface.sequelize.query(
-      'drop type enum_operational_plan_review_status;',
+      'DROP TYPE IF EXISTS enum_operational_plan_review_status CASCADE;'
     );
   },
 };
