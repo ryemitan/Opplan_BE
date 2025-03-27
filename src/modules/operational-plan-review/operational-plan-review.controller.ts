@@ -46,7 +46,7 @@ export class OperationalPlanReviewController {
   constructor(
     protected readonly operationalPlanReviewService: OperationalPlanReviewService,
     protected readonly reviewFeedbackService: ReviewFeedbackService,
-  ) {}
+  ) { }
 
   @Post('/request/:documentId')
   @ApiResponse(unauthorizedExceptionResponse)
@@ -197,6 +197,38 @@ export class OperationalPlanReviewController {
   async reopenDocument(@Param() idDto: OpReviewDto, @GetUser() user: User) {
     return this.operationalPlanReviewService.reopenDocument(
       idDto.documentId,
+      user,
+    );
+  }
+
+  @Delete('/recall/:documentId')
+  @UseGuards(OktaAuthGuard)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @CheckPermission(
+    EPermissionAction.REQUEST_DOCUMENT_REVIEW,
+    OperationPlanReviewPermissionEntity,
+  )
+  async makeRecall(@Param() data: OpReviewDto, @GetUser() user: User) {
+    return this.operationalPlanReviewService.recallDocument(
+      data.documentId,
+      user,
+    );
+  }
+
+  @Put('/altered/:documentId')
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(baseOperationPlanResponse)
+  @ApiResponse(operationalPlanNotFound)
+  @ApiResponse(activeReviewIsOpened)
+  @CheckPermission(
+    EPermissionAction.REQUEST_DOCUMENT_REVIEW,
+    OperationPlanReviewPermissionEntity,
+  )
+  async reviewWasEdited(@Param() data: OpReviewDto, @GetUser() user: User) {
+    return this.operationalPlanReviewService.reviewerEditedDocument(
+      data.documentId,
       user,
     );
   }

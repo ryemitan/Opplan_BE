@@ -52,7 +52,7 @@ export class OperationalPlanReviewService {
     @Inject(forwardRef(() => OperationPlanService))
     private readonly operationPlanService: OperationPlanService,
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
-  ) {}
+  ) { }
 
   async createOpReviewRequest(documentId: string, user: User) {
     const document = await this.operationPlanRepository.findOne(documentId);
@@ -1349,5 +1349,130 @@ export class OperationalPlanReviewService {
       },
       cc,
     );
+  }
+
+  async recallDocument(documentId: string, user: User) {
+    const document = await this.operationPlanRepository.findOne(documentId);
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+      );
+    }
+
+    const existedReview = await this.operationalPlanReviewRepository.findAll(
+      null,
+      {
+        documentId: documentId,
+        isClosed: false,
+        requesterId: user.id,
+        status: {
+          [Op.notIn]: [
+            EOperationalPlanReviewStatus.APPROVED,
+            EOperationalPlanReviewStatus.REJECTED,
+            EOperationalPlanReviewStatus.ALTERED,
+          ],
+        },
+      },
+    );
+
+    const unreachableStatus = await this.operationPlanRepository.findOne(documentId);
+
+    if (existedReview.length === 0) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILIBLE,
+      );
+    }
+    if (
+      unreachableStatus.status === EOperationPlanStatus.CLEARED ||
+      unreachableStatus.status === EOperationPlanStatus.EXECUTIVE_REVIEW
+    ) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_REACHABLE,
+      );
+    }
+
+    const previousStatus = await this.getPreviousStatusForRecall(document);
+    await this.operationPlanRepository.update(document._id, {
+      status: previousStatus,
+    } as unknown as OperationPlan);
+
+    const reviewStage =
+      document.entityType === EOperationPlanEntityType.DEPARTMENT
+        ? EOperationalPlanReviewStage.DEPARTMENT_REVIEW
+        : EOperationalPlanReviewStage.DIVISION_REVIEW;
+
+    this.operationalPlanReviewRepository.deleteByDocumentId(
+      documentId,
+      reviewStage,
+    );
+  }
+
+  async reviewerEditedDocument(documentId: string, user: User) {
+    const transaction = await this.sequelize.transaction();
+    try {
+      const review = await this.operationalPlanReviewRepository.findReview({
+        where: {
+          documentId,
+          status: EOperationalPlanReviewStatus.PENDING,
+          isClosed: false,
+        },
+        throwError: true,
+        transaction,
+      });
+
+      await review.update(
+        {
+          reviewerId: user.id,
+          status: EOperationalPlanReviewStatus.ALTERED,
+        },
+        { transaction },
+      );
+
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response || error?.message,
+        error?.status || 500,
+      );
+    }
+  }
+
+  async getPreviousStatusForRecall(document: OperationPlan) {
+    let departmentId: number;
+    let divisionId: number;
+
+    if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
+      departmentId = document.entityId;
+      const department = await this.departmentRepository.findOne(
+        document.entityId,
+      );
+      divisionId = department.divisionId;
+    }
+
+    if (document.entityType === EOperationPlanEntityType.DIVISION) {
+      const division = await this.divisionRepository.findOne(document.entityId);
+      divisionId = document.entityId;
+    }
+
+    switch (document.status) {
+      case EOperationPlanStatus.EXECUTIVE_REVIEW:
+        if (divisionId) {
+          return EOperationPlanStatus.DIVISION_REVIEW;
+        }
+        return EOperationPlanStatus.DEPARTMENT_REVIEW;
+      case EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW:
+        if (divisionId) {
+          return EOperationPlanStatus.DIVISION_REVIEW;
+        }
+        return EOperationPlanStatus.DEPARTMENT_REVIEW;
+      case EOperationPlanStatus.DIVISION_REVIEW:
+        if (departmentId) {
+          return EOperationPlanStatus.DEPARTMENT_REVIEW;
+        }
+        return EOperationPlanStatus.DRAFT;
+      case EOperationPlanStatus.DEPARTMENT_REVIEW:
+        return EOperationPlanStatus.DRAFT;
+    }
   }
 }

@@ -1,0 +1,79 @@
+import { Injectable, BadRequestException } from '@nestjs/common';
+import { FAQRepository } from './faq.repository';
+import { FAQ } from '@common/database/models/help-support-faq.model';
+import { Sequelize } from 'sequelize-typescript';
+import { CreateFAQDto, UpdateFAQDto } from './dto/faq.dto';
+
+@Injectable()
+export class FAQService {
+  constructor(
+    private readonly faqRepository: FAQRepository,
+    private readonly sequelize: Sequelize,
+  ) {}
+
+  async getAllFAQs(showHidden: boolean = false): Promise<FAQ[]> {
+    const transaction = await this.sequelize.transaction();
+    try {
+      const faqs = await this.faqRepository.findAll(transaction, {}, [], showHidden);
+      await transaction.commit();
+      return faqs;
+    } catch (error) {
+      await transaction.rollback();
+      throw new BadRequestException(`Failed to get FAQs: ${error.message}`);
+    }
+  }
+
+  async getFAQById(id: number): Promise<FAQ> {
+    const transaction = await this.sequelize.transaction();
+    const faq = await this.faqRepository.findOne(id, transaction);
+    if (!faq) {
+      throw new BadRequestException('FAQ not found');
+    }
+    return faq;
+  }
+
+  async createFAQ(data: CreateFAQDto): Promise<FAQ> {
+    const transaction = await this.sequelize.transaction();
+    try {
+      const faq = await this.faqRepository.createFAQ(data, transaction);
+      await transaction.commit();
+      return faq;
+    } catch (error) {
+      await transaction.rollback();
+      throw new BadRequestException(`Failed to create FAQ: ${error.message}`);
+    }
+  }
+
+  async updateFAQ(id: number, data: UpdateFAQDto): Promise<void> {
+    const transaction = await this.sequelize.transaction();
+    try {
+      await this.faqRepository.updateFAQ(id, data, transaction);
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new BadRequestException(`Failed to update FAQ: ${error.message}`);
+    }
+  }
+
+  async deleteFAQ(id: number): Promise<void> {
+    const transaction = await this.sequelize.transaction();
+    try {
+      await this.faqRepository.deleteById(id, transaction);
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new BadRequestException(`Failed to delete FAQ: ${error.message}`);
+    }
+  }
+
+  async toggleFAQVisibility(id: number): Promise<void> {
+    const transaction = await this.sequelize.transaction();
+    try {
+      await this.faqRepository.softDelete(id, transaction);
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new BadRequestException(`Failed to toggle FAQ visibility: ${error.message}`);
+    }
+  }
+} 
