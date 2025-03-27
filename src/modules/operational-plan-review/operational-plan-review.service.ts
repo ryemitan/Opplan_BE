@@ -109,7 +109,7 @@ export class OperationalPlanReviewService {
           type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
           data: {
             operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${ EOperationPlanStatus.DEPARTMENT_REVIEW }`,
           },
         },
         null,
@@ -131,7 +131,7 @@ export class OperationalPlanReviewService {
           type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
           data: {
             operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${ EOperationPlanStatus.DIVISION_REVIEW }`,
           },
         },
         null,
