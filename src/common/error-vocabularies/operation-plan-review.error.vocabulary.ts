@@ -69,4 +69,8 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     error_code: 94,
     message: 'Feedback not found',
   },
+  CANNOT_REQUEST_REVIEW_DOCUMENT_SOMEONE_IS_EDITING: {
+    error_code: 95,
+    message: 'Cannot request a review someone is still editing an OP',
+  },
 } as const satisfies IErrorVocabulary;

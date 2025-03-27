@@ -76,6 +76,18 @@ export class OperationalPlanReviewService {
       );
     }
 
+    const copies = await this.operationPlanService.getCopiesByOpId(
+      documentId,
+    );
+    if (copies.length) {
+      const usersIds = copies.map((copy) => copy.createdByUser);
+      const users = await this.userRepository.getBaseDataByIds(usersIds);
+      throw new BadRequestException({
+        users,
+        ...OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_REQUEST_REVIEW_DOCUMENT_SOMEONE_IS_EDITING,
+      });
+    }
+
     const { Department, Division } =
       await this.operationPlanService.getOpPermissions(
         user,
