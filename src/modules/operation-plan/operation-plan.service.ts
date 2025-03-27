@@ -86,6 +86,8 @@ import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
 import { OpAttachmentRepository } from '@modules/operation-plan/repositories/op-attachment.repository';
 import * as dayjs from 'dayjs';
+import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
+import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
 
 @Injectable()
 export class OperationPlanService {
@@ -112,6 +114,7 @@ export class OperationPlanService {
     private readonly operationPlanEventService: OperationPlanEventService,
     private readonly progressReportingService: ProgressReportingService,
     private readonly opAttachmentRepository: OpAttachmentRepository,
+    private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
     private readonly logger: AppLogger,
   ) {}
@@ -151,6 +154,35 @@ export class OperationPlanService {
       entityId,
       entityType,
     );
+  }
+
+  async getAlteredStatusByOpPlan(opplanId: string) {
+    const isClosed = false;
+    const altered = await this.operationalPlanReviewRepository.findAll(
+      null,
+      {
+        documentId: opplanId,
+        isClosed: isClosed,
+        status: EOperationalPlanReviewStatus.ALTERED,
+      },
+    );
+    if (altered.length)
+      return false;
+    else return true;
+  }
+
+  async isCallbackAvailible(opplanId: string) {
+    const callbackStatus = await this.operationalPlanReviewRepository.findAll(
+      null,
+      {
+        documentId: opplanId,
+        isClosed: false,
+        status: EOperationalPlanReviewStatus.PENDING,
+      },
+    );
+    if (callbackStatus.length)
+      return false;
+    else return true;
   }
 
   async standardUserCreateOPLogic(role: UserRole) {
@@ -1625,7 +1657,7 @@ export class OperationPlanService {
     );
     const opPlanWithRelations = [];
 
-    for (const opPlan of sortedOP) {
+    for (const opPlan of sortedOP) {//loop through op plans
       const operationPlanEntity = await this.getOpPlanEntity(
         opPlan.entityType,
         opPlan.entityId,
@@ -1639,12 +1671,17 @@ export class OperationPlanService {
         ? await this.userService.getUserNameById(opPlan.changedByUser)
         : null;
 
+      const isAltered = await this.getAlteredStatusByOpPlan(opPlan._id as string);
+      const isCallbackAvailible = await this.isCallbackAvailible(opPlan._id as string);
+
       opPlanWithRelations.push({
         ...opPlan,
         copies: opPlan.copies ? opPlan.copies.map((copy) => copy._id) : [],
         id: opPlan._id,
         changedByUser,
         createdByUser,
+        isAltered,
+        isCallbackAvailible,
         [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
       });
     }
@@ -1660,7 +1697,7 @@ export class OperationPlanService {
   }
 
   async findAllByIds(opIdsArr: string[]) {
-    return this.operationPlanRepository.findAllByIdsArr(opIdsArr);
+    return this.operationPlanRepository.findAllByIdsArr(opIdsArr);//- test
   }
 
   async getAvailableObjectivesByOP(
