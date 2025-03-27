@@ -45,9 +45,12 @@ import {
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
 import { OpAttachment } from '@common/database/models/op-attachment.model';
 import { OpAttachmentRepository } from '@modules/operation-plan/repositories/op-attachment.repository';
+import { forwardRef } from '@nestjs/common';
+import {OperationalPlanReviewModule} from '@modules/operational-plan-review/operational-plan-review.module';
 
 @Module({
   imports: [
+    forwardRef(() => OperationalPlanReviewModule),
     SequelizeModule.forFeature([Measure, OpAttachment]),
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },

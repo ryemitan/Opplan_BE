@@ -24,6 +24,6 @@ import { OPRedisModule } from '@modules/redis/redis.module';
   ],
   providers: [OperationalPlanReviewService, OperationalPlanReviewRepository],
   controllers: [OperationalPlanReviewController],
-  exports: [OperationalPlanReviewService],
+  exports: [OperationalPlanReviewService, OperationalPlanReviewRepository],
 })
 export class OperationalPlanReviewModule {}
