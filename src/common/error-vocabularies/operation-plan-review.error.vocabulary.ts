@@ -6,7 +6,7 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     message: 'Operational plan document not found',
   },
   RECALL_NOT_AVAILIBLE: {
-    error_code: 95,
+    error_code: 97,
     message: 'Recall is not availible',
   },
   RECALL_NOT_REACHABLE: {
