@@ -1614,83 +1614,112 @@ export class OperationPlanService {
   }
 
   async findAll(operationalPlanListDto: GetOperationPlanListDto, user: User) {
-    const { opPlanFilter } = operationalPlanListDto;
-
-    const opPlanEntityIds = await this.getUserOPPermissions(
-      user,
-      EPermissionAction.VIEW_OP_PLAN,
-    );
-
-    if (
-      !opPlanEntityIds.divisionIds.length &&
-      !opPlanEntityIds.departmentIds.length
-    ) {
-      return {
-        count: 0,
-        rows: [],
-      };
+    try {
+      const { opPlanFilter } = operationalPlanListDto;
+  
+      let opPlanEntityIds;
+      try {
+        opPlanEntityIds = await this.getUserOPPermissions(user, EPermissionAction.VIEW_OP_PLAN);
+      } catch (error) {
+        console.error("Failed to fetch user OP permissions:", error);
+        throw new Error("Error fetching user permissions.");
+      }
+  
+      if (!opPlanEntityIds?.divisionIds?.length && !opPlanEntityIds?.departmentIds?.length) {
+        return { count: 0, rows: [] };
+      }
+  
+      let rows, count;
+      try {
+        ({ rows, count } = await this.operationPlanRepository.findAndCountAllOpPlans(
+          opPlanFilter,
+          opPlanEntityIds,
+          { sort: { title: 1 } },
+          user.id,
+        ));
+      } catch (error) {
+        console.error("Failed to fetch operation plans:", error);
+        throw new Error("Error fetching operation plans.");
+      }
+  
+      if (!count) return { rows: [], count: 0 };
+  
+      let opPlansWithVersions;
+      try {
+        opPlansWithVersions = await this.operationalPlanVersionService.addPreviousVersionsToOpPlans(
+          rows as unknown as OperationPlan[],
+        );
+      } catch (error) {
+        console.error("Failed to add previous versions to operation plans:", error);
+        opPlansWithVersions = rows; 
+      }
+  
+      let sortedOP;
+      try {
+        sortedOP = this.sortByPriority(
+          opPlansWithVersions as unknown as OperationPlan[],
+          this.userService.getUserAssignmentsForOp(user),
+          operationalPlanListDto,
+        );
+      } catch (error) {
+        console.error("Failed to sort operation plans:", error);
+        sortedOP = opPlansWithVersions;
+      }
+  
+      const opPlanWithRelations = [];
+  
+      for (const opPlan of sortedOP) {
+        try {
+          const operationPlanEntity = await this.getOpPlanEntity(opPlan.entityType, opPlan.entityId).catch((error) => {
+            console.warn(`Failed to fetch entity for OP plan ${opPlan._id}:`, error);
+            return null; 
+          });
+  
+          const createdByUser = await this.userService.getUserNameById(opPlan.createdByUser).catch((error) => {
+            console.warn(`Failed to fetch creator name for ${opPlan._id}:`, error);
+            return "Unknown";
+          });
+  
+          const changedByUser = opPlan.changedByUser
+            ? await this.userService.getUserNameById(opPlan.changedByUser).catch((error) => {
+                console.warn(`Failed to fetch changer name for ${opPlan._id}:`, error);
+                return null;
+              })
+            : null;
+  
+          const isAltered = await this.getAlteredStatusByOpPlan(opPlan._id as string).catch((error) => {
+            console.warn(`Failed to fetch altered status for ${opPlan._id}:`, error);
+            return false; 
+          });
+  
+          const isCallbackAvailable = await this.isCallbackAvailible(opPlan._id as string).catch((error) => {
+            console.warn(`Failed to fetch callback status for ${opPlan._id}:`, error);
+            return false; 
+          });
+  
+          opPlanWithRelations.push({
+            ...opPlan,
+            copies: opPlan.copies ? opPlan.copies.map((copy) => copy._id) : [],
+            id: opPlan._id,
+            changedByUser,
+            createdByUser,
+            isAltered,
+            isCallbackAvailable,
+            [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
+          });
+        } catch (error) {
+          console.error(`Error processing operation plan ${opPlan._id}:`, error);
+          continue; 
+        }
+      }
+  
+      return { rows: opPlanWithRelations, count };
+    } catch (error) {
+      console.error("Unexpected error in findAll:", error);
+      throw new Error("Failed to fetch operation plans.");
     }
-
-    const { rows, count } =
-      await this.operationPlanRepository.findAndCountAllOpPlans(
-        opPlanFilter,
-        opPlanEntityIds,
-        {
-          sort: { title: 1 },
-        },
-        user.id,
-      );
-
-    if (!count) {
-      return rows;
-    }
-
-    const opPlansWithVersions =
-      await this.operationalPlanVersionService.addPreviousVersionsToOpPlans(
-        rows as unknown as OperationPlan[],
-      );
-
-    const sortedOP = this.sortByPriority(
-      opPlansWithVersions as unknown as OperationPlan[],
-      this.userService.getUserAssignmentsForOp(user),
-      operationalPlanListDto,
-    );
-    const opPlanWithRelations = [];
-
-    for (const opPlan of sortedOP) {//loop through op plans
-      const operationPlanEntity = await this.getOpPlanEntity(
-        opPlan.entityType,
-        opPlan.entityId,
-      );
-
-      const createdByUser = await this.userService.getUserNameById(
-        opPlan.createdByUser,
-      );
-
-      const changedByUser = opPlan.changedByUser
-        ? await this.userService.getUserNameById(opPlan.changedByUser)
-        : null;
-
-      const isAltered = await this.getAlteredStatusByOpPlan(opPlan._id as string);
-      const isCallbackAvailible = await this.isCallbackAvailible(opPlan._id as string);
-
-      opPlanWithRelations.push({
-        ...opPlan,
-        copies: opPlan.copies ? opPlan.copies.map((copy) => copy._id) : [],
-        id: opPlan._id,
-        changedByUser,
-        createdByUser,
-        isAltered,
-        isCallbackAvailible,
-        [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
-      });
-    }
-
-    return {
-      rows: opPlanWithRelations,
-      count,
-    };
   }
+  
 
   async findAllOPTitlesByIds(opIds: string[]) {
     return this.operationPlanRepository.getAllOPTitlesByIds(opIds);
