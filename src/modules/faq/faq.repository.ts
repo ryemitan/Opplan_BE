@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { FAQ } from '@common/database/models/help-support-faq.model';
 import { Attributes, Transaction, WhereOptions } from 'sequelize';
@@ -79,18 +79,17 @@ export class FAQRepository extends PostgresAbstractRepository<FAQ> {
         });
     }
 
-    async softDelete(
-        id: number,
-        transaction: Transaction
-    ): Promise<void> {
-        await this.faqModel.update(
-            { isShown: false },
-            {
-                where: { id },
-                transaction,
-            },
+    async toggleVisibility(id: number, transaction: Transaction): Promise<void> {
+        const faq = await this.faqModel.findByPk(id, { transaction });
+        if (!faq) {
+          throw new BadRequestException(`FAQ with id ${id} not found`);
+        }
+        await faq.update(
+          { isShown: !faq.isShown },
+          { transaction }
         );
-    }
+      }
+      
 
     async findLastFAQ(transaction: Transaction): Promise<FAQ | null> {
         return this.faqModel.findOne({

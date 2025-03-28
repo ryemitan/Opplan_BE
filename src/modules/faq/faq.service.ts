@@ -74,13 +74,14 @@ export class FAQService {
   async toggleFAQVisibility(id: number): Promise<void> {
     const transaction = await this.sequelize.transaction();
     try {
-      await this.faqRepository.softDelete(id, transaction);
+      await this.faqRepository.toggleVisibility(id, transaction);
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
       throw new BadRequestException(`Failed to toggle FAQ visibility: ${error.message}`);
     }
   }
+  
 
   async moveFAQ(id: number, direction: 'up' | 'down'): Promise<void> {
     const transaction = await this.sequelize.transaction();

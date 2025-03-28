@@ -16,11 +16,6 @@ export class CreateFAQDto {
   @IsBoolean()
   @IsOptional()
   isShown?: boolean;
-
-  @ApiProperty({ required: true, default: true })
-  @IsNumber()
-  @IsNotEmpty()
-  position: number;
 }
 
 export class UpdateFAQDto {
@@ -38,9 +33,4 @@ export class UpdateFAQDto {
   @IsBoolean()
   @IsOptional()
   isShown?: boolean;
-
-  @ApiProperty({ required: false })
-  @IsNumber()
-  @IsOptional()
-  position?: number;
 } 
