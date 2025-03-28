@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   Controller,
+  Delete,
   Get,
   Post,
+  Put,
   Res,
   UploadedFile,
   UseInterceptors,
@@ -37,6 +39,7 @@ import {
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { UserPermissionEntity } from '@common/permissions/entities';
+import { Readable } from 'stream';
 
 @ApiTags('File')
 @Controller('file')
@@ -45,6 +48,35 @@ export class FileController {
     protected readonly fileService: FileService,
     protected readonly appConfigService: AppConfigService,
   ) {}
+
+  @ApiOperation({ summary: 'Get user guide metadata' })
+  @Get('user-guide')
+  async getUserGuideMeta() {
+    const userGuideMeta = await this.fileService.fetchUserGuideMeta();
+    return userGuideMeta;
+  }
+
+  @ApiOperation({ summary: 'Upload user guide to S3' })
+  @ApiConsumes('multipart/form-data')
+  @Put('user-guide')
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadUserGuide(
+    @UploadedFile() file: Express.Multer.File,
+  ): Promise<void> {
+    const stream = Readable.from(file.buffer);
+    await this.fileService.uploadUserGuideStream(
+      stream,
+      file.originalname,
+      file.mimetype,
+      file.size,
+    );
+  }
+
+  @Delete('user-guide')
+  @ApiOperation({ summary: 'Delete user guide' })
+  async deleteUserGuide(): Promise<void> {
+    await this.fileService.deleteUserGuide();
+  }
 
   @ApiOperation({ summary: 'Add users from CSV file' })
   @ApiConsumes('multipart/form-data')

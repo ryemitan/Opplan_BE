@@ -27,6 +27,7 @@ import { OpAttachment } from '@common/database/models/op-attachment.model';
 import { ReviewFeedbackResponse } from '@common/database/models/review-feedback-response.model';
 import { FAQ } from './help-support-faq.model';
 import { SystemSetting } from '@common/database/models/system-setting.model';
+import { UploadedFile } from '@common/database/models/uploaded-file.model';
 
 export const databaseModels = [
   User,
@@ -58,4 +59,5 @@ export const databaseModels = [
   ReviewFeedbackResponse,
   FAQ,
   SystemSetting,
+  UploadedFile,
 ];

@@ -45,6 +45,9 @@ import * as crypto from 'node:crypto';
 import { Readable } from 'stream';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
+import { EFileType } from '@modules/file/enums/file-type.enum';
+import { UploadedFileRepository } from '@modules/file/uploaded-file.repository';
+import { UploadedFile } from '@common/database/models/uploaded-file.model';
 
 @Injectable()
 export class FileService {
@@ -60,10 +63,45 @@ export class FileService {
     private readonly sequelize: Sequelize,
     private readonly appConfigService: AppConfigService,
     private logger: AppLogger,
+    private readonly uploadedFileRepository: UploadedFileRepository,
   ) {
     this.s3 = new S3Client({
       region: AWS_REGION,
     });
+  }
+
+  async fetchUserGuideMeta(): Promise<Partial<UploadedFile>> {
+    const userGuideMeta = await this.uploadedFileRepository.findUserGuide();
+    return userGuideMeta;
+  }
+
+  async uploadUserGuideStream(
+    fileStream: Readable,
+    originalName: string,
+    mimeType: string,
+    size: number,
+  ): Promise<void> {
+    const fileKey = 'user-guides/user_guide.pdf';
+
+    const fileUrl = await this.uploadFileStreamToS3(
+      fileStream,
+      fileKey,
+      mimeType,
+    );
+
+    await this.saveUploadedFileMeta(
+      originalName,
+      fileUrl,
+      mimeType,
+      size,
+      EFileType.USER_GUIDE,
+    );
+  }
+
+  async deleteUserGuide(): Promise<void> {
+    const userGuide = await this.uploadedFileRepository.findUserGuide();
+    await this.deleteFileFromS3(userGuide.url);
+    await this.uploadedFileRepository.deleteUserGuideMeta();
   }
 
   async saveUsersAssignment({
@@ -546,5 +584,63 @@ export class FileService {
       const downloadCommand = new DeleteObjectCommand(deleteParams);
       await this.s3.send(downloadCommand);
     }
+  }
+
+  private async uploadFileStreamToS3(
+    fileStream: Readable,
+    fileKey: string,
+    mimeType: string,
+  ): Promise<string> {
+    const bucketName = this.appConfigService.awsS3BucketNameOpPlan;
+    const fileUrl = `https://${bucketName}.s3.${AWS_REGION}.amazonaws.com/${fileKey}`;
+
+    const uploadParams = {
+      Bucket: bucketName,
+      Key: fileKey,
+      Body: fileStream,
+      ContentType: mimeType,
+    };
+
+    const command = new PutObjectCommand(uploadParams);
+    try {
+      await this.s3.send(command);
+    } catch (error) {
+      console.error(error);
+    }
+
+    return fileUrl;
+  }
+
+  private async saveUploadedFileMeta(
+    originalName: string,
+    fileUrl: string,
+    mimeType: string,
+    size: number,
+    fileType?: EFileType,
+  ): Promise<void> {
+    const uploadedFile = {
+      name: originalName,
+      url: fileUrl,
+      mimeType,
+      size,
+      fileType,
+    };
+
+    await this.uploadedFileRepository.storeUploadedFile(uploadedFile);
+  }
+
+  private async deleteFileFromS3(fileUrl: string): Promise<void> {
+    const bucketName = this.appConfigService.awsS3BucketNameOpPlan;
+
+    const parsed = new URL(fileUrl);
+    const fileKey = decodeURIComponent(parsed.pathname.slice(1));
+
+    const deleteParams = {
+      Bucket: bucketName,
+      Key: fileKey,
+    };
+
+    const command = new DeleteObjectCommand(deleteParams);
+    await this.s3.send(command);
   }
 }
