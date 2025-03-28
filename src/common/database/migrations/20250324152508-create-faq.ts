@@ -20,6 +20,11 @@ module.exports = {
         allowNull: false,
         defaultValue: true,
       },
+      position: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+      },
       createdAt: {
         type: Sequelize.DATE,
         allowNull: false,

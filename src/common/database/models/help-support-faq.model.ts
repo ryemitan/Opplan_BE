@@ -26,6 +26,12 @@ export class FAQ extends Model {
         defaultValue: true,
       })
       isShown: boolean;
+
+      @Column({
+        allowNull: false,
+        defaultValue: 0,
+      })
+      position: number;
 }
       
     

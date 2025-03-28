@@ -91,4 +91,24 @@ export class FAQRepository extends PostgresAbstractRepository<FAQ> {
             },
         );
     }
+
+    async findLastFAQ(transaction: Transaction): Promise<FAQ | null> {
+        return this.faqModel.findOne({
+            order: [['position', 'DESC']],
+            transaction,
+        });
+    }
+
+    async findAdjacentFAQ(
+        currentPosition: number,
+        direction: 'up' | 'down',
+        transaction: Transaction
+    ): Promise<FAQ | null> {
+        return this.faqModel.findOne({
+            where: {
+                position: direction === 'up' ? currentPosition - 1 : currentPosition + 1,
+            },
+            transaction,
+        });
+    }
 } 

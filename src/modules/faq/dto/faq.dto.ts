@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsBoolean, IsOptional } from 'class-validator';
+import { IsString, IsNotEmpty, IsBoolean, IsOptional, IsNumber } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class CreateFAQDto {
@@ -16,6 +16,11 @@ export class CreateFAQDto {
   @IsBoolean()
   @IsOptional()
   isShown?: boolean;
+
+  @ApiProperty({ required: true, default: true })
+  @IsNumber()
+  @IsNotEmpty()
+  position: number;
 }
 
 export class UpdateFAQDto {
@@ -33,4 +38,9 @@ export class UpdateFAQDto {
   @IsBoolean()
   @IsOptional()
   isShown?: boolean;
+
+  @ApiProperty({ required: false })
+  @IsNumber()
+  @IsOptional()
+  position?: number;
 } 
