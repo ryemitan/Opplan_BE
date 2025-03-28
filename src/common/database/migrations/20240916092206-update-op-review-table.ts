@@ -2,9 +2,6 @@ module.exports = {
   async up(queryInterface, Sequelize) {
     await queryInterface.dropTable('review_feedback');
     await queryInterface.dropTable('operational_plan_review');
-    await queryInterface.sequelize.query(
-      'drop type enum_operational_plan_review_status;',
-    );
     await queryInterface.createTable('operational_plan_review', {
       id: {
         type: Sequelize.INTEGER,
