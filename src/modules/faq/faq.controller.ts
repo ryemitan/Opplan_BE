@@ -4,12 +4,13 @@ import { FAQService } from './faq.service';
 import { FAQ } from '@common/database/models/help-support-faq.model';
 import { CreateFAQDto, UpdateFAQDto } from './dto/faq.dto';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
+import { FAQRepository } from './faq.repository';
 
 @ApiTags('FAQ')
 @Controller('faq')
 @UseGuards(OktaAuthGuard)
 export class FAQController {
-  constructor(private readonly faqService: FAQService) {}
+  constructor(private readonly faqService: FAQService) { }
 
   @Get()
   @ApiResponse({ status: 200, description: 'Get all visible FAQs' })
@@ -53,5 +54,15 @@ export class FAQController {
   @ApiResponse({ status: 400, description: 'Failed to toggle FAQ visibility' })
   async toggleFAQVisibility(@Param('id') id: number): Promise<void> {
     await this.faqService.toggleFAQVisibility(id);
+  }
+
+  @Put(':id/move/:direction')
+  @ApiResponse({ status: 200, description: 'FAQ moved successfully' })
+  @ApiResponse({ status: 400, description: 'Invalid move' })
+  async moveFAQ(
+    @Param('id') id: number,
+    @Param('direction') direction: 'up' | 'down',
+  ): Promise<void> {
+    await this.faqService.moveFAQ(id, direction);
   }
 } 

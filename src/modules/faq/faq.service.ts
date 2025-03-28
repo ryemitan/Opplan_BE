@@ -35,7 +35,11 @@ export class FAQService {
   async createFAQ(data: CreateFAQDto): Promise<FAQ> {
     const transaction = await this.sequelize.transaction();
     try {
-      const faq = await this.faqRepository.createFAQ(data, transaction);
+      const lastFAQ = await this.faqRepository.findLastFAQ(transaction);
+      const newPosition = lastFAQ ? lastFAQ.position + 1 : 1;
+  
+      const faq = await this.faqRepository.createFAQ({ ...data, position: newPosition }, transaction);
+  
       await transaction.commit();
       return faq;
     } catch (error) {
@@ -43,6 +47,7 @@ export class FAQService {
       throw new BadRequestException(`Failed to create FAQ: ${error.message}`);
     }
   }
+  
 
   async updateFAQ(id: number, data: UpdateFAQDto): Promise<void> {
     const transaction = await this.sequelize.transaction();
@@ -76,4 +81,27 @@ export class FAQService {
       throw new BadRequestException(`Failed to toggle FAQ visibility: ${error.message}`);
     }
   }
+
+  async moveFAQ(id: number, direction: 'up' | 'down'): Promise<void> {
+    const transaction = await this.sequelize.transaction();
+    try {
+      const faq = await this.faqRepository.findOne(id, transaction);
+      if (!faq) throw new BadRequestException(`FAQ not found`);
+  
+      const targetFaq = await this.faqRepository.findAdjacentFAQ(faq.position, direction, transaction);
+      if (!targetFaq) return; 
+  
+      const tempPosition = faq.position;
+      await faq.update({ position: targetFaq.position }, { transaction });
+      await targetFaq.update({ position: tempPosition }, { transaction });
+  
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new BadRequestException(`Failed to move FAQ: ${error.message}`);
+    }
+  }
+  
+
+ 
 } 
