@@ -188,34 +188,35 @@ export class OperationPlanService {
   async standardUserCreateOPLogic(role: UserRole) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
-
+  
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
-        case EUserAssignment.DEPARTMENT:
+        case EUserAssignment.DEPARTMENT: {
           const { hasAnOpPlan, divisionId, canHasAnOpPlan } =
             await this.departmentService.getHasAnOpPlanColumnValue(
               assignment.entityId,
             );
-          const hasThisYearOpPlan =
-            !!(await this.operationPlanRepository.getThisYearOpByEntity(
+          const hasThisYearOpPlan = !!(
+            await this.operationPlanRepository.getThisYearOpByEntity(
               assignment.entityId,
               EOperationPlanEntityType.DEPARTMENT,
-            ));
-
+            )
+          );
+  
           if ((!hasAnOpPlan || !hasThisYearOpPlan) && canHasAnOpPlan) {
             departmentIds.push(assignment.entityId);
           } else {
             const {
               hasAnOpPlan: divisionHasOP,
               canHasAnOpPlan: divisionCanHasAnOpPlan,
-            } =
-              await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
-            const divisionHasThisYearOpPlan =
-              !!(await this.operationPlanRepository.getThisYearOpByEntity(
-                assignment.entityId,
+            } = await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
+            const divisionHasThisYearOpPlan = !!(
+              await this.operationPlanRepository.getThisYearOpByEntity(
+                divisionId,
                 EOperationPlanEntityType.DIVISION,
-              ));
-
+              )
+            );
+  
             if (
               (!divisionHasOP || !divisionHasThisYearOpPlan) &&
               divisionCanHasAnOpPlan
@@ -224,19 +225,21 @@ export class OperationPlanService {
             }
           }
           break;
-        case EUserAssignment.DIVISION:
+        }
+        case EUserAssignment.DIVISION: {
           const {
             hasAnOpPlan: divisionHasOP,
             canHasAnOpPlan: divisionCanHasOP,
           } = await this.divisionService.getHasAnOpPlanColumnValue(
             assignment.entityId,
           );
-          const divisionHasThisYearOpPlan =
-            !!(await this.operationPlanRepository.getThisYearOpByEntity(
+          const divisionHasThisYearOpPlan = !!(
+            await this.operationPlanRepository.getThisYearOpByEntity(
               assignment.entityId,
               EOperationPlanEntityType.DIVISION,
-            ));
-
+            )
+          );
+  
           if (
             (!divisionHasOP || !divisionHasThisYearOpPlan) &&
             divisionCanHasOP
@@ -244,16 +247,18 @@ export class OperationPlanService {
             divisionIds.push(assignment.entityId);
           }
           break;
+        }
         case EUserAssignment.CLUSTER:
           break;
       }
     }
-
+  
     return {
       canManipulateDiv: divisionIds,
       canManipulateDep: departmentIds,
     };
   }
+  
 
   async standardUserSendOPToReviewLogic(role: UserRole) {
     const departmentIds: number[] = [];
