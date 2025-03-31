@@ -166,12 +166,12 @@ export class OperationPlanService {
         status: EOperationalPlanReviewStatus.ALTERED,
       },
     );
-    if (altered.length)
+    if (!altered.length)
       return false;
     else return true;
   }
 
-  async isCallbackAvailible(opplanId: string) {
+  async isRecallAvailible(opplanId: string) {
     const callbackStatus = await this.operationalPlanReviewRepository.findAll(
       null,
       {
@@ -180,7 +180,7 @@ export class OperationPlanService {
         status: EOperationalPlanReviewStatus.PENDING,
       },
     );
-    if (callbackStatus.length)
+    if (!callbackStatus.length)
       return false;
     else return true;
   }
@@ -1692,7 +1692,7 @@ export class OperationPlanService {
             return false; 
           });
   
-          const isCallbackAvailable = await this.isCallbackAvailible(opPlan._id as string).catch((error) => {
+          const isCallbackAvailable = await this.isRecallAvailible(opPlan._id as string).catch((error) => {
             console.warn(`Failed to fetch callback status for ${opPlan._id}:`, error);
             return false; 
           });
