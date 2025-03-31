@@ -268,7 +268,7 @@ export class OperationPlanController {
     });
 
     res.json(result);
-    await this.operationPlanService.saveOpPdf(result.id, user['token']);
+    // await this.operationPlanService.saveOpPdf(result.id, user['token']);
   }
 
   @Get(':id/edit/get/changes')
