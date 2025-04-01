@@ -48,6 +48,7 @@ import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.
 import { EFileType } from '@modules/file/enums/file-type.enum';
 import { UploadedFileRepository } from '@modules/file/uploaded-file.repository';
 import { UploadedFile } from '@common/database/models/uploaded-file.model';
+import { Upload } from '@aws-sdk/lib-storage';
 
 @Injectable()
 export class FileService {
@@ -591,21 +592,24 @@ export class FileService {
     fileKey: string,
     mimeType: string,
   ): Promise<string> {
-    const bucketName = this.appConfigService.awsS3BucketNameOpPlan;
+    const bucketName = this.appConfigService.awsS3PdfBucketNameOpPlan;
     const fileUrl = `https://${bucketName}.s3.${AWS_REGION}.amazonaws.com/${fileKey}`;
 
-    const uploadParams = {
-      Bucket: bucketName,
-      Key: fileKey,
-      Body: fileStream,
-      ContentType: mimeType,
-    };
-
-    const command = new PutObjectCommand(uploadParams);
     try {
-      await this.s3.send(command);
+      const upload = new Upload({
+        client: this.s3,
+        params: {
+          Bucket: bucketName,
+          Key: fileKey,
+          Body: fileStream,
+          ContentType: mimeType,
+        },
+      });
+
+      await upload.done();
     } catch (error) {
-      console.error(error);
+      console.error('Upload failed:', error);
+      throw error;
     }
 
     return fileUrl;
