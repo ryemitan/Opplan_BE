@@ -51,6 +51,14 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
   const swaggerApiUrl =
     apiEnv === ENodeEnv.LOCAL ? `${apiUrl}:${port}` : apiUrl;
 
+  process.on('unhandledRejection', (reason) => {
+    logger.error('unhandledRejection', reason);
+  });
+
+  process.on('uncaughtException', (reason) => {
+    logger.error('uncaughtException', reason);
+  });
+
   if (apiEnv !== ENodeEnv.PRODUCTION) {
     const OPEN_API_URL = 'docs';
     const customOptions: SwaggerCustomOptions = {

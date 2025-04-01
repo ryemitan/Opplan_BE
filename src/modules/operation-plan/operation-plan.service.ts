@@ -1693,12 +1693,12 @@ export class OperationPlanService {
             : null;
   
           const isAltered = await this.getAlteredStatusByOpPlan(opPlan._id as string).catch((error) => {
-            console.warn(`Failed to fetch altered status for ${opPlan._id}:`, error);
+            // console.warn(`Failed to fetch altered status for ${opPlan._id}:`, error);
             return false; 
           });
   
           const isCallbackAvailable = await this.isRecallAvailible(opPlan._id as string).catch((error) => {
-            console.warn(`Failed to fetch callback status for ${opPlan._id}:`, error);
+            // console.warn(`Failed to fetch callback status for ${opPlan._id}:`, error);
             return false; 
           });
   
