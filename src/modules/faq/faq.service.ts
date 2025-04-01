@@ -25,11 +25,16 @@ export class FAQService {
 
   async getFAQById(id: number): Promise<FAQ> {
     const transaction = await this.sequelize.transaction();
-    const faq = await this.faqRepository.findOne(id, transaction);
-    if (!faq) {
-      throw new BadRequestException('FAQ not found');
+    try{
+      const faq = await this.faqRepository.findOne(id, transaction);
+      if (!faq) {
+        throw new BadRequestException('FAQ not found');
+      }
+      return faq;
+    } catch (err) {
+      await transaction.rollback();
+      throw err;
     }
-    return faq;
   }
 
   async createFAQ(data: CreateFAQDto): Promise<FAQ> {
