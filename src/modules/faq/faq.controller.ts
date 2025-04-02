@@ -46,7 +46,7 @@ export class FAQController {
   @ApiResponse({ status: 200, description: 'FAQ deleted successfully' })
   @ApiResponse({ status: 400, description: 'Failed to delete FAQ' })
   async deleteFAQ(@Param('id') id: number): Promise<void> {
-    await this.faqService.deleteFAQ(id);
+    await this.faqService.deleteFaqAndReindex(id);
   }
 
   @Put(':id/visibility')

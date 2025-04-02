@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/sequelize';
 import { FAQ } from '@common/database/models/help-support-faq.model';
 import { Attributes, Transaction, WhereOptions } from 'sequelize';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
+import { Op } from 'sequelize';
 
 @Injectable()
 export class FAQRepository extends PostgresAbstractRepository<FAQ> {

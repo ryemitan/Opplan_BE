@@ -3,13 +3,14 @@ import { FAQRepository } from './faq.repository';
 import { FAQ } from '@common/database/models/help-support-faq.model';
 import { Sequelize } from 'sequelize-typescript';
 import { CreateFAQDto, UpdateFAQDto } from './dto/faq.dto';
+import { dir } from 'console';
 
 @Injectable()
 export class FAQService {
   constructor(
     private readonly faqRepository: FAQRepository,
     private readonly sequelize: Sequelize,
-  ) {}
+  ) { }
 
   async getAllFAQs(showHidden: boolean = false): Promise<FAQ[]> {
     const transaction = await this.sequelize.transaction();
@@ -42,9 +43,9 @@ export class FAQService {
     try {
       const lastFAQ = await this.faqRepository.findLastFAQ(transaction);
       const newPosition = lastFAQ ? lastFAQ.position + 1 : 1;
-  
+
       const faq = await this.faqRepository.createFAQ({ ...data, position: newPosition }, transaction);
-  
+
       await transaction.commit();
       return faq;
     } catch (error) {
@@ -52,7 +53,6 @@ export class FAQService {
       throw new BadRequestException(`Failed to create FAQ: ${error.message}`);
     }
   }
-  
 
   async updateFAQ(id: number, data: UpdateFAQDto): Promise<void> {
     const transaction = await this.sequelize.transaction();
@@ -65,14 +65,20 @@ export class FAQService {
     }
   }
 
-  async deleteFAQ(id: number): Promise<void> {
+  async deleteFaqAndReindex(id: number): Promise<void> {
     const transaction = await this.sequelize.transaction();
+
     try {
       await this.faqRepository.deleteById(id, transaction);
+      const faqs = await this.faqRepository.findAll(transaction, {}, [], true);
+      await Promise.all(
+        faqs.map((faq, index) => faq.update({ position: index + 1 }, { transaction }))
+      );
+
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
-      throw new BadRequestException(`Failed to delete FAQ: ${error.message}`);
+      throw error;
     }
   }
 
@@ -86,28 +92,22 @@ export class FAQService {
       throw new BadRequestException(`Failed to toggle FAQ visibility: ${error.message}`);
     }
   }
-  
 
   async moveFAQ(id: number, direction: 'up' | 'down'): Promise<void> {
     const transaction = await this.sequelize.transaction();
     try {
       const faq = await this.faqRepository.findOne(id, transaction);
       if (!faq) throw new BadRequestException(`FAQ not found`);
-  
       const targetFaq = await this.faqRepository.findAdjacentFAQ(faq.position, direction, transaction);
-      if (!targetFaq) return; 
-  
+      if (!targetFaq) return;
       const tempPosition = faq.position;
       await faq.update({ position: targetFaq.position }, { transaction });
       await targetFaq.update({ position: tempPosition }, { transaction });
-  
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
       throw new BadRequestException(`Failed to move FAQ: ${error.message}`);
     }
   }
-  
-
- 
 } 
+
