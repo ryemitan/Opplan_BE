@@ -22,20 +22,26 @@ export class UploadedFileRepository extends PostgresAbstractRepository<UploadedF
       throw new NotFoundException('User guide not found');
     }
 
-    const userGuideMeta = {
+    return {
       name: userGuide.name,
-      url: userGuide.url,
+      objectKey: userGuide.objectKey,
       size: userGuide.size,
       mimeType: userGuide.mimeType,
       createdAt: userGuide.createdAt,
       updatedAt: userGuide.updatedAt,
     };
-
-    return userGuideMeta;
   }
 
   async storeUploadedFile(data: Partial<UploadedFile>): Promise<void> {
-    await this.uploadedFileModel.upsert(data);
+    const existing = await this.uploadedFileModel.findOne({
+      where: { objectKey: data.objectKey },
+    });
+
+    if (existing) {
+      await existing.update(data);
+    } else {
+      await this.uploadedFileModel.create(data);
+    }
   }
 
   async deleteUserGuideMeta(): Promise<void> {
