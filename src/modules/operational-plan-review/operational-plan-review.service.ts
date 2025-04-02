@@ -151,14 +151,14 @@ export class OperationalPlanReviewService {
 
   async approveOpReview(documentId: string, user: User) {
     const transaction = await this.sequelize.transaction();
-    const document = await this.operationPlanRepository.findOne(documentId);
-    if (!document) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
-      );
-    }
 
     try {
+      const document = await this.operationPlanRepository.findOne(documentId);
+      if (!document) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+        );
+      }
       const review = await this.operationalPlanReviewRepository.findReview({
         where: {
           documentId,
@@ -217,14 +217,13 @@ export class OperationalPlanReviewService {
 
   async rejectOpReview(documentId: string, user: User, feedback?: string) {
     const transaction = await this.sequelize.transaction();
-    const document = await this.operationPlanRepository.findOne(documentId);
-    if (!document) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
-      );
-    }
-
     try {
+      const document = await this.operationPlanRepository.findOne(documentId);
+      if (!document) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+        );
+      }
       const review = await this.operationalPlanReviewRepository.findReview({
         where: {
           documentId,
@@ -321,16 +320,15 @@ export class OperationalPlanReviewService {
 
   async requestExecutiveReview(documentId: string, user: User) {
     const transaction = await this.sequelize.transaction();
-    const document = await this.operationPlanRepository.findOne(documentId);
-    if (!document) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
-      );
-    }
-
-    await this.checkIfUserCanRequestExecutiveReview(document, user);
-
     try {
+      const document = await this.operationPlanRepository.findOne(documentId);
+      if (!document) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+        );
+      }
+
+      await this.checkIfUserCanRequestExecutiveReview(document, user);
       const review = await this.operationalPlanReviewRepository.findReview({
         where: {
           documentId,

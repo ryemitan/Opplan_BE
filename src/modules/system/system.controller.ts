@@ -1,8 +1,9 @@
 import { Body, Controller, Get, Param, Put } from '@nestjs/common';
 import { ApiParam, ApiTags } from '@nestjs/swagger';
-import { UpdateSystemSettingDto } from '@modules/system/dto/update-system-setting.dto';
+import { UpdateSystemSettingsDto } from '@modules/system/dto/update-system-settings.dto';
 import { SystemService } from '@modules/system/system.service';
 import { SystemSetting } from '@common/database/models/system-setting.model';
+import { EAllowedSystemSettingKeys } from '@modules/system/enums/allowed-system-settings-keys.enum';
 
 @ApiTags('System')
 @Controller('system')
@@ -11,15 +12,15 @@ export class SystemController {
 
   @ApiParam({ name: 'key', example: 'support_email' })
   @Get('settings/:key')
-  async getSetting(@Param('key') key: string): Promise<Partial<SystemSetting>> {
+  async getSetting(@Param('key') key: EAllowedSystemSettingKeys): Promise<Partial<SystemSetting>> {
     return this.systemService.getSetting(key);
   }
 
   @ApiParam({ name: 'key', example: 'support_email' })
   @Put('settings/:key')
   storeSetting(
-    @Param('key') key: string,
-    @Body() dto: UpdateSystemSettingDto,
+    @Param('key') key: EAllowedSystemSettingKeys,
+    @Body() dto: UpdateSystemSettingsDto,
   ): Promise<void> {
     return this.systemService.storeSetting(key, dto.value);
   }

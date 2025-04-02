@@ -13,7 +13,7 @@ export class UploadedFile extends Model {
     type: DataType.STRING,
     allowNull: false,
   })
-  url: string;
+  objectKey: string;
 
   @Column({
     type: DataType.STRING,

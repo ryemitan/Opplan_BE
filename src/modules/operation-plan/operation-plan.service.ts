@@ -1693,12 +1693,12 @@ export class OperationPlanService {
             : null;
   
           const isAltered = await this.getAlteredStatusByOpPlan(opPlan._id as string).catch((error) => {
-            console.warn(`Failed to fetch altered status for ${opPlan._id}:`, error);
+            // console.warn(`Failed to fetch altered status for ${opPlan._id}:`, error);
             return false; 
           });
   
           const isCallbackAvailable = await this.isRecallAvailible(opPlan._id as string).catch((error) => {
-            console.warn(`Failed to fetch callback status for ${opPlan._id}:`, error);
+            // console.warn(`Failed to fetch callback status for ${opPlan._id}:`, error);
             return false; 
           });
   
@@ -2510,35 +2510,35 @@ export class OperationPlanService {
 
   async publishEditResult(id: string, user: User): Promise<OperationPlan> {
     const transaction = await this.sequelize.transaction();
-    const copy = await this.getOpCopyById(id, user.id, true);
-    if (copy.createdByUser !== user.id) {
-      throw new NotFoundException(
-        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
-      );
-    }
-
-    const { entityType, entityId } = copy;
-    const mainOperationPlanId = copy.mainOpPlanId.toString();
-
-    await this.checkOPermissions(
-      user,
-      entityId,
-      entityType,
-      EPermissionAction.UPDATE_OP_PLAN,
-    );
-
-    const mainOp = await this.getOPById(mainOperationPlanId, true);
-
-    const diffBetweenTwoVersions =
-      this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
-
-    if (diffBetweenTwoVersions.length) {
-      throw new BadRequestException(
-        OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
-      );
-    }
-
     try {
+      const copy = await this.getOpCopyById(id, user.id, true);
+      if (copy.createdByUser !== user.id) {
+        throw new NotFoundException(
+          OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+        );
+      }
+
+      const { entityType, entityId } = copy;
+      const mainOperationPlanId = copy.mainOpPlanId.toString();
+
+      await this.checkOPermissions(
+        user,
+        entityId,
+        entityType,
+        EPermissionAction.UPDATE_OP_PLAN,
+      );
+
+      const mainOp = await this.getOPById(mainOperationPlanId, true);
+
+      const diffBetweenTwoVersions =
+        this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
+
+      if (diffBetweenTwoVersions.length) {
+        throw new BadRequestException(
+          OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
+        );
+      }
+
       const { updatedOpPlan, newImageUrls } =
         await this.fileService.processObjectAndUploadImages(copy);
 

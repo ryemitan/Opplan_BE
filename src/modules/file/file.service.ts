@@ -40,7 +40,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { AWS_REGION } from '@common/constanst/constants';
+import { AWS_REGION, ONE_HOUR_IN_SECONDS } from '@common/constanst/constants';
 import * as crypto from 'node:crypto';
 import { Readable } from 'stream';
 import { ERole } from '@modules/user-role/enums/role.enum';
@@ -48,6 +48,8 @@ import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.
 import { EFileType } from '@modules/file/enums/file-type.enum';
 import { UploadedFileRepository } from '@modules/file/uploaded-file.repository';
 import { UploadedFile } from '@common/database/models/uploaded-file.model';
+import { Upload } from '@aws-sdk/lib-storage';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 @Injectable()
 export class FileService {
@@ -70,9 +72,18 @@ export class FileService {
     });
   }
 
-  async fetchUserGuideMeta(): Promise<Partial<UploadedFile>> {
+  async fetchUserGuideMeta(): Promise<Partial<UploadedFile> & { url: string }> {
     const userGuideMeta = await this.uploadedFileRepository.findUserGuide();
-    return userGuideMeta;
+    const signedUrl = await this.generateSignedUrl(userGuideMeta.objectKey);
+
+    return {
+      name: userGuideMeta.name,
+      url: signedUrl,
+      size: userGuideMeta.size,
+      mimeType: userGuideMeta.mimeType,
+      createdAt: userGuideMeta.createdAt,
+      updatedAt: userGuideMeta.updatedAt,
+    };
   }
 
   async uploadUserGuideStream(
@@ -81,17 +92,13 @@ export class FileService {
     mimeType: string,
     size: number,
   ): Promise<void> {
-    const fileKey = 'user-guides/user_guide.pdf';
+    const objectKey = 'user-guides/user_guide.pdf';
 
-    const fileUrl = await this.uploadFileStreamToS3(
-      fileStream,
-      fileKey,
-      mimeType,
-    );
+    await this.uploadFileStreamToS3(fileStream, objectKey, mimeType);
 
     await this.saveUploadedFileMeta(
       originalName,
-      fileUrl,
+      objectKey,
       mimeType,
       size,
       EFileType.USER_GUIDE,
@@ -100,7 +107,7 @@ export class FileService {
 
   async deleteUserGuide(): Promise<void> {
     const userGuide = await this.uploadedFileRepository.findUserGuide();
-    await this.deleteFileFromS3(userGuide.url);
+    await this.deleteFileFromS3(userGuide.objectKey);
     await this.uploadedFileRepository.deleteUserGuideMeta();
   }
 
@@ -588,39 +595,34 @@ export class FileService {
 
   private async uploadFileStreamToS3(
     fileStream: Readable,
-    fileKey: string,
+    objectKey: string,
     mimeType: string,
-  ): Promise<string> {
-    const bucketName = this.appConfigService.awsS3BucketNameOpPlan;
-    const fileUrl = `https://${bucketName}.s3.${AWS_REGION}.amazonaws.com/${fileKey}`;
+  ): Promise<void> {
+    const bucketName = this.appConfigService.awsS3PdfBucketNameOpPlan;
 
-    const uploadParams = {
-      Bucket: bucketName,
-      Key: fileKey,
-      Body: fileStream,
-      ContentType: mimeType,
-    };
+    const upload = new Upload({
+      client: this.s3,
+      params: {
+        Bucket: bucketName,
+        Key: objectKey,
+        Body: fileStream,
+        ContentType: mimeType,
+      },
+    });
 
-    const command = new PutObjectCommand(uploadParams);
-    try {
-      await this.s3.send(command);
-    } catch (error) {
-      console.error(error);
-    }
-
-    return fileUrl;
+    await upload.done();
   }
 
   private async saveUploadedFileMeta(
     originalName: string,
-    fileUrl: string,
+    objectKey: string,
     mimeType: string,
     size: number,
     fileType?: EFileType,
   ): Promise<void> {
     const uploadedFile = {
       name: originalName,
-      url: fileUrl,
+      objectKey,
       mimeType,
       size,
       fileType,
@@ -629,18 +631,29 @@ export class FileService {
     await this.uploadedFileRepository.storeUploadedFile(uploadedFile);
   }
 
-  private async deleteFileFromS3(fileUrl: string): Promise<void> {
-    const bucketName = this.appConfigService.awsS3BucketNameOpPlan;
-
-    const parsed = new URL(fileUrl);
-    const fileKey = decodeURIComponent(parsed.pathname.slice(1));
+  private async deleteFileFromS3(objectKey: string): Promise<void> {
+    const bucketName = this.appConfigService.awsS3PdfBucketNameOpPlan;
 
     const deleteParams = {
       Bucket: bucketName,
-      Key: fileKey,
+      Key: objectKey,
     };
 
     const command = new DeleteObjectCommand(deleteParams);
     await this.s3.send(command);
+  }
+
+  private async generateSignedUrl(
+    objectKey: string,
+    expiresIn = ONE_HOUR_IN_SECONDS,
+  ): Promise<string> {
+    const command = new GetObjectCommand({
+      Bucket: this.appConfigService.awsS3PdfBucketNameOpPlan,
+      Key: objectKey,
+    });
+
+    return getSignedUrl(this.s3, command, {
+      expiresIn,
+    });
   }
 }

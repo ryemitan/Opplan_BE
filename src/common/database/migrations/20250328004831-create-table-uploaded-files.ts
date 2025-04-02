@@ -11,7 +11,7 @@ module.exports = {
         type: Sequelize.STRING,
         allowNull: false,
       },
-      url: {
+      objectKey: {
         type: Sequelize.STRING,
         allowNull: false,
       },
