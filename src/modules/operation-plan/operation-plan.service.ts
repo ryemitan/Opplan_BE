@@ -157,12 +157,11 @@ export class OperationPlanService {
   }
 
   async getAlteredStatusByOpPlan(opplanId: string) {
-    const isClosed = false;
     const altered = await this.operationalPlanReviewRepository.findAll(
       null,
       {
         documentId: opplanId,
-        isClosed: isClosed,
+        isClosed: false,
         status: EOperationalPlanReviewStatus.ALTERED,
       },
     );
@@ -1630,9 +1629,9 @@ export class OperationPlanService {
         throw new Error("Error fetching user permissions.");
       }
   
-      if (!opPlanEntityIds?.divisionIds?.length && !opPlanEntityIds?.departmentIds?.length) {
-        return { count: 0, rows: [] };
-      }
+      // if (!opPlanEntityIds?.divisionIds?.length && !opPlanEntityIds?.departmentIds?.length) {
+      //   return { count: 0, rows: [] };
+      // }
   
       let rows, count;
       try {
@@ -1640,7 +1639,7 @@ export class OperationPlanService {
           opPlanFilter,
           opPlanEntityIds,
           { sort: { title: 1 } },
-          user.id,
+          52,
         ));
       } catch (error) {
         console.error("Failed to fetch operation plans:", error);
@@ -1670,55 +1669,53 @@ export class OperationPlanService {
         console.error("Failed to sort operation plans:", error);
         sortedOP = opPlansWithVersions;
       }
-  
-      const opPlanWithRelations = [];
-  
-      for (const opPlan of sortedOP) {
-        try {
-          const operationPlanEntity = await this.getOpPlanEntity(opPlan.entityType, opPlan.entityId).catch((error) => {
-            console.warn(`Failed to fetch entity for OP plan ${opPlan._id}:`, error);
-            return null; 
-          });
-  
-          const createdByUser = await this.userService.getUserNameById(opPlan.createdByUser).catch((error) => {
-            console.warn(`Failed to fetch creator name for ${opPlan._id}:`, error);
-            return "Unknown";
-          });
-  
-          const changedByUser = opPlan.changedByUser
-            ? await this.userService.getUserNameById(opPlan.changedByUser).catch((error) => {
-                console.warn(`Failed to fetch changer name for ${opPlan._id}:`, error);
+        const opPlanWithRelations = await Promise.all(
+        sortedOP.map(async (opPlan) => {
+          try {
+            const [operationPlanEntity, createdByUser, changedByUser, isAltered, isRecallAvailible] = await Promise.all([
+              this.getOpPlanEntity(opPlan.entityType, opPlan.entityId).catch((error) => {
+                console.warn(`Failed to fetch entity for OP plan ${opPlan._id}:`, error);
                 return null;
+              }),
+              this.userService.getUserNameById(opPlan.createdByUser).catch((error) => {
+                console.warn(`Failed to fetch creator name for ${opPlan._id}:`, error);
+                return "Unknown";
+              }),
+              opPlan.changedByUser
+                ? this.userService.getUserNameById(opPlan.changedByUser).catch((error) => {
+                    console.warn(`Failed to fetch changer name for ${opPlan._id}:`, error);
+                    return null;
+                  })
+                : null,
+              this.getAlteredStatusByOpPlan(opPlan._id.toString()).catch((error) => {
+                console.log(opPlan._id.toString());
+                return false; 
+              }),
+              this.isRecallAvailible(opPlan._id.toString()).catch((error) => {
+                return false; 
               })
-            : null;
+            ]);
   
-          const isAltered = await this.getAlteredStatusByOpPlan(opPlan._id as string).catch((error) => {
-            // console.warn(`Failed to fetch altered status for ${opPlan._id}:`, error);
-            return false; 
-          });
+            return {
+              ...opPlan,
+              copies: opPlan.copies ? opPlan.copies.map((copy) => copy._id) : [],
+              id: opPlan._id,
+              changedByUser,
+              createdByUser,
+              isAltered,
+              isRecallAvailible,
+              [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
+            };
+          } catch (error) {
+            console.error(`Error processing operation plan ${opPlan._id}:`, error);
+            return null; 
+          }
+        })
+      );
   
-          const isCallbackAvailable = await this.isRecallAvailible(opPlan._id as string).catch((error) => {
-            // console.warn(`Failed to fetch callback status for ${opPlan._id}:`, error);
-            return false; 
-          });
+      const filteredOpPlanWithRelations = opPlanWithRelations.filter(Boolean);
   
-          opPlanWithRelations.push({
-            ...opPlan,
-            copies: opPlan.copies ? opPlan.copies.map((copy) => copy._id) : [],
-            id: opPlan._id,
-            changedByUser,
-            createdByUser,
-            isAltered,
-            isCallbackAvailable,
-            [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
-          });
-        } catch (error) {
-          console.error(`Error processing operation plan ${opPlan._id}:`, error);
-          continue; 
-        }
-      }
-  
-      return { rows: opPlanWithRelations, count };
+      return { rows: filteredOpPlanWithRelations, count };
     } catch (error) {
       console.error("Unexpected error in findAll:", error);
       throw new Error("Failed to fetch operation plans.");
