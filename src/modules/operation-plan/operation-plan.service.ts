@@ -2612,7 +2612,7 @@ export class OperationPlanService {
       } as unknown as OperationPlan);
 
       await this.updateDashBoardData();
-      await transaction.commit();
+
 
       await this.operationPlanEventService.removeUserFromEditList(
         mainOperationPlanId,
@@ -2632,6 +2632,7 @@ export class OperationPlanService {
         new Types.ObjectId(id),
       );
       await this.operationPlanCopyRepository.delete(id);
+      await transaction.commit();
 
       return {
         id: mainOperationPlanId,

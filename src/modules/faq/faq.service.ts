@@ -31,6 +31,7 @@ export class FAQService {
       if (!faq) {
         throw new BadRequestException('FAQ not found');
       }
+      await transaction.commit();
       return faq;
     } catch (err) {
       await transaction.rollback();
@@ -99,7 +100,10 @@ export class FAQService {
       const faq = await this.faqRepository.findOne(id, transaction);
       if (!faq) throw new BadRequestException(`FAQ not found`);
       const targetFaq = await this.faqRepository.findAdjacentFAQ(faq.position, direction, transaction);
-      if (!targetFaq) return;
+      if (!targetFaq) {
+        await transaction.commit();
+        return;
+      }
       const tempPosition = faq.position;
       await faq.update({ position: targetFaq.position }, { transaction });
       await targetFaq.update({ position: tempPosition }, { transaction });
