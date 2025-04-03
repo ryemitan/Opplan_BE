@@ -72,17 +72,31 @@ export class FileService {
     });
   }
 
-  async fetchUserGuideMeta(): Promise<Partial<UploadedFile> & { url: string }> {
+  async fetchUserGuideMeta(): Promise<
+    | { hasResponse: true; data: Partial<UploadedFile> & { url: string } }
+    | { hasResponse: false; data: null }
+  > {
     const userGuideMeta = await this.uploadedFileRepository.findUserGuide();
+
+    if (!userGuideMeta) {
+      return {
+        hasResponse: false,
+        data: null,
+      };
+    }
+
     const signedUrl = await this.generateSignedUrl(userGuideMeta.objectKey);
 
     return {
-      name: userGuideMeta.name,
-      url: signedUrl,
-      size: userGuideMeta.size,
-      mimeType: userGuideMeta.mimeType,
-      createdAt: userGuideMeta.createdAt,
-      updatedAt: userGuideMeta.updatedAt,
+      hasResponse: true,
+      data: {
+        name: userGuideMeta.name,
+        url: signedUrl,
+        size: userGuideMeta.size,
+        mimeType: userGuideMeta.mimeType,
+        createdAt: userGuideMeta.createdAt,
+        updatedAt: userGuideMeta.updatedAt,
+      },
     };
   }
 

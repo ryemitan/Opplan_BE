@@ -13,23 +13,11 @@ export class UploadedFileRepository extends PostgresAbstractRepository<UploadedF
     super(uploadedFileModel);
   }
 
-  async findUserGuide(): Promise<Partial<UploadedFile>> {
+  async findUserGuide(): Promise<Partial<UploadedFile>> | undefined {
     const userGuide = await this.uploadedFileModel.findOne({
       where: { fileType: EFileType.USER_GUIDE },
     });
-
-    if (!userGuide) {
-      throw new NotFoundException('User guide not found');
-    }
-
-    return {
-      name: userGuide.name,
-      objectKey: userGuide.objectKey,
-      size: userGuide.size,
-      mimeType: userGuide.mimeType,
-      createdAt: userGuide.createdAt,
-      updatedAt: userGuide.updatedAt,
-    };
+    return userGuide;
   }
 
   async storeUploadedFile(data: Partial<UploadedFile>): Promise<void> {
