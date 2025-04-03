@@ -31,14 +31,27 @@ export class DashboardData extends Document {
   @Prop({ required: false })
   department_id?: number;
 
-  @Prop({ required: true, type: [TierTrackingLevelSchema] })
-  tier: Types.Array<TierTrackingLevel>;
+  @Prop({ required: false, type: [TierTrackingLevelSchema] })
+  tier?: Types.Array<TierTrackingLevel>;
 
   @Prop({ required: false })
   activity_id?: number;
 
   @Prop({ required: false })
+  object_id?: number;
+
+  @Prop({ required: false })
+
+  type?: string;
+
+  @Prop({ required: false })
   step_budget?: number;
+
+  @Prop({ required: false })
+  step_status: string;
+
+  @Prop({ required: false, type: Object })
+  object_status: string;
 
   @Prop({ required: true, type: Object })
   step: Object;

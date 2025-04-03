@@ -22,8 +22,12 @@ import { Sequelize } from 'sequelize-typescript';
 import { EStepStatus } from '@modules/progress-reporting/enums/step-status.enum';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { UserRepository } from '@modules/user/user.repository';
+import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
+import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
 import { Department } from '@common/database/models/department.model';
 import { Division } from '@common/database/models/division.model';
+import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
+import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
 
 @Injectable()
 export class ProgressReportingService {
@@ -34,6 +38,8 @@ export class ProgressReportingService {
     private readonly stepInfoRepository: StepInfoRepository,
     private readonly userRepository: UserRepository,
     private readonly sequelize: Sequelize,
+    private readonly dashboardDataRepository: DashboardDataRepository,
+    private readonly dashboardItemsDataRepository: DashboardItemsDataRepository,
   ) {}
 
   async getList(user: User, data: ProgressReportingListDto) {
@@ -191,6 +197,7 @@ export class ProgressReportingService {
         sections: document.sections,
       } as unknown as OperationPlan);
 
+      await this.updateDashBoardData();
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
@@ -483,7 +490,7 @@ export class ProgressReportingService {
         activity.item['responsibleDepartment'] = responsibleDepartment;
       }
 
-      if (activity.children && activity.children.length) {
+      if (activity && activity.children && activity.children.length) {
         const modifiedChildren = [];
         for (const child of activity.children) {
           const modifiedChild = addDepDiv(child);
@@ -706,5 +713,16 @@ export class ProgressReportingService {
         }
         return activity;
       });
+  }
+
+  private async updateDashBoardData() {
+    const data = await this.operationPlanRepository.collectDashboardData();
+    await this.dashboardDataRepository.clearCollection();
+    await this.dashboardDataRepository.bulkCreate(data);
+
+    const itemsData =
+      await this.operationPlanRepository.collectDashboardItemsData();
+    await this.dashboardItemsDataRepository.clearCollection();
+    await this.dashboardItemsDataRepository.bulkCreate(itemsData);
   }
 }

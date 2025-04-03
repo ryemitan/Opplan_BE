@@ -36,6 +36,12 @@ export class DashboardItemsData extends Document {
   tier?: Types.Array<TierTrackingLevel>;
 
   @Prop({ required: false })
+  object_id?: number;
+
+  @Prop({ required: false })
+  object_status: string;
+
+  @Prop({ required: false })
   type?: EActivityType;
 
   createdAt?: Date;

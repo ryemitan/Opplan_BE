@@ -112,7 +112,6 @@ export class PdfService {
     });
 
     await page.goto(data.link);
-    await page.waitForNetworkIdle({ idleTime: 3000, timeout: 0 });
 
     if (data.selector) {
       await page.waitForSelector(data.selector, {
@@ -120,6 +119,30 @@ export class PdfService {
         timeout: 60000,
       });
     }
+
+    const height = await page
+      .waitForFunction('document.body.scrollHeight')
+      .then((res: any) => res.jsonValue());
+    await page.setViewport({ width: 1920, height, deviceScaleFactor: 1 });
+
+    // update iframes width to 100%
+    await page.evaluate(() => {
+      const iframes = document.querySelectorAll('iframe');
+
+      iframes.forEach((iframe) => {
+        iframe.style.width = '100%';
+        iframe.offsetWidth;
+      });
+    });
+    await page.waitForFunction(() => {
+      const iframes = document.querySelectorAll('iframe');
+      return Array.from(iframes).every((iframe) => {
+        return iframe.clientWidth <= window.innerWidth;
+      });
+    });
+    // ----------------------------
+
+    await page.waitForNetworkIdle({ idleTime: 12000, timeout: 0 });
 
     let buffer: Uint8Array;
 

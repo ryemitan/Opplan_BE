@@ -125,7 +125,7 @@ export class OperationPlanService {
   ): DiffResult[] {
     const updated = dayjs(mainOperationPlan.updatedAt).set('milliseconds', 0);
     const create = dayjs(operationPlanCopy.createdAt).set('milliseconds', 0);
-    if (updated.isBefore(create)) {
+    if (updated.isBefore(create) || updated.isSame(create)) {
       return [];
     }
 
@@ -157,16 +157,12 @@ export class OperationPlanService {
   }
 
   async getAlteredStatusByOpPlan(opplanId: string) {
-    const altered = await this.operationalPlanReviewRepository.findAll(
-      null,
-      {
-        documentId: opplanId,
-        isClosed: false,
-        status: EOperationalPlanReviewStatus.ALTERED,
-      },
-    );
-    if (!altered.length)
-      return false;
+    const altered = await this.operationalPlanReviewRepository.findAll(null, {
+      documentId: opplanId,
+      isClosed: false,
+      status: EOperationalPlanReviewStatus.ALTERED,
+    });
+    if (!altered.length) return false;
     else return true;
   }
 
@@ -179,15 +175,14 @@ export class OperationPlanService {
         status: EOperationalPlanReviewStatus.PENDING,
       },
     );
-    if (!callbackStatus.length)
-      return false;
+    if (!callbackStatus.length) return false;
     else return true;
   }
 
   async standardUserCreateOPLogic(role: UserRole) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
-  
+
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
         case EUserAssignment.DEPARTMENT: {
@@ -195,35 +190,43 @@ export class OperationPlanService {
             await this.departmentService.getHasAnOpPlanColumnValue(
               assignment.entityId,
             );
-          const hasThisYearOpPlan = !!(
-            await this.operationPlanRepository.getThisYearOpByEntity(
+          const hasThisYearOpPlan =
+            !!(await this.operationPlanRepository.getThisYearOpByEntity(
               assignment.entityId,
               EOperationPlanEntityType.DEPARTMENT,
-            )
-          );
-  
+            ));
+
           if ((!hasAnOpPlan || !hasThisYearOpPlan) && canHasAnOpPlan) {
-            departmentIds.push(assignment.entityId);
-          } else {
-            const {
-              hasAnOpPlan: divisionHasOP,
-              canHasAnOpPlan: divisionCanHasAnOpPlan,
-            } = await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
-            const divisionHasThisYearOpPlan = !!(
-              await this.operationPlanRepository.getThisYearOpByEntity(
-                divisionId,
-                EOperationPlanEntityType.DIVISION,
-              )
-            );
-  
-            if (
-              (!divisionHasOP || !divisionHasThisYearOpPlan) &&
-              divisionCanHasAnOpPlan
-            ) {
-              divisionIds.push(divisionId);
+            if ((!hasAnOpPlan || !hasThisYearOpPlan) && canHasAnOpPlan) {
+              departmentIds.push(assignment.entityId);
+            } else {
+              const {
+                hasAnOpPlan: divisionHasOP,
+                canHasAnOpPlan: divisionCanHasAnOpPlan,
+              } =
+                await this.divisionService.getHasAnOpPlanColumnValue(
+                  divisionId,
+                );
+              const divisionHasThisYearOpPlan =
+                !!(await this.operationPlanRepository.getThisYearOpByEntity(
+                  divisionId,
+                  EOperationPlanEntityType.DIVISION,
+                ));
+
+              if (
+                (!divisionHasOP || !divisionHasThisYearOpPlan) &&
+                divisionCanHasAnOpPlan
+              ) {
+                if (
+                  (!divisionHasOP || !divisionHasThisYearOpPlan) &&
+                  divisionCanHasAnOpPlan
+                ) {
+                  divisionIds.push(divisionId);
+                }
+              }
+              break;
             }
           }
-          break;
         }
         case EUserAssignment.DIVISION: {
           const {
@@ -232,13 +235,12 @@ export class OperationPlanService {
           } = await this.divisionService.getHasAnOpPlanColumnValue(
             assignment.entityId,
           );
-          const divisionHasThisYearOpPlan = !!(
-            await this.operationPlanRepository.getThisYearOpByEntity(
+          const divisionHasThisYearOpPlan =
+            !!(await this.operationPlanRepository.getThisYearOpByEntity(
               assignment.entityId,
               EOperationPlanEntityType.DIVISION,
-            )
-          );
-  
+            ));
+
           if (
             (!divisionHasOP || !divisionHasThisYearOpPlan) &&
             divisionCanHasOP
@@ -251,13 +253,12 @@ export class OperationPlanService {
           break;
       }
     }
-  
+
     return {
       canManipulateDiv: divisionIds,
       canManipulateDep: departmentIds,
     };
   }
-  
 
   async standardUserSendOPToReviewLogic(role: UserRole) {
     const departmentIds: number[] = [];
@@ -1620,44 +1621,55 @@ export class OperationPlanService {
   async findAll(operationalPlanListDto: GetOperationPlanListDto, user: User) {
     try {
       const { opPlanFilter } = operationalPlanListDto;
-  
+
       let opPlanEntityIds;
       try {
-        opPlanEntityIds = await this.getUserOPPermissions(user, EPermissionAction.VIEW_OP_PLAN);
-      } catch (error) {
-        console.error("Failed to fetch user OP permissions:", error);
-        throw new Error("Error fetching user permissions.");
-      }
-  
-      // if (!opPlanEntityIds?.divisionIds?.length && !opPlanEntityIds?.departmentIds?.length) {
-      //   return { count: 0, rows: [] };
-      // }
-  
-      let rows, count;
-      try {
-        ({ rows, count } = await this.operationPlanRepository.findAndCountAllOpPlans(
-          opPlanFilter,
-          opPlanEntityIds,
-          { sort: { title: 1 } },
-          52,
-        ));
-      } catch (error) {
-        console.error("Failed to fetch operation plans:", error);
-        throw new Error("Error fetching operation plans.");
-      }
-  
-      if (!count) return { rows: [], count: 0 };
-  
-      let opPlansWithVersions;
-      try {
-        opPlansWithVersions = await this.operationalPlanVersionService.addPreviousVersionsToOpPlans(
-          rows as unknown as OperationPlan[],
+        opPlanEntityIds = await this.getUserOPPermissions(
+          user,
+          EPermissionAction.VIEW_OP_PLAN,
         );
       } catch (error) {
-        console.error("Failed to add previous versions to operation plans:", error);
-        opPlansWithVersions = rows; 
+        this.logger.error('Failed to fetch user OP permissions:', error);
+        throw new Error('Error fetching user permissions.');
       }
-  
+
+      if (
+        !opPlanEntityIds?.divisionIds?.length &&
+        !opPlanEntityIds?.departmentIds?.length
+      ) {
+        return { count: 0, rows: [] };
+      }
+
+      let rows, count;
+      try {
+        ({ rows, count } =
+          await this.operationPlanRepository.findAndCountAllOpPlans(
+            opPlanFilter,
+            opPlanEntityIds,
+            { sort: { title: 1 } },
+            user.id,
+          ));
+      } catch (error) {
+        this.logger.error('Failed to fetch operation plans:', error);
+        throw new Error('Error fetching operation plans.');
+      }
+
+      if (!count) return { rows: [], count: 0 };
+
+      let opPlansWithVersions;
+      try {
+        opPlansWithVersions =
+          await this.operationalPlanVersionService.addPreviousVersionsToOpPlans(
+            rows as unknown as OperationPlan[],
+          );
+      } catch (error) {
+        this.logger.error(
+          'Failed to add previous versions to operation plans:',
+          error,
+        );
+        opPlansWithVersions = rows;
+      }
+
       let sortedOP;
       try {
         sortedOP = this.sortByPriority(
@@ -1666,39 +1678,64 @@ export class OperationPlanService {
           operationalPlanListDto,
         );
       } catch (error) {
-        console.error("Failed to sort operation plans:", error);
+        this.logger.error('Failed to sort operation plans:', error);
         sortedOP = opPlansWithVersions;
       }
-        const opPlanWithRelations = await Promise.all(
+      const opPlanWithRelations = await Promise.all(
         sortedOP.map(async (opPlan) => {
           try {
-            const [operationPlanEntity, createdByUser, changedByUser, isAltered, isRecallAvailible] = await Promise.all([
-              this.getOpPlanEntity(opPlan.entityType, opPlan.entityId).catch((error) => {
-                console.warn(`Failed to fetch entity for OP plan ${opPlan._id}:`, error);
-                return null;
-              }),
-              this.userService.getUserNameById(opPlan.createdByUser).catch((error) => {
-                console.warn(`Failed to fetch creator name for ${opPlan._id}:`, error);
-                return "Unknown";
-              }),
+            const [
+              operationPlanEntity,
+              createdByUser,
+              changedByUser,
+              isAltered,
+              isRecallAvailible,
+            ] = await Promise.all([
+              this.getOpPlanEntity(opPlan.entityType, opPlan.entityId).catch(
+                (error) => {
+                  this.logger.warn(
+                    `Failed to fetch entity for OP plan ${opPlan._id}:`,
+                    error,
+                  );
+                  return null;
+                },
+              ),
+              this.userService
+                .getUserNameById(opPlan.createdByUser)
+                .catch((error) => {
+                  this.logger.warn(
+                    `Failed to fetch creator name for ${opPlan._id}:`,
+                    error,
+                  );
+                  return 'Unknown';
+                }),
               opPlan.changedByUser
-                ? this.userService.getUserNameById(opPlan.changedByUser).catch((error) => {
-                    console.warn(`Failed to fetch changer name for ${opPlan._id}:`, error);
-                    return null;
-                  })
+                ? this.userService
+                    .getUserNameById(opPlan.changedByUser)
+                    .catch((error) => {
+                      this.logger.warn(
+                        `Failed to fetch changer name for ${opPlan._id}:`,
+                        error,
+                      );
+                      return null;
+                    })
                 : null,
-              this.getAlteredStatusByOpPlan(opPlan._id.toString()).catch((error) => {
-                console.log(opPlan._id.toString());
-                return false; 
-              }),
+              this.getAlteredStatusByOpPlan(opPlan._id.toString()).catch(
+                (error) => {
+                  this.logger.log(opPlan._id.toString());
+                  return false;
+                },
+              ),
               this.isRecallAvailible(opPlan._id.toString()).catch((error) => {
-                return false; 
-              })
+                return false;
+              }),
             ]);
-  
+
             return {
               ...opPlan,
-              copies: opPlan.copies ? opPlan.copies.map((copy) => copy._id) : [],
+              copies: opPlan.copies
+                ? opPlan.copies.map((copy) => copy._id)
+                : [],
               id: opPlan._id,
               changedByUser,
               createdByUser,
@@ -1707,28 +1744,30 @@ export class OperationPlanService {
               [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
             };
           } catch (error) {
-            console.error(`Error processing operation plan ${opPlan._id}:`, error);
-            return null; 
+            this.logger.error(
+              `Error processing operation plan ${opPlan._id}:`,
+              error,
+            );
+            return null;
           }
-        })
+        }),
       );
-  
+
       const filteredOpPlanWithRelations = opPlanWithRelations.filter(Boolean);
-  
+
       return { rows: filteredOpPlanWithRelations, count };
     } catch (error) {
-      console.error("Unexpected error in findAll:", error);
-      throw new Error("Failed to fetch operation plans.");
+      this.logger.error('Unexpected error in findAll:', error);
+      throw new Error('Failed to fetch operation plans.');
     }
   }
-  
 
   async findAllOPTitlesByIds(opIds: string[]) {
     return this.operationPlanRepository.getAllOPTitlesByIds(opIds);
   }
 
   async findAllByIds(opIdsArr: string[]) {
-    return this.operationPlanRepository.findAllByIdsArr(opIdsArr);//- test
+    return this.operationPlanRepository.findAllByIdsArr(opIdsArr); //- test
   }
 
   async getAvailableObjectivesByOP(
@@ -2607,12 +2646,11 @@ export class OperationPlanService {
         );
       }
 
-      await this.operationPlanRepository.update(mainOperationPlanId, {
-        pdfFilename: 'generating',
-      } as unknown as OperationPlan);
+      // await this.operationPlanRepository.update(mainOperationPlanId, {
+      //   pdfFilename: 'generating',
+      // } as unknown as OperationPlan);
 
       await this.updateDashBoardData();
-
 
       await this.operationPlanEventService.removeUserFromEditList(
         mainOperationPlanId,
