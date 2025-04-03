@@ -26,8 +26,6 @@ import { DashboardDataRepository } from '@modules/operation-plan/repositories/da
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
 import { Department } from '@common/database/models/department.model';
 import { Division } from '@common/database/models/division.model';
-import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
-import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
 
 @Injectable()
 export class ProgressReportingService {
