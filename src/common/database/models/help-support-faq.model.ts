@@ -2,6 +2,7 @@ import {
     Column,
     Model,
     Table,
+    DataType
   } from 'sequelize-typescript';
 
 @Table({ 
@@ -15,10 +16,10 @@ export class FAQ extends Model {
       })
       id: number;
     
-      @Column({ allowNull: false })
+      @Column({ type: DataType.STRING(300), allowNull: false })
       title: string;
     
-      @Column({ allowNull: false })
+      @Column({ type: DataType.STRING(900), allowNull: false })
       description: string;
     
       @Column({
