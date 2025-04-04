@@ -195,38 +195,30 @@ export class OperationPlanService {
               assignment.entityId,
               EOperationPlanEntityType.DEPARTMENT,
             ));
-
+        
           if ((!hasAnOpPlan || !hasThisYearOpPlan) && canHasAnOpPlan) {
-            if ((!hasAnOpPlan || !hasThisYearOpPlan) && canHasAnOpPlan) {
-              departmentIds.push(assignment.entityId);
-            } else {
-              const {
-                hasAnOpPlan: divisionHasOP,
-                canHasAnOpPlan: divisionCanHasAnOpPlan,
-              } =
-                await this.divisionService.getHasAnOpPlanColumnValue(
-                  divisionId,
-                );
-              const divisionHasThisYearOpPlan =
-                !!(await this.operationPlanRepository.getThisYearOpByEntity(
-                  divisionId,
-                  EOperationPlanEntityType.DIVISION,
-                ));
-
-              if (
-                (!divisionHasOP || !divisionHasThisYearOpPlan) &&
-                divisionCanHasAnOpPlan
-              ) {
-                if (
-                  (!divisionHasOP || !divisionHasThisYearOpPlan) &&
-                  divisionCanHasAnOpPlan
-                ) {
-                  divisionIds.push(divisionId);
-                }
-              }
-              break;
+            departmentIds.push(assignment.entityId);
+          } else {
+            const {
+              hasAnOpPlan: divisionHasOP,
+              canHasAnOpPlan: divisionCanHasAnOpPlan,
+            } = await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
+        
+            const divisionHasThisYearOpPlan =
+              !!(await this.operationPlanRepository.getThisYearOpByEntity(
+                divisionId,
+                EOperationPlanEntityType.DIVISION,
+              ));
+        
+            if (
+              (!divisionHasOP || !divisionHasThisYearOpPlan) &&
+              divisionCanHasAnOpPlan
+            ) {
+              divisionIds.push(divisionId);
             }
           }
+        
+          break;
         }
         case EUserAssignment.DIVISION: {
           const {
