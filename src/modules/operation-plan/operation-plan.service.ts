@@ -1493,7 +1493,12 @@ export class OperationPlanService {
     });
 
     await this.changeHasOpFlag(entityType, entityId, true);
-    await this.updateDashBoardData();
+    
+    try {
+      await this.updateDashBoardData();
+    } catch (error) {
+      this.logger.error('Error updating dashboard data:', error);
+    }
 
     return {
       ...result,
