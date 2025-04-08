@@ -146,6 +146,7 @@ export class OperationalPlanReviewService {
       documentId,
       reviewStage,
       requesterId: user.id,
+      status: EOperationalPlanReviewStatus.PENDING,
     });
   }
 
