@@ -37,6 +37,7 @@ import { AppLogger } from '@modules/app-logger/app-logger.service';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -47,7 +48,6 @@ import { ERole } from '@modules/user-role/enums/role.enum';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 import { EFileType } from '@modules/file/enums/file-type.enum';
 import { UploadedFileRepository } from '@modules/file/uploaded-file.repository';
-import { UploadedFile } from '@common/database/models/uploaded-file.model';
 import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
@@ -72,32 +72,38 @@ export class FileService {
     });
   }
 
-  async fetchUserGuideMeta(): Promise<
-    | { hasResponse: true; data: Partial<UploadedFile> & { url: string } }
-    | { hasResponse: false; data: null }
-  > {
-    const userGuideMeta = await this.uploadedFileRepository.findUserGuide();
+  async fetchUserGuideMeta() {
+    const meta = await this.uploadedFileRepository.findUserGuide();
 
-    if (!userGuideMeta) {
+    if (!meta) {
       return {
         hasResponse: false,
         data: null,
       };
     }
 
-    const signedUrl = await this.generateSignedUrl(userGuideMeta.objectKey);
+    return this.buildSignedUrlResponse(meta.objectKey, {
+      name: meta.name,
+      size: meta.size,
+      mimeType: meta.mimeType,
+      createdAt: meta.createdAt,
+      updatedAt: meta.updatedAt,
+    });
+  }
 
-    return {
-      hasResponse: true,
-      data: {
-        name: userGuideMeta.name,
-        url: signedUrl,
-        size: userGuideMeta.size,
-        mimeType: userGuideMeta.mimeType,
-        createdAt: userGuideMeta.createdAt,
-        updatedAt: userGuideMeta.updatedAt,
-      },
-    };
+  async fetchUserGuidePreviewUrl() {
+    const meta = await this.uploadedFileRepository.findUserGuide();
+
+    if (!meta) {
+      return {
+        hasResponse: false,
+        data: null,
+      };
+    }
+
+    return this.buildSignedUrlResponse(meta.objectKey + '_preview', {
+      mimeType: 'image/png',
+    });
   }
 
   async uploadUserGuideStream(
@@ -121,8 +127,15 @@ export class FileService {
 
   async deleteUserGuide(): Promise<void> {
     const userGuide = await this.uploadedFileRepository.findUserGuide();
-    await this.deleteFileFromS3(userGuide.objectKey);
-    await this.uploadedFileRepository.deleteUserGuideMeta();
+    if (!userGuide) return;
+
+    const previewKey = userGuide.objectKey + '_preview';
+
+    await Promise.all([
+      this.deleteFileFromS3(userGuide.objectKey),
+      this.deleteFileFromS3(previewKey),
+      this.uploadedFileRepository.deleteUserGuideMeta(),
+    ]);
   }
 
   async saveUsersAssignment({
@@ -660,14 +673,54 @@ export class FileService {
   private async generateSignedUrl(
     objectKey: string,
     expiresIn = ONE_HOUR_IN_SECONDS,
-  ): Promise<string> {
+  ): Promise<string | null> {
+    const bucket = this.appConfigService.awsS3PdfBucketNameOpPlan;
+
+    try {
+      await this.s3.send(
+        new HeadObjectCommand({
+          Bucket: bucket,
+          Key: objectKey,
+        }),
+      );
+    } catch (err) {
+      if (err.name === 'NotFound' || err.$metadata?.httpStatusCode === 404) {
+        return null;
+      }
+    }
+
     const command = new GetObjectCommand({
-      Bucket: this.appConfigService.awsS3PdfBucketNameOpPlan,
+      Bucket: bucket,
       Key: objectKey,
     });
 
     return getSignedUrl(this.s3, command, {
       expiresIn,
     });
+  }
+
+  private async buildSignedUrlResponse<T extends object = {}>(
+    objectKey: string,
+    extraData: T,
+  ): Promise<
+    | { hasResponse: true; data: { url: string } & T }
+    | { hasResponse: false; data: null }
+  > {
+    const signedUrl = await this.generateSignedUrl(objectKey);
+
+    if (!signedUrl) {
+      return {
+        hasResponse: false,
+        data: null,
+      };
+    }
+
+    return {
+      hasResponse: true,
+      data: {
+        url: signedUrl,
+        ...extraData,
+      },
+    };
   }
 }

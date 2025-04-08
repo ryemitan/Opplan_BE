@@ -56,6 +56,14 @@ export class FileController {
     return userGuideMeta;
   }
 
+  @ApiOperation({ summary: 'Get user guide preview url' })
+  @Get('user-guide/preview')
+  async getUserGuidePreview() {
+    const userGuidePreviewUrl =
+      await this.fileService.fetchUserGuidePreviewUrl();
+    return userGuidePreviewUrl;
+  }
+
   @ApiOperation({ summary: 'Upload user guide to S3' })
   @ApiConsumes('multipart/form-data')
   @Put('user-guide')

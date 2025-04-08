@@ -123,9 +123,9 @@ export class OperationPlanService {
     mainOperationPlan: OperationPlan,
     operationPlanCopy: OperationPlanCopy,
   ): DiffResult[] {
-    const updated = dayjs(mainOperationPlan.updatedAt).set('milliseconds', 0);
-    const create = dayjs(operationPlanCopy.createdAt).set('milliseconds', 0);
-    if (updated.isBefore(create) || updated.isSame(create)) {
+    const updated = mainOperationPlan.publishedAt && dayjs(mainOperationPlan.publishedAt);
+    const create = dayjs(operationPlanCopy.createdAt);
+    if (!updated || updated.isBefore(create) || updated.isSame(create)) {
       return [];
     }
 
@@ -195,21 +195,22 @@ export class OperationPlanService {
               assignment.entityId,
               EOperationPlanEntityType.DEPARTMENT,
             ));
-        
+
           if ((!hasAnOpPlan || !hasThisYearOpPlan) && canHasAnOpPlan) {
             departmentIds.push(assignment.entityId);
           } else {
             const {
               hasAnOpPlan: divisionHasOP,
               canHasAnOpPlan: divisionCanHasAnOpPlan,
-            } = await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
-        
+            } =
+              await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
+
             const divisionHasThisYearOpPlan =
               !!(await this.operationPlanRepository.getThisYearOpByEntity(
                 divisionId,
                 EOperationPlanEntityType.DIVISION,
               ));
-        
+
             if (
               (!divisionHasOP || !divisionHasThisYearOpPlan) &&
               divisionCanHasAnOpPlan
@@ -217,7 +218,7 @@ export class OperationPlanService {
               divisionIds.push(divisionId);
             }
           }
-        
+
           break;
         }
         case EUserAssignment.DIVISION: {
@@ -1493,7 +1494,7 @@ export class OperationPlanService {
     });
 
     await this.changeHasOpFlag(entityType, entityId, true);
-    
+
     try {
       await this.updateDashBoardData();
     } catch (error) {
@@ -2647,7 +2648,12 @@ export class OperationPlanService {
       //   pdfFilename: 'generating',
       // } as unknown as OperationPlan);
 
-      await this.updateDashBoardData();
+      // TODO ask about dashboard
+      try {
+        await this.updateDashBoardData();
+      } catch (error) {
+        this.logger.error('Error updating dashboard data:', error);
+      }
 
       await this.operationPlanEventService.removeUserFromEditList(
         mainOperationPlanId,
@@ -2662,6 +2668,10 @@ export class OperationPlanService {
         },
       );
 
+      await this.operationPlanRepository.update(mainOperationPlanId,{
+        publishedAt: new Date(),
+      });
+
       await this.operationPlanRepository.pullCopyIdFromOPCopies(
         mainOperationPlanId,
         new Types.ObjectId(id),
@@ -2675,6 +2685,7 @@ export class OperationPlanService {
       } as OperationPlan;
     } catch (error) {
       await transaction.rollback();
+      this.logger.error('PUBLISH_FAILED', error);
       throw new HttpException(error?.response, error?.status || 500);
     }
   }

@@ -20,7 +20,7 @@
     "username": "user",
     "password": "password",
     "host": "postgres_db",
-    "port": 6432,
+    "port": 5432,
     "logging": false
   },
   "okta": {
