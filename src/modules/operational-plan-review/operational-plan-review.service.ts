@@ -163,7 +163,12 @@ export class OperationalPlanReviewService {
       const review = await this.operationalPlanReviewRepository.findReview({
         where: {
           documentId,
-          status: EOperationalPlanReviewStatus.PENDING,
+          status: {
+            [Op.in]: [
+              EOperationalPlanReviewStatus.PENDING,
+              EOperationalPlanReviewStatus.ALTERED,
+            ],
+          },
           isClosed: false,
         },
         throwError: true,
@@ -228,7 +233,12 @@ export class OperationalPlanReviewService {
       const review = await this.operationalPlanReviewRepository.findReview({
         where: {
           documentId,
-          status: EOperationalPlanReviewStatus.PENDING,
+          status: {
+            [Op.in]: [
+              EOperationalPlanReviewStatus.PENDING,
+              EOperationalPlanReviewStatus.ALTERED,
+            ],
+          },
           isClosed: false,
         },
         throwError: true,
