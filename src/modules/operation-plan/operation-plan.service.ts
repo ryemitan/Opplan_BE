@@ -123,9 +123,9 @@ export class OperationPlanService {
     mainOperationPlan: OperationPlan,
     operationPlanCopy: OperationPlanCopy,
   ): DiffResult[] {
-    const updated = dayjs(mainOperationPlan.updatedAt).set('milliseconds', 0);
-    const create = dayjs(operationPlanCopy.createdAt).set('milliseconds', 0);
-    if (updated.isBefore(create) || updated.isSame(create)) {
+    const updated = mainOperationPlan.publishedAt && dayjs(mainOperationPlan.publishedAt);
+    const create = dayjs(operationPlanCopy.createdAt);
+    if (!updated || updated.isBefore(create) || updated.isSame(create)) {
       return [];
     }
 
@@ -2667,6 +2667,10 @@ export class OperationPlanService {
           lastName: user.lastName,
         },
       );
+
+      await this.operationPlanRepository.update(mainOperationPlanId,{
+        publishedAt: new Date(),
+      });
 
       await this.operationPlanRepository.pullCopyIdFromOPCopies(
         mainOperationPlanId,

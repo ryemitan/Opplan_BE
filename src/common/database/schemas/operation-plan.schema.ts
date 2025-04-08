@@ -59,6 +59,9 @@ export class OperationPlan extends Document {
 
   createdAt?: Date;
   updatedAt?: Date;
+
+  @Prop({ required: false })
+  publishedAt?: Date;
 }
 
 export const OperationPlanSchema = SchemaFactory.createForClass(OperationPlan);
