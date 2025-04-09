@@ -2,8 +2,8 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsString, MaxLength } from 'class-validator';
 
 export class UpdateSystemSettingsDto {
-  @ApiProperty({ maxLength: 30 })
+  @ApiProperty({ maxLength: 256 })
   @IsString()
-  @MaxLength(30)
+  @MaxLength(256)
   value: string;
 }
