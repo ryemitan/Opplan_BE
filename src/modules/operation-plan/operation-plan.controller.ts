@@ -268,14 +268,15 @@ export class OperationPlanController {
     });
 
     res.json(result);
-    this.operationPlanService
-      .saveOpPdf(result.id, user['token'])
-      .then(() => {
-        this.logger.log('OP_PDF_GENERATION_AFTER_PUBLISH_SUCCESS');
-      })
-      .catch((e) => {
-        this.logger.log('OP_PDF_GENERATION_AFTER_PUBLISH_FAILED');
-      });
+    // disabled due stability issue
+    // this.operationPlanService
+    //   .saveOpPdf(result.id, user['token'])
+    //   .then(() => {
+    //     this.logger.log('OP_PDF_GENERATION_AFTER_PUBLISH_SUCCESS');
+    //   })
+    //   .catch((e) => {
+    //     this.logger.log('OP_PDF_GENERATION_AFTER_PUBLISH_FAILED');
+    //   });
   }
 
   @Get(':id/edit/get/changes')
