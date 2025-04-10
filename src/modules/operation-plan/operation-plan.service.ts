@@ -123,7 +123,8 @@ export class OperationPlanService {
     mainOperationPlan: OperationPlan,
     operationPlanCopy: OperationPlanCopy,
   ): DiffResult[] {
-    const updated = mainOperationPlan.publishedAt && dayjs(mainOperationPlan.publishedAt);
+    const updated =
+      mainOperationPlan.publishedAt && dayjs(mainOperationPlan.publishedAt);
     const create = dayjs(operationPlanCopy.createdAt);
     if (!updated || updated.isBefore(create) || updated.isSame(create)) {
       return [];
@@ -1206,7 +1207,14 @@ export class OperationPlanService {
           size: 319.5,
         },
       ],
-      data: [],
+      data: [
+        {
+          keyProcesses: '',
+          outcomes: '',
+          deliverables: '',
+          primaryCustomers: '',
+        },
+      ],
     };
 
     let sectionFourTitle: string;
@@ -1225,7 +1233,12 @@ export class OperationPlanService {
           size: 639,
         },
       ],
-      data: [],
+      data: [
+        {
+          risks: '',
+          mitigants: '',
+        },
+      ],
     };
 
     const includedChildrenStyles = createIncludedChildrenStyles();
@@ -2668,7 +2681,7 @@ export class OperationPlanService {
         },
       );
 
-      await this.operationPlanRepository.update(mainOperationPlanId,{
+      await this.operationPlanRepository.update(mainOperationPlanId, {
         publishedAt: new Date(),
       });
 
