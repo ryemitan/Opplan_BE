@@ -31,19 +31,19 @@ export class PdfController {
     @Res() res: Response,
   ) {
     throw new MethodNotAllowedException('disabled due stability issue');
-    const result = await this.pdfService.generatePDF(data, user.token);
-
-    if (typeof result === 'string') {
-      return res.json(result);
-    }
-
-    res.header('Content-Type', 'application/pdf');
-    res.header(
-      'Content-Disposition',
-      `attachment; filename=${result.fileName}`,
-    );
-
-    result.stream.pipe(res);
+    // const result = await this.pdfService.generatePDF(data, user.token);
+    //
+    // if (typeof result === 'string') {
+    //   return res.json(result);
+    // }
+    //
+    // res.header('Content-Type', 'application/pdf');
+    // res.header(
+    //   'Content-Disposition',
+    //   `attachment; filename=${result.fileName}`,
+    // );
+    //
+    // result.stream.pipe(res);
   }
 
   @Get('get')
