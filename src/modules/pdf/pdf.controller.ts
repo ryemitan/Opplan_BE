@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Res } from '@nestjs/common';
+import { Controller, Get, MethodNotAllowedException, Query, Res } from "@nestjs/common";
 import { ApiTags } from '@nestjs/swagger';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
@@ -30,6 +30,7 @@ export class PdfController {
     @GetUser() user: User & { token: string },
     @Res() res: Response,
   ) {
+    throw new MethodNotAllowedException('disabled due stability issue');
     const result = await this.pdfService.generatePDF(data, user.token);
 
     if (typeof result === 'string') {
