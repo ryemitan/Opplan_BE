@@ -126,7 +126,12 @@ export class OperationPlanService {
     const updated =
       mainOperationPlan.publishedAt && dayjs(mainOperationPlan.publishedAt);
     const create = dayjs(operationPlanCopy.createdAt);
+    const lastTimeResolved = operationPlanCopy.lastTimeResolved && dayjs(operationPlanCopy.lastTimeResolved);
     if (!updated || updated.isBefore(create) || updated.isSame(create)) {
+      return [];
+    }
+
+    if (lastTimeResolved && lastTimeResolved.isAfter(updated)) {
       return [];
     }
 
@@ -2154,7 +2159,9 @@ export class OperationPlanService {
       await this.operationPlanCopyRepository.update(id, {
         pdfFilename: 'generating',
         isConflictsResolved,
-        lastTimeResolved: isConflictsResolved ? new Date() : null,
+        lastTimeResolved: isConflictsResolved
+          ? new Date()
+          : (opDocument as OperationPlanCopy).lastTimeResolved,
         mainOpPlanId: new Types.ObjectId(opDocument['mainOpPlanId']),
       } as unknown as OperationPlanCopy);
 
