@@ -15,6 +15,8 @@ import {
   TargetTypePermissionEntity,
   UnitPermissionEntity,
   UserPermissionEntity,
+  SystemSettingsPermissionEntity,
+  UserGuidePermissionEntity,
 } from '@common/permissions/entities';
 import { AbilityBuilder, createMongoAbility } from '@casl/ability';
 import { User } from '@common/database/models/user.model';
@@ -908,6 +910,54 @@ export class CaslAbilityFactory {
             EPermissionAction.GET_PROGRESS_REPORTING_LIST,
             ProgressReportingPermissionEntity,
           );
+        }
+        break;
+      case SystemSettingsPermissionEntity:
+        this.definePlatformAdminPermissionsIfAdmin(
+          user,
+          can,
+          EPermissionAction.MANIPULATE_SYSTEM_SETTINGS,
+          SystemSettingsPermissionEntity,
+        );
+
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.STANDARD_USER,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.MANAGING_DIRECTOR,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.PERSONAL_ASSISTANT,
+            ].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.READ, SystemSettingsPermissionEntity);
+        }
+        break;
+      case UserGuidePermissionEntity:
+        this.definePlatformAdminPermissionsIfAdmin(
+          user,
+          can,
+          EPermissionAction.MANIPULATE_USER_GUIDE,
+          UserGuidePermissionEntity,
+        );
+
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.STANDARD_USER,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.MANAGING_DIRECTOR,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.PERSONAL_ASSISTANT,
+            ].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.READ, UserGuidePermissionEntity);
         }
         break;
       default:
