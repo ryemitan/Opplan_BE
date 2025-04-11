@@ -61,6 +61,7 @@ export class FileController {
   }
 
   @ApiOperation({ summary: 'Get user guide preview url' })
+  @CheckPermission(EPermissionAction.READ, UserGuidePermissionEntity)
   @Get('user-guide/preview')
   async getUserGuidePreview() {
     const userGuidePreviewUrl =
@@ -90,6 +91,10 @@ export class FileController {
 
   @Delete('user-guide')
   @ApiOperation({ summary: 'Delete user guide' })
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_USER_GUIDE,
+    UserGuidePermissionEntity,
+  )
   async deleteUserGuide(): Promise<void> {
     await this.fileService.deleteUserGuide();
   }
