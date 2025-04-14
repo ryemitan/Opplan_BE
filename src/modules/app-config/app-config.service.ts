@@ -45,6 +45,7 @@ export class AppConfigService {
 
     if (password && username) {
       const caCertPath = path.resolve(__dirname, '../../../global-bundle.pem');
+
       // allow connect to dev db from local
       if (this.appEnv === ENodeEnv.LOCAL) {
         return `mongodb://${username}:${password}@${host}:27017/?tls=true&tlsCAFile=${caCertPath}&readPreference=secondaryPreferred&retryWrites=false&tlsAllowInvalidHostnames=true&directConnection=true`;

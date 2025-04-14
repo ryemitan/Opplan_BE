@@ -92,6 +92,7 @@ import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/e
 @Injectable()
 export class OperationPlanService {
   constructor(
+    private readonly logger: AppLogger,
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly operationPlanImageRepository: OperationPlanImageRepository,
     private readonly dashboardDataRepository: DashboardDataRepository,

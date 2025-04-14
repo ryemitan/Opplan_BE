@@ -55,9 +55,12 @@ import { SystemModule } from '@modules/system/system.module';
       load: [() => loadConfig()],
     }),
     MongooseModule.forRootAsync({
-      useFactory: async (appConfigService: AppConfigService) => ({
-        uri: appConfigService.mongoConfig,
-      }),
+      useFactory: async (appConfigService: AppConfigService) => {
+        console.log(`MONGO_CONNECTION_STRING ${appConfigService.mongoConfig}`);
+        return {
+          uri: appConfigService.mongoConfig,
+        };
+      },
       inject: [AppConfigService],
     }),
     SequelizeModule.forRootAsync({
