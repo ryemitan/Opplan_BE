@@ -2718,12 +2718,68 @@ export class OperationPlanService {
   private async updateDashBoardData() {
     const data = await this.operationPlanRepository.collectDashboardData();
     await this.dashboardDataRepository.clearCollection();
-    await this.dashboardDataRepository.bulkCreate(data);
+    await this.dashboardDataRepository.bulkCreate(data.map((d)=> {
+      const tiers = d.tier ?? [];
+      const manPower = d.manpower?.map((m)=> m.id)?.filter(m=> typeof m === 'number') ?? [];
+
+      const divisionId = d.division_id
+        ? d.division_id : d.entity_type === EOperationPlanEntityType.DIVISION
+          ? d.entity_id  : undefined;
+      const departmentId = d.department_id
+        ? d.department_id : d.entity_type === EOperationPlanEntityType.DEPARTMENT
+          ? d.entity_id  : undefined;
+      return {
+        created_at: d.created_at ? new Date(d.created_at) : undefined,
+        status: d.status,
+        title: d.title,
+        year: d.year,
+        entity_type: d.entity_type,
+        entity_id: d.entity_id,
+        division_id: divisionId,
+        department_id: departmentId,
+        subactivity_id: d.subactivity_id,
+        step_name: d.step_name,
+        step_budget: d.step_budget,
+        step_status: d.step_status,
+        manpower_ids: manPower,
+        tier_1: tiers.includes((t)=> t.title === EAssessmentLevelOP.TIER_1),
+        tier_175: tiers.includes((t)=> t.title === EAssessmentLevelOP.TIER_175),
+        tier_2: tiers.includes((t)=> t.title === EAssessmentLevelOP.TIER_2),
+        tier_3: tiers.includes((t)=> t.title === EAssessmentLevelOP.TIER_3),
+        target_date: d.target_date ? new Date(d.target_date) : undefined
+      }
+    }));
 
     const itemsData =
       await this.operationPlanRepository.collectDashboardItemsData();
     await this.dashboardItemsDataRepository.clearCollection();
-    await this.dashboardItemsDataRepository.bulkCreate(itemsData);
+    await this.dashboardItemsDataRepository.bulkCreate(itemsData.map((i)=>{
+      const tiers = i.tier ?? [];
+
+      const divisionId = i.division_id
+        ? i.division_id : i.entity_type === EOperationPlanEntityType.DIVISION
+          ? i.entity_id  : undefined;
+      const departmentId = i.department_id
+        ? i.department_id : i.entity_type === EOperationPlanEntityType.DEPARTMENT
+          ? i.entity_id  : undefined;
+
+      return {
+        status: i.status,
+        title: i.title,
+        year: i.year,
+        entity_type: i.entity_type,
+        entity_id: i.entity_id,
+        division_id: divisionId,
+        department_id: departmentId,
+        object_id: i.object_id,
+        object_status: i.object_status,
+        type: i.type,
+        tier_1: tiers.includes((t)=> t.title === EAssessmentLevelOP.TIER_1),
+        tier_175: tiers.includes((t)=> t.title === EAssessmentLevelOP.TIER_175),
+        tier_2: tiers.includes((t)=> t.title === EAssessmentLevelOP.TIER_2),
+        tier_3: tiers.includes((t)=> t.title === EAssessmentLevelOP.TIER_3)
+      };
+    }));
   }
 
   async getYearsForFilter() {

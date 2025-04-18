@@ -14,25 +14,17 @@ import { ActivityModule } from '@modules/activity/activity.module';
 import { StepInfoRepository } from '@modules/progress-reporting/step-info.repository';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { StepInfo } from '@common/database/models/step-info.model';
-import {
-  DashboardData,
-  DashboardDataSchema,
-} from '@common/database/schemas/dashboard-data.schema';
-import {
-  DashboardItemsData,
-  DashboardItemsDataSchema,
-} from '@common/database/schemas/dashboard-items-data.schema';
 import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
+import { DashboardDataModel } from "@common/database/models/dashboard-data.model";
+import { DashboardItemsDataModel } from "@common/database/models/dashboard-data-items.model";
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
-      { name: DashboardData.name, schema: DashboardDataSchema },
-      { name: DashboardItemsData.name, schema: DashboardItemsDataSchema },
     ]),
-    SequelizeModule.forFeature([StepInfo]),
+    SequelizeModule.forFeature([StepInfo, DashboardDataModel, DashboardItemsDataModel]),
     UserModule,
     DivisionModule,
     DepartmentModule,

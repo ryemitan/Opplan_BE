@@ -28,6 +28,8 @@ import { ReviewFeedbackResponse } from '@common/database/models/review-feedback-
 import { FAQ } from './help-support-faq.model';
 import { SystemSetting } from '@common/database/models/system-setting.model';
 import { UploadedFile } from '@common/database/models/uploaded-file.model';
+import { DashboardDataModel } from "@common/database/models/dashboard-data.model";
+import { DashboardItemsDataModel } from "@common/database/models/dashboard-data-items.model";
 
 export const databaseModels = [
   User,
@@ -60,4 +62,6 @@ export const databaseModels = [
   FAQ,
   SystemSetting,
   UploadedFile,
+  DashboardDataModel,
+  DashboardItemsDataModel
 ];

@@ -23,10 +23,6 @@ import { UnitModule } from '@modules/unit/unit.module';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { Measure } from '@common/database/models/measure.model';
 import { OperationPlanToMeasureModule } from '@modules/operation-plan-to-measure/operation-plan-to-measure.module';
-import {
-  DashboardData,
-  DashboardDataSchema,
-} from '@common/database/schemas/dashboard-data.schema';
 import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
 import { OperationalPlanVersionModule } from '@modules/operational-plan-version/operational-plan-version.module';
 import { PdfModule } from '@modules/pdf/pdf.module';
@@ -38,26 +34,22 @@ import { OperationPlanCopyRepository } from '@modules/operation-plan/repositorie
 import { OPRedisModule } from '@modules/redis/redis.module';
 import { OperationPlanEventService } from '@modules/operation-plan/operation-plan-event.service';
 import { ProgressReportingModule } from '@modules/progress-reporting/progress-reporting.module';
-import {
-  DashboardItemsData,
-  DashboardItemsDataSchema,
-} from '@common/database/schemas/dashboard-items-data.schema';
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
 import { OpAttachment } from '@common/database/models/op-attachment.model';
 import { OpAttachmentRepository } from '@modules/operation-plan/repositories/op-attachment.repository';
 import { forwardRef } from '@nestjs/common';
 import {OperationalPlanReviewModule} from '@modules/operational-plan-review/operational-plan-review.module';
+import { DashboardDataModel } from "@common/database/models/dashboard-data.model";
+import { DashboardItemsDataModel } from "@common/database/models/dashboard-data-items.model";
 
 @Module({
   imports: [
     forwardRef(() => OperationalPlanReviewModule),
-    SequelizeModule.forFeature([Measure, OpAttachment]),
+    SequelizeModule.forFeature([Measure, OpAttachment, DashboardDataModel, DashboardItemsDataModel]),
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
       { name: OperationPlanImage.name, schema: OperationPlanImageSchema },
-      { name: DashboardData.name, schema: DashboardDataSchema },
       { name: OperationPlanCopy.name, schema: OperationalPlanCopySchema },
-      { name: DashboardItemsData.name, schema: DashboardItemsDataSchema },
     ]),
     DepartmentModule,
     DivisionModule,

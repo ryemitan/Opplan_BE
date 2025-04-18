@@ -1,23 +1,18 @@
-import { Model } from 'mongoose';
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { MongoAbstractRepository } from '@common/helpers/mongo-abstract.repository';
-import { DashboardItemsData } from '@common/database/schemas/dashboard-items-data.schema';
+import { InjectModel } from "@nestjs/sequelize";
+import { PostgresAbstractRepository } from "@common/helpers/postgres-abstract.repository";
+import { DashboardItemsDataModel } from "@common/database/models/dashboard-data-items.model";
 
 @Injectable()
-export class DashboardItemsDataRepository extends MongoAbstractRepository<DashboardItemsData> {
+export class DashboardItemsDataRepository extends PostgresAbstractRepository<DashboardItemsDataModel> {
   constructor(
-    @InjectModel(DashboardItemsData.name)
-    private readonly dashboardItemsDataModel: Model<DashboardItemsData>,
+    @InjectModel(DashboardItemsDataModel)
+    private readonly dashboardItemsDataModel: typeof DashboardItemsDataModel,
   ) {
     super(dashboardItemsDataModel);
   }
 
-  async bulkCreate(data: DashboardItemsData[]) {
-    return this.dashboardItemsDataModel.create(data);
-  }
-
   async clearCollection() {
-    return this.dashboardItemsDataModel.deleteMany();
+    return this.dashboardItemsDataModel.truncate();
   }
 }
