@@ -30,6 +30,10 @@ import { SystemSetting } from '@common/database/models/system-setting.model';
 import { UploadedFile } from '@common/database/models/uploaded-file.model';
 import { DashboardDataModel } from "@common/database/models/dashboard-data.model";
 import { DashboardItemsDataModel } from "@common/database/models/dashboard-data-items.model";
+import { StuUserActivitiesModel } from '@common/database/models/stu-user-activities.model';
+import { StuTableInfoModel } from '@common/database/models/stu-table-info.model';
+import { StuInternalActivitiesModel } from '@common/database/models/stu-internal-activities.model';
+import { StuExternalActivitiesModel } from '@common/database/models/stu-external-activities.model';
 
 export const databaseModels = [
   User,
@@ -63,5 +67,9 @@ export const databaseModels = [
   SystemSetting,
   UploadedFile,
   DashboardDataModel,
-  DashboardItemsDataModel
+  DashboardItemsDataModel,
+  StuUserActivitiesModel,
+  StuTableInfoModel,
+  StuInternalActivitiesModel,
+  StuExternalActivitiesModel
 ];

@@ -88,6 +88,14 @@ import { OpAttachmentRepository } from '@modules/operation-plan/repositories/op-
 import * as dayjs from 'dayjs';
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
 import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
+import { StuUserActivitiesRepository } from '@modules/operation-plan/repositories/stu-user-activities.repository';
+import { StuTableInfoRepository } from '@modules/operation-plan/repositories/stu-table-info.repository';
+import {
+  StuInternalActivitiesRepository
+} from '@modules/operation-plan/repositories/stu-internal-activities.repository';
+import {
+  StuExternalActivitiesRepository
+} from '@modules/operation-plan/repositories/stu-external-activities.repository';
 
 @Injectable()
 export class OperationPlanService {
@@ -117,6 +125,10 @@ export class OperationPlanService {
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
     private readonly logger: AppLogger,
+    private readonly stuUserActivitiesRepository: StuUserActivitiesRepository,
+    private readonly stuTableInfoRepository: StuTableInfoRepository,
+    private readonly stuInternalActivitiesRepository: StuInternalActivitiesRepository,
+    private readonly stuExternalActivitiesRepository: StuExternalActivitiesRepository,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -2780,6 +2792,18 @@ export class OperationPlanService {
         tier_3: tiers.includes((t)=> t.title === EAssessmentLevelOP.TIER_3)
       };
     }));
+
+    // await this.stuUserActivitiesRepository.clearCollection();
+    // await this.stuUserActivitiesRepository.fillData();
+
+    await this.stuTableInfoRepository.clearCollection();
+    await this.stuTableInfoRepository.fillData();
+
+    await this.stuInternalActivitiesRepository.clearCollection();
+    await this.stuInternalActivitiesRepository.fillData();
+
+    await this.stuExternalActivitiesRepository.clearCollection();
+    await this.stuExternalActivitiesRepository.fillData();
   }
 
   async getYearsForFilter() {

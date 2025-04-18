@@ -210,6 +210,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec()) as unknown as { _id: string; status: EOperationPlanStatus };
   }
 
+  // https://github.com/africanexportimportbank/operation-plan-superset/blob/staging/backup/queries/mongo_db_pipelines/pipelines.txt
   async collectDashboardData() {
     const layer1 = await this.operationPlanModel.aggregate([
       {
