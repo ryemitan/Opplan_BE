@@ -160,6 +160,56 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     });
   }
 
+  async findTierShortNameByAssignment(id: number | { id: number }) {
+    const userId = typeof id === 'number' ? id : id.id;
+
+    const users = await this.userModel.findAll({
+      where: { id: userId },
+      include: [
+        {
+          model: UserRole,
+          as: 'roles',
+          include: [
+            {
+              model: RoleAssignment,
+              as: 'roleAssignments',
+              required: true,
+              include: [
+                { model: Cluster, as: 'cluster', required: false },
+                { model: Division, as: 'division', required: false },
+                { model: Department, as: 'department', required: false },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    return users.map((user) => {
+      // Iterate over user roles and find main assignments
+      const mainAssignments = user.roles
+        .map((role) => {
+          return role.roleAssignments
+            .filter((ra) => ra.isMainAssignment)
+            .map((ra) => {
+              // Check if the main assignment belongs to any of these entities
+              if (ra.entityType === 'cluster' && ra.cluster) {
+                return ra.cluster.shortName;
+              } else if (ra.entityType === 'division' && ra.division) {
+                return ra.division.shortName;
+              } else if (ra.entityType === 'department' && ra.department) {
+                return ra.department.shortName;
+              }
+              return null;
+            })
+            .filter(Boolean);
+        })
+        .flat();
+
+      return mainAssignments;
+    });
+  }
+
   async getUsersByAssignment(
     entityId: number,
     entityType: EUserAssignment,
