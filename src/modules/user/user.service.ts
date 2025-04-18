@@ -647,6 +647,10 @@ export class UserService {
     return this.userRepository.getUserWithAssignedRoles(userId);
   }
 
+  async getTierShortNameForAssignment(userId: number): Promise<string[][]> {
+    return this.userRepository.findTierShortNameByAssignment(userId);
+  }
+
   private getDesignationField(user: User) {
     let mainAssigment: RoleAssignment;
     user.roles.forEach((role) => {
