@@ -27,10 +27,6 @@ module.exports = {
         type: DataTypes.INTEGER,
         allowNull: true,
       },
-      activities_count: {
-        type: DataTypes.BIGINT,
-        allowNull: true,
-      },
       total_count: {
         type: DataTypes.BIGINT,
         allowNull: true,

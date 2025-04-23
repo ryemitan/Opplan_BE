@@ -2807,8 +2807,8 @@ export class OperationPlanService {
       };
     }));
 
-    // await this.stuUserActivitiesRepository.clearCollection();
-    // await this.stuUserActivitiesRepository.fillData();
+    await this.stuUserActivitiesRepository.clearCollection();
+    await this.stuUserActivitiesRepository.fillData();
 
     await this.stuTableInfoRepository.clearCollection();
     await this.stuTableInfoRepository.fillData();

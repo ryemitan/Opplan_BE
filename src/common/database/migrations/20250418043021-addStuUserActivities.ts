@@ -6,6 +6,12 @@ module.exports = {
       id: {
         type: DataTypes.TEXT,
         allowNull: false,
+        primaryKey: false,
+        defaultValue: Sequelize.literal('gen_random_uuid()'),
+      },
+      _id: {
+        type: DataTypes.UUID,
+        allowNull: false,
         primaryKey: true,
         defaultValue: Sequelize.literal('gen_random_uuid()'),
       },
@@ -39,10 +45,6 @@ module.exports = {
       },
       percentage: {
         type: DataTypes.DECIMAL,
-        allowNull: true,
-      },
-      activities_count: {
-        type: DataTypes.BIGINT,
         allowNull: true,
       },
       total_count: {

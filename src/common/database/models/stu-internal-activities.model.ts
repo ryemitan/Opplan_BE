@@ -26,9 +26,6 @@ export class StuInternalActivitiesModel extends Model {
   year?: number;
 
   @Column(DataType.BIGINT)
-  activities_count?: number;
-
-  @Column(DataType.BIGINT)
   total_count?: number;
 
   @Column(DataType.DECIMAL)

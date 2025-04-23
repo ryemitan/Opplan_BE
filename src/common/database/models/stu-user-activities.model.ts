@@ -2,10 +2,19 @@ import { Column, DataType, Default, Model, PrimaryKey, Sequelize, Table } from "
 
 @Table({ tableName: 'stu_user_activities', timestamps: false })
 export class StuUserActivitiesModel extends Model {
-  @PrimaryKey
+  // should be not primary key
   @Default(Sequelize.literal('gen_random_uuid()'))
-  @Column(DataType.TEXT)
+  @Column({
+    type: DataType.TEXT,
+    primaryKey: false
+  })
   id: string;
+
+  // required to fix ORM issue
+  @Column({
+    primaryKey: true
+  })
+  _id: string;
 
   @Column(DataType.INTEGER)
   year?: number;
@@ -30,9 +39,6 @@ export class StuUserActivitiesModel extends Model {
 
   @Column(DataType.DECIMAL)
   percentage?: number;
-
-  @Column(DataType.BIGINT)
-  activities_count?: number;
 
   @Column(DataType.BIGINT)
   total_count?: number;

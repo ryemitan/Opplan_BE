@@ -29,7 +29,6 @@ export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuU
                                                                   tier_3,
                                                                   email,
                                                                   percentage,
-                                                                  activities_count,
                                                                   total_count,
                                                                   percentage_status,
                                                                   step_status) (WITH main_data AS (select *
@@ -64,38 +63,62 @@ export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuU
                                                                                                                                             )) as tt
                                                                                                                       on tt.entity_id = m.entity_id and tt.entity_type = m.entity_type
                                                                                                         group by 1, 2, 3)
-                                                                                SELECT distinct m.id,
-                                                                                                m.year,
-                                                                                                m.status,
-                                                                                                m.tier_1,
-                                                                                                m.tier_175,
-                                                                                                m.tier_2,
-                                                                                                m.tier_3,
-                                                                                                u.email,
-                                                                                                round(
-                                                                                                        COUNT(DISTINCT m.id) *
-                                                                                                        100.00 /
-                                                                                                        (COALESCE(ti.internal_count, 0) + COALESCE(te.external_count, 0)),
-                                                                                                        2)                                                      AS percentage,
-                                                                                                COALESCE(ti.internal_count, 0) + COALESCE(te.external_count, 0) AS total_count,
-                                                                                                round(
-                                                                                                        COUNT(DISTINCT m.id) *
-                                                                                                        100.00 /
-                                                                                                        NULLIF(SUM(COUNT(DISTINCT m.id)) OVER (PARTITION BY m.year), 0),
-                                                                                                        2)                                                      AS percentage_status,
-                                                                                                CASE
-                                                                                                    WHEN m.step_status = 'complete'
-                                                                                                        THEN 'Total Subactivities Completed'
-                                                                                                    ELSE 'Total Subactivities Assigned'
-                                                                                                    END                                                         AS step_status
+                                                                                SELECT m.id,
+                                                                                       m.year,
+                                                                                       m.status,
+                                                                                       m.tier_1,
+                                                                                       m.tier_175,
+                                                                                       m.tier_2,
+                                                                                       m.tier_3,
+                                                                                       u.email,
+                                                                                       CASE
+                                                                                           WHEN COALESCE(ti.internal_count, 0) + COALESCE(te.external_count, 0) = 0
+                                                                                               THEN 0
+                                                                                           ELSE ROUND(
+                                                                                                   COUNT(DISTINCT m.id) *
+                                                                                                   100.00 /
+                                                                                                   (COALESCE(ti.internal_count, 0) + COALESCE(te.external_count, 0)),
+                                                                                                   4)
+                                                                                           END                                                         AS percentage,
+                                                                                       COALESCE(ti.internal_count, 0) + COALESCE(te.external_count, 0) AS total_count,
+                                                                                       round(COUNT(DISTINCT m.id) *
+                                                                                             100.00 / NULLIF(
+                                                                                                             SUM(COUNT(DISTINCT m.id)) OVER (PARTITION BY m.year, u.email),
+                                                                                                             0),
+                                                                                             4)                                                        AS percentage_status,
+                                                                                       CASE
+                                                                                           WHEN m.step_status = 'complete'
+                                                                                               THEN 'Total Subactivities Completed'
+                                                                                           ELSE 'Total Subactivities Assigned'
+                                                                                           END                                                         AS step_status
                                                                                 FROM main_data m
                                                                                          JOIN users_data u ON u.user_id = ANY (m.manpower_ids)
-                                                                                         left join total_internal ti on m.year = ti.year
-                                                                                         left join total_external te on m.year = te.year
-                                                                                         LEFT JOIN user_activities ua ON ua.activity_id = m.subactivity_id
+                                                                                         left join total_internal ti
+                                                                                                   on m.year =
+                                                                                                      ti.year and
+                                                                                                      m.department_id =
+                                                                                                      ti.department_id and
+                                                                                                      m.division_id =
+                                                                                                      ti.division_id
+                                                                                         left join total_external te
+                                                                                                   on m.year =
+                                                                                                      te.year and
+                                                                                                      m.department_id =
+                                                                                                      te.department_id and
+                                                                                                      m.division_id =
+                                                                                                      te.division_id
+                                                                                         LEFT JOIN user_activities ua
+                                                                                                   ON ua.activity_id =
+                                                                                                      m.subactivity_id
+                                                                                                       and
+                                                                                                      m.department_id =
+                                                                                                      ua.department_id and
+                                                                                                      m.division_id =
+                                                                                                      ua.division_id
                                                                                 GROUP by 1, 2, 3, 4, 5, 6, 7, 8,
                                                                                          ti.internal_count,
                                                                                          te.external_count,
-                                                                                         m.step_status);`)
+                                                                                         m.step_status
+                                                                                order by u.email, m.step_status);`)
   }
 }
