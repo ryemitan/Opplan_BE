@@ -2170,14 +2170,26 @@ export class OperationPlanService {
 
       await this.updateOpAndRelatedEntity(id, updatedOpPlan, user.id, true);
 
-      await this.operationPlanCopyRepository.update(id, {
-        pdfFilename: 'generating',
+      const opCopy = opDocument as OperationPlanCopy;
+      const mainOpPlan =
+        typeof opCopy.mainOpPlanId === 'object' &&
+        opCopy.mainOpPlanId !== null &&
+        '_id' in opCopy.mainOpPlanId
+          ? opCopy.mainOpPlanId
+          : ({ _id: opCopy.mainOpPlanId } as unknown as OperationPlan);
+
+      const updatePayload: Partial<OperationPlanCopy> = {
         isConflictsResolved,
-        lastTimeResolved: isConflictsResolved
-          ? new Date()
-          : (opDocument as OperationPlanCopy).lastTimeResolved,
-        mainOpPlanId: new Types.ObjectId(opDocument['mainOpPlanId']),
-      } as unknown as OperationPlanCopy);
+        mainOpPlanId: mainOpPlan,
+      };
+
+      if (isConflictsResolved) {
+        updatePayload.lastTimeResolved = new Date();
+      } else if (opCopy.lastTimeResolved) {
+        updatePayload.lastTimeResolved = opCopy.lastTimeResolved;
+      }
+
+      await this.operationPlanCopyRepository.update(id, updatePayload);
 
       await transaction.commit();
 
