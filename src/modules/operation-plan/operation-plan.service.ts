@@ -138,7 +138,9 @@ export class OperationPlanService {
     const updated =
       mainOperationPlan.publishedAt && dayjs(mainOperationPlan.publishedAt);
     const create = dayjs(operationPlanCopy.createdAt);
-    const lastTimeResolved = operationPlanCopy.lastTimeResolved && dayjs(operationPlanCopy.lastTimeResolved);
+    const lastTimeResolved =
+      operationPlanCopy.lastTimeResolved &&
+      dayjs(operationPlanCopy.lastTimeResolved);
     if (!updated || updated.isBefore(create) || updated.isSame(create)) {
       return [];
     }

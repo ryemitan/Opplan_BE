@@ -52,7 +52,7 @@ export class OperationalPlanReviewService {
     @Inject(forwardRef(() => OperationPlanService))
     private readonly operationPlanService: OperationPlanService,
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
-  ) { }
+  ) {}
 
   async createOpReviewRequest(documentId: string, user: User) {
     const document = await this.operationPlanRepository.findOne(documentId);
@@ -76,9 +76,7 @@ export class OperationalPlanReviewService {
       );
     }
 
-    const copies = await this.operationPlanService.getCopiesByOpId(
-      documentId,
-    );
+    const copies = await this.operationPlanService.getCopiesByOpId(documentId);
     if (copies.length) {
       const usersIds = copies.map((copy) => copy.createdByUser);
       const users = await this.userRepository.getBaseDataByIds(usersIds);
@@ -109,7 +107,9 @@ export class OperationalPlanReviewService {
           type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
           data: {
             operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${ EOperationPlanStatus.DEPARTMENT_REVIEW }`,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${
+              EOperationPlanStatus.DEPARTMENT_REVIEW
+            }`,
           },
         },
         null,
@@ -131,7 +131,9 @@ export class OperationalPlanReviewService {
           type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
           data: {
             operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${ EOperationPlanStatus.DIVISION_REVIEW }`,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${
+              EOperationPlanStatus.DIVISION_REVIEW
+            }`,
           },
         },
         null,
@@ -1384,7 +1386,8 @@ export class OperationalPlanReviewService {
       },
     );
 
-    const unreachableStatus = await this.operationPlanRepository.findOne(documentId);
+    const unreachableStatus =
+      await this.operationPlanRepository.findOne(documentId);
 
     if (existedReview.length === 0) {
       throw new BadRequestException(
