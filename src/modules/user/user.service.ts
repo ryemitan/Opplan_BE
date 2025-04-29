@@ -143,26 +143,64 @@ export class UserService {
   }
 
   async findAll(data: GetUserDto) {
-    const result = await this.userRepository.findAndCountAllUsers(data);
-    const { sortEntityType, sortEntityId, page, limit } = data;
+    const { sortEntityType, sortEntityId, page, limit, search } = data;
 
-    if (sortEntityType || sortEntityId) {
-      const sortedUsers = this.sortAndPaginateUsers(
-        result.rows,
-        sortEntityType,
-        sortEntityId,
-        page,
-        limit,
-      );
+    // Fetch all users if search is provided
+    const result = await this.userRepository.findAndCountAllUsers({
+      ...data,
+      search: undefined,
+    });
 
-      result.rows.length = 0;
-      result.rows.push(...sortedUsers);
-    }
+    // Enrich users with computed properties
+    const enrichedUsers = await Promise.all(
+      result.rows.map(async (user) => {
+        const reportingTo = await this.getReportingToField(user);
+        const designation = this.getDesignationField(user);
+        const roles = user.roles.map((role) => {
+          const roleObject = role.toJSON() as UserRole;
+          const { roleAssignments, ...rest } = roleObject;
+          return rest;
+        });
+        const roleNames = roles.map((role) => role.role);
+        return { user, reportingTo, designation, roleNames };
+      }),
+    );
+
+    // Filter users based on the search term across all fields
+    const filteredRows = enrichedUsers
+      .filter(({ user, reportingTo, designation, roleNames }) => {
+        if (search) {
+          const searchLower = search.toLowerCase();
+          return (
+            user.firstName.toLowerCase().includes(searchLower) ||
+            user.lastName.toLowerCase().includes(searchLower) ||
+            user.email.toLowerCase().includes(searchLower) ||
+            user.employeeId.toLowerCase().includes(searchLower) ||
+            reportingTo.toLowerCase().includes(searchLower) ||
+            designation.toLowerCase().includes(searchLower) ||
+            roleNames.some((role) => role.toLowerCase().includes(searchLower))
+          );
+        }
+        return true;
+      })
+      .map(({ user }) => user);
+
+    // Sort and paginate
+    const sortedUsers =
+      sortEntityType || sortEntityId
+        ? this.sortAndPaginateUsers(
+            filteredRows,
+            sortEntityType,
+            sortEntityId,
+            page,
+            limit,
+          )
+        : filteredRows.slice((page - 1) * limit, page * limit);
 
     return {
-      count: result.count,
+      count: filteredRows.length,
       rows: await Promise.all(
-        result.rows.map(async (user) => {
+        sortedUsers.map(async (user) => {
           const userObject = user.toJSON() as User;
           const roles = user.roles.map((role) => {
             const roleObject = role.toJSON() as UserRole;
@@ -665,14 +703,20 @@ export class UserService {
       return '';
     }
 
+    let designation = '';
     switch (mainAssigment?.entityType) {
       case EUserAssignment.CLUSTER:
-        return `${user.jobTitle?.shortName}-${mainAssigment?.cluster?.shortName || ''}`;
+        designation = `${user.jobTitle?.shortName}-${mainAssigment?.cluster?.shortName || ''}`;
+        break;
       case EUserAssignment.DIVISION:
-        return `${user.jobTitle?.shortName}-${mainAssigment?.division?.shortName || ''}`;
+        designation = `${user.jobTitle?.shortName}-${mainAssigment?.division?.shortName || ''}`;
+        break;
       case EUserAssignment.DEPARTMENT:
-        return `${user.jobTitle?.shortName}-${mainAssigment?.department?.shortName || ''}`;
+        designation = `${user.jobTitle?.shortName}-${mainAssigment?.department?.shortName || ''}`;
+        break;
     }
+
+    return designation;
   }
 
   private async getReportingToField(user: User, transaction?: Transaction) {

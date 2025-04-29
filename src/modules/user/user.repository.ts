@@ -255,6 +255,8 @@ export class UserRepository extends PostgresAbstractRepository<User> {
               [Op.iLike]: `%${search}%`,
             },
           ),
+          { email: { [Op.iLike]: `%${search}%` } },
+          { employeeId: { [Op.iLike]: `%${search}%` } },
         ],
       };
 
