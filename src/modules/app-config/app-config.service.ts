@@ -127,4 +127,8 @@ export class AppConfigService {
       tlsEnabled: this.appEnv !== ENodeEnv.LOCAL,
     };
   }
+
+  get sqsPdfGenerationQueue(): string {
+    return this.configService.get('sqs.pdfGenerationLambdaQueue');
+  }
 }
