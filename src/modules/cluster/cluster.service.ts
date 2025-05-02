@@ -1,6 +1,5 @@
-import { Op, Transaction } from 'sequelize';
+import { Transaction } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
-import { QueryTypes } from 'sequelize';
 
 import {
   BadRequestException,
@@ -27,11 +26,6 @@ import { TClusterResponse } from '@common/types/cluster.types';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
 import { UserRoleService } from '@modules/user-role/user-role.service';
-import { RoleAssignment } from '@common/database/models/role-assignment.model';
-import { UserRole } from '@common/database/models/user-role.model';
-import { User } from '@common/database/models/user.model';
-import { Department } from '@common/database/models/department.model';
-import { Division } from '@common/database/models/division.model';
 
 @Injectable()
 export class ClusterService {
@@ -122,85 +116,18 @@ export class ClusterService {
     paginationDto: GetAllClustersDto,
   ): Promise<{ rows: TClusterResponse[] | []; count: number }> {
     const { search, page = 1, limit = 10 } = paginationDto;
-    const offset = (page - 1) * limit;
 
-    const replacements: any = {
+    const result = await this.clusterRepository.findAndCountAllClusters({
+      page,
       limit,
-      offset,
-      search: `%${search || ''}%`,
-    };
+      search,
+    });
 
-    const baseQuery = `
-      FROM public.cluster c
-      LEFT JOIN LATERAL (
-        SELECT u.*
-        FROM public.role_assignment ra
-        JOIN public.user_role ur ON ur."id" = ra."roleId" AND ur."role" = 'executive'
-        JOIN public."user" u ON u."id" = ur."userId" AND u."isActive" = true
-        WHERE ra."entityId" = c."id" AND ra."entityType" = 'cluster'
-      ) u_exec ON true
-      LEFT JOIN LATERAL (
-        SELECT u.*
-        FROM public.role_assignment ra
-        JOIN public.user_role ur ON ur."id" = ra."roleId" AND ur."role" = 'personal_assistant'
-        JOIN public."user" u ON u."id" = ur."userId" AND u."isActive" = true
-        WHERE ra."entityId" = c."id" AND ra."entityType" = 'cluster'
-      ) u_pa ON true
-      LEFT JOIN LATERAL (
-        SELECT u.*
-        FROM public.role_assignment ra
-        JOIN public.user_role ur ON ur."id" = ra."roleId" AND ur."role" = 'special_assistant'
-        JOIN public."user" u ON u."id" = ur."userId" AND u."isActive" = true
-        WHERE ra."entityId" = c."id" AND ra."entityType" = 'cluster'
-      ) u_sa ON true
-      LEFT JOIN LATERAL (
-        SELECT u.*
-        FROM public.role_assignment ra
-        JOIN public.user_role ur ON ur."id" = ra."roleId" AND ur."role" = 'delegated_authority'
-        JOIN public."user" u ON u."id" = ur."userId" AND u."isActive" = true
-        WHERE ra."entityId" = c."id" AND ra."entityType" = 'cluster'
-      ) u_da ON true
-     WHERE 
-  (:search IS NULL OR 
-   c."shortName" ILIKE :search OR 
-   c."fullName" ILIKE :search OR 
-   CONCAT(u_exec."firstName", ' ', u_exec."lastName") ILIKE :search OR
-   CONCAT(u_pa."firstName", ' ', u_pa."lastName") ILIKE :search OR
-   CONCAT(u_sa."firstName", ' ', u_sa."lastName") ILIKE :search OR
-   CONCAT(u_da."firstName", ' ', u_da."lastName") ILIKE :search) 
-    `;
-
-    const dataQuery = `
-      SELECT
-        c."id",
-        c."shortName",
-        c."fullName",
-        CONCAT(u_exec."firstName", ' ', u_exec."lastName") AS "Executive",
-        CONCAT(u_pa."firstName", ' ', u_pa."lastName") AS "PersonalAssistant",
-        CONCAT(u_sa."firstName", ' ', u_sa."lastName") AS "SpecialAssistant",
-        CONCAT(u_da."firstName", ' ', u_da."lastName") AS "DelegatedAuthority"
-      ${baseQuery}
-      
-      ORDER BY c."createdAt" DESC
-    `;
-
-    const countQuery = `SELECT COUNT(*) ${baseQuery}`;
-
-    const [rows, countResult] = await Promise.all([
-      this.sequelize.query(dataQuery, {
-        replacements,
-        type: QueryTypes.SELECT,
-      }),
-      this.sequelize.query(countQuery, {
-        replacements,
-        type: QueryTypes.SELECT,
-      }),
-    ]);
-
-    const count = parseInt((countResult[0] as any).count, 10) || 0;
+    const rows = result.rows || [];
+    const count = result.count || 0;
 
     return {
-      rows: rows as TClusterResponse[],
+      rows: rows,
       count,
     };
   }
