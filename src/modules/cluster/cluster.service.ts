@@ -1,5 +1,6 @@
-import { Op, Transaction } from 'sequelize';
+import { Transaction } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
+
 import {
   BadRequestException,
   HttpException,
@@ -114,31 +115,20 @@ export class ClusterService {
   async findAll(
     paginationDto: GetAllClustersDto,
   ): Promise<{ rows: TClusterResponse[] | []; count: number }> {
-    const { search, page, limit } = paginationDto;
+    const { search, page = 1, limit = 10 } = paginationDto;
 
-    const where: {
-      shortName?: string;
-      fullName?: string;
-    } = {};
-
-    if (search) {
-      where[Op.or] = [
-        { shortName: { [Op.iLike]: `%${search}%` } },
-        { fullName: { [Op.iLike]: `%${search}%` } },
-      ];
-    }
-
-    const result = await this.clusterRepository.findAndCountAll({
+    const result = await this.clusterRepository.findAndCountAllClusters({
       page,
       limit,
-      where,
-      include: CLUSTER_RELATIONS,
-      order: [['createdAt', 'DESC']],
+      search,
     });
 
+    const rows = result.rows || [];
+    const count = result.count || 0;
+
     return {
-      rows: clusterMapper(result.rows),
-      count: result.count,
+      rows: rows,
+      count,
     };
   }
 
