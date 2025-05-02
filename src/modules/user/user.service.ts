@@ -9,7 +9,7 @@ import { CLUSTER_ERROR_VOCABULARY } from '@common/error-vocabularies/cluster.err
 import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
 import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
 import { JOB_TITLE_ERROR_VOCABULARY } from '@common/error-vocabularies/job-title.error.vocabulary';
-import { ERole, normalizeRole } from '@modules/user-role/enums/role.enum';
+import { ERole } from '@modules/user-role/enums/role.enum';
 import { UserRoleService } from '@modules/user-role/user-role.service';
 import { UpdateUserDto } from '@modules/user/dto/update-user.dto';
 import { ICreateUserResponse } from '@modules/user/interfaces/create-user-response.interface';
