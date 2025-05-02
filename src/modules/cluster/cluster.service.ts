@@ -160,8 +160,14 @@ export class ClusterService {
         JOIN public."user" u ON u."id" = ur."userId" AND u."isActive" = true
         WHERE ra."entityId" = c."id" AND ra."entityType" = 'cluster'
       ) u_da ON true
-      WHERE 
-        (:search IS NULL OR c."shortName" ILIKE :search OR c."fullName" ILIKE :search OR u_exec."firstName" ILIKE :search OR u_exec."lastName" ILIKE :search OR u_pa."firstName" ILIKE :search OR u_pa."lastName" ILIKE :search OR u_sa."firstName" ILIKE :search OR u_sa."lastName" ILIKE :search OR u_da."firstName" ILIKE :search OR u_da."lastName" ILIKE :search) 
+     WHERE 
+  (:search IS NULL OR 
+   c."shortName" ILIKE :search OR 
+   c."fullName" ILIKE :search OR 
+   CONCAT(u_exec."firstName", ' ', u_exec."lastName") ILIKE :search OR
+   CONCAT(u_pa."firstName", ' ', u_pa."lastName") ILIKE :search OR
+   CONCAT(u_sa."firstName", ' ', u_sa."lastName") ILIKE :search OR
+   CONCAT(u_da."firstName", ' ', u_da."lastName") ILIKE :search) 
     `;
 
     const dataQuery = `
