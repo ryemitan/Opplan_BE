@@ -2193,7 +2193,7 @@ export class OperationPlanService {
 
   async saveOpPdf(documentId: string, token: string) {
     const document = await this.operationPlanRepository.findOne(documentId);
-    await this.pdfService.generatePDF(
+    const { fileName } = await this.pdfService.generatePDF(
       {
         documentId,
         filename: document.title,
@@ -2202,6 +2202,10 @@ export class OperationPlanService {
       },
       token,
     );
+
+    return {
+      fileName
+    }
   }
 
   async createAndAddStepsToOp(

@@ -1,10 +1,15 @@
-import { Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import { FileService } from '@modules/file/file.service';
 import { GeneratePdfDto } from '@modules/pdf/dto/generate-pdf.dto';
 import { IGeneratePdfData } from '@modules/pdf/interfaces/generate-pdf-data.interface';
 import { PDF_ERROR_VOCABULARY } from '@common/error-vocabularies/pdf.error.vocabulary';
 import { SqsService } from '@modules/sqs/sqs.service';
 import { AppConfigService } from '@modules/app-config/app-config.service';
+import * as dayjs from 'dayjs';
 
 @Injectable()
 export class PdfService {
@@ -14,22 +19,33 @@ export class PdfService {
     private readonly sqsService: SqsService,
   ) {}
 
-  // TODO setup s3 url
-  async getPdfByFilename(filename: string) {
+  async getPdfByFilename(
+    filename: string,
+  ): Promise<
+    | { hasResponse: true; data: { url: string } }
+    | { hasResponse: false; data: null }
+  > {
     try {
-      return this.fileService.downloadPdfFromS3(filename);
+      return this.fileService.fetchPdfFromS3(filename);
     } catch (error) {
       throw new NotFoundException(PDF_ERROR_VOCABULARY.PDF_NOT_FOUND);
     }
   }
 
   async generatePDF(data: GeneratePdfDto, token: string) {
-      const queueUrl  = this.appConfigService.sqsPdfGenerationQueue;
+    const queueUrl = this.appConfigService.sqsPdfGenerationQueue;
 
-      await this.sqsService.sendMessage(JSON.stringify({
+    const fileName = `${data.filename}-${dayjs().format('DD-MM-YYYY_HH:mm:ss')}.pdf`;
+
+    await this.sqsService.sendMessage(
+      JSON.stringify({
         ...data,
-        token
-      }),queueUrl)
+        fileName,
+        token,
+      }),
+      queueUrl,
+    );
+    return { fileName };
   }
 
   async generateImagePdf(data: IGeneratePdfData){
@@ -37,7 +53,5 @@ export class PdfService {
     if (true) {
       throw new InternalServerErrorException('Not Implemented');
     }
-
   }
-
 }

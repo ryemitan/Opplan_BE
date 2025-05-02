@@ -31,18 +31,10 @@ export class PdfController {
     @Res() res: Response,
   ) {
     const result = await this.pdfService.generatePDF(data, user.token);
-    //
-    // if (typeof result === 'string') {
-    //   return res.json(result);
-    // }
-    //
-    // res.header('Content-Type', 'application/pdf');
-    // res.header(
-    //   'Content-Disposition',
-    //   `attachment; filename=${result.fileName}`,
-    // );
-    //
-    // result.stream.pipe(res);
+
+    return {
+      fileName: result.fileName,
+    };
   }
 
   @Get('get')
@@ -51,18 +43,9 @@ export class PdfController {
     OperationPlanPermissionEntity,
   )
   async getPDF(@Query() data: GetPdfDto, @Res() res: Response) {
-    // throw new MethodNotAllowedException('disabled due stability issue');
-    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
-      const { stream, fileName } = await this.pdfService.getPdfByFilename(
-        data.filename,
-      );
-
-      res.header('Content-Type', 'application/pdf');
-      res.header('Content-Disposition', `attachment; filename=${fileName}`);
-
-      stream.pipe(res);
-    } else {
-      res.send();
-    }
+    const response = await this.pdfService.getPdfByFilename(
+      data.filename,
+    );
+    return response;
   }
 }
