@@ -145,12 +145,15 @@ export class UserService {
   async findAll(data: GetUserDto) {
     const { sortEntityType, sortEntityId, page = 1, limit = 10, search } = data;
 
+    // Fetch all users from DB, without pagination or search
     const result = await this.userRepository.findAndCountAllUsers({
       ...data,
       search: undefined,
+      page: undefined,
+      limit: undefined,
     });
 
-    // Enrich users with computed properties
+    // Enrich users with computed fields
     const enrichedUsers = await Promise.all(
       result.rows.map(async (user) => {
         const reportingTo = await this.getReportingToField(user);
@@ -165,7 +168,7 @@ export class UserService {
       }),
     );
 
-    // Apply search filtering in memory
+    // Apply in-memory search filter
     const filteredRows = enrichedUsers
       .filter(({ user, reportingTo, designation, roleNames }) => {
         if (search) {
@@ -190,7 +193,7 @@ export class UserService {
     const startIndex = (page - 1) * limit;
     const endIndex = startIndex + limit;
 
-    // Sort before paginate
+    // Sort and paginate
     const sortedUsers =
       sortEntityType || sortEntityId
         ? this.sortAndPaginateUsers(
@@ -202,6 +205,7 @@ export class UserService {
           )
         : filteredRows.slice(startIndex, endIndex);
 
+    // Final transformation
     const finalRows = await Promise.all(
       sortedUsers.map(async (user) => {
         const userObject = user.toJSON() as User;
