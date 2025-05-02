@@ -726,6 +726,14 @@ export class CaslAbilityFactory {
         ) {
           can(EPermissionAction.CREATE_OP_PLAN, OperationPlanPermissionEntity);
         }
+
+        if (
+          user.roles.some((el) =>
+            [ERole.PLATFORM_ADMINISTRATOR].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.DELETE_OP_PLAN, OperationPlanPermissionEntity);
+        }
         break;
       case OperationPlanReviewPermissionEntity:
         if (
