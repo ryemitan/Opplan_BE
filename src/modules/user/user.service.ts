@@ -181,7 +181,7 @@ export class UserService {
             reportingTo.toLowerCase().includes(searchLower) ||
             designation.toLowerCase().includes(searchLower) ||
             roleNames.some((role) =>
-              role.toLowerCase().replace('_', ' ').includes(searchLower),
+              role.toLowerCase().replaceAll('_', ' ').includes(searchLower),
             )
           );
         }
