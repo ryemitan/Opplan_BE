@@ -127,8 +127,8 @@ export class ClusterService {
     const count = result.count || 0;
 
     return {
-      rows: rows,
       count,
+      rows: rows,
     };
   }
 
