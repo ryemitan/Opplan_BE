@@ -32,13 +32,16 @@ import { FileService } from '@modules/file/file.service';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import {
-  getUsersBulkUploadTemplateSummary,
   getUsersBulkUploadTemplateNotFoundResponse,
   getUsersBulkUploadTemplateResponse,
+  getUsersBulkUploadTemplateSummary,
 } from '@common/response-samples/file.response';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
-import { UserPermissionEntity } from '@common/permissions/entities';
+import {
+  UserGuidePermissionEntity,
+  UserPermissionEntity,
+} from '@common/permissions/entities';
 import { Readable } from 'stream';
 
 @ApiTags('File')
@@ -50,6 +53,7 @@ export class FileController {
   ) {}
 
   @ApiOperation({ summary: 'Get user guide metadata' })
+  @CheckPermission(EPermissionAction.READ, UserGuidePermissionEntity)
   @Get('user-guide')
   async getUserGuideMeta() {
     const userGuideMeta = await this.fileService.fetchUserGuideMeta();
@@ -57,6 +61,7 @@ export class FileController {
   }
 
   @ApiOperation({ summary: 'Get user guide preview url' })
+  @CheckPermission(EPermissionAction.READ, UserGuidePermissionEntity)
   @Get('user-guide/preview')
   async getUserGuidePreview() {
     const userGuidePreviewUrl =
@@ -66,6 +71,10 @@ export class FileController {
 
   @ApiOperation({ summary: 'Upload user guide to S3' })
   @ApiConsumes('multipart/form-data')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_USER_GUIDE,
+    UserGuidePermissionEntity,
+  )
   @Put('user-guide')
   @UseInterceptors(FileInterceptor('file'))
   async uploadUserGuide(
@@ -82,6 +91,10 @@ export class FileController {
 
   @Delete('user-guide')
   @ApiOperation({ summary: 'Delete user guide' })
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_USER_GUIDE,
+    UserGuidePermissionEntity,
+  )
   async deleteUserGuide(): Promise<void> {
     await this.fileService.deleteUserGuide();
   }
