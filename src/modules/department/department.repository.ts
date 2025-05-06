@@ -2,9 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { Department } from '@common/database/models/department.model';
-import { Op, Transaction } from 'sequelize';
+import { IncludeOptions, Op, Transaction } from 'sequelize';
 import { IDepartmentByShortName } from '@common/interfaces/department.interface';
 import { DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { UserRole } from '@common/database/models/user-role.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class DepartmentRepository extends PostgresAbstractRepository<Department> {
@@ -112,6 +117,20 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       where[Op.or] = [
         { shortName: { [Op.iLike]: `%${search}%` } },
         { fullName: { [Op.iLike]: `%${search}%` } },
+        { '$division.shortName$': { [Op.iLike]: `%${search}%` } },
+        { '$division.fullName$': { [Op.iLike]: `%${search}%` } },
+        { '$cluster.shortName$': { [Op.iLike]: `%${search}%` } },
+        { '$cluster.fullName$': { [Op.iLike]: `%${search}%` } },
+        {
+          '$roleAssignments.userRole.user.firstName$': {
+            [Op.iLike]: `%${search}%`,
+          },
+        },
+        {
+          '$roleAssignments.userRole.user.lastName$': {
+            [Op.iLike]: `%${search}%`,
+          },
+        },
       ];
     }
 
@@ -126,17 +145,61 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       where.canHasAnOpPlan = false;
     }
 
-    const include: object[] = [...DEPARTMENT_RELATIONS];
+    const roleAssignmentRelation = search
+      ? this.buildRoleAssignmentIncludeForSearch(search)
+      : null;
+
+    const include: object[] = [
+      ...DEPARTMENT_RELATIONS,
+      roleAssignmentRelation,
+    ].filter(Boolean);
 
     return this.departmentModel.findAndCountAll({
       where: where ? where : {},
       order: [['createdAt', 'DESC']],
       distinct: true,
+      ...(search ? { subQuery: false } : {}),
       limit,
       offset,
       transaction,
       include,
     });
+  }
+
+  private buildRoleAssignmentIncludeForSearch(
+    search?: string,
+  ): IncludeOptions | null {
+    if (!search) return null;
+
+    return {
+      model: RoleAssignment,
+      as: 'roleAssignments',
+      required: false,
+      where: { entityType: EUserAssignment.DEPARTMENT },
+      include: [
+        {
+          model: UserRole,
+          as: 'userRole',
+          required: true,
+          where: {
+            role: {
+              [Op.in]: [
+                ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+                ERole.PERSONAL_ASSISTANT,
+              ],
+            },
+          },
+          include: [
+            {
+              model: User,
+              as: 'user',
+              required: true,
+              where: { isActive: true },
+            },
+          ],
+        },
+      ],
+    };
   }
 
   async getAllIds(): Promise<number[]> {

@@ -88,6 +88,7 @@ import { OpAttachmentRepository } from '@modules/operation-plan/repositories/op-
 import * as dayjs from 'dayjs';
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
 import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
+import { DeleteOperationPlanDto } from '@modules/operation-plan/dto/delete-operation-plan.dto';
 
 @Injectable()
 export class OperationPlanService {
@@ -127,7 +128,9 @@ export class OperationPlanService {
     const updated =
       mainOperationPlan.publishedAt && dayjs(mainOperationPlan.publishedAt);
     const create = dayjs(operationPlanCopy.createdAt);
-    const lastTimeResolved = operationPlanCopy.lastTimeResolved && dayjs(operationPlanCopy.lastTimeResolved);
+    const lastTimeResolved =
+      operationPlanCopy.lastTimeResolved &&
+      dayjs(operationPlanCopy.lastTimeResolved);
     if (!updated || updated.isBefore(create) || updated.isSame(create)) {
       return [];
     }
@@ -2157,14 +2160,26 @@ export class OperationPlanService {
 
       await this.updateOpAndRelatedEntity(id, updatedOpPlan, user.id, true);
 
-      await this.operationPlanCopyRepository.update(id, {
-        pdfFilename: 'generating',
+      const opCopy = opDocument as OperationPlanCopy;
+      const mainOpPlan =
+        typeof opCopy.mainOpPlanId === 'object' &&
+        opCopy.mainOpPlanId !== null &&
+        '_id' in opCopy.mainOpPlanId
+          ? opCopy.mainOpPlanId
+          : ({ _id: opCopy.mainOpPlanId } as unknown as OperationPlan);
+
+      const updatePayload: Partial<OperationPlanCopy> = {
         isConflictsResolved,
-        lastTimeResolved: isConflictsResolved
-          ? new Date()
-          : (opDocument as OperationPlanCopy).lastTimeResolved,
-        mainOpPlanId: new Types.ObjectId(opDocument['mainOpPlanId']),
-      } as unknown as OperationPlanCopy);
+        mainOpPlanId: mainOpPlan,
+      };
+
+      if (isConflictsResolved) {
+        updatePayload.lastTimeResolved = new Date();
+      } else if (opCopy.lastTimeResolved) {
+        updatePayload.lastTimeResolved = opCopy.lastTimeResolved;
+      }
+
+      await this.operationPlanCopyRepository.update(id, updatePayload);
 
       await transaction.commit();
 
@@ -2953,5 +2968,18 @@ export class OperationPlanService {
   async manpowerMigrate() {
     await this.operationPlanRepository.migrateManpower();
     return 'Success';
+  }
+
+  async delete(id: string, data: DeleteOperationPlanDto) {
+    const { entityType, entityId } = data;
+
+    await this.operationPlanRepository.delete(id);
+    await this.changeHasOpFlag(entityType, entityId, false);
+
+    try {
+      await this.updateDashBoardData();
+    } catch (error) {
+      this.logger.error('Error updating dashboard data:', error);
+    }
   }
 }

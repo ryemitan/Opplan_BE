@@ -81,6 +81,9 @@ import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.err
 import { invalidFileTypeResponse } from '@common/response-samples/user.response';
 import { GetAttachmentListDto } from '@modules/operation-plan/dto/get-attachment-list.dto';
 import { GetOpQueryParamsDto } from '@modules/operation-plan/dto/get-op-query-params.dto';
+import { DeleteOperationPlanDto } from '@modules/operation-plan/dto/delete-operation-plan.dto';
+import { ENodeEnv } from '@common/enums/node-env.enum';
+import { AppConfigService } from '@modules/app-config/app-config.service';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -89,6 +92,7 @@ export class OperationPlanController {
     protected readonly operationPlanService: OperationPlanService,
     protected readonly operationPlanEventService: OperationPlanEventService,
     private readonly logger: AppLogger,
+    protected readonly appConfigService: AppConfigService,
   ) {}
 
   @Post()
@@ -523,5 +527,22 @@ export class OperationPlanController {
   @Get('/manpower/migrate')
   async modifyManpower() {
     return this.operationPlanService.manpowerMigrate();
+  }
+
+  @Delete(':id')
+  @CheckPermission(
+    EPermissionAction.DELETE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  async delete(
+    @Param('id') id: string,
+    @Query() deleteOperationPlanDto: DeleteOperationPlanDto,
+  ) {
+    const env = this.appConfigService.appEnv;
+    if (env === ENodeEnv.PRODUCTION) {
+      return;
+    }
+
+    await this.operationPlanService.delete(id, deleteOperationPlanDto);
   }
 }

@@ -58,6 +58,14 @@ export class UserController {
     return this.usersService.getUserWithNestedAssignments(user.id);
   }
 
+  @Get('/shortname')
+  @UseGuards(OktaAuthGuard)
+  @ApiResponse(userGetMeResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  async getTierShortName(@GetUser() user: User) {
+    return this.usersService.getTierShortNameForAssignment(user.id);
+  }
+
   @Get()
   @ApiResponse(getUsersResponse)
   @ApiResponse(unauthorizedExceptionResponse)

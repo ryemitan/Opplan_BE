@@ -153,37 +153,20 @@ export class DivisionService {
     paginationDto: GetAllDivisionsDto,
     user: User,
   ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    const { tierId } = paginationDto;
+    const { search, page = 1, limit = 10 } = paginationDto;
 
-    if (tierId) {
-      const { divisionIds, canGetAllDivisions } =
-        await this.getDivisionViewPermissionsByTierId(tierId, user);
+    const result = await this.divisionRepository.findAndCountAllDivisions({
+      page,
+      limit,
+      search,
+    });
 
-      if (!divisionIds.length && !canGetAllDivisions) {
-        return {
-          rows: [],
-          count: 0,
-        };
-      }
-
-      const result = await this.divisionRepository.findAndCountAllDivisions({
-        ...paginationDto,
-        idsArr: divisionIds,
-        canGetAllDivisions,
-      });
-
-      return {
-        rows: divisionMapper(result.rows),
-        count: result.count,
-      };
-    }
-
-    const result =
-      await this.divisionRepository.findAndCountAllDivisions(paginationDto);
+    const rows = result.rows || [];
+    const count = result.count || 0;
 
     return {
-      rows: divisionMapper(result.rows),
-      count: result.count,
+      count,
+      rows: rows,
     };
   }
 
@@ -339,10 +322,11 @@ export class DivisionService {
     paginationDto: GetAllDivisionsDto,
     idsArr: number[],
   ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    const result = await this.divisionRepository.findAndCountAllDivisions({
-      ...paginationDto,
-      idsArr,
-    });
+    const result = null;
+    // await this.divisionRepository.findAndCountAllDivisions({
+    //   ...paginationDto,
+    //   idsArr,
+    // });
 
     return {
       rows: divisionMapper(result.rows),
