@@ -158,7 +158,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       where: where ? where : {},
       order: [['createdAt', 'DESC']],
       distinct: true,
-      subQuery: false,
+      ...(search ? { subQuery: false } : {}),
       limit,
       offset,
       transaction,
