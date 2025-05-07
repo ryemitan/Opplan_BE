@@ -2,7 +2,7 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Cluster } from '@common/database/models/cluster.model';
-import { IncludeOptions, Op, QueryTypes, Transaction } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { IClusterByShortName } from '@common/interfaces/cluster.interface';
 import { Division } from '@common/database/models/division.model';
 import { Department } from '@common/database/models/department.model';
