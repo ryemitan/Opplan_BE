@@ -26,6 +26,7 @@ import { UserRoleService } from '@modules/user-role/user-role.service';
 import { User } from '@common/database/models/user.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
+import { Division } from '@common/database/models/division.model';
 
 @Injectable()
 export class DivisionService {
@@ -153,20 +154,37 @@ export class DivisionService {
     paginationDto: GetAllDivisionsDto,
     user: User,
   ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    const { search, page = 1, limit = 10 } = paginationDto;
+    const { tierId } = paginationDto;
 
-    const result = await this.divisionRepository.findAndCountAllDivisions({
-      page,
-      limit,
-      search,
-    });
+    if (tierId) {
+      const { divisionIds, canGetAllDivisions } =
+        await this.getDivisionViewPermissionsByTierId(tierId, user);
 
-    const rows = result.rows || [];
-    const count = result.count || 0;
+      if (!divisionIds.length && !canGetAllDivisions) {
+        return {
+          rows: [],
+          count: 0,
+        };
+      }
+
+      const result = await this.divisionRepository.findAndCountAllDivisions({
+        ...paginationDto,
+        idsArr: divisionIds,
+        canGetAllDivisions,
+      });
+
+      return {
+        rows: divisionMapper(result.rows),
+        count: result.count,
+      };
+    }
+
+    const result =
+      await this.divisionRepository.findAndCountAllDivisions(paginationDto);
 
     return {
-      count,
-      rows: rows,
+      rows: divisionMapper(result.rows),
+      count: result.count,
     };
   }
 
