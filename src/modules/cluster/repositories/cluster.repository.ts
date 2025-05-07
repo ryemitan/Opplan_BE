@@ -138,12 +138,12 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
           c."id",
           c."shortName",
           c."fullName",
-          execs.executives AS "Executives",
-          pas.personal_assistants AS "PersonalAssistants",
-          sas.special_assistants AS "SpecialAssistants",
-          das.delegated_authorities AS "DelegatedAuthorities",
-          depts.departments AS "Departments",
-          divs.divisions AS "Divisions"
+          execs.executives AS "executive",
+          pas.personal_assistants AS "personalAssistant",
+          sas.special_assistants AS "specialAssistant",
+          das.delegated_authorities AS "delegatedAuthority",
+          depts.departments AS "departments",
+          divs.divisions AS "divisions"
         ${baseQuery}
         ORDER BY c."createdAt" DESC
         LIMIT :limit OFFSET :offset

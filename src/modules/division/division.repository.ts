@@ -210,17 +210,17 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       d."id",
       d."shortName",
       d."fullName",
-      c."shortName" AS "clusterShortName",
-      c."fullName" AS "clusterFullName",
-      mds.managing_directors AS "managingDirectors",
-      pas.personal_assistants AS "personalAssistants",
+      c."shortName" AS "shortName",
+      c."fullName" AS "fullName",
+      mds.managing_directors AS "managingDirector",
+      pas.personal_assistants AS "personalAssistant",
      jsonb_build_object(
       'id', c.id,
       'shortName', c."shortName",
       'fullName', c."fullName",
       'executiveId', exec_main."executiveId"
-    ) AS "Cluster",
-    deps.departments AS "Departments"
+    ) AS "cluster",
+    deps.departments AS "departments"
     ${baseQuery}
     ORDER BY d."createdAt" DESC
     LIMIT :limit OFFSET :offset
