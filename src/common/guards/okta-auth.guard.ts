@@ -38,22 +38,8 @@ export class OktaAuthGuard implements CanActivate {
       token,
       this.config.oktaAudience,
     );
-
-    // console.log(' >>>> payload ------------------------> ', payload);
-    
-    /*const user = await this.userRepository.findOneByEmail({
-      email: payload.claims.sub,
-      include: [
-        {
-          model: UserRole,
-          required: true,
-          include: [RoleAssignment],
-        },
-      ],
-    });*/
-
     const user = await this.userRepository.findOneByEmail({
-      email: this.replaceDomain(payload.claims.sub, "afreximbank.com"),
+      email: payload.claims.sub,
       include: [
         {
           model: UserRole,
@@ -82,16 +68,5 @@ export class OktaAuthGuard implements CanActivate {
     }
 
     return true;
-  }
-
-  private replaceDomain(email: string, newDomain: string): string {
-    // Convert the email to lowercase
-    const lowerCaseEmail = email.toLowerCase();
-
-    // Split the lowercase email address at the '@' symbol
-    const [username, _] = lowerCaseEmail.split('@');
-
-    // Return the username combined with the new domain
-    return `${username}@${newDomain}`;
   }
 }

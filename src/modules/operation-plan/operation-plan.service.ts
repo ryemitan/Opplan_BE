@@ -93,7 +93,6 @@ import { DeleteOperationPlanDto } from '@modules/operation-plan/dto/delete-opera
 @Injectable()
 export class OperationPlanService {
   constructor(
-    private readonly logger: AppLogger,
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly operationPlanImageRepository: OperationPlanImageRepository,
     private readonly dashboardDataRepository: DashboardDataRepository,

@@ -33,7 +33,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     options: { page?: number; limit?: number; sort?: any } = {},
     userId: number,
   ) {
-    const { sort } = options;
+    const { page, limit, sort } = options;
     const { departmentIds, divisionIds } = opPlanEntityIds;
     const currentYear = new Date().getFullYear();
 
