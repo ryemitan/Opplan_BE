@@ -276,10 +276,10 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     return this.userModel.findAndCountAll({
       where: where ? where : {},
       distinct: true,
+      subQuery: false,
       limit: limit ? limit : null,
       offset: offset ? offset : null,
       transaction,
-      order: order.length ? order : [['firstName', 'ASC']],
       include: [
         {
           model: UserRole,
