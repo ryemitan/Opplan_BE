@@ -115,27 +115,19 @@ export class UserService {
     const sortedUsers = users.sort((userA, userB) => {
       const hasTypeA = userA.roles.some((role) =>
         role.roleAssignments.some(
-          (assign) =>
-            assign.entityType === sortEntityType.toLowerCase() &&
-            (!sortEntityId || assign.entityId === sortEntityId),
+          (assign) => assign.entityType === sortEntityType.toLowerCase(),
         ),
       );
 
       const hasTypeB = userB.roles.some((role) =>
         role.roleAssignments.some(
-          (assign) =>
-            assign.entityType === sortEntityType.toLowerCase() &&
-            (!sortEntityId || assign.entityId === sortEntityId),
+          (assign) => assign.entityType === sortEntityType.toLowerCase(),
         ),
       );
 
-      if (hasTypeA && !hasTypeB) {
-        return -1;
-      } else if (!hasTypeA && hasTypeB) {
-        return 1;
-      } else {
-        return 0;
-      }
+      if (hasTypeA && !hasTypeB) return -1;
+      if (!hasTypeA && hasTypeB) return 1;
+      return 0;
     });
 
     const startIndex = (page - 1) * limit;
@@ -174,6 +166,9 @@ export class UserService {
         if (search) {
           const searchLower = search.toLowerCase();
           return (
+            (user.firstName + ' ' + user.lastName)
+              .toLowerCase()
+              .includes(searchLower) ||
             user.firstName.toLowerCase().includes(searchLower) ||
             user.lastName.toLowerCase().includes(searchLower) ||
             user.email.toLowerCase().includes(searchLower) ||
