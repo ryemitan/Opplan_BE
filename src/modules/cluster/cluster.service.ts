@@ -115,20 +115,12 @@ export class ClusterService {
   async findAll(
     paginationDto: GetAllClustersDto,
   ): Promise<{ rows: TClusterResponse[] | []; count: number }> {
-    const { search, page = 1, limit = 10 } = paginationDto;
-
-    const result = await this.clusterRepository.findAndCountAllClusters({
-      page,
-      limit,
-      search,
-    });
-
-    const rows = result.rows || [];
-    const count = result.count || 0;
+    const result =
+      await this.clusterRepository.findAndCountAllClusters(paginationDto);
 
     return {
-      count,
-      rows: rows,
+      rows: clusterMapper(result.rows),
+      count: result.count,
     };
   }
 
