@@ -118,9 +118,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
         { shortName: { [Op.iLike]: `%${search}%` } },
         { fullName: { [Op.iLike]: `%${search}%` } },
         { '$division.shortName$': { [Op.iLike]: `%${search}%` } },
-        { '$division.fullName$': { [Op.iLike]: `%${search}%` } },
         { '$cluster.shortName$': { [Op.iLike]: `%${search}%` } },
-        { '$cluster.fullName$': { [Op.iLike]: `%${search}%` } },
         {
           '$roleAssignments.userRole.user.firstName$': {
             [Op.iLike]: `%${search}%`,
