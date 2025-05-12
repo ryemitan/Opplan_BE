@@ -1,14 +1,6 @@
-import {
-  BadRequestException,
-  HttpException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { parse } from 'csv-parse/sync';
-import {
-  IAddUsersFromFileResponse,
-  IMappedUsersFromCSV,
-} from '@modules/user/interfaces/user.interface';
+import { IAddUsersFromFileResponse, IMappedUsersFromCSV } from '@modules/user/interfaces/user.interface';
 import { hasDuplicateRecords } from '@common/helpers/csv-validation';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { mapUserUploadCSVFields } from '@common/mappers/user.mapper';
@@ -136,6 +128,10 @@ export class FileService {
       this.deleteFileFromS3(previewKey),
       this.uploadedFileRepository.deleteUserGuideMeta(),
     ]);
+  }
+
+  async fetchPdfFromS3(fileName: string) {
+    return await this.buildSignedUrlResponse(fileName, {});
   }
 
   async saveUsersAssignment({
