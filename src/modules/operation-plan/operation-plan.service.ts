@@ -88,6 +88,7 @@ import { OpAttachmentRepository } from '@modules/operation-plan/repositories/op-
 import * as dayjs from 'dayjs';
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
 import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
+import { DeleteOperationPlanDto } from '@modules/operation-plan/dto/delete-operation-plan.dto';
 
 @Injectable()
 export class OperationPlanService {
@@ -2970,5 +2971,18 @@ export class OperationPlanService {
   async manpowerMigrate() {
     await this.operationPlanRepository.migrateManpower();
     return 'Success';
+  }
+
+  async delete(id: string, data: DeleteOperationPlanDto) {
+    const { entityType, entityId } = data;
+
+    await this.operationPlanRepository.delete(id);
+    await this.changeHasOpFlag(entityType, entityId, false);
+
+    try {
+      await this.updateDashBoardData();
+    } catch (error) {
+      this.logger.error('Error updating dashboard data:', error);
+    }
   }
 }

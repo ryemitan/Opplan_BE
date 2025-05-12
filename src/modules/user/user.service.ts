@@ -115,27 +115,19 @@ export class UserService {
     const sortedUsers = users.sort((userA, userB) => {
       const hasTypeA = userA.roles.some((role) =>
         role.roleAssignments.some(
-          (assign) =>
-            assign.entityType === sortEntityType.toLowerCase() &&
-            (!sortEntityId || assign.entityId === sortEntityId),
+          (assign) => assign.entityType === sortEntityType.toLowerCase(),
         ),
       );
 
       const hasTypeB = userB.roles.some((role) =>
         role.roleAssignments.some(
-          (assign) =>
-            assign.entityType === sortEntityType.toLowerCase() &&
-            (!sortEntityId || assign.entityId === sortEntityId),
+          (assign) => assign.entityType === sortEntityType.toLowerCase(),
         ),
       );
 
-      if (hasTypeA && !hasTypeB) {
-        return -1;
-      } else if (!hasTypeA && hasTypeB) {
-        return 1;
-      } else {
-        return 0;
-      }
+      if (hasTypeA && !hasTypeB) return -1;
+      if (!hasTypeA && hasTypeB) return 1;
+      return 0;
     });
 
     const startIndex = (page - 1) * limit;
@@ -143,15 +135,17 @@ export class UserService {
   }
 
   async findAll(data: GetUserDto) {
-    const { sortEntityType, sortEntityId, page, limit, search } = data;
+    const { sortEntityType, sortEntityId, page = 1, limit = 10, search } = data;
 
-    // Fetch all users if search is provided
+    // Fetch all users from DB, without pagination or search
     const result = await this.userRepository.findAndCountAllUsers({
       ...data,
       search: undefined,
+      page: undefined,
+      limit: undefined,
     });
 
-    // Enrich users with computed properties
+    // Enrich users with computed fields
     const enrichedUsers = await Promise.all(
       result.rows.map(async (user) => {
         const reportingTo = await this.getReportingToField(user);
@@ -166,24 +160,33 @@ export class UserService {
       }),
     );
 
-    // Filter users based on the search term across all fields
+    // Apply in-memory search filter
     const filteredRows = enrichedUsers
       .filter(({ user, reportingTo, designation, roleNames }) => {
         if (search) {
           const searchLower = search.toLowerCase();
           return (
+            (user.firstName + ' ' + user.lastName)
+              .toLowerCase()
+              .includes(searchLower) ||
             user.firstName.toLowerCase().includes(searchLower) ||
             user.lastName.toLowerCase().includes(searchLower) ||
             user.email.toLowerCase().includes(searchLower) ||
             user.employeeId.toLowerCase().includes(searchLower) ||
             reportingTo.toLowerCase().includes(searchLower) ||
             designation.toLowerCase().includes(searchLower) ||
-            roleNames.some((role) => role.toLowerCase().includes(searchLower))
+            roleNames.some((role) =>
+              role.toLowerCase().replaceAll('_', ' ').includes(searchLower),
+            )
           );
         }
         return true;
       })
       .map(({ user }) => user);
+
+    const total = filteredRows.length;
+    const startIndex = (page - 1) * limit;
+    const endIndex = startIndex + limit;
 
     // Sort and paginate
     const sortedUsers =
@@ -195,67 +198,70 @@ export class UserService {
             page,
             limit,
           )
-        : filteredRows.slice((page - 1) * limit, page * limit);
+        : filteredRows.slice(startIndex, endIndex);
+
+    // Final transformation
+    const finalRows = await Promise.all(
+      sortedUsers.map(async (user) => {
+        const userObject = user.toJSON() as User;
+        const roles = user.roles.map((role) => {
+          const roleObject = role.toJSON() as UserRole;
+          const { roleAssignments, ...rest } = roleObject;
+          return rest;
+        });
+
+        let assignment: {
+          id?: number;
+          type?: EUserAssignment;
+          shortName?: string;
+        } = {};
+        userObject.roles.forEach((el) => {
+          const standardAssignment = el.roleAssignments.find(
+            (roleAssignment) => roleAssignment.isMainAssignment,
+          );
+
+          if (standardAssignment) {
+            switch (standardAssignment.entityType) {
+              case EUserAssignment.CLUSTER:
+                assignment = {
+                  id: standardAssignment.entityId,
+                  type: standardAssignment.entityType,
+                  shortName: standardAssignment.cluster?.shortName,
+                };
+                break;
+              case EUserAssignment.DIVISION:
+                assignment = {
+                  id: standardAssignment.entityId,
+                  type: standardAssignment.entityType,
+                  shortName: standardAssignment.division?.shortName,
+                };
+                break;
+              case EUserAssignment.DEPARTMENT:
+                assignment = {
+                  id: standardAssignment.entityId,
+                  type: standardAssignment.entityType,
+                  shortName: standardAssignment.department?.shortName,
+                };
+                break;
+            }
+          }
+        });
+
+        delete userObject.roles;
+
+        return {
+          ...userObject,
+          assignment,
+          reportingTo: await this.getReportingToField(user),
+          designation: this.getDesignationField(user),
+          roles,
+        };
+      }),
+    );
 
     return {
-      count: filteredRows.length,
-      rows: await Promise.all(
-        sortedUsers.map(async (user) => {
-          const userObject = user.toJSON() as User;
-          const roles = user.roles.map((role) => {
-            const roleObject = role.toJSON() as UserRole;
-            const { roleAssignments, ...rest } = roleObject;
-            return rest;
-          });
-
-          let assignment: {
-            id?: number;
-            type?: EUserAssignment;
-            shortName?: string;
-          } = {};
-          userObject.roles.forEach((el) => {
-            const standardAssigment = el.roleAssignments.find(
-              (roleAssignment) => roleAssignment.isMainAssignment,
-            );
-
-            if (standardAssigment) {
-              switch (standardAssigment.entityType) {
-                case EUserAssignment.CLUSTER:
-                  assignment = {
-                    id: standardAssigment.entityId,
-                    type: standardAssigment.entityType,
-                    shortName: standardAssigment.cluster?.shortName,
-                  };
-                  break;
-                case EUserAssignment.DIVISION:
-                  assignment = {
-                    id: standardAssigment.entityId,
-                    type: standardAssigment.entityType,
-                    shortName: standardAssigment.division?.shortName,
-                  };
-                  break;
-                case EUserAssignment.DEPARTMENT:
-                  assignment = {
-                    id: standardAssigment.entityId,
-                    type: standardAssigment.entityType,
-                    shortName: standardAssigment.department?.shortName,
-                  };
-                  break;
-              }
-            }
-          });
-
-          delete userObject.roles;
-
-          return {
-            ...userObject,
-            assignment,
-            reportingTo: await this.getReportingToField(user),
-            designation: this.getDesignationField(user),
-            roles,
-          };
-        }),
-      ),
+      count: total,
+      rows: finalRows,
     };
   }
 

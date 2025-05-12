@@ -46,7 +46,7 @@ export class OperationalPlanReviewController {
   constructor(
     protected readonly operationalPlanReviewService: OperationalPlanReviewService,
     protected readonly reviewFeedbackService: ReviewFeedbackService,
-  ) { }
+  ) {}
 
   @Post('/request/:documentId')
   @ApiResponse(unauthorizedExceptionResponse)

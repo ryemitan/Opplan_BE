@@ -10,6 +10,8 @@ import {
 import { Department } from '@common/database/models/department.model';
 import { Sequelize } from 'sequelize-typescript';
 import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { buildRoleAssignmentIncludeForSearch } from '@common/helpers/search-role-per-entity';
 
 @Injectable()
 export class DivisionRepository extends PostgresAbstractRepository<Division> {
@@ -106,42 +108,65 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
   async findAndCountAllDivisions(data: {
     page?: number;
     limit?: number;
-    search?: string;
     transaction?: Transaction;
+    search?: string;
     idsArr?: number[];
-    tierId?: number;
+    clusterId?: number;
     canGetAllDivisions?: boolean;
   }): Promise<{ rows: Division[]; count: number }> {
-    const { page, limit, search, idsArr, canGetAllDivisions, transaction } =
-      data;
+    const {
+      page = 1,
+      limit = 10,
+      search,
+      transaction,
+      idsArr,
+      clusterId,
+      canGetAllDivisions,
+    } = data;
     const offset = (page - 1) * limit;
 
-    const where: {
-      shortName?: string;
-      fullName?: string;
-      id?: object;
-      tierId?: number;
-    } = {};
+    const where: any = {};
 
     if (search) {
       where[Op.or] = [
         { shortName: { [Op.iLike]: `%${search}%` } },
         { fullName: { [Op.iLike]: `%${search}%` } },
+        { '$cluster.shortName$': { [Op.iLike]: `%${search}%` } },
+        { '$cluster.fullName$': { [Op.iLike]: `%${search}%` } },
+        {
+          '$roleAssignments.userRole.user.firstName$': {
+            [Op.iLike]: `%${search}%`,
+          },
+        },
+        {
+          '$roleAssignments.userRole.user.lastName$': {
+            [Op.iLike]: `%${search}%`,
+          },
+        },
       ];
     }
 
-    if (idsArr && idsArr.length && !canGetAllDivisions) {
-      where.id = {
-        [Op.in]: idsArr,
-      };
+    if (idsArr?.length && !canGetAllDivisions) {
+      where.id = { [Op.in]: idsArr };
     }
 
-    const include: object[] = [...DIVISION_RELATIONS];
+    if (clusterId) {
+      where.clusterId = clusterId;
+    }
 
-    return this.divisionModel.findAndCountAll({
-      where: where ? where : {},
+    const roleAssignmentRelation = search
+      ? buildRoleAssignmentIncludeForSearch(search, EUserAssignment.DIVISION)
+      : null;
+
+    const include = [...DIVISION_RELATIONS, roleAssignmentRelation].filter(
+      Boolean,
+    );
+
+    return await this.divisionModel.findAndCountAll({
+      where,
       order: [['createdAt', 'DESC']],
       distinct: true,
+      ...(search ? { subQuery: false } : {}),
       limit,
       offset,
       transaction,
