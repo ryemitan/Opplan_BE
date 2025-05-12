@@ -40,7 +40,7 @@ export class PdfController {
     EPermissionAction.GENERATE_OP_PLAN_PDF,
     OperationPlanPermissionEntity,
   )
-  async getPDF(@Query() data: GetPdfDto, @Res() res: Response) {
+  async getPDF(@Query() data: GetPdfDto) {
     const response = await this.pdfService.getPdfByFilename(
       data.filename,
     );
