@@ -10,6 +10,7 @@ import { PDF_ERROR_VOCABULARY } from '@common/error-vocabularies/pdf.error.vocab
 import { SqsService } from '@modules/sqs/sqs.service';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import * as dayjs from 'dayjs';
+import { AWS_REGION } from '@common/constanst/constants';
 
 @Injectable()
 export class PdfService {
@@ -36,7 +37,8 @@ export class PdfService {
     const queueUrl = this.appConfigService.sqsPdfGenerationQueue;
 
     const fileName = `${data.filename}-${dayjs().format('DD-MM-YYYY_HH:mm:ss')}.pdf`;
-
+    console.log("Queue Url:", queueUrl);
+    console.log("Region:", AWS_REGION);
     await this.sqsService.sendMessage(
       JSON.stringify({
         ...data,
