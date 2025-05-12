@@ -38,6 +38,9 @@
     },
     "ses": {
       "senderEmail": "example@test.com"
+    },
+    "sqs": {
+      "pdfGenerationLambdaQueue": "stub"
     }
   },
   "mailing": {
@@ -60,8 +63,5 @@
     "host": "127.0.0.1",
     "port": 6379,
     "passwordTLS": "passwordTLS"
-  },
-  "sqs": {
-    "pdfGenerationLambdaQueue": "stub"
   }
 }

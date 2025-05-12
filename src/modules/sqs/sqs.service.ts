@@ -5,13 +5,15 @@ import {
   SendMessageCommandInput,
 } from '@aws-sdk/client-sqs';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { AWS_REGION } from '@common/constanst/constants';
 
 @Injectable()
 export class SqsService {
   private readonly sqs: SQSClient;
-  constructor(private readonly logger: AppLogger,) {
+  constructor(private readonly logger: AppLogger) {
     this.sqs = new SQSClient({
       apiVersion: '2012-11-05',
+      region: AWS_REGION,
     });
   }
 
