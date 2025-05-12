@@ -9,7 +9,6 @@ import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { Response } from 'express';
 import { AppConfigService } from '@modules/app-config/app-config.service';
-import { ENodeEnv } from '@common/enums/node-env.enum';
 import { GetPdfDto } from '@modules/pdf/dto/get-pdf.dto';
 
 @ApiTags('PDF')
@@ -28,7 +27,6 @@ export class PdfController {
   async generatePDF(
     @Query() data: GeneratePdfDto,
     @GetUser() user: User & { token: string },
-    @Res() res: Response,
   ) {
     const result = await this.pdfService.generatePDF(data, user.token);
 

@@ -37,8 +37,6 @@ export class PdfService {
     const queueUrl = this.appConfigService.sqsPdfGenerationQueue;
 
     const fileName = `${data.filename}-${dayjs().format('DD-MM-YYYY_HH:mm:ss')}.pdf`;
-    console.log("Queue Url:", queueUrl);
-    console.log("Region:", AWS_REGION);
     await this.sqsService.sendMessage(
       JSON.stringify({
         ...data,
