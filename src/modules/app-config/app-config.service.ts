@@ -129,6 +129,6 @@ export class AppConfigService {
   }
 
   get sqsPdfGenerationQueue(): string {
-    return this.configService.get('sqs.pdfGenerationLambdaQueue');
+    return this.configService.get('aws.sqs.pdfGenerationLambdaQueue');
   }
 }
