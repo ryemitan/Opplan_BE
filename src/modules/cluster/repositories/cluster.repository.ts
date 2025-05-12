@@ -10,6 +10,7 @@ import { Sequelize } from 'sequelize-typescript';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { CLUSTER_RELATIONS } from '../constants/constants';
 import { buildRoleAssignmentIncludeForSearch } from '@common/helpers/search-role-per-entity';
+import { ERole } from '@modules/user-role/enums/role.enum';
 
 @Injectable()
 export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
@@ -54,18 +55,6 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
             [Op.iLike]: `%${search}%`,
           },
         },
-        {
-          '$departments.shortName$': { [Op.iLike]: `%${search}%` },
-        },
-        {
-          '$departments.fullName$': { [Op.iLike]: `%${search}%` },
-        },
-        {
-          '$divisions.shortName$': { [Op.iLike]: `%${search}%` },
-        },
-        {
-          '$divisions.fullName$': { [Op.iLike]: `%${search}%` },
-        },
       ];
     }
 
@@ -74,7 +63,12 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
     }
 
     const roleAssignmentInclude = search
-      ? buildRoleAssignmentIncludeForSearch(search, EUserAssignment.CLUSTER)
+      ? buildRoleAssignmentIncludeForSearch(search, EUserAssignment.CLUSTER, [
+          ERole.EXECUTIVE,
+          ERole.PERSONAL_ASSISTANT,
+          ERole.SPECIAL_ASSISTANT,
+          ERole.DELEGATED_AUTHORITY,
+        ])
       : undefined;
 
     const include = [...CLUSTER_RELATIONS, roleAssignmentInclude].filter(

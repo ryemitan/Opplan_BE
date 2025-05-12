@@ -12,6 +12,7 @@ import { Sequelize } from 'sequelize-typescript';
 import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { buildRoleAssignmentIncludeForSearch } from '@common/helpers/search-role-per-entity';
+import { ERole } from '@modules/user-role/enums/role.enum';
 
 @Injectable()
 export class DivisionRepository extends PostgresAbstractRepository<Division> {
@@ -155,7 +156,10 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     }
 
     const roleAssignmentRelation = search
-      ? buildRoleAssignmentIncludeForSearch(search, EUserAssignment.DIVISION)
+      ? buildRoleAssignmentIncludeForSearch(search, EUserAssignment.DIVISION, [
+          ERole.MANAGING_DIRECTOR,
+          ERole.PERSONAL_ASSISTANT,
+        ])
       : null;
 
     const include = [...DIVISION_RELATIONS, roleAssignmentRelation].filter(
