@@ -2,7 +2,7 @@ services:
   mongo_db:
     image: mongo:latest
     ports:
-      - "27018:27017"
+      - "27017:27017"
     restart: always
     volumes:
       - mongo-data:/data/db
