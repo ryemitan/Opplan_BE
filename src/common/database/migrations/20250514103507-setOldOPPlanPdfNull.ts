@@ -17,8 +17,6 @@ module.exports = {
         { pdfFilename: { $exists: true } },
         { $set: { pdfFilename: null } },
       );
-
-    console.log('Update operationplan Done');
   },
 
   async down(queryInterface, Sequelize) {},

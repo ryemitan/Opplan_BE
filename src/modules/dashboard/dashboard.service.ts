@@ -129,7 +129,7 @@ export class DashboardService {
       selector: '#dashboard-preview',
     });
 
-    // @ts-ignore
+    // @ts-expect-error unreachable code
     const base64 = Buffer.from(imageBuffer).toString('base64');
 
     if (this.config.appEnv === ENodeEnv.LOCAL) {
