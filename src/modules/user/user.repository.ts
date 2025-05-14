@@ -237,8 +237,15 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     data: GetUserDto,
     transaction?: Transaction,
   ): Promise<{ rows: User[]; count: number }> {
-    const { search, isActive, limit, page, sortEntityType, roles, job_titles } =
-      data;
+    const {
+      search,
+      isActive,
+      limit,
+      page,
+      sortEntityType,
+      roles,
+      job_titles: jobTitles,
+    } = data;
     const { where, fn, col, literal } = Sequelize;
     const offset = (page - 1) * limit;
     const and: any[] = [];
@@ -268,10 +275,10 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       );
     }
 
-    if (job_titles?.length) {
+    if (jobTitles?.length) {
       and.push({
-        [Op.or]: job_titles.map((job_title) => ({
-          '$jobTitle.id$': job_title,
+        [Op.or]: jobTitles.map((jobTitle) => ({
+          '$jobTitle.id$': jobTitle,
         })),
       });
     }
