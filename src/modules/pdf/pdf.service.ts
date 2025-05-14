@@ -40,7 +40,7 @@ export class PdfService {
     await this.sqsService.sendMessage(
       JSON.stringify({
         ...data,
-        fileName: filename,
+        filename,
         token,
       }),
       queueUrl,
