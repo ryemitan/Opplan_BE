@@ -104,6 +104,8 @@ export const loadConfigMigration = async (): Promise<Config> => {
   ) {
     return await loadAwsSecrets();
   } else {
-    return await loadLocalConfig(path.join(__dirname, '../../../config.local.json'));
+    return await loadLocalConfig(
+      path.join(__dirname, '../../../config.local.json'),
+    );
   }
-}
+};

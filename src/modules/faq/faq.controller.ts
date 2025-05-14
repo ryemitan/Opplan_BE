@@ -1,4 +1,14 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, UseGuards, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  UseGuards,
+  Query,
+} from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { FAQService } from './faq.service';
 import { FAQ } from '@common/database/models/help-support-faq.model';
@@ -10,7 +20,7 @@ import { FAQRepository } from './faq.repository';
 @Controller('faq')
 @UseGuards(OktaAuthGuard)
 export class FAQController {
-  constructor(private readonly faqService: FAQService) { }
+  constructor(private readonly faqService: FAQService) {}
 
   @Get()
   @ApiResponse({ status: 200, description: 'Get all visible FAQs' })
@@ -37,7 +47,7 @@ export class FAQController {
   @ApiResponse({ status: 400, description: 'Failed to update FAQ' })
   async updateFAQ(
     @Param('id') id: number,
-    @Body() data: UpdateFAQDto
+    @Body() data: UpdateFAQDto,
   ): Promise<void> {
     await this.faqService.updateFAQ(id, data);
   }
@@ -50,7 +60,10 @@ export class FAQController {
   }
 
   @Put(':id/visibility')
-  @ApiResponse({ status: 200, description: 'FAQ visibility toggled successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'FAQ visibility toggled successfully',
+  })
   @ApiResponse({ status: 400, description: 'Failed to toggle FAQ visibility' })
   async toggleFAQVisibility(@Param('id') id: number): Promise<void> {
     await this.faqService.toggleFAQVisibility(id);
@@ -65,4 +78,4 @@ export class FAQController {
   ): Promise<void> {
     await this.faqService.moveFAQ(id, direction);
   }
-} 
+}

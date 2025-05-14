@@ -1,4 +1,10 @@
-import { Controller, Get, MethodNotAllowedException, Query, Res } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  MethodNotAllowedException,
+  Query,
+  Res,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
@@ -41,9 +47,7 @@ export class PdfController {
     OperationPlanPermissionEntity,
   )
   async getPDF(@Query() data: GetPdfDto) {
-    const response = await this.pdfService.getPdfByFilename(
-      data.filename,
-    );
+    const response = await this.pdfService.getPdfByFilename(data.filename);
     return response;
   }
 }

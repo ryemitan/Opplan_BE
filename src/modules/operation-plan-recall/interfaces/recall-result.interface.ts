@@ -1,4 +1,4 @@
 export interface RecallResult {
-    isRecalled: boolean;
-    errorMessage: string;
-  }
+  isRecalled: boolean;
+  errorMessage: string;
+}

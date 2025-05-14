@@ -41,7 +41,6 @@ export class DashboardData extends Document {
   object_id?: number;
 
   @Prop({ required: false })
-
   type?: string;
 
   @Prop({ required: false })

@@ -10,12 +10,17 @@ export class FAQService {
   constructor(
     private readonly faqRepository: FAQRepository,
     private readonly sequelize: Sequelize,
-  ) { }
+  ) {}
 
   async getAllFAQs(showHidden: boolean = false): Promise<FAQ[]> {
     const transaction = await this.sequelize.transaction();
     try {
-      const faqs = await this.faqRepository.findAll(transaction, {}, [], showHidden);
+      const faqs = await this.faqRepository.findAll(
+        transaction,
+        {},
+        [],
+        showHidden,
+      );
       await transaction.commit();
       return faqs;
     } catch (error) {
@@ -26,7 +31,7 @@ export class FAQService {
 
   async getFAQById(id: number): Promise<FAQ> {
     const transaction = await this.sequelize.transaction();
-    try{
+    try {
       const faq = await this.faqRepository.findOne(id, transaction);
       if (!faq) {
         throw new BadRequestException('FAQ not found');
@@ -45,7 +50,10 @@ export class FAQService {
       const lastFAQ = await this.faqRepository.findLastFAQ(transaction);
       const newPosition = lastFAQ ? lastFAQ.position + 1 : 1;
 
-      const faq = await this.faqRepository.createFAQ({ ...data, position: newPosition }, transaction);
+      const faq = await this.faqRepository.createFAQ(
+        { ...data, position: newPosition },
+        transaction,
+      );
 
       await transaction.commit();
       return faq;
@@ -73,7 +81,9 @@ export class FAQService {
       await this.faqRepository.deleteById(id, transaction);
       const faqs = await this.faqRepository.findAll(transaction, {}, [], true);
       await Promise.all(
-        faqs.map((faq, index) => faq.update({ position: index + 1 }, { transaction }))
+        faqs.map((faq, index) =>
+          faq.update({ position: index + 1 }, { transaction }),
+        ),
       );
 
       await transaction.commit();
@@ -90,7 +100,9 @@ export class FAQService {
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
-      throw new BadRequestException(`Failed to toggle FAQ visibility: ${error.message}`);
+      throw new BadRequestException(
+        `Failed to toggle FAQ visibility: ${error.message}`,
+      );
     }
   }
 
@@ -99,7 +111,11 @@ export class FAQService {
     try {
       const faq = await this.faqRepository.findOne(id, transaction);
       if (!faq) throw new BadRequestException(`FAQ not found`);
-      const targetFaq = await this.faqRepository.findAdjacentFAQ(faq.position, direction, transaction);
+      const targetFaq = await this.faqRepository.findAdjacentFAQ(
+        faq.position,
+        direction,
+        transaction,
+      );
       if (!targetFaq) {
         await transaction.commit();
         return;
@@ -113,5 +129,4 @@ export class FAQService {
       throw new BadRequestException(`Failed to move FAQ: ${error.message}`);
     }
   }
-} 
-
+}
