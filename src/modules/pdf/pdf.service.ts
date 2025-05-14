@@ -36,16 +36,16 @@ export class PdfService {
   async generatePDF(data: GeneratePdfDto, token: string) {
     const queueUrl = this.appConfigService.sqsPdfGenerationQueue;
 
-    const fileName = `${data.filename}-${dayjs().format('DD-MM-YYYY_HH:mm:ss')}.pdf`;
+    const filename = `${data.filename}-${dayjs().format('DD-MM-YYYY_HH:mm:ss')}.pdf`;
     await this.sqsService.sendMessage(
       JSON.stringify({
         ...data,
-        fileName,
+        fileName: filename,
         token,
       }),
       queueUrl,
     );
-    return { fileName };
+    return { fileName: filename };
   }
 
   async generateImagePdf(data: IGeneratePdfData){
