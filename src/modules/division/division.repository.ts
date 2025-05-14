@@ -143,10 +143,7 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
             as: 'cluster',
             required: true,
             where: {
-              [Op.or]: [
-                { shortName: { [Op.iLike]: `%${search}%` } },
-                { fullName: { [Op.iLike]: `%${search}%` } },
-              ],
+              [Op.or]: [{ shortName: { [Op.iLike]: `%${search}%` } }],
             },
           },
         ],
