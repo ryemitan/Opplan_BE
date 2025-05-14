@@ -50,12 +50,15 @@ export class OperationalPlanReviewRepository extends PostgresAbstractRepository<
     });
   }
 
-  async deleteByDocumentId(documentId: string, reviewStage: EOperationalPlanReviewStage): Promise<void> {
-     this.operationalPlanReviewModel.destroy({
+  async deleteByDocumentId(
+    documentId: string,
+    reviewStage: EOperationalPlanReviewStage,
+  ): Promise<void> {
+    this.operationalPlanReviewModel.destroy({
       where: {
         documentId,
-        reviewStage
-      }
+        reviewStage,
+      },
     });
   }
 }

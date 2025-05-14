@@ -18,7 +18,7 @@ import { SqsModule } from '@modules/sqs/sqs.module';
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
     ]),
-    SqsModule
+    SqsModule,
   ],
   providers: [PdfService, OperationPlanRepository],
   controllers: [PdfController],

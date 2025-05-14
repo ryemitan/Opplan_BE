@@ -48,8 +48,7 @@ export class PdfService {
     return { fileName: filename };
   }
 
-  async generateImagePdf(data: IGeneratePdfData){
-
+  async generateImagePdf(data: IGeneratePdfData) {
     if (true) {
       throw new InternalServerErrorException('Not Implemented');
     }

@@ -2203,10 +2203,13 @@ export class OperationPlanService {
       },
       token,
     );
+    await this.operationPlanRepository.update(documentId, {
+      pdfFilename: 'generating',
+    });
 
     return {
-      fileName
-    }
+      fileName,
+    };
   }
 
   async createAndAddStepsToOp(
@@ -2682,10 +2685,6 @@ export class OperationPlanService {
           transaction,
         );
       }
-
-      // await this.operationPlanRepository.update(mainOperationPlanId, {
-      //   pdfFilename: 'generating',
-      // } as unknown as OperationPlan);
 
       // TODO ask about dashboard
       try {

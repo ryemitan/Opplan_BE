@@ -8,13 +8,9 @@ import { UserModule } from '@modules/user/user.module';
 import { AppConfigModule } from '@modules/app-config/app-config.module';
 
 @Module({
-    imports: [
-      SequelizeModule.forFeature([FAQ]),
-      UserModule,
-      AppConfigModule
-    ],
-    providers: [FAQService, FAQRepository],
-    controllers: [FAQController],
-    exports: [FAQService],
+  imports: [SequelizeModule.forFeature([FAQ]), UserModule, AppConfigModule],
+  providers: [FAQService, FAQRepository],
+  controllers: [FAQController],
+  exports: [FAQService],
 })
 export class FAQModule {}
