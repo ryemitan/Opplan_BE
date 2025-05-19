@@ -14,6 +14,7 @@ import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
+import { Cluster } from '@common/database/models/cluster.model';
 
 @Injectable()
 export class DivisionRepository extends PostgresAbstractRepository<Division> {
@@ -133,42 +134,108 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     const offset = (page - 1) * limit;
 
     const and: WhereOptions[] = [];
+    let matchedDivisionIds: number[] | undefined;
 
     if (search) {
-      and.push({
-        [Op.or]: [
-          { shortName: { [Op.iLike]: `%${search}%` } },
-          { fullName: { [Op.iLike]: `%${search}%` } },
-          { '$cluster.shortName$': { [Op.iLike]: `%${search}%` } },
+      const divisionNameMatches = await this.divisionModel.findAll({
+        attributes: ['id'],
+        where: {
+          [Op.or]: [
+            { shortName: { [Op.iLike]: `%${search}%` } },
+            { fullName: { [Op.iLike]: `%${search}%` } },
+          ],
+        },
+      });
+
+      const clusterNameMatches = await this.divisionModel.findAll({
+        attributes: ['id'],
+        include: [
           {
-            '$roleAssignments.userRole.user.firstName$': {
-              [Op.iLike]: `%${search}%`,
-            },
-          },
-          {
-            '$roleAssignments.userRole.user.lastName$': {
-              [Op.iLike]: `%${search}%`,
+            model: Cluster,
+            as: 'cluster',
+            required: true,
+            where: {
+              shortName: { [Op.iLike]: `%${search}%` },
             },
           },
         ],
       });
-    }
 
-    if (idsArr?.length && !canGetAllDivisions) {
+      const userMatches = await this.divisionModel.findAll({
+        attributes: ['id'],
+        include: [
+          {
+            model: RoleAssignment,
+            as: 'roleAssignments',
+            required: true,
+            where: { entityType: EUserAssignment.DIVISION },
+            include: [
+              {
+                model: UserRole,
+                as: 'userRole',
+                required: true,
+                include: [
+                  {
+                    model: User,
+                    as: 'user',
+                    required: true,
+                    where: {
+                      [Op.or]: [
+                        { firstName: { [Op.iLike]: `%${search}%` } },
+                        { lastName: { [Op.iLike]: `%${search}%` } },
+                      ],
+                      isActive: true,
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+
+      matchedDivisionIds = [
+        ...divisionNameMatches.map((r) => r.id),
+        ...clusterNameMatches.map((r) => r.id),
+        ...userMatches.map((r) => r.id),
+      ];
+
+      matchedDivisionIds = Array.from(new Set(matchedDivisionIds));
+
+      if (!matchedDivisionIds.length) {
+        return { rows: [], count: 0 };
+      }
+
+      and.push({ id: { [Op.in]: matchedDivisionIds } });
+    } else if (idsArr?.length && !canGetAllDivisions) {
       and.push({ id: { [Op.in]: idsArr } });
     }
+
     if (clusterId) {
       and.push({ clusterId });
     }
+
     if (clusters?.length) {
       and.push({ clusterId: { [Op.in]: clusters } });
     }
+
     if (typeof hasOpPlan === 'boolean') {
       and.push({ hasAnOpPlan: hasOpPlan });
     }
 
-    const roleAssignmentRelation = search
-      ? {
+    const whereClause = and.length ? { [Op.and]: and } : {};
+
+    return this.divisionModel.findAndCountAll({
+      where: whereClause,
+      order: [['createdAt', 'DESC']],
+      distinct: true,
+      subQuery: false,
+      limit,
+      offset,
+      transaction,
+      include: [
+        ...DIVISION_RELATIONS,
+        {
           model: RoleAssignment,
           as: 'roleAssignments',
           required: false,
@@ -188,25 +255,8 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
               ],
             },
           ],
-        }
-      : null;
-
-    const include: object[] = [
-      ...DIVISION_RELATIONS,
-      roleAssignmentRelation,
-    ].filter(Boolean);
-
-    const whereClause = and.length ? { [Op.and]: and } : {};
-
-    return this.divisionModel.findAndCountAll({
-      where: whereClause,
-      order: [['createdAt', 'DESC']],
-      distinct: true,
-      ...(search ? { subQuery: false } : {}),
-      limit,
-      offset,
-      transaction,
-      include,
+        },
+      ],
     });
   }
 
