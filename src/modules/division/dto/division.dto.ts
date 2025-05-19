@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -90,6 +90,29 @@ export class GetAllDivisionsDto extends GetAllClustersDto {
   @Type(() => Number)
   @IsInt()
   tierId?: number;
+
+  @ApiProperty({
+    example: [1, 2],
+    description: 'List of cluster IDs',
+    required: false,
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    Array.isArray(value) ? value.map(Number) : [Number(value)],
+  )
+  @IsInt({ each: true })
+  @IsArray()
+  clusters?: number[];
+
+  @ApiProperty({
+    example: true,
+    description: 'Can have an OP Plan',
+    required: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  @Transform(({ value }) => value === 'true' || value === true)
+  hasOpPlan?: boolean;
 }
 
 export class UpdateDivisionDto {

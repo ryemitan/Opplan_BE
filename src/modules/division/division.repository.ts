@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { Division } from '@common/database/models/division.model';
-import { Op, QueryTypes, Transaction } from 'sequelize';
+import { Op, QueryTypes, Transaction, WhereOptions } from 'sequelize';
 import {
   IDivisionByShortName,
   IGetDivisionOPPlanColumnResponse,
@@ -11,13 +11,9 @@ import { Department } from '@common/database/models/department.model';
 import { Sequelize } from 'sequelize-typescript';
 import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
-import { buildRoleAssignmentIncludeForSearch } from '@common/helpers/search-role-per-entity';
-import { ERole } from '@modules/user-role/enums/role.enum';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
-import { CLUSTER_RELATIONS } from '@modules/cluster/constants/constants';
-import { Cluster } from '@common/database/models/cluster.model';
 
 @Injectable()
 export class DivisionRepository extends PostgresAbstractRepository<Division> {
@@ -119,6 +115,8 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     idsArr?: number[];
     clusterId?: number;
     canGetAllDivisions?: boolean;
+    clusters?: number[];
+    hasOpPlan?: boolean;
   }): Promise<{ rows: Division[]; count: number }> {
     const {
       page = 1,
@@ -128,124 +126,77 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       idsArr,
       clusterId,
       canGetAllDivisions,
+      clusters,
+      hasOpPlan,
     } = data;
 
     const offset = (page - 1) * limit;
-    const whereClause: any = {};
-    let matchedDivisionIds: number[] | undefined;
+
+    const and: WhereOptions[] = [];
 
     if (search) {
-      const nameMatchedIdsRaw = await this.divisionModel.findAll({
-        attributes: ['id'],
-        include: [
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
+          { '$cluster.shortName$': { [Op.iLike]: `%${search}%` } },
           {
-            model: Cluster,
-            as: 'cluster',
-            required: true,
-            where: {
-              [Op.or]: [{ shortName: { [Op.iLike]: `%${search}%` } }],
+            '$roleAssignments.userRole.user.firstName$': {
+              [Op.iLike]: `%${search}%`,
+            },
+          },
+          {
+            '$roleAssignments.userRole.user.lastName$': {
+              [Op.iLike]: `%${search}%`,
             },
           },
         ],
       });
-
-      const divisionNameMatchedIdsRaw = await this.divisionModel.findAll({
-        attributes: ['id'],
-        where: {
-          [Op.or]: [
-            { shortName: { [Op.iLike]: `%${search}%` } },
-            { fullName: { [Op.iLike]: `%${search}%` } },
-          ],
-        },
-      });
-
-      const nameMatchedIds = [
-        ...divisionNameMatchedIdsRaw.map((r) => r.id),
-        ...nameMatchedIdsRaw.map((r) => r.id),
-      ];
-
-      const userMatchedIdsRaw = await this.divisionModel.findAll({
-        attributes: ['id'],
-        include: [
-          {
-            model: RoleAssignment,
-            as: 'roleAssignments',
-            required: true,
-            where: { entityType: EUserAssignment.DIVISION },
-            include: [
-              {
-                model: UserRole,
-                as: 'userRole',
-                required: true,
-                where: {
-                  role: {
-                    [Op.in]: [
-                      ERole.MANAGING_DIRECTOR,
-                      ERole.PERSONAL_ASSISTANT,
-                    ],
-                  },
-                },
-                include: [
-                  {
-                    model: User,
-                    as: 'user',
-                    required: true,
-                    where: {
-                      [Op.or]: [
-                        { firstName: { [Op.iLike]: `%${search}%` } },
-                        { lastName: { [Op.iLike]: `%${search}%` } },
-                      ],
-                    },
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-        raw: true,
-      });
-
-      const userMatchedIds = userMatchedIdsRaw.map((r) => r.id);
-
-      matchedDivisionIds = [...new Set([...nameMatchedIds, ...userMatchedIds])];
-
-      if (!matchedDivisionIds.length) {
-        return { rows: [], count: 0 };
-      }
-
-      whereClause.id = { [Op.in]: matchedDivisionIds };
-    } else if (idsArr && idsArr.length && !canGetAllDivisions) {
-      whereClause.id = { [Op.in]: idsArr };
     }
 
+    if (idsArr?.length && !canGetAllDivisions) {
+      and.push({ id: { [Op.in]: idsArr } });
+    }
     if (clusterId) {
-      whereClause.clusterId = clusterId;
+      and.push({ clusterId });
     }
+    if (clusters?.length) {
+      and.push({ clusterId: { [Op.in]: clusters } });
+    }
+    if (typeof hasOpPlan === 'boolean') {
+      and.push({ hasAnOpPlan: hasOpPlan });
+    }
+
+    const roleAssignmentRelation = search
+      ? {
+          model: RoleAssignment,
+          as: 'roleAssignments',
+          required: false,
+          where: { entityType: EUserAssignment.DIVISION },
+          include: [
+            {
+              model: UserRole,
+              as: 'userRole',
+              required: false,
+              include: [
+                {
+                  model: User,
+                  as: 'user',
+                  required: false,
+                  where: { isActive: true },
+                },
+              ],
+            },
+          ],
+        }
+      : null;
 
     const include: object[] = [
       ...DIVISION_RELATIONS,
-      {
-        model: RoleAssignment,
-        as: 'roleAssignments',
-        required: false,
-        where: { entityType: EUserAssignment.DIVISION },
-        include: [
-          {
-            model: UserRole,
-            as: 'userRole',
-            required: false,
-            include: [
-              {
-                model: User,
-                as: 'user',
-                required: false,
-                where: { isActive: true },
-              },
-            ],
-          },
-        ],
-      },
-    ];
+      roleAssignmentRelation,
+    ].filter(Boolean);
+
+    const whereClause = and.length ? { [Op.and]: and } : {};
 
     return this.divisionModel.findAndCountAll({
       where: whereClause,
