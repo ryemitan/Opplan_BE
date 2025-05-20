@@ -26,6 +26,7 @@ import { UserRoleService } from '@modules/user-role/user-role.service';
 import { User } from '@common/database/models/user.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
+import { Division } from '@common/database/models/division.model';
 
 @Injectable()
 export class DivisionService {
@@ -339,10 +340,11 @@ export class DivisionService {
     paginationDto: GetAllDivisionsDto,
     idsArr: number[],
   ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    const result = await this.divisionRepository.findAndCountAllDivisions({
-      ...paginationDto,
-      idsArr,
-    });
+    const result = null;
+    // await this.divisionRepository.findAndCountAllDivisions({
+    //   ...paginationDto,
+    //   idsArr,
+    // });
 
     return {
       rows: divisionMapper(result.rows),

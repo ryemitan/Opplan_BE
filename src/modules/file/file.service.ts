@@ -138,6 +138,10 @@ export class FileService {
     ]);
   }
 
+  async fetchPdfFromS3(fileName: string) {
+    return await this.buildSignedUrlResponse(fileName, {});
+  }
+
   async saveUsersAssignment({
     firstName,
     lastName,

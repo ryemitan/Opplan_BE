@@ -88,6 +88,7 @@ import { OpAttachmentRepository } from '@modules/operation-plan/repositories/op-
 import * as dayjs from 'dayjs';
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
 import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
+import { DeleteOperationPlanDto } from '@modules/operation-plan/dto/delete-operation-plan.dto';
 import { StuUserActivitiesRepository } from '@modules/operation-plan/repositories/stu-user-activities.repository';
 import { StuTableInfoRepository } from '@modules/operation-plan/repositories/stu-table-info.repository';
 import {
@@ -2205,7 +2206,7 @@ export class OperationPlanService {
 
   async saveOpPdf(documentId: string, token: string) {
     const document = await this.operationPlanRepository.findOne(documentId);
-    await this.pdfService.generatePDF(
+    const { fileName } = await this.pdfService.generatePDF(
       {
         documentId,
         filename: document.title,
@@ -2214,6 +2215,13 @@ export class OperationPlanService {
       },
       token,
     );
+    await this.operationPlanRepository.update(documentId, {
+      pdfFilename: 'generating',
+    });
+
+    return {
+      fileName,
+    };
   }
 
   async createAndAddStepsToOp(
@@ -2690,10 +2698,6 @@ export class OperationPlanService {
         );
       }
 
-      // await this.operationPlanRepository.update(mainOperationPlanId, {
-      //   pdfFilename: 'generating',
-      // } as unknown as OperationPlan);
-
       // TODO ask about dashboard
       try {
         await this.updateDashBoardData();
@@ -3046,5 +3050,18 @@ export class OperationPlanService {
   async manpowerMigrate() {
     await this.operationPlanRepository.migrateManpower();
     return 'Success';
+  }
+
+  async delete(id: string, data: DeleteOperationPlanDto) {
+    const { entityType, entityId } = data;
+
+    await this.operationPlanRepository.delete(id);
+    await this.changeHasOpFlag(entityType, entityId, false);
+
+    try {
+      await this.updateDashBoardData();
+    } catch (error) {
+      this.logger.error('Error updating dashboard data:', error);
+    }
   }
 }

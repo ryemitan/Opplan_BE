@@ -237,29 +237,53 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     data: GetUserDto,
     transaction?: Transaction,
   ): Promise<{ rows: User[]; count: number }> {
-    const { search, isActive, limit, page, sortEntityType } = data;
+    const {
+      search,
+      isActive,
+      limit,
+      page,
+      sortEntityType,
+      roles,
+      job_titles: jobTitles,
+    } = data;
+    const { where, fn, col, literal } = Sequelize;
     const offset = (page - 1) * limit;
-    let where = { isActive: typeof isActive !== 'boolean' ? true : isActive };
+    const and: any[] = [];
+
+    and.push({ isActive: typeof isActive !== 'boolean' ? true : isActive });
 
     if (search) {
-      const searchObject = {
+      and.push({
         [Op.or]: [
-          Sequelize.where(
-            Sequelize.fn(
-              'concat',
-              Sequelize.col('firstName'),
-              ' ',
-              Sequelize.col('lastName'),
-            ),
-            {
-              [Op.iLike]: `%${search}%`,
-            },
-          ),
+          where(fn('concat', col('firstName'), ' ', col('lastName')), {
+            [Op.iLike]: `%${search}%`,
+          }),
+          { email: { [Op.iLike]: `%${search}%` } },
+          { employeeId: { [Op.iLike]: `%${search}%` } },
         ],
-      };
-
-      where = { ...where, ...searchObject };
+      });
     }
+
+    if (roles?.length) {
+      and.push(
+        literal(`EXISTS (
+            SELECT 1
+            FROM user_role ur
+            WHERE ur."userId" = "User"."id"
+              AND ur.role IN (${roles.map((r) => `'${r}'`).join(',')})
+        )`),
+      );
+    }
+
+    if (jobTitles?.length) {
+      and.push({
+        [Op.or]: jobTitles.map((jobTitle) => ({
+          '$jobTitle.id$': jobTitle,
+        })),
+      });
+    }
+
+    const whereClause = and.length ? { [Op.and]: and } : {};
 
     const order = [];
     if (sortEntityType) {
@@ -272,12 +296,12 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     }
 
     return this.userModel.findAndCountAll({
-      where: where ? where : {},
+      where: whereClause,
       distinct: true,
+      subQuery: false,
       limit: limit ? limit : null,
       offset: offset ? offset : null,
       transaction,
-      order: order.length ? order : [['firstName', 'ASC']],
       include: [
         {
           model: UserRole,

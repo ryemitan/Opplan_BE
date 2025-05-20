@@ -38,7 +38,7 @@ import { DashboardItemsDataRepository } from '@modules/operation-plan/repositori
 import { OpAttachment } from '@common/database/models/op-attachment.model';
 import { OpAttachmentRepository } from '@modules/operation-plan/repositories/op-attachment.repository';
 import { forwardRef } from '@nestjs/common';
-import {OperationalPlanReviewModule} from '@modules/operational-plan-review/operational-plan-review.module';
+import { OperationalPlanReviewModule } from '@modules/operational-plan-review/operational-plan-review.module';
 import { DashboardDataModel } from "@common/database/models/dashboard-data.model";
 import { DashboardItemsDataModel } from "@common/database/models/dashboard-data-items.model";
 import { StuUserActivitiesRepository } from '@modules/operation-plan/repositories/stu-user-activities.repository';

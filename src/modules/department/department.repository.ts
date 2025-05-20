@@ -2,9 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { Department } from '@common/database/models/department.model';
-import { Op, Transaction } from 'sequelize';
+import { IncludeOptions, Op, Transaction, WhereOptions } from 'sequelize';
 import { IDepartmentByShortName } from '@common/interfaces/department.interface';
 import { DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { UserRole } from '@common/database/models/user-role.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { User } from '@common/database/models/user.model';
+import { IFindAndCountAllDepartmentsOptions } from './interfaces/department.interface';
 
 @Injectable()
 export class DepartmentRepository extends PostgresAbstractRepository<Department> {
@@ -78,16 +84,9 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
     });
   }
 
-  async findAndCountAllDepartments(data: {
-    page?: number;
-    limit?: number;
-    transaction?: Transaction;
-    search?: string;
-    idsArr?: number[];
-    divisionId?: number;
-    tierId?: number;
-    canGetAllDepartments?: boolean;
-  }): Promise<{ rows: Department[]; count: number }> {
+  async findAndCountAllDepartments(
+    params: IFindAndCountAllDepartmentsOptions,
+  ): Promise<{ rows: Department[]; count: number }> {
     const {
       page,
       limit,
@@ -96,47 +95,110 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       idsArr,
       divisionId,
       canGetAllDepartments,
-    } = data;
+      clusters,
+      divisions,
+      hasOpPlan,
+    } = params;
     const offset = (page - 1) * limit;
-
-    const where: {
-      shortName?: string;
-      fullName?: string;
-      id?: object;
-      divisionId?: number;
-      canHasAnOpPlan?: boolean;
-      tierId?: number;
-    } = {};
+    const and: WhereOptions[] = [];
 
     if (search) {
-      where[Op.or] = [
-        { shortName: { [Op.iLike]: `%${search}%` } },
-        { fullName: { [Op.iLike]: `%${search}%` } },
-      ];
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
+          { '$division.shortName$': { [Op.iLike]: `%${search}%` } },
+          { '$cluster.shortName$': { [Op.iLike]: `%${search}%` } },
+          {
+            '$roleAssignments.userRole.user.firstName$': {
+              [Op.iLike]: `%${search}%`,
+            },
+          },
+          {
+            '$roleAssignments.userRole.user.lastName$': {
+              [Op.iLike]: `%${search}%`,
+            },
+          },
+        ],
+      });
     }
 
     if (idsArr && idsArr.length && !canGetAllDepartments) {
-      where.id = {
-        [Op.in]: idsArr,
-      };
+      and.push({ id: { [Op.in]: idsArr } });
     }
 
     if (divisionId) {
-      where.divisionId = divisionId;
-      where.canHasAnOpPlan = false;
+      and.push({ divisionId, canHasAnOpPlan: false });
     }
 
-    const include: object[] = [...DEPARTMENT_RELATIONS];
+    if (clusters?.length) {
+      and.push({ clusterId: { [Op.in]: clusters } });
+    }
+
+    if (divisions?.length) {
+      and.push({ divisionId: { [Op.in]: divisions } });
+    }
+    if (typeof hasOpPlan === 'boolean') {
+      and.push({ hasAnOpPlan: hasOpPlan });
+    }
+
+    const roleAssignmentRelation = search
+      ? this.buildRoleAssignmentIncludeForSearch(search)
+      : null;
+
+    const include: object[] = [
+      ...DEPARTMENT_RELATIONS,
+      roleAssignmentRelation,
+    ].filter(Boolean);
+
+    const whereClause: WhereOptions = and.length ? { [Op.and]: and } : {};
 
     return this.departmentModel.findAndCountAll({
-      where: where ? where : {},
+      where: whereClause,
       order: [['createdAt', 'DESC']],
       distinct: true,
+      ...(search ? { subQuery: false } : {}),
       limit,
       offset,
       transaction,
       include,
     });
+  }
+
+  private buildRoleAssignmentIncludeForSearch(
+    search?: string,
+  ): IncludeOptions | null {
+    if (!search) return null;
+
+    return {
+      model: RoleAssignment,
+      as: 'roleAssignments',
+      required: false,
+      where: { entityType: EUserAssignment.DEPARTMENT },
+      include: [
+        {
+          model: UserRole,
+          as: 'userRole',
+          required: true,
+          where: {
+            role: {
+              [Op.in]: [
+                ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+                ERole.PERSONAL_ASSISTANT,
+              ],
+            },
+          },
+          include: [
+            {
+              model: User,
+              as: 'user',
+              required: true,
+              where: { isActive: true },
+            },
+          ],
+        },
+      ],
+    };
   }
 
   async getAllIds(): Promise<number[]> {

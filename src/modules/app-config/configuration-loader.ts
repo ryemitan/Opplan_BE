@@ -95,3 +95,17 @@ export const loadConfig = async (): Promise<Config> => {
     return loadLocalConfig(path.join(process.cwd(), '/config.local.json'));
   }
 };
+
+export const loadConfigMigration = async (): Promise<Config> => {
+  if (
+    [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP, ENodeEnv.STAGING].includes(
+      process.env.NODE_ENV as ENodeEnv,
+    )
+  ) {
+    return await loadAwsSecrets();
+  } else {
+    return await loadLocalConfig(
+      path.join(__dirname, '../../../config.local.json'),
+    );
+  }
+};
