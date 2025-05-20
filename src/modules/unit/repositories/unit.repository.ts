@@ -41,6 +41,7 @@ export class UnitRepository {
     const { search, pagination, departments, divisions } = opts;
     const { page, limit } = pagination;
     const and: WhereOptions[] = [];
+    const orFilters: WhereOptions[] = [];
 
     if (search) {
       const pattern = `%${search}%`;
@@ -60,19 +61,21 @@ export class UnitRepository {
     }
 
     if (departments?.length) {
-      and.push({
+      orFilters.push({
         '$department.id$': {
           [Op.in]: departments,
         },
       });
     }
-
     if (divisions?.length) {
-      and.push({
+      orFilters.push({
         '$division.id$': {
           [Op.in]: divisions,
         },
       });
+    }
+    if (orFilters.length) {
+      and.push({ [Op.or]: orFilters });
     }
 
     const whereClause: WhereOptions = and.length ? { [Op.and]: and } : {};
