@@ -1,6 +1,19 @@
-import { Column, DataType, Default, Model, PrimaryKey, Sequelize, Table } from "sequelize-typescript";
+import {
+  Column,
+  DataType,
+  Default,
+  Model,
+  PrimaryKey,
+  Sequelize,
+  Table,
+} from 'sequelize-typescript';
 
-@Table({ tableName: 'dashboard_items_data', timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at' })
+@Table({
+  tableName: 'dashboard_items_data',
+  timestamps: true,
+  createdAt: 'created_at',
+  updatedAt: 'updated_at',
+})
 export class DashboardItemsDataModel extends Model {
   @PrimaryKey
   @Default(Sequelize.literal('gen_random_uuid()'))

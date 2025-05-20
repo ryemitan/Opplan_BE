@@ -1,7 +1,7 @@
-import { DataTypes } from "sequelize";
+import { DataTypes } from 'sequelize';
 
 module.exports = {
-  async up (queryInterface, Sequelize) {
+  async up(queryInterface, Sequelize) {
     await queryInterface.createTable('stu_user_activities', {
       id: {
         type: DataTypes.TEXT,
@@ -62,7 +62,7 @@ module.exports = {
     });
   },
 
-  async down (queryInterface, Sequelize) {
+  async down(queryInterface, Sequelize) {
     await queryInterface.dropTable('stu_user_activities');
-  }
+  },
 };

@@ -16,27 +16,31 @@ import { SequelizeModule } from '@nestjs/sequelize';
 import { StepInfo } from '@common/database/models/step-info.model';
 import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
-import { DashboardDataModel } from "@common/database/models/dashboard-data.model";
-import { DashboardItemsDataModel } from "@common/database/models/dashboard-data-items.model";
+import { DashboardDataModel } from '@common/database/models/dashboard-data.model';
+import { DashboardItemsDataModel } from '@common/database/models/dashboard-data-items.model';
 import { StuUserActivitiesModel } from '@common/database/models/stu-user-activities.model';
 import { StuTableInfoModel } from '@common/database/models/stu-table-info.model';
 import { StuInternalActivitiesModel } from '@common/database/models/stu-internal-activities.model';
 import { StuExternalActivitiesModel } from '@common/database/models/stu-external-activities.model';
 import { StuUserActivitiesRepository } from '@modules/operation-plan/repositories/stu-user-activities.repository';
 import { StuTableInfoRepository } from '@modules/operation-plan/repositories/stu-table-info.repository';
-import {
-  StuExternalActivitiesRepository
-} from '@modules/operation-plan/repositories/stu-external-activities.repository';
-import {
-  StuInternalActivitiesRepository
-} from '@modules/operation-plan/repositories/stu-internal-activities.repository';
+import { StuExternalActivitiesRepository } from '@modules/operation-plan/repositories/stu-external-activities.repository';
+import { StuInternalActivitiesRepository } from '@modules/operation-plan/repositories/stu-internal-activities.repository';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
     ]),
-    SequelizeModule.forFeature([StepInfo, DashboardDataModel, DashboardItemsDataModel, StuUserActivitiesModel, StuTableInfoModel, StuInternalActivitiesModel, StuExternalActivitiesModel]),
+    SequelizeModule.forFeature([
+      StepInfo,
+      DashboardDataModel,
+      DashboardItemsDataModel,
+      StuUserActivitiesModel,
+      StuTableInfoModel,
+      StuInternalActivitiesModel,
+      StuExternalActivitiesModel,
+    ]),
     UserModule,
     DivisionModule,
     DepartmentModule,
@@ -51,7 +55,7 @@ import {
     StuUserActivitiesRepository,
     StuTableInfoRepository,
     StuExternalActivitiesRepository,
-    StuInternalActivitiesRepository
+    StuInternalActivitiesRepository,
   ],
   controllers: [ProgressReportingController],
   exports: [ProgressReportingService],

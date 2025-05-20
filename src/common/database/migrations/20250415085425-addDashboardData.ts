@@ -1,8 +1,10 @@
-import { DataTypes } from "sequelize";
+import { DataTypes } from 'sequelize';
 
 module.exports = {
-  async up (queryInterface, Sequelize) {
-    await queryInterface.sequelize.query(`CREATE EXTENSION IF NOT EXISTS "pgcrypto";`);
+  async up(queryInterface, Sequelize) {
+    await queryInterface.sequelize.query(
+      `CREATE EXTENSION IF NOT EXISTS "pgcrypto";`,
+    );
     await queryInterface.createTable('dashboard_data', {
       id: {
         type: DataTypes.TEXT,
@@ -90,7 +92,7 @@ module.exports = {
     });
   },
 
-  async down (queryInterface, Sequelize) {
+  async down(queryInterface, Sequelize) {
     await queryInterface.dropTable('dashboard_data');
-  }
+  },
 };

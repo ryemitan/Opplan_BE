@@ -259,10 +259,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             $ifNull: ['$sections.section4.entities.item.id', null],
           },
           step_name: {
-            $ifNull: [
-              '$sections.section4.entities.children.description',
-              null,
-            ],
+            $ifNull: ['$sections.section4.entities.children.description', null],
           },
           step_status: {
             $ifNull: ['$sections.section4.entities.info.status', null],
@@ -275,7 +272,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           },
           target_date: {
             $ifNull: ['$sections.section4.entities.children.targetDate', null],
-          }
+          },
         },
       },
     ]);
@@ -354,8 +351,11 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             ],
           },
           target_date: {
-            $ifNull: ['$sections.section4.entities.children.children.targetDate', null],
-          }
+            $ifNull: [
+              '$sections.section4.entities.children.children.targetDate',
+              null,
+            ],
+          },
         },
       },
     ]);
@@ -428,7 +428,10 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             ],
           },
           step_status: {
-            $ifNull: ['$sections.section4.entities.children.children.info.status', null],
+            $ifNull: [
+              '$sections.section4.entities.children.children.info.status',
+              null,
+            ],
           },
           step_budget: {
             $ifNull: [
@@ -443,8 +446,11 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             ],
           },
           target_date: {
-            $ifNull: ['$sections.section4.entities.children.children.children.targetDate', null],
-          }
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.targetDate',
+              null,
+            ],
+          },
         },
       },
     ]);
@@ -524,7 +530,10 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             ],
           },
           step_status: {
-            $ifNull: ['$sections.section4.entities.children.children.children.info.status', null],
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.info.status',
+              null,
+            ],
           },
           step_budget: {
             $ifNull: [
@@ -539,8 +548,11 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             ],
           },
           target_date: {
-            $ifNull: ['$sections.section4.entities.children.children.children.children.targetDate', null],
-          }
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.children.targetDate',
+              null,
+            ],
+          },
         },
       },
     ]);

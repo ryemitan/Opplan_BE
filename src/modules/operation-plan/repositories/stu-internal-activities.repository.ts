@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from "@nestjs/sequelize";
-import { PostgresAbstractRepository } from "@common/helpers/postgres-abstract.repository";
+import { InjectModel } from '@nestjs/sequelize';
+import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { StuUserActivitiesModel } from '@common/database/models/stu-user-activities.model';
 import { StuExternalActivitiesModel } from '@common/database/models/stu-external-activities.model';
 import { StuInternalActivitiesModel } from '@common/database/models/stu-internal-activities.model';
 import { Sequelize } from 'sequelize-typescript';
 
 @Injectable()
-export class StuInternalActivitiesRepository extends PostgresAbstractRepository<StuInternalActivitiesModel>  {
+export class StuInternalActivitiesRepository extends PostgresAbstractRepository<StuInternalActivitiesModel> {
   constructor(
     @InjectModel(StuInternalActivitiesModel)
     private readonly _model: typeof StuInternalActivitiesModel,
@@ -17,10 +17,10 @@ export class StuInternalActivitiesRepository extends PostgresAbstractRepository<
   }
 
   async clearCollection() {
-    return this._model.truncate()
+    return this._model.truncate();
   }
 
-  async fillData(){
+  async fillData() {
     return this.sequelize.query(`insert into stu_internal_activities (tier_1,
                                                                       tier_175,
                                                                       tier_2,

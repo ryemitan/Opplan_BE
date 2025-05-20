@@ -1,4 +1,12 @@
-import { Column, DataType, Default, Model, PrimaryKey, Sequelize, Table } from "sequelize-typescript";
+import {
+  Column,
+  DataType,
+  Default,
+  Model,
+  PrimaryKey,
+  Sequelize,
+  Table,
+} from 'sequelize-typescript';
 
 @Table({ tableName: 'stu_user_activities', timestamps: false })
 export class StuUserActivitiesModel extends Model {
@@ -6,13 +14,13 @@ export class StuUserActivitiesModel extends Model {
   @Default(Sequelize.literal('gen_random_uuid()'))
   @Column({
     type: DataType.TEXT,
-    primaryKey: false
+    primaryKey: false,
   })
   id: string;
 
   // required to fix ORM issue
   @Column({
-    primaryKey: true
+    primaryKey: true,
   })
   _id: string;
 

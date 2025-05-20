@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from "@nestjs/sequelize";
-import { PostgresAbstractRepository } from "@common/helpers/postgres-abstract.repository";
+import { InjectModel } from '@nestjs/sequelize';
+import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { StuUserActivitiesModel } from '@common/database/models/stu-user-activities.model';
 import { Sequelize } from 'sequelize-typescript';
 
 @Injectable()
-export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuUserActivitiesModel>  {
+export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuUserActivitiesModel> {
   constructor(
     @InjectModel(StuUserActivitiesModel)
     private readonly _model: typeof StuUserActivitiesModel,
@@ -15,11 +15,11 @@ export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuU
   }
 
   async clearCollection() {
-    return this._model.truncate()
+    return this._model.truncate();
   }
 
   // https://github.com/africanexportimportbank/operation-plan-superset/blob/staging/backup/queries/st.user/STU%20User%20Activities.sql
-  async fillData(){
+  async fillData() {
     return this.sequelize.query(`insert into stu_user_activities (id,
                                                                   year,
                                                                   status,
@@ -119,6 +119,6 @@ export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuU
                                                                                          ti.internal_count,
                                                                                          te.external_count,
                                                                                          m.step_status
-                                                                                order by u.email, m.step_status);`)
+                                                                                order by u.email, m.step_status);`);
   }
 }

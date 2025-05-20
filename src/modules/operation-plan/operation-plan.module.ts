@@ -39,16 +39,12 @@ import { OpAttachment } from '@common/database/models/op-attachment.model';
 import { OpAttachmentRepository } from '@modules/operation-plan/repositories/op-attachment.repository';
 import { forwardRef } from '@nestjs/common';
 import { OperationalPlanReviewModule } from '@modules/operational-plan-review/operational-plan-review.module';
-import { DashboardDataModel } from "@common/database/models/dashboard-data.model";
-import { DashboardItemsDataModel } from "@common/database/models/dashboard-data-items.model";
+import { DashboardDataModel } from '@common/database/models/dashboard-data.model';
+import { DashboardItemsDataModel } from '@common/database/models/dashboard-data-items.model';
 import { StuUserActivitiesRepository } from '@modules/operation-plan/repositories/stu-user-activities.repository';
 import { StuTableInfoRepository } from '@modules/operation-plan/repositories/stu-table-info.repository';
-import {
-  StuExternalActivitiesRepository
-} from '@modules/operation-plan/repositories/stu-external-activities.repository';
-import {
-  StuInternalActivitiesRepository
-} from '@modules/operation-plan/repositories/stu-internal-activities.repository';
+import { StuExternalActivitiesRepository } from '@modules/operation-plan/repositories/stu-external-activities.repository';
+import { StuInternalActivitiesRepository } from '@modules/operation-plan/repositories/stu-internal-activities.repository';
 import { StuUserActivitiesModel } from '@common/database/models/stu-user-activities.model';
 import { StuTableInfoModel } from '@common/database/models/stu-table-info.model';
 import { StuInternalActivitiesModel } from '@common/database/models/stu-internal-activities.model';
@@ -57,7 +53,16 @@ import { StuExternalActivitiesModel } from '@common/database/models/stu-external
 @Module({
   imports: [
     forwardRef(() => OperationalPlanReviewModule),
-    SequelizeModule.forFeature([Measure, OpAttachment, DashboardDataModel, DashboardItemsDataModel, StuUserActivitiesModel, StuTableInfoModel, StuInternalActivitiesModel, StuExternalActivitiesModel]),
+    SequelizeModule.forFeature([
+      Measure,
+      OpAttachment,
+      DashboardDataModel,
+      DashboardItemsDataModel,
+      StuUserActivitiesModel,
+      StuTableInfoModel,
+      StuInternalActivitiesModel,
+      StuExternalActivitiesModel,
+    ]),
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
       { name: OperationPlanImage.name, schema: OperationPlanImageSchema },
@@ -89,7 +94,7 @@ import { StuExternalActivitiesModel } from '@common/database/models/stu-external
     StuUserActivitiesRepository,
     StuTableInfoRepository,
     StuExternalActivitiesRepository,
-    StuInternalActivitiesRepository
+    StuInternalActivitiesRepository,
   ],
   controllers: [OperationPlanController],
   exports: [OperationPlanRepository, OperationPlanService],

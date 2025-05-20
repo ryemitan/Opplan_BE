@@ -1,7 +1,7 @@
 import { DataTypes } from 'sequelize';
 
 module.exports = {
-  async up (queryInterface, Sequelize) {
+  async up(queryInterface, Sequelize) {
     await queryInterface.createTable('stu_external_activities', {
       tier_1: {
         type: DataTypes.BOOLEAN,
@@ -46,7 +46,7 @@ module.exports = {
     });
   },
 
-  async down (queryInterface, Sequelize) {
+  async down(queryInterface, Sequelize) {
     await queryInterface.dropTable('stu_external_activities');
-  }
+  },
 };
