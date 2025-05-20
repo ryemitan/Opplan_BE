@@ -3,7 +3,7 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op, Transaction } from 'sequelize';
+import { Op, Transaction, WhereOptions } from 'sequelize';
 import { UserRole } from '@common/database/models/user-role.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { Division } from '@common/database/models/division.model';
@@ -248,7 +248,8 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     } = data;
     const { where, fn, col, literal } = Sequelize;
     const offset = (page - 1) * limit;
-    const and: any[] = [];
+    const and: WhereOptions[] = [];
+    const orFilters: WhereOptions[] = [];
 
     and.push({ isActive: typeof isActive !== 'boolean' ? true : isActive });
 
@@ -265,7 +266,7 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     }
 
     if (roles?.length) {
-      and.push(
+      orFilters.push(
         literal(`EXISTS (
             SELECT 1
             FROM user_role ur
@@ -274,13 +275,15 @@ export class UserRepository extends PostgresAbstractRepository<User> {
         )`),
       );
     }
-
     if (jobTitles?.length) {
-      and.push({
+      orFilters.push({
         [Op.or]: jobTitles.map((jobTitle) => ({
           '$jobTitle.id$': jobTitle,
         })),
       });
+    }
+    if (orFilters.length) {
+      and.push({ [Op.or]: orFilters });
     }
 
     const whereClause = and.length ? { [Op.and]: and } : {};
