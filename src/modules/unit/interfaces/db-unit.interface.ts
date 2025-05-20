@@ -1,3 +1,5 @@
+import { PaginationDto } from '@common/validation/common.dto';
+
 export interface IDbUnit {
   id: number;
   shortName: string;
@@ -19,4 +21,11 @@ export interface IDbUnitHead {
   id: number;
   firstName: string;
   lastName: string;
+}
+
+export interface IFindManyDbUnitsOptions {
+  pagination: PaginationDto;
+  search?: string;
+  departments?: number[];
+  divisions?: number[];
 }
