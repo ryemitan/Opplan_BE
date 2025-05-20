@@ -2,7 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { Division } from '@common/database/models/division.model';
-import { Op, QueryTypes, Transaction, WhereOptions } from 'sequelize';
+import {
+  IncludeOptions,
+  Op,
+  QueryTypes,
+  Transaction,
+  WhereOptions,
+} from 'sequelize';
 import {
   IDivisionByShortName,
   IGetDivisionOPPlanColumnResponse,
@@ -130,108 +136,95 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       clusters,
       hasOpPlan,
     } = data;
-
     const offset = (page - 1) * limit;
 
+    // Build filters
     const and: WhereOptions[] = [];
-    let matchedDivisionIds: number[] | undefined;
-
+    if (idsArr?.length && !canGetAllDivisions)
+      and.push({ id: { [Op.in]: idsArr } });
+    if (clusterId) and.push({ clusterId });
+    if (clusters?.length) and.push({ clusterId: { [Op.in]: clusters } });
+    if (typeof hasOpPlan === 'boolean') and.push({ hasAnOpPlan: hasOpPlan });
     if (search) {
-      const divisionNameMatches = await this.divisionModel.findAll({
-        attributes: ['id'],
-        where: {
-          [Op.or]: [
-            { shortName: { [Op.iLike]: `%${search}%` } },
-            { fullName: { [Op.iLike]: `%${search}%` } },
-          ],
-        },
-      });
-
-      const clusterNameMatches = await this.divisionModel.findAll({
-        attributes: ['id'],
-        include: [
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
+          { '$cluster.shortName$': { [Op.iLike]: `%${search}%` } },
           {
-            model: Cluster,
-            as: 'cluster',
-            required: true,
-            where: {
-              shortName: { [Op.iLike]: `%${search}%` },
+            '$roleAssignments.userRole.user.firstName$': {
+              [Op.iLike]: `%${search}%`,
+            },
+          },
+          {
+            '$roleAssignments.userRole.user.lastName$': {
+              [Op.iLike]: `%${search}%`,
             },
           },
         ],
       });
-
-      const userMatches = await this.divisionModel.findAll({
-        attributes: ['id'],
-        include: [
-          {
-            model: RoleAssignment,
-            as: 'roleAssignments',
-            required: true,
-            where: { entityType: EUserAssignment.DIVISION },
-            include: [
-              {
-                model: UserRole,
-                as: 'userRole',
-                required: true,
-                include: [
-                  {
-                    model: User,
-                    as: 'user',
-                    required: true,
-                    where: {
-                      [Op.or]: [
-                        { firstName: { [Op.iLike]: `%${search}%` } },
-                        { lastName: { [Op.iLike]: `%${search}%` } },
-                      ],
-                      isActive: true,
-                    },
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      });
-
-      matchedDivisionIds = [
-        ...divisionNameMatches.map((r) => r.id),
-        ...clusterNameMatches.map((r) => r.id),
-        ...userMatches.map((r) => r.id),
-      ];
-
-      matchedDivisionIds = Array.from(new Set(matchedDivisionIds));
-
-      if (!matchedDivisionIds.length) {
-        return { rows: [], count: 0 };
-      }
-
-      and.push({ id: { [Op.in]: matchedDivisionIds } });
-    } else if (idsArr?.length && !canGetAllDivisions) {
-      and.push({ id: { [Op.in]: idsArr } });
     }
-
-    if (clusterId) {
-      and.push({ clusterId });
-    }
-
-    if (clusters?.length) {
-      and.push({ clusterId: { [Op.in]: clusters } });
-    }
-
-    if (typeof hasOpPlan === 'boolean') {
-      and.push({ hasAnOpPlan: hasOpPlan });
-    }
-
     const whereClause = and.length ? { [Op.and]: and } : {};
 
-    return this.divisionModel.findAndCountAll({
+    const filterIncludes = [];
+    if (search) {
+      filterIncludes.push(
+        { model: Cluster, as: 'cluster', required: false },
+        {
+          model: RoleAssignment,
+          as: 'roleAssignments',
+          required: false,
+          where: { entityType: EUserAssignment.DIVISION },
+          include: [
+            {
+              model: UserRole,
+              as: 'userRole',
+              required: false,
+              include: [
+                {
+                  model: User,
+                  as: 'user',
+                  required: false,
+                  where: { isActive: true },
+                },
+              ],
+            },
+          ],
+        },
+      );
+    }
+
+    // 1) ID-only query
+    const idRows = await this.divisionModel.findAll({
+      attributes: ['id'],
       where: whereClause,
-      order: [['createdAt', 'DESC']],
-      distinct: true,
+      include: filterIncludes,
       subQuery: false,
       limit,
       offset,
+      transaction,
+    });
+
+    const pageIds = idRows
+      .map((r) => r.id)
+      .filter((id): id is number => typeof id === 'number');
+
+    if (!pageIds.length) {
+      return { rows: [], count: 0 };
+    }
+
+    // 2) Total count
+    const total = await this.divisionModel.count({
+      where: whereClause,
+      include: filterIncludes,
+      distinct: true,
+      transaction,
+    });
+
+    // 3) Full query
+    const rows = await this.divisionModel.findAll({
+      where: { id: { [Op.in]: pageIds } },
+      order: [['createdAt', 'DESC']],
       transaction,
       include: [
         ...DIVISION_RELATIONS,
@@ -258,6 +251,8 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
         },
       ],
     });
+
+    return { rows, count: total };
   }
 
   async getAllIds(): Promise<number[]> {
