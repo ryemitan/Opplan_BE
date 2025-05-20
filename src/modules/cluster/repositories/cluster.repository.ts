@@ -24,7 +24,7 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
     super(clusterModel);
   }
 
-  async findAndCountAllClusters(data: {
+  async findAndCountAllClusters(params: {
     page?: number;
     limit?: number;
     search?: string;
@@ -39,19 +39,13 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
       transaction,
       idsArr,
       canGetAllClusters,
-    } = data;
+    } = params;
     const offset = (page - 1) * limit;
 
-    const where: {
-      shortName?: string;
-      fullName?: string;
-      id?: object;
-    } = {};
-
-    let matchedClusterIds: number[] | undefined;
+    let matchedIds: number[];
 
     if (search) {
-      const nameMatchedIdsRaw = await this.clusterModel.findAll({
+      const nameRows = await this.clusterModel.findAll({
         attributes: ['id'],
         where: {
           [Op.or]: [
@@ -60,9 +54,10 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
           ],
         },
         raw: true,
+        transaction,
       });
 
-      const userMatchedIdsRaw = await this.clusterModel.findAll({
+      const userRows = await this.clusterModel.findAll({
         attributes: ['id'],
         include: [
           {
@@ -103,61 +98,63 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
           },
         ],
         raw: true,
+        transaction,
       });
 
-      const nameMatchedIds = nameMatchedIdsRaw.map((c) => c.id);
-      const userMatchedIds = userMatchedIdsRaw.map((c) => c.id);
-
-      matchedClusterIds = [...new Set([...nameMatchedIds, ...userMatchedIds])];
-
-      if (!matchedClusterIds.length) {
-        return { rows: [], count: 0 };
-      }
+      matchedIds = Array.from(
+        new Set([...nameRows.map((r) => r.id), ...userRows.map((r) => r.id)]),
+      );
+    } else if (idsArr?.length && !canGetAllClusters) {
+      matchedIds = [...idsArr];
+    } else {
+      const all = await this.clusterModel.findAll({
+        attributes: ['id'],
+        raw: true,
+        transaction,
+      });
+      matchedIds = all.map((r) => r.id);
     }
 
-    const whereClause: any = {};
+    const total = matchedIds.length;
 
-    if (search && matchedClusterIds) {
-      whereClause.id = { [Op.in]: matchedClusterIds };
-    } else if (idsArr && idsArr.length && !canGetAllClusters) {
-      whereClause.id = { [Op.in]: idsArr };
+    // Slice for pagination
+    const pageIds = matchedIds.slice(offset, offset + limit);
+    if (!pageIds.length) {
+      return { rows: [], count: total };
     }
 
-    const include: object[] = [
-      ...CLUSTER_RELATIONS,
-      {
-        model: RoleAssignment,
-        as: 'roleAssignments',
-        required: false,
-        where: { entityType: EUserAssignment.CLUSTER },
-        include: [
-          {
-            model: UserRole,
-            as: 'userRole',
-            required: false,
-            include: [
-              {
-                model: User,
-                as: 'user',
-                required: false,
-                where: { isActive: true },
-              },
-            ],
-          },
-        ],
-      },
-    ];
-
-    return this.clusterModel.findAndCountAll({
-      where: whereClause,
+    // Hydrate full clusters + relations
+    const rows = await this.clusterModel.findAll({
+      where: { id: { [Op.in]: pageIds } },
       order: [['createdAt', 'DESC']],
-      distinct: true,
-      ...(search ? { subQuery: false } : {}),
-      limit,
-      offset,
       transaction,
-      include,
+      include: [
+        ...CLUSTER_RELATIONS,
+        {
+          model: RoleAssignment,
+          as: 'roleAssignments',
+          required: false,
+          where: { entityType: EUserAssignment.CLUSTER },
+          include: [
+            {
+              model: UserRole,
+              as: 'userRole',
+              required: false,
+              include: [
+                {
+                  model: User,
+                  as: 'user',
+                  required: false,
+                  where: { isActive: true },
+                },
+              ],
+            },
+          ],
+        },
+      ],
     });
+
+    return { rows, count: total };
   }
 
   async findAllByShortNames(
