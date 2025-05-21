@@ -112,7 +112,7 @@ export class GetAllDivisionsDto extends GetAllClustersDto {
   @IsOptional()
   @IsBoolean()
   @Transform(({ value }) => value === 'true' || value === true)
-  hasOpPlan?: boolean;
+  canHasAnOpPlan?: boolean;
 }
 
 export class UpdateDivisionDto {
