@@ -50,6 +50,12 @@ export const departmentMapper = (
       }
     });
 
+    let assignmentsOnUserLevelCount =
+      personalAssistant.length + officeManager.length;
+    if (Object.keys(headOfDepartmentOrManagementUnit).length) {
+      assignmentsOnUserLevelCount += 1;
+    }
+
     return {
       ...departmentRest,
       personalAssistant,
@@ -59,7 +65,7 @@ export const departmentMapper = (
       ).length
         ? headOfDepartmentOrManagementUnit
         : null,
-      assignmentsOnUserLevelCount: roleAssignments.length,
+      assignmentsOnUserLevelCount,
     };
   }) as TDepartmentResponse[];
 };
