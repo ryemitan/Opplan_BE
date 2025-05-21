@@ -97,10 +97,11 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       canGetAllDepartments,
       clusters,
       divisions,
-      hasOpPlan,
+      canHasAnOpPlan,
     } = params;
     const offset = (page - 1) * limit;
     const and: WhereOptions[] = [];
+    const orFilters: WhereOptions[] = [];
 
     if (search) {
       and.push({
@@ -126,21 +127,23 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
     if (idsArr && idsArr.length && !canGetAllDepartments) {
       and.push({ id: { [Op.in]: idsArr } });
     }
-
     if (divisionId) {
       and.push({ divisionId, canHasAnOpPlan: false });
     }
-
     if (clusters?.length) {
-      and.push({ clusterId: { [Op.in]: clusters } });
+      orFilters.push({ clusterId: { [Op.in]: clusters } });
+    }
+    if (divisions?.length) {
+      orFilters.push({ divisionId: { [Op.in]: divisions } });
+    }
+    if (typeof canHasAnOpPlan === 'boolean') {
+      orFilters.push({ canHasAnOpPlan });
+    }
+    if (orFilters.length) {
+      and.push({ [Op.or]: orFilters });
     }
 
-    if (divisions?.length) {
-      and.push({ divisionId: { [Op.in]: divisions } });
-    }
-    if (typeof hasOpPlan === 'boolean') {
-      and.push({ hasAnOpPlan: hasOpPlan });
-    }
+    const whereClause: WhereOptions = and.length ? { [Op.and]: and } : {};
 
     const roleAssignmentRelation = search
       ? this.buildRoleAssignmentIncludeForSearch(search)
@@ -150,8 +153,6 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       ...DEPARTMENT_RELATIONS,
       roleAssignmentRelation,
     ].filter(Boolean);
-
-    const whereClause: WhereOptions = and.length ? { [Op.and]: and } : {};
 
     return this.departmentModel.findAndCountAll({
       where: whereClause,

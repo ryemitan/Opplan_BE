@@ -198,7 +198,20 @@ export class UserService {
             page,
             limit,
           )
-        : filteredRows.slice(startIndex, endIndex);
+        : filteredRows
+            .slice()
+            .sort((a, b) => {
+              const byFirst = a.firstName.localeCompare(b.firstName, 'en', {
+                sensitivity: 'base',
+              });
+              if (byFirst !== 0) return byFirst;
+              const byLast = a.lastName.localeCompare(b.lastName, 'en', {
+                sensitivity: 'base',
+              });
+              if (byLast !== 0) return byLast;
+              return a.createdAt.getTime() - b.createdAt.getTime();
+            })
+            .slice(startIndex, endIndex);
 
     // Final transformation
     const finalRows = await Promise.all(
