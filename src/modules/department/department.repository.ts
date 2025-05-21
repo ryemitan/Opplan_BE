@@ -111,12 +111,12 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
           { '$division.shortName$': { [Op.iLike]: `%${search}%` } },
           { '$cluster.shortName$': { [Op.iLike]: `%${search}%` } },
           {
-            '$roleAssignments.userRole.user.firstName$': {
+            '$roleAssignmentsSearch.userRoleSearch.userSearch.firstName$': {
               [Op.iLike]: `%${search}%`,
             },
           },
           {
-            '$roleAssignments.userRole.user.lastName$': {
+            '$roleAssignmentsSearch.userRoleSearch.userSearch.lastName$': {
               [Op.iLike]: `%${search}%`,
             },
           },
@@ -173,14 +173,16 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
 
     return {
       model: RoleAssignment,
-      as: 'roleAssignments',
+      as: 'roleAssignmentsSearch',
       required: false,
+      attributes: [],
       where: { entityType: EUserAssignment.DEPARTMENT },
       include: [
         {
           model: UserRole,
-          as: 'userRole',
-          required: true,
+          as: 'userRoleSearch',
+          required: false,
+          attributes: [],
           where: {
             role: {
               [Op.in]: [
@@ -192,8 +194,9 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
           include: [
             {
               model: User,
-              as: 'user',
-              required: true,
+              as: 'userSearch',
+              required: false,
+              attributes: [],
               where: { isActive: true },
             },
           ],

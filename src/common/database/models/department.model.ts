@@ -56,6 +56,15 @@ export class Department extends Model {
   })
   roleAssignments: RoleAssignment[];
 
+  @HasMany(() => RoleAssignment, {
+    foreignKey: 'entityId',
+    constraints: false,
+    scope: {
+      entityType: EUserAssignment.DEPARTMENT,
+    },
+  })
+  roleAssignmentsSearch: RoleAssignment[];
+
   @HasMany(() => Unit)
   units: Unit[];
 
