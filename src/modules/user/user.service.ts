@@ -198,7 +198,14 @@ export class UserService {
             page,
             limit,
           )
-        : filteredRows.slice(startIndex, endIndex);
+        : filteredRows
+            .slice()
+            .sort((a, b) =>
+              a.firstName.localeCompare(b.firstName, 'en', {
+                sensitivity: 'base',
+              }),
+            )
+            .slice(startIndex, endIndex);
 
     // Final transformation
     const finalRows = await Promise.all(
