@@ -123,7 +123,7 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     clusterId?: number;
     canGetAllDivisions?: boolean;
     clusters?: number[];
-    hasOpPlan?: boolean;
+    canHasAnOpPlan?: boolean;
   }): Promise<{ rows: Division[]; count: number }> {
     const {
       page = 1,
@@ -134,7 +134,7 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       clusterId,
       canGetAllDivisions,
       clusters,
-      hasOpPlan,
+      canHasAnOpPlan,
     } = data;
     const offset = (page - 1) * limit;
 
@@ -144,7 +144,8 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       and.push({ id: { [Op.in]: idsArr } });
     if (clusterId) and.push({ clusterId });
     if (clusters?.length) and.push({ clusterId: { [Op.in]: clusters } });
-    if (typeof hasOpPlan === 'boolean') and.push({ hasAnOpPlan: hasOpPlan });
+    if (typeof canHasAnOpPlan === 'boolean')
+      and.push({ canHasAnOpPlan: canHasAnOpPlan });
     if (search) {
       and.push({
         [Op.or]: [
