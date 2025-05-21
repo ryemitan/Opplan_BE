@@ -97,7 +97,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       canGetAllDepartments,
       clusters,
       divisions,
-      hasOpPlan,
+      canHasAnOpPlan,
     } = params;
     const offset = (page - 1) * limit;
     const and: WhereOptions[] = [];
@@ -136,8 +136,8 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
     if (divisions?.length) {
       orFilters.push({ divisionId: { [Op.in]: divisions } });
     }
-    if (typeof hasOpPlan === 'boolean') {
-      orFilters.push({ canHasAnOpPlan: hasOpPlan });
+    if (typeof canHasAnOpPlan === 'boolean') {
+      orFilters.push({ canHasAnOpPlan });
     }
     if (orFilters.length) {
       and.push({ [Op.or]: orFilters });
