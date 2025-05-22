@@ -789,33 +789,6 @@ export class CaslAbilityFactory {
           OperationPlanReviewPermissionEntity,
         );
 
-        const isForbiddenRole =
-          user.roles.length > 1 &&
-          user.roles.every((userRole) => {
-            if (userRole.role === ERole.STANDARD_USER) {
-              return true;
-            }
-            if (userRole.role === ERole.PERSONAL_ASSISTANT) {
-              const isPersonalAssistantInCluster =
-                userRole.roleAssignments.some(
-                  (roleAssignment) =>
-                    roleAssignment.entityType === EUserAssignment.CLUSTER,
-                );
-              if (isPersonalAssistantInCluster) {
-                return true;
-              }
-            }
-
-            return [ERole.SPECIAL_ASSISTANT].includes(userRole.role);
-          });
-
-        if (isForbiddenRole) {
-          cannot(
-            EPermissionAction.CAN_ADD_FEEDBACK_RESPONSE,
-            OperationPlanReviewPermissionEntity,
-          );
-        }
-
         const personalAssistantForReview = user.roles.find(
           (role) => role.role === ERole.PERSONAL_ASSISTANT,
         );
@@ -844,6 +817,19 @@ export class CaslAbilityFactory {
           EPermissionAction.CAN_VIEW_FEEDBACKS,
           OperationPlanReviewPermissionEntity,
         );
+
+        const isForbiddenRole = user.roles.some((userRole) =>
+          [ERole.PERSONAL_ASSISTANT, ERole.SPECIAL_ASSISTANT].includes(
+            userRole.role,
+          ),
+        );
+
+        if (isForbiddenRole) {
+          cannot(
+            EPermissionAction.CAN_ADD_FEEDBACK_RESPONSE,
+            OperationPlanReviewPermissionEntity,
+          );
+        }
         break;
       case TargetTypePermissionEntity:
         if (
