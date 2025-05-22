@@ -21,6 +21,9 @@ export class DashboardItemsDataModel extends Model {
   id: string;
 
   @Column(DataType.TEXT)
+  opplan_id: string;
+
+  @Column(DataType.TEXT)
   status?: string;
 
   @Column(DataType.TEXT)

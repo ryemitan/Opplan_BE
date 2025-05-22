@@ -10,25 +10,8 @@ import {
 
 @Table({ tableName: 'stu_user_activities', timestamps: false })
 export class StuUserActivitiesModel extends Model {
-  // should be not primary key
-  @Default(Sequelize.literal('gen_random_uuid()'))
-  @Column({
-    type: DataType.TEXT,
-    primaryKey: false,
-  })
-  id: string;
-
-  // required to fix ORM issue
-  @Column({
-    primaryKey: true,
-  })
-  _id: string;
-
   @Column(DataType.INTEGER)
   year?: number;
-
-  @Column(DataType.TEXT)
-  status?: string;
 
   @Column(DataType.BOOLEAN)
   tier_1?: boolean;

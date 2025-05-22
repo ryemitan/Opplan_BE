@@ -3,24 +3,8 @@ import { DataTypes } from 'sequelize';
 module.exports = {
   async up(queryInterface, Sequelize) {
     await queryInterface.createTable('stu_user_activities', {
-      id: {
-        type: DataTypes.TEXT,
-        allowNull: false,
-        primaryKey: false,
-        defaultValue: Sequelize.literal('gen_random_uuid()'),
-      },
-      _id: {
-        type: DataTypes.UUID,
-        allowNull: false,
-        primaryKey: true,
-        defaultValue: Sequelize.literal('gen_random_uuid()'),
-      },
       year: {
         type: DataTypes.INTEGER,
-        allowNull: true,
-      },
-      status: {
-        type: DataTypes.TEXT,
         allowNull: true,
       },
       tier_1: {

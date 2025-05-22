@@ -3,6 +3,10 @@ import { DataTypes } from 'sequelize';
 module.exports = {
   async up(queryInterface, Sequelize) {
     await queryInterface.createTable('stu_table_info', {
+      year: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
       tier_1: {
         type: DataTypes.BOOLEAN,
         allowNull: true,
@@ -17,10 +21,6 @@ module.exports = {
       },
       tier_3: {
         type: DataTypes.BOOLEAN,
-        allowNull: true,
-      },
-      year: {
-        type: DataTypes.INTEGER,
         allowNull: true,
       },
       email: {

@@ -35,7 +35,7 @@ module.exports = {
         type: DataTypes.DECIMAL,
         allowNull: true,
       },
-      status: {
+      step_status: {
         type: DataTypes.STRING(255),
         allowNull: true,
       },

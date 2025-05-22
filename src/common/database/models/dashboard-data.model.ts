@@ -20,6 +20,9 @@ export class DashboardDataModel extends Model {
   @Column(DataType.TEXT)
   id: string;
 
+  @Column(DataType.TEXT)
+  opplan_id: string;
+
   @Column(DataType.DATE)
   created_at?: Date;
 

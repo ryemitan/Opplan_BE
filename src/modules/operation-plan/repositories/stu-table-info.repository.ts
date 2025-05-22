@@ -20,82 +20,83 @@ export class StuTableInfoRepository extends PostgresAbstractRepository<StuTableI
   }
 
   async fillData() {
-    return this.sequelize.query(`insert into stu_table_info (tier_1,
-                                                             tier_175,
-                                                             tier_2,
-                                                             tier_3,
-                                                             year,
-                                                             email,
-                                                             description,
-                                                             target_date,
-                                                             department,
-                                                             overdue,
-                                                             rank) (with prefiltered_data as (select *
-                                                                                              from dashboard_data as d
-                                                                                              WHERE d.manpower_ids IS NOT NULL
-                                                                                                and d.target_date is not Null),
-                                                                         main_data as (SELECT *
-                                                                                       from prefiltered_data
-                                                                                       where target_date < current_date),
-                                                                         users_data
-                                                                             AS (SELECT DISTINCT user_id, email, name, entity_id, entity_type
-                                                                                 from user_role_assignment
-                                                                                 WHERE role = 'standard_user'),
-                                                                         internal_data AS (SELECT m.year,
-                                                                                                  m.tier_1,
-                                                                                                  m.tier_175,
-                                                                                                  m.tier_2,
-                                                                                                  m.tier_3,
-                                                                                                  u.email,
-                                                                                                  COALESCE(m.step_name, 'NA')                                     as description,
-                                                                                                  COALESCE(target_date, date('1999-01-01'))                       as target_date,
-                                                                                                  COALESCE(u.name, 'NA')                                          as department,
-                                                                                                  ROW_NUMBER()
-                                                                                                  OVER (PARTITION BY m.subactivity_id ORDER BY m.created_at DESC) AS rank
-                                                                                           FROM main_data m
-                                                                                                    JOIN users_data u
-                                                                                                         ON u.user_id = ANY (m.manpower_ids) and m.entity_id = u.entity_id),
-                                                                         external_data as (select m.year,
-                                                                                                  m.tier_1,
-                                                                                                  m.tier_175,
-                                                                                                  m.tier_2,
-                                                                                                  m.tier_3,
-                                                                                                  u.email,
-                                                                                                  COALESCE(m.step_name, 'NA')                                     as description,
-                                                                                                  COALESCE(target_date, date('1999-01-01'))                       as target_date,
-                                                                                                  COALESCE(ua.department_name, 'NA')                              as department,
-                                                                                                  ROW_NUMBER()
-                                                                                                  OVER (PARTITION BY m.subactivity_id ORDER BY m.created_at DESC) AS rank
-                                                                                           from main_data m
-                                                                                                    join users_data u on u.user_id = ANY (m.manpower_ids)
-                                                                                                    left join user_activities ua on ua.activity_id = m.subactivity_id
-                                                                                           where ua.department_id not in
-                                                                                                 (select DISTINCT ud.entity_id
-                                                                                                  from users_data ud))
-                                                                    SELECT DISTINCT tier_1,
-                                                                                    tier_175,
-                                                                                    tier_2,
-                                                                                    tier_3,
-                                                                                    year,
-                                                                                    email,
-                                                                                    description,
-                                                                                    target_date,
-                                                                                    department,
-                                                                                    'Internal' AS overdue,
-                                                                                    rank
-                                                                    FROM internal_data
-                                                                    UNION ALL
-                                                                    SELECT DISTINCT tier_1,
-                                                                                    tier_175,
-                                                                                    tier_2,
-                                                                                    tier_3,
-                                                                                    year,
-                                                                                    email,
-                                                                                    description,
-                                                                                    target_date,
-                                                                                    department,
-                                                                                    'External' AS overdue,
-                                                                                    rank
-                                                                    FROM external_data)`);
+    return this.sequelize.query(`insert into public.stu_table_info (tier_1,
+                                                                    tier_175,
+                                                                    tier_2,
+                                                                    tier_3,
+                                                                    year,
+                                                                    email,
+                                                                    description,
+                                                                    target_date,
+                                                                    department,
+                                                                    overdue,
+                                                                    rank) (with prefiltered_data as (select *
+                                                                                                     from dashboard_data as d
+                                                                                                     WHERE d.manpower_ids IS NOT NULL
+                                                                                                       and d.target_date is not Null),
+                                                                                main_data as (SELECT *
+                                                                                              from prefiltered_data
+                                                                                              where target_date < current_date),
+                                                                                users_data
+                                                                                    AS (SELECT DISTINCT user_id, email, name, entity_id, entity_type
+                                                                                        from user_role_assignment
+                                                                                        WHERE role = 'standard_user'),
+                                                                                internal_data AS (SELECT m.year,
+                                                                                                         m.tier_1,
+                                                                                                         m.tier_175,
+                                                                                                         m.tier_2,
+                                                                                                         m.tier_3,
+                                                                                                         u.email,
+                                                                                                         NULLIF(m.step_name, 'NA')                                       as description,
+                                                                                                         NULLIF(target_date, date('1999-01-01'))                         as target_date,
+                                                                                                         NULLIF(u.name, 'NA')                                            as department,
+                                                                                                         ROW_NUMBER()
+                                                                                                         OVER (PARTITION BY m.subactivity_id ORDER BY m.created_at DESC) AS rank
+                                                                                                  FROM main_data m
+                                                                                                           JOIN users_data u
+                                                                                                                ON u.user_id = ANY (m.manpower_ids) and m.entity_id = u.entity_id),
+                                                                                external_data as (select m.year,
+                                                                                                         m.tier_1,
+                                                                                                         m.tier_175,
+                                                                                                         m.tier_2,
+                                                                                                         m.tier_3,
+                                                                                                         u.email,
+                                                                                                         NULLIF(m.step_name, 'NA')                                       as description,
+                                                                                                         NULLIF(target_date, date('1999-01-01'))                         as target_date,
+                                                                                                         NULLIF(ua.department_name, 'NA')                                as department,
+                                                                                                         ROW_NUMBER()
+                                                                                                         OVER (PARTITION BY m.subactivity_id ORDER BY m.created_at DESC) AS rank
+                                                                                                  from main_data m
+                                                                                                           join users_data u on u.user_id = ANY (m.manpower_ids)
+                                                                                                           left join user_activities ua on ua.activity_id = m.subactivity_id
+                                                                                                  where
+                                                                                                      ua.department_id not in
+                                                                                                      (select DISTINCT ud.entity_id
+                                                                                                       from users_data ud))
+                                                                           SELECT DISTINCT tier_1,
+                                                                                           tier_175,
+                                                                                           tier_2,
+                                                                                           tier_3,
+                                                                                           year,
+                                                                                           email,
+                                                                                           description,
+                                                                                           target_date,
+                                                                                           department,
+                                                                                           'Internal' AS overdue,
+                                                                                           rank
+                                                                           FROM internal_data
+                                                                           UNION ALL
+                                                                           SELECT DISTINCT tier_1,
+                                                                                           tier_175,
+                                                                                           tier_2,
+                                                                                           tier_3,
+                                                                                           year,
+                                                                                           email,
+                                                                                           description,
+                                                                                           target_date,
+                                                                                           department,
+                                                                                           'External' AS overdue,
+                                                                                           rank
+                                                                           FROM external_data)`);
   }
 }

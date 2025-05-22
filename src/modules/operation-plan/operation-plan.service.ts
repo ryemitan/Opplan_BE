@@ -2762,6 +2762,7 @@ export class OperationPlanService {
             ? d.entity_id
             : undefined;
         return {
+          opplan_id: d.opplan_id.toString(),
           created_at: d.created_at ? new Date(d.created_at) : undefined,
           status: d.status,
           title: d.title,
@@ -2775,12 +2776,12 @@ export class OperationPlanService {
           step_budget: d.step_budget,
           step_status: d.step_status,
           manpower_ids: manPower,
-          tier_1: tiers.includes((t) => t.title === EAssessmentLevelOP.TIER_1),
-          tier_175: tiers.includes(
+          tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
+          tier_175: tiers.some(
             (t) => t.title === EAssessmentLevelOP.TIER_175,
           ),
-          tier_2: tiers.includes((t) => t.title === EAssessmentLevelOP.TIER_2),
-          tier_3: tiers.includes((t) => t.title === EAssessmentLevelOP.TIER_3),
+          tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
+          tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
           target_date: d.target_date ? new Date(d.target_date) : undefined,
         };
       }),
@@ -2806,6 +2807,7 @@ export class OperationPlanService {
 
         return {
           status: i.status,
+          opplan_id: i.opplan_id.toString(),
           title: i.title,
           year: i.year,
           entity_type: i.entity_type,
@@ -2815,12 +2817,12 @@ export class OperationPlanService {
           object_id: i.object_id,
           object_status: i.object_status,
           type: i.type,
-          tier_1: tiers.includes((t) => t.title === EAssessmentLevelOP.TIER_1),
-          tier_175: tiers.includes(
+          tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
+          tier_175: tiers.some(
             (t) => t.title === EAssessmentLevelOP.TIER_175,
           ),
-          tier_2: tiers.includes((t) => t.title === EAssessmentLevelOP.TIER_2),
-          tier_3: tiers.includes((t) => t.title === EAssessmentLevelOP.TIER_3),
+          tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
+          tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
         };
       }),
     );

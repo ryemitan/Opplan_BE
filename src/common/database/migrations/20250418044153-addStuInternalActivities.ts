@@ -3,6 +3,10 @@ import { DataTypes } from 'sequelize';
 module.exports = {
   async up(queryInterface, Sequelize) {
     await queryInterface.createTable('stu_internal_activities', {
+      year: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
       tier_1: {
         type: DataTypes.BOOLEAN,
         allowNull: true,
@@ -23,24 +27,20 @@ module.exports = {
         type: DataTypes.TEXT,
         allowNull: true,
       },
-      year: {
-        type: DataTypes.INTEGER,
+      percentage: {
+        type: DataTypes.DECIMAL,
         allowNull: true,
       },
       total_count: {
         type: DataTypes.BIGINT,
         allowNull: true,
       },
-      percentage: {
-        type: DataTypes.DECIMAL,
-        allowNull: true,
-      },
-      status: {
-        type: DataTypes.STRING(255),
-        allowNull: true,
-      },
       percentage_status: {
         type: DataTypes.DECIMAL,
+        allowNull: true,
+      },
+      step_status: {
+        type: DataTypes.STRING(255),
         allowNull: true,
       },
     });
