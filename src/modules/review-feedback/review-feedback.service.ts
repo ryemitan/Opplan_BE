@@ -38,6 +38,7 @@ export class ReviewFeedbackService {
     const result = await this.reviewFeedbackRepository.findAndCountAll({
       page: data.page,
       limit: data.limit,
+      subQuery: false,
       order: [['createdAt', 'DESC']],
       include: [
         {
