@@ -198,6 +198,7 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     // 1) ID-only query
     const idRows = await this.divisionModel.findAll({
       attributes: ['id'],
+      order: [['createdAt', 'DESC']],
       where: whereClause,
       include: filterIncludes,
       subQuery: false,
