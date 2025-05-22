@@ -2751,16 +2751,15 @@ export class OperationPlanService {
           d.manpower?.map((m) => m.id)?.filter((m) => typeof m === 'number') ??
           [];
 
-        const divisionId = d.division_id
-          ? d.division_id
-          : d.entity_type === EOperationPlanEntityType.DIVISION
-            ? d.entity_id
-            : undefined;
-        const departmentId = d.department_id
-          ? d.department_id
-          : d.entity_type === EOperationPlanEntityType.DEPARTMENT
-            ? d.entity_id
-            : undefined;
+        let divisionId: number;
+        let departmentId: number;
+
+        if (d.entity_type === EOperationPlanEntityType.DIVISION) {
+          divisionId = d.entity_id;
+          departmentId = d.department_id;
+        } else if (d.entity_type === EOperationPlanEntityType.DEPARTMENT) {
+          departmentId = d.department_id || d.entity_id;
+        }
         return {
           opplan_id: d.opplan_id.toString(),
           created_at: d.created_at ? new Date(d.created_at) : undefined,
@@ -2794,16 +2793,16 @@ export class OperationPlanService {
       itemsData.map((i) => {
         const tiers = i.tier ?? [];
 
-        const divisionId = i.division_id
-          ? i.division_id
-          : i.entity_type === EOperationPlanEntityType.DIVISION
-            ? i.entity_id
-            : undefined;
-        const departmentId = i.department_id
-          ? i.department_id
-          : i.entity_type === EOperationPlanEntityType.DEPARTMENT
-            ? i.entity_id
-            : undefined;
+        let divisionId: number;
+        let departmentId: number;
+
+        if(i.entity_type === EOperationPlanEntityType.DIVISION){
+          divisionId = i.entity_id;
+          departmentId = i.department_id;
+        } else if (i.entity_type === EOperationPlanEntityType.DEPARTMENT) {
+          departmentId = i.department_id || i.entity_id;
+        }
+
 
         return {
           status: i.status,
