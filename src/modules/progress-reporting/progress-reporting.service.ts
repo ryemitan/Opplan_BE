@@ -31,6 +31,12 @@ import { StuUserActivitiesRepository } from '@modules/operation-plan/repositorie
 import { StuTableInfoRepository } from '@modules/operation-plan/repositories/stu-table-info.repository';
 import { StuInternalActivitiesRepository } from '@modules/operation-plan/repositories/stu-internal-activities.repository';
 import { StuExternalActivitiesRepository } from '@modules/operation-plan/repositories/stu-external-activities.repository';
+import { HdExternalActivitiesRepository } from '@modules/operation-plan/repositories/hd-external-activities.repository';
+import { HdItemsDataRepository } from '@modules/operation-plan/repositories/hd-items-data.repository';
+import { HdOtherActivitiesRepository } from '@modules/operation-plan/repositories/hd-other-activities.repository';
+import { HdTopInfoRepository } from '@modules/operation-plan/repositories/hd-top-info.repository';
+import { HdTotalActivitiesRepository } from '@modules/operation-plan/repositories/hd-total-activities.repository';
+import { HdTableInfoRepository } from '@modules/operation-plan/repositories/hd-table-info.repository';
 
 @Injectable()
 export class ProgressReportingService {
@@ -47,6 +53,12 @@ export class ProgressReportingService {
     private readonly stuTableInfoRepository: StuTableInfoRepository,
     private readonly stuInternalActivitiesRepository: StuInternalActivitiesRepository,
     private readonly stuExternalActivitiesRepository: StuExternalActivitiesRepository,
+    private readonly hdExternalActivitiesRepository: HdExternalActivitiesRepository,
+    private readonly hdItemsDataRepository: HdItemsDataRepository,
+    private readonly hdOtherActivitiesRepository: HdOtherActivitiesRepository,
+    private readonly hdTopInfoRepository: HdTopInfoRepository,
+    private readonly hdTotalActivitiesRepository: HdTotalActivitiesRepository,
+    private readonly hdTableInfoRepository: HdTableInfoRepository,
   ) {}
 
   async getList(user: User, data: ProgressReportingListDto) {
@@ -732,17 +744,17 @@ export class ProgressReportingService {
           d.manpower?.map((m) => m.id)?.filter((m) => typeof m === 'number') ??
           [];
 
-        const divisionId = d.division_id
-          ? d.division_id
-          : d.entity_type === EOperationPlanEntityType.DIVISION
-            ? d.entity_id
-            : undefined;
-        const departmentId = d.department_id
-          ? d.department_id
-          : d.entity_type === EOperationPlanEntityType.DEPARTMENT
-            ? d.entity_id
-            : undefined;
+        let divisionId: number;
+        let departmentId: number;
+
+        if (d.entity_type === EOperationPlanEntityType.DIVISION) {
+          divisionId = d.entity_id;
+          departmentId = d.department_id;
+        } else if (d.entity_type === EOperationPlanEntityType.DEPARTMENT) {
+          departmentId = d.department_id || d.entity_id;
+        }
         return {
+          opplan_id: d.opplan_id.toString(),
           created_at: d.created_at ? new Date(d.created_at) : undefined,
           status: d.status,
           title: d.title,
@@ -774,16 +786,16 @@ export class ProgressReportingService {
       itemsData.map((i) => {
         const tiers = i.tier ?? [];
 
-        const divisionId = i.division_id
-          ? i.division_id
-          : i.entity_type === EOperationPlanEntityType.DIVISION
-            ? i.entity_id
-            : undefined;
-        const departmentId = i.department_id
-          ? i.department_id
-          : i.entity_type === EOperationPlanEntityType.DEPARTMENT
-            ? i.entity_id
-            : undefined;
+        let divisionId: number;
+        let departmentId: number;
+
+        if(i.entity_type === EOperationPlanEntityType.DIVISION){
+          divisionId = i.entity_id;
+          departmentId = i.department_id;
+        } else if (i.entity_type === EOperationPlanEntityType.DEPARTMENT) {
+          departmentId = i.department_id || i.entity_id;
+        }
+
 
         return {
           status: i.status,
@@ -818,5 +830,23 @@ export class ProgressReportingService {
 
     await this.stuExternalActivitiesRepository.clearCollection();
     await this.stuExternalActivitiesRepository.fillData();
+
+    await this.hdExternalActivitiesRepository.clearCollection();
+    await this.hdExternalActivitiesRepository.fillData();
+
+    await this.hdItemsDataRepository.clearCollection();
+    await this.hdItemsDataRepository.fillData();
+
+    await this.hdOtherActivitiesRepository.clearCollection();
+    await this.hdOtherActivitiesRepository.fillData();
+
+    await this.hdTopInfoRepository.clearCollection();
+    await this.hdTopInfoRepository.fillData();
+
+    await this.hdTotalActivitiesRepository.clearCollection();
+    await this.hdTotalActivitiesRepository.fillData();
+
+    await this.hdTableInfoRepository.clearCollection();
+    await this.hdTableInfoRepository.fillData();
   }
 }

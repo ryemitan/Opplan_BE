@@ -93,6 +93,12 @@ import { StuUserActivitiesRepository } from '@modules/operation-plan/repositorie
 import { StuTableInfoRepository } from '@modules/operation-plan/repositories/stu-table-info.repository';
 import { StuInternalActivitiesRepository } from '@modules/operation-plan/repositories/stu-internal-activities.repository';
 import { StuExternalActivitiesRepository } from '@modules/operation-plan/repositories/stu-external-activities.repository';
+import { HdExternalActivitiesRepository } from '@modules/operation-plan/repositories/hd-external-activities.repository';
+import { HdItemsDataRepository } from '@modules/operation-plan/repositories/hd-items-data.repository';
+import { HdOtherActivitiesRepository } from '@modules/operation-plan/repositories/hd-other-activities.repository';
+import { HdTopInfoRepository } from '@modules/operation-plan/repositories/hd-top-info.repository';
+import { HdTotalActivitiesRepository } from '@modules/operation-plan/repositories/hd-total-activities.repository';
+import { HdTableInfoRepository } from '@modules/operation-plan/repositories/hd-table-info.repository';
 
 @Injectable()
 export class OperationPlanService {
@@ -126,6 +132,12 @@ export class OperationPlanService {
     private readonly stuTableInfoRepository: StuTableInfoRepository,
     private readonly stuInternalActivitiesRepository: StuInternalActivitiesRepository,
     private readonly stuExternalActivitiesRepository: StuExternalActivitiesRepository,
+    private readonly hdExternalActivitiesRepository: HdExternalActivitiesRepository,
+    private readonly hdItemsDataRepository: HdItemsDataRepository,
+    private readonly hdOtherActivitiesRepository: HdOtherActivitiesRepository,
+    private readonly hdTopInfoRepository: HdTopInfoRepository,
+    private readonly hdTotalActivitiesRepository: HdTotalActivitiesRepository,
+    private readonly hdTableInfoRepository: HdTableInfoRepository,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -2837,6 +2849,25 @@ export class OperationPlanService {
 
     await this.stuExternalActivitiesRepository.clearCollection();
     await this.stuExternalActivitiesRepository.fillData();
+
+    await this.hdExternalActivitiesRepository.clearCollection();
+    await this.hdExternalActivitiesRepository.fillData();
+
+    await this.hdItemsDataRepository.clearCollection();
+    await this.hdItemsDataRepository.fillData();
+
+    await this.hdOtherActivitiesRepository.clearCollection();
+    await this.hdOtherActivitiesRepository.fillData();
+
+    await this.hdTopInfoRepository.clearCollection();
+    await this.hdTopInfoRepository.fillData();
+
+    await this.hdTotalActivitiesRepository.clearCollection();
+    await this.hdTotalActivitiesRepository.fillData();
+
+    await this.hdTableInfoRepository.clearCollection();
+    await this.hdTableInfoRepository.fillData();
+
   }
 
   async getYearsForFilter() {

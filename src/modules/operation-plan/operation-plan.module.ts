@@ -49,6 +49,18 @@ import { StuUserActivitiesModel } from '@common/database/models/stu-user-activit
 import { StuTableInfoModel } from '@common/database/models/stu-table-info.model';
 import { StuInternalActivitiesModel } from '@common/database/models/stu-internal-activities.model';
 import { StuExternalActivitiesModel } from '@common/database/models/stu-external-activities.model';
+import { HdExternalActivityModel } from '@common/database/models/hd-external-activities.model';
+import { HdExternalActivitiesRepository } from '@modules/operation-plan/repositories/hd-external-activities.repository';
+import { HdItemsDataModel } from '@common/database/models/hd-items-data.model';
+import { HdItemsDataRepository } from '@modules/operation-plan/repositories/hd-items-data.repository';
+import { HdOtherActivitiesModel } from '@common/database/models/hd-other-activities.model';
+import { HdOtherActivitiesRepository } from '@modules/operation-plan/repositories/hd-other-activities.repository';
+import { HdTopInfoModel } from '@common/database/models/hd-top-info.model';
+import { HdTopInfoRepository } from '@modules/operation-plan/repositories/hd-top-info.repository';
+import { HdTotalActivitiesModel } from '@common/database/models/hd-total-activities.model';
+import { HdTotalActivitiesRepository } from '@modules/operation-plan/repositories/hd-total-activities.repository';
+import { HdTableInfoModel } from '@common/database/models/hd-table-info.model';
+import { HdTableInfoRepository } from '@modules/operation-plan/repositories/hd-table-info.repository';
 
 @Module({
   imports: [
@@ -62,6 +74,12 @@ import { StuExternalActivitiesModel } from '@common/database/models/stu-external
       StuTableInfoModel,
       StuInternalActivitiesModel,
       StuExternalActivitiesModel,
+      HdExternalActivityModel,
+      HdItemsDataModel,
+      HdOtherActivitiesModel,
+      HdTopInfoModel,
+      HdTotalActivitiesModel,
+      HdTableInfoModel,
     ]),
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
@@ -95,6 +113,12 @@ import { StuExternalActivitiesModel } from '@common/database/models/stu-external
     StuTableInfoRepository,
     StuExternalActivitiesRepository,
     StuInternalActivitiesRepository,
+    HdExternalActivitiesRepository,
+    HdItemsDataRepository,
+    HdOtherActivitiesRepository,
+    HdTopInfoRepository,
+    HdTotalActivitiesRepository,
+    HdTableInfoRepository,
   ],
   controllers: [OperationPlanController],
   exports: [OperationPlanRepository, OperationPlanService],

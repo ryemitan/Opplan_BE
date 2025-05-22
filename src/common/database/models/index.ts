@@ -34,6 +34,12 @@ import { StuUserActivitiesModel } from '@common/database/models/stu-user-activit
 import { StuTableInfoModel } from '@common/database/models/stu-table-info.model';
 import { StuInternalActivitiesModel } from '@common/database/models/stu-internal-activities.model';
 import { StuExternalActivitiesModel } from '@common/database/models/stu-external-activities.model';
+import { HdExternalActivityModel } from '@common/database/models/hd-external-activities.model';
+import { HdItemsDataModel } from '@common/database/models/hd-items-data.model';
+import { HdOtherActivitiesModel } from '@common/database/models/hd-other-activities.model';
+import { HdTopInfoModel } from '@common/database/models/hd-top-info.model';
+import { HdTotalActivitiesModel } from '@common/database/models/hd-total-activities.model';
+import { HdTableInfoModel } from '@common/database/models/hd-table-info.model';
 
 export const databaseModels = [
   User,
@@ -72,4 +78,10 @@ export const databaseModels = [
   StuTableInfoModel,
   StuInternalActivitiesModel,
   StuExternalActivitiesModel,
+  HdExternalActivityModel,
+  HdItemsDataModel,
+  HdOtherActivitiesModel,
+  HdTopInfoModel,
+  HdTotalActivitiesModel,
+  HdTableInfoModel,
 ];
