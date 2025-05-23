@@ -140,12 +140,24 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
 
     // Build filters
     const and: WhereOptions[] = [];
-    if (idsArr?.length && !canGetAllDivisions)
+    if (idsArr?.length && !canGetAllDivisions) {
       and.push({ id: { [Op.in]: idsArr } });
-    if (clusterId) and.push({ clusterId });
-    if (clusters?.length) and.push({ clusterId: { [Op.in]: clusters } });
-    if (typeof canHasAnOpPlan === 'boolean')
-      and.push({ canHasAnOpPlan: canHasAnOpPlan });
+    }
+
+    const orFilters: WhereOptions[] = [];
+    if (clusterId) {
+      orFilters.push({ clusterId });
+    }
+    if (clusters?.length) {
+      orFilters.push({ clusterId: { [Op.in]: clusters } });
+    }
+    if (typeof canHasAnOpPlan === 'boolean') {
+      orFilters.push({ canHasAnOpPlan });
+    }
+    if (orFilters.length) {
+      and.push({ [Op.or]: orFilters });
+    }
+
     if (search) {
       and.push({
         [Op.or]: [
@@ -165,6 +177,7 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
         ],
       });
     }
+
     const whereClause = and.length ? { [Op.and]: and } : {};
 
     const filterIncludes = [];
@@ -198,6 +211,7 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     // 1) ID-only query
     const idRows = await this.divisionModel.findAll({
       attributes: ['id'],
+      order: [['createdAt', 'DESC']],
       where: whereClause,
       include: filterIncludes,
       subQuery: false,
