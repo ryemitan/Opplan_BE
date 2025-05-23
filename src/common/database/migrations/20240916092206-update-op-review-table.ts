@@ -75,5 +75,8 @@ module.exports = {
     await queryInterface.sequelize.query(
       'drop type enum_operational_plan_review_status;',
     );
+    await queryInterface.sequelize.query(
+      'drop type enum_operational_plan_review_reviewStage;',
+    );
   },
 };
