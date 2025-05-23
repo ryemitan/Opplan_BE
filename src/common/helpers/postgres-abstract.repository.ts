@@ -33,8 +33,17 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
     include?: object[];
     order?: [string, 'ASC' | 'DESC'][];
     transaction?: Transaction;
+    subQuery?: boolean;
   }): Promise<{ rows: T[]; count: number }> {
-    const { page, limit, order, where, include, transaction } = data;
+    const {
+      page,
+      limit,
+      order,
+      where,
+      include,
+      transaction,
+      subQuery = true,
+    } = data;
     const offset = (page - 1) * limit;
 
     return this.model.findAndCountAll({
@@ -45,6 +54,7 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
       offset,
       transaction,
       include,
+      subQuery,
     });
   }
 
