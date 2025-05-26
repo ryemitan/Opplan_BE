@@ -5,12 +5,16 @@ import { GetAllJobTitlesDto } from '@modules/job-title/dto/get-all-job-titles.dt
 import { UpdateJobTitleDto } from '@modules/job-title/dto/update-job-title.dto';
 import { JobTitleRepository } from '@modules/job-title/job-title.repository';
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Op, Sequelize, WhereOptions } from 'sequelize';
+import { WhereOptions } from 'sequelize';
 import { IJobTitleBase } from '@common/interfaces/job-title.interface';
+import { UserRepository } from '@modules/user/user.repository';
 
 @Injectable()
 export class JobTitleService {
-  constructor(private readonly jobTitleRepository: JobTitleRepository) {}
+  constructor(
+    private readonly jobTitleRepository: JobTitleRepository,
+    private readonly userRepository: UserRepository,
+  ) {}
 
   async create(data: CreateJobTitleDto) {
     const shortNameExists = await this.jobTitleRepository.findByShortName(
@@ -72,6 +76,15 @@ export class JobTitleService {
   }
 
   async delete(id: number) {
+    const usersWithJobTitle = await this.userRepository.count({
+      jobTitleId: id,
+    } as WhereOptions<User>);
+
+    if (usersWithJobTitle > 0) {
+      throw new BadRequestException(
+        JOB_TITLE_ERROR_VOCABULARY.JOB_TITLE_IN_USE,
+      );
+    }
     return this.jobTitleRepository.delete({ where: { id } });
   }
 
