@@ -1,12 +1,7 @@
-/* eslint-disable @typescript-eslint/no-var-requires */
-const { MongoClient } = require('mongodb');
-const {
-  AppConfigService,
-} = require('../../../../dist/modules/app-config/app-config.service');
-const { ConfigService } = require('@nestjs/config');
-const {
-  loadConfigMigration,
-} = require('../../../../dist/modules/app-config/configuration-loader');
+import { MongoClient } from 'mongodb';
+import { AppConfigService } from '@modules/app-config/app-config.service';
+import { ConfigService } from '@nestjs/config';
+import { loadConfigMigration } from '@modules/app-config/configuration-loader';
 
 module.exports = {
   async up(queryInterface, Sequelize) {
