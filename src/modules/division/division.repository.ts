@@ -208,35 +208,31 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       );
     }
 
-    // 1) ID-only query
-    const idRows = await this.divisionModel.findAll({
+    // 1. Filter all matching IDs (no limit/offset!)
+    const allMatchingIds = await this.divisionModel.findAll({
       attributes: ['id'],
-      order: [['createdAt', 'DESC']],
       where: whereClause,
       include: filterIncludes,
+      order: [['createdAt', 'DESC']],
       subQuery: false,
-      limit,
-      offset,
       transaction,
     });
 
-    const pageIds = idRows
+    const allIds = allMatchingIds
       .map((r) => r.id)
       .filter((id): id is number => typeof id === 'number');
+
+    // 2. Apply pagination to the list of IDs
+    const pageIds = allIds.slice(offset, offset + limit);
 
     if (!pageIds.length) {
       return { rows: [], count: 0 };
     }
 
-    // 2) Total count
-    const total = await this.divisionModel.count({
-      where: whereClause,
-      include: filterIncludes,
-      distinct: true,
-      transaction,
-    });
+    // 3. Get total count
+    const total = allIds.length;
 
-    // 3) Full query
+    // 4. Fetch full records for the paginated IDs
     const rows = await this.divisionModel.findAll({
       where: { id: { [Op.in]: pageIds } },
       order: [['createdAt', 'DESC']],
