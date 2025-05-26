@@ -5,7 +5,7 @@ import { GetAllJobTitlesDto } from '@modules/job-title/dto/get-all-job-titles.dt
 import { UpdateJobTitleDto } from '@modules/job-title/dto/update-job-title.dto';
 import { JobTitleRepository } from '@modules/job-title/job-title.repository';
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Op } from 'sequelize';
+import { Op, Sequelize, WhereOptions } from 'sequelize';
 import { IJobTitleBase } from '@common/interfaces/job-title.interface';
 
 @Injectable()
@@ -35,38 +35,12 @@ export class JobTitleService {
   }
 
   async findAll(data: GetAllJobTitlesDto) {
-    const { search, page, limit } = data;
-
-    const where: {
-      shortName?: string;
-      fullName?: string;
-    } = {};
-
-    if (search) {
-      where[Op.or] = [
-        { shortName: { [Op.iLike]: `%${search}%` } },
-        { fullName: { [Op.iLike]: `%${search}%` } },
-      ];
-    }
-
-    const jobTitles = await this.jobTitleRepository.findAndCountAll({
-      page,
-      limit,
-      where,
-      order: [['fullName', 'ASC']],
-      include: [User],
+    const result = await this.jobTitleRepository.findAndCountAllJobTitles({
+      page: data.page,
+      limit: data.limit,
+      search: data.search,
     });
-
-    return {
-      count: jobTitles.count,
-      rows: jobTitles.rows.map((jobTitle) => {
-        const jobTitleObject = jobTitle.toJSON();
-        const hasAssignedUsers = !!jobTitleObject.users.length;
-        delete jobTitleObject.users;
-
-        return { ...jobTitleObject, hasAssignedUsers };
-      }),
-    };
+    return result;
   }
 
   async update(id: number, data: UpdateJobTitleDto) {
