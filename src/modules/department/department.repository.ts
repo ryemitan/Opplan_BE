@@ -154,16 +154,26 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       roleAssignmentRelation,
     ].filter(Boolean);
 
-    return this.departmentModel.findAndCountAll({
+    const departments = await this.departmentModel.findAll({
       where: whereClause,
       order: [['createdAt', 'DESC']],
-      distinct: true,
       ...(search ? { subQuery: false } : {}),
-      limit,
-      offset,
       transaction,
       include,
     });
+
+    // @TDOD: Move pagination logic to sequelize if possible
+    const depMap = new Map<number, Department>();
+    for (const department of departments) {
+      if (!depMap.has(department.id)) depMap.set(department.id, department);
+    }
+    const uniqueDepartments = Array.from(depMap.values());
+    const pagedDepartments = uniqueDepartments.slice(offset, offset + limit);
+
+    return {
+      rows: pagedDepartments,
+      count: uniqueDepartments.length,
+    };
   }
 
   private buildRoleAssignmentIncludeForSearch(
