@@ -140,7 +140,7 @@ export class UnitService {
       const dbDto: IUpdateDbUnitInput = {
         fullName,
         shortName,
-        headOfUnitId,
+        headOfUnitId: headOfUnitId ?? null,
         divisionId: association === Association.Division ? associationId : null,
         departmentId:
           association === Association.Department ? associationId : null,
