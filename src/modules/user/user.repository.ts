@@ -267,28 +267,29 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       });
     }
 
-    // if (roles?.length) {
-    //   orFilters.push(
-    //     literal(`EXISTS (
-    //         SELECT 1
-    //         FROM user_role ur
-    //         WHERE ur."userId" = "User"."id"
-    //           AND ur.role IN (${roles.map((r) => `'${r}'`).join(',')})
-    //     )`),
-    //   );
-    // }
-    // if (job_titles?.length) {
-    //   orFilters.push({
-    //     [Op.or]: job_titles.map((jobTitle) => ({
-    //       '$jobTitle.id$': jobTitle,
-    //     })),
-    //   });
-    // }
-    // if (orFilters.length) {
-    //   and.push({ [Op.or]: orFilters });
-    // }
+    if (roles?.length) {
+      orFilters.push(
+        literal(`EXISTS (
+            SELECT 1
+            FROM user_role ur
+            WHERE ur."userId" = "User"."id"
+              AND ur.role IN (${roles.map((r) => `'${r}'`).join(',')})
+        )`),
+      );
+    }
+    if (job_titles?.length) {
+      orFilters.push({
+        [Op.or]: job_titles.map((jobTitle) => ({
+          '$jobTitle.id$': jobTitle,
+        })),
+      });
+    }
+    if (orFilters.length) {
+      and.push({ [Op.or]: orFilters });
+    }
 
-    const whereClause = and.length ? { [Op.and]: and } : {};
+    const whereClause =
+      and.length === 1 ? and[0] : and.length > 1 ? { [Op.and]: and } : {};
 
     const order = [];
     if (sortEntityType) {
@@ -334,7 +335,7 @@ export class UserRepository extends PostgresAbstractRepository<User> {
         {
           model: JobTitle,
           as: 'jobTitle',
-          required: true,
+          required: false,
         },
       ],
     });

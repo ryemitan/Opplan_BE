@@ -33,7 +33,12 @@ export class GetUserDto extends PaginationDto {
   })
   @IsOptional()
   @IsNotEmpty()
-  @Transform(({ value }) => value === 'true')
+  @Transform(({ value }) => {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') return value.toLowerCase() === 'true';
+    return undefined;
+  })
   @IsBoolean()
   isActive?: boolean;
 
