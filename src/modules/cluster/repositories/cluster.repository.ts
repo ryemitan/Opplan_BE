@@ -81,6 +81,16 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
                 model: UserRole,
                 as: 'userRole',
                 required: false,
+                where: {
+                  role: {
+                    [Op.in]: [
+                      ERole.EXECUTIVE,
+                      ERole.PERSONAL_ASSISTANT,
+                      ERole.SPECIAL_ASSISTANT,
+                      ERole.DELEGATED_AUTHORITY,
+                    ],
+                  },
+                },
                 include: [
                   {
                     model: User,
@@ -137,6 +147,16 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
               model: UserRole,
               as: 'userRole',
               required: false,
+              where: {
+                role: {
+                  [Op.in]: [
+                    ERole.EXECUTIVE,
+                    ERole.PERSONAL_ASSISTANT,
+                    ERole.SPECIAL_ASSISTANT,
+                    ERole.DELEGATED_AUTHORITY,
+                  ],
+                },
+              },
               include: [
                 {
                   model: User,
