@@ -238,20 +238,22 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     transaction?: Transaction,
   ): Promise<{ rows: User[]; count: number }> {
     const {
-      search,
       isActive,
-      limit,
-      page,
+      limit = 10,
+      page = 1,
+      search,
       sortEntityType,
       roles,
-      job_titles: jobTitles,
+      job_titles,
     } = data;
     const { where, fn, col, literal } = Sequelize;
-    const offset = (page - 1) * limit;
     const and: WhereOptions[] = [];
+    const offset = (page - 1) * limit;
     const orFilters: WhereOptions[] = [];
 
-    and.push({ isActive: typeof isActive !== 'boolean' ? true : isActive });
+    if (typeof isActive === 'boolean') {
+      and.push({ isActive });
+    }
 
     if (search) {
       and.push({
@@ -275,9 +277,9 @@ export class UserRepository extends PostgresAbstractRepository<User> {
         )`),
       );
     }
-    if (jobTitles?.length) {
+    if (job_titles?.length) {
       orFilters.push({
-        [Op.or]: jobTitles.map((jobTitle) => ({
+        [Op.or]: job_titles.map((jobTitle) => ({
           '$jobTitle.id$': jobTitle,
         })),
       });
@@ -286,7 +288,8 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       and.push({ [Op.or]: orFilters });
     }
 
-    const whereClause = and.length ? { [Op.and]: and } : {};
+    const whereClause =
+      and.length === 1 ? and[0] : and.length > 1 ? { [Op.and]: and } : {};
 
     const order = [];
     if (sortEntityType) {
@@ -332,7 +335,7 @@ export class UserRepository extends PostgresAbstractRepository<User> {
         {
           model: JobTitle,
           as: 'jobTitle',
-          required: true,
+          required: false,
         },
       ],
     });
