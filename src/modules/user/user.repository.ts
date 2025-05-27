@@ -238,20 +238,22 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     transaction?: Transaction,
   ): Promise<{ rows: User[]; count: number }> {
     const {
-      search,
       isActive,
-      limit,
-      page,
+      limit = 10,
+      page = 1,
+      search,
       sortEntityType,
       roles,
-      job_titles: jobTitles,
+      job_titles,
     } = data;
     const { where, fn, col, literal } = Sequelize;
-    const offset = (page - 1) * limit;
     const and: WhereOptions[] = [];
+    const offset = (page - 1) * limit;
     const orFilters: WhereOptions[] = [];
 
-    and.push({ isActive: typeof isActive !== 'boolean' ? true : isActive });
+    if (typeof isActive === 'boolean') {
+      and.push({ isActive });
+    }
 
     if (search) {
       and.push({
@@ -265,26 +267,26 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       });
     }
 
-    if (roles?.length) {
-      orFilters.push(
-        literal(`EXISTS (
-            SELECT 1
-            FROM user_role ur
-            WHERE ur."userId" = "User"."id"
-              AND ur.role IN (${roles.map((r) => `'${r}'`).join(',')})
-        )`),
-      );
-    }
-    if (jobTitles?.length) {
-      orFilters.push({
-        [Op.or]: jobTitles.map((jobTitle) => ({
-          '$jobTitle.id$': jobTitle,
-        })),
-      });
-    }
-    if (orFilters.length) {
-      and.push({ [Op.or]: orFilters });
-    }
+    // if (roles?.length) {
+    //   orFilters.push(
+    //     literal(`EXISTS (
+    //         SELECT 1
+    //         FROM user_role ur
+    //         WHERE ur."userId" = "User"."id"
+    //           AND ur.role IN (${roles.map((r) => `'${r}'`).join(',')})
+    //     )`),
+    //   );
+    // }
+    // if (job_titles?.length) {
+    //   orFilters.push({
+    //     [Op.or]: job_titles.map((jobTitle) => ({
+    //       '$jobTitle.id$': jobTitle,
+    //     })),
+    //   });
+    // }
+    // if (orFilters.length) {
+    //   and.push({ [Op.or]: orFilters });
+    // }
 
     const whereClause = and.length ? { [Op.and]: and } : {};
 
