@@ -7,6 +7,7 @@ import {
   Op,
   QueryTypes,
   Transaction,
+  where,
   WhereOptions,
 } from 'sequelize';
 import {
@@ -21,6 +22,7 @@ import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
 import { Cluster } from '@common/database/models/cluster.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
 
 @Injectable()
 export class DivisionRepository extends PostgresAbstractRepository<Division> {
@@ -194,6 +196,11 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
               model: UserRole,
               as: 'userRole',
               required: false,
+              where: {
+                role: {
+                  [Op.in]: [ERole.MANAGING_DIRECTOR, ERole.PERSONAL_ASSISTANT],
+                },
+              },
               include: [
                 {
                   model: User,
@@ -208,7 +215,7 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       );
     }
 
-    // 1. Filter all matching IDs (no limit/offset!)
+    // 1. Filter all matching IDs
     const allMatchingIds = await this.divisionModel.findAll({
       attributes: ['id'],
       where: whereClause,
@@ -249,6 +256,11 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
               model: UserRole,
               as: 'userRole',
               required: false,
+              where: {
+                role: {
+                  [Op.in]: [ERole.MANAGING_DIRECTOR, ERole.PERSONAL_ASSISTANT],
+                },
+              },
               include: [
                 {
                   model: User,
