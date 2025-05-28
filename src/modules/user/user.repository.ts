@@ -237,18 +237,9 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     data: GetUserDto,
     transaction?: Transaction,
   ): Promise<{ rows: User[]; count: number }> {
-    const {
-      isActive,
-      limit = 10,
-      page = 1,
-      search,
-      sortEntityType,
-      roles,
-      job_titles,
-    } = data;
+    const { isActive, search, sortEntityType, roles, job_titles } = data;
 
     const { where, fn, col, literal } = Sequelize;
-    const offset = (page - 1) * limit;
 
     const andConditions: WhereOptions[] = [];
 
@@ -312,8 +303,6 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       where: whereClause,
       distinct: true,
       subQuery: false,
-      limit: limit ?? null,
-      offset: offset ?? null,
       transaction,
       include: [
         {
