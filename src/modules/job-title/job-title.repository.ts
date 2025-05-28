@@ -55,28 +55,18 @@ export class JobTitleRepository extends PostgresAbstractRepository<JobTitle> {
 
     const whereClause = and.length ? { [Op.and]: and } : {};
 
-    const idRows = await this.jobTitleModel.findAll({
-      attributes: ['id'],
+    const jobTitles = await this.jobTitleModel.findAll({
       where: whereClause,
-      order: [['createdAt', 'DESC']],
+      include: [User],
+      order: [['fullName', 'DESC']],
       limit,
       offset,
-      subQuery: false,
       transaction,
     });
-
-    const ids = idRows.map((r) => r.id);
-    if (!ids.length) return { rows: [], count: 0 };
 
     const count = await this.jobTitleModel.count({
       where: whereClause,
       distinct: true,
-      transaction,
-    });
-
-    const jobTitles = await this.jobTitleModel.findAll({
-      where: { id: { [Op.in]: ids } },
-      include: [User],
       transaction,
     });
 
