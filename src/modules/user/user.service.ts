@@ -112,13 +112,12 @@ export class UserService {
     page = 1,
     limit = 10,
   ) {
-    const sortedUsers = users.sort((userA, userB) => {
+    const sortedUsers = users.slice().sort((userA, userB) => {
       const hasTypeA = userA.roles.some((role) =>
         role.roleAssignments.some(
           (assign) => assign.entityType === sortEntityType.toLowerCase(),
         ),
       );
-
       const hasTypeB = userB.roles.some((role) =>
         role.roleAssignments.some(
           (assign) => assign.entityType === sortEntityType.toLowerCase(),
@@ -127,7 +126,16 @@ export class UserService {
 
       if (hasTypeA && !hasTypeB) return -1;
       if (!hasTypeA && hasTypeB) return 1;
-      return 0;
+
+      const byFirst = userA.firstName.localeCompare(userB.firstName, 'en', {
+        sensitivity: 'base',
+      });
+      if (byFirst !== 0) return byFirst;
+
+      const byLast = userA.lastName.localeCompare(userB.lastName, 'en', {
+        sensitivity: 'base',
+      });
+      return byLast;
     });
 
     const startIndex = (page - 1) * limit;
