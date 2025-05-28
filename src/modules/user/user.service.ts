@@ -112,12 +112,13 @@ export class UserService {
     page = 1,
     limit = 10,
   ) {
-    const sortedUsers = users.slice().sort((userA, userB) => {
+    const sortedUsers = users.sort((userA, userB) => {
       const hasTypeA = userA.roles.some((role) =>
         role.roleAssignments.some(
           (assign) => assign.entityType === sortEntityType.toLowerCase(),
         ),
       );
+
       const hasTypeB = userB.roles.some((role) =>
         role.roleAssignments.some(
           (assign) => assign.entityType === sortEntityType.toLowerCase(),
@@ -126,16 +127,7 @@ export class UserService {
 
       if (hasTypeA && !hasTypeB) return -1;
       if (!hasTypeA && hasTypeB) return 1;
-
-      const byFirst = userA.firstName.localeCompare(userB.firstName, 'en', {
-        sensitivity: 'base',
-      });
-      if (byFirst !== 0) return byFirst;
-
-      const byLast = userA.lastName.localeCompare(userB.lastName, 'en', {
-        sensitivity: 'base',
-      });
-      return byLast;
+      return 0;
     });
 
     const startIndex = (page - 1) * limit;
@@ -149,8 +141,6 @@ export class UserService {
     const result = await this.userRepository.findAndCountAllUsers({
       ...data,
       search: undefined,
-      page: undefined,
-      limit: undefined,
     });
 
     // Enrich users with computed fields
@@ -158,15 +148,12 @@ export class UserService {
       result.rows.map(async (user) => {
         const reportingTo = await this.getReportingToField(user);
         const designation = this.getDesignationField(user);
-        const roles =
-          user.roles?.map((role) => {
-            const roleObject = role.toJSON() as UserRole;
-            const { roleAssignments, ...rest } = roleObject;
-            return rest;
-          }) ?? [];
-
+        const roles = user.roles.map((role) => {
+          const roleObject = role.toJSON() as UserRole;
+          const { roleAssignments, ...rest } = roleObject;
+          return rest;
+        });
         const roleNames = roles.map((role) => role.role);
-
         return { user, reportingTo, designation, roleNames };
       }),
     );
@@ -211,38 +198,30 @@ export class UserService {
           )
         : filteredRows
             .slice()
-            .sort((a, b) => {
-              const byFirst = a.firstName.localeCompare(b.firstName, 'en', {
+            .sort((a, b) =>
+              a.firstName.localeCompare(b.firstName, 'en', {
                 sensitivity: 'base',
-              });
-              if (byFirst !== 0) return byFirst;
-              const byLast = a.lastName.localeCompare(b.lastName, 'en', {
-                sensitivity: 'base',
-              });
-              if (byLast !== 0) return byLast;
-              return a.createdAt.getTime() - b.createdAt.getTime();
-            })
+              }),
+            )
             .slice(startIndex, endIndex);
 
     // Final transformation
     const finalRows = await Promise.all(
       sortedUsers.map(async (user) => {
         const userObject = user.toJSON() as User;
-        const roles =
-          user.roles?.map((role) => {
-            const roleObject = role.toJSON() as UserRole;
-            const { roleAssignments, ...rest } = roleObject;
-            return rest;
-          }) ?? [];
+        const roles = user.roles.map((role) => {
+          const roleObject = role.toJSON() as UserRole;
+          const { roleAssignments, ...rest } = roleObject;
+          return rest;
+        });
 
         let assignment: {
           id?: number;
           type?: EUserAssignment;
           shortName?: string;
         } = {};
-
-        userObject.roles?.forEach((el) => {
-          const standardAssignment = el.roleAssignments?.find(
+        userObject.roles.forEach((el) => {
+          const standardAssignment = el.roleAssignments.find(
             (roleAssignment) => roleAssignment.isMainAssignment,
           );
 
@@ -721,11 +700,10 @@ export class UserService {
     return this.userRepository.findTierShortNameByAssignment(userId);
   }
 
-  private getDesignationField(user: User): string {
-    let mainAssigment: RoleAssignment | undefined;
-
-    user.roles?.forEach((role) => {
-      role.roleAssignments?.forEach((roleAssignment) => {
+  private getDesignationField(user: User) {
+    let mainAssigment: RoleAssignment;
+    user.roles.forEach((role) => {
+      role.roleAssignments.forEach((roleAssignment) => {
         if (roleAssignment.isMainAssignment) {
           mainAssigment = roleAssignment;
         }
@@ -737,15 +715,15 @@ export class UserService {
     }
 
     let designation = '';
-    switch (mainAssigment.entityType) {
+    switch (mainAssigment?.entityType) {
       case EUserAssignment.CLUSTER:
-        designation = `${user.jobTitle?.shortName || ''}-${mainAssigment.cluster?.shortName || ''}`;
+        designation = `${user.jobTitle?.shortName}-${mainAssigment?.cluster?.shortName || ''}`;
         break;
       case EUserAssignment.DIVISION:
-        designation = `${user.jobTitle?.shortName || ''}-${mainAssigment.division?.shortName || ''}`;
+        designation = `${user.jobTitle?.shortName}-${mainAssigment?.division?.shortName || ''}`;
         break;
       case EUserAssignment.DEPARTMENT:
-        designation = `${user.jobTitle?.shortName || ''}-${mainAssigment.department?.shortName || ''}`;
+        designation = `${user.jobTitle?.shortName}-${mainAssigment?.department?.shortName || ''}`;
         break;
     }
 
@@ -753,10 +731,9 @@ export class UserService {
   }
 
   private async getReportingToField(user: User, transaction?: Transaction) {
-    let mainAssigment: RoleAssignment | undefined;
-
-    user.roles?.forEach((role) => {
-      role.roleAssignments?.forEach((roleAssignment) => {
+    let mainAssigment: RoleAssignment;
+    user.roles.forEach((role) => {
+      role.roleAssignments.forEach((roleAssignment) => {
         if (roleAssignment.isMainAssignment) {
           mainAssigment = roleAssignment;
         }
@@ -768,7 +745,7 @@ export class UserService {
     }
 
     switch (mainAssigment.entityType) {
-      case EUserAssignment.CLUSTER: {
+      case EUserAssignment.CLUSTER:
         const executive = await this.userRepository.getUserByRoleAndAssignment(
           mainAssigment.entityId,
           mainAssigment.entityType,
@@ -776,9 +753,7 @@ export class UserService {
           transaction,
         );
         return executive ? `${executive.firstName} ${executive.lastName}` : '';
-      }
-
-      case EUserAssignment.DIVISION: {
+      case EUserAssignment.DIVISION:
         const managingDirector =
           await this.userRepository.getUserByRoleAndAssignment(
             mainAssigment.entityId,
@@ -789,9 +764,7 @@ export class UserService {
         return managingDirector
           ? `${managingDirector.firstName} ${managingDirector.lastName}`
           : '';
-      }
-
-      case EUserAssignment.DEPARTMENT: {
+      case EUserAssignment.DEPARTMENT:
         const headOfDepartment =
           await this.userRepository.getUserByRoleAndAssignment(
             mainAssigment.entityId,
@@ -802,10 +775,6 @@ export class UserService {
         return headOfDepartment
           ? `${headOfDepartment.firstName} ${headOfDepartment.lastName}`
           : '';
-      }
-
-      default:
-        return '';
     }
   }
 
