@@ -251,9 +251,8 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     if (search) {
       andConditions.push({
         [Op.or]: [
-          where(fn('concat', col('firstName'), ' ', col('lastName')), {
-            [Op.iLike]: `%${search}%`,
-          }),
+          { firstName: { [Op.iLike]: `%${search}%` } },
+          { lastName: { [Op.iLike]: `%${search}%` } },
           { email: { [Op.iLike]: `%${search}%` } },
           { employeeId: { [Op.iLike]: `%${search}%` } },
         ],

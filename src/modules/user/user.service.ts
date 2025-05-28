@@ -164,9 +164,6 @@ export class UserService {
         if (search) {
           const searchLower = search.toLowerCase();
           return (
-            (user.firstName + ' ' + user.lastName)
-              .toLowerCase()
-              .includes(searchLower) ||
             user.firstName.toLowerCase().includes(searchLower) ||
             user.lastName.toLowerCase().includes(searchLower) ||
             user.email.toLowerCase().includes(searchLower) ||
