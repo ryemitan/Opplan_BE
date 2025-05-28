@@ -58,7 +58,7 @@ export class JobTitleRepository extends PostgresAbstractRepository<JobTitle> {
     const jobTitles = await this.jobTitleModel.findAll({
       where: whereClause,
       include: [User],
-      order: [['fullName', 'DESC']],
+      order: [['fullName', 'ASC']],
       limit,
       offset,
       transaction,
