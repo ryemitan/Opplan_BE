@@ -105,31 +105,25 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
         ]
       : [];
 
-    const idRows = await this.clusterModel.findAll({
+    const allMatching = await this.clusterModel.findAll({
       attributes: ['id'],
       where: whereClause,
       include: filterIncludes,
       order: [['createdAt', 'DESC']],
-      limit,
-      offset,
       subQuery: false,
       transaction,
     });
 
-    const pageIds = idRows
+    const allIds = allMatching
       .map((r) => r.id)
       .filter((id): id is number => typeof id === 'number');
+
+    const total = allIds.length;
+    const pageIds = allIds.slice(offset, offset + limit);
 
     if (!pageIds.length) {
       return { rows: [], count: 0 };
     }
-
-    const total = await this.clusterModel.count({
-      where: whereClause,
-      include: filterIncludes,
-      distinct: true,
-      transaction,
-    });
 
     const rows = await this.clusterModel.findAll({
       where: { id: { [Op.in]: pageIds } },
