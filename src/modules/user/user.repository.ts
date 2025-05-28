@@ -252,7 +252,6 @@ export class UserRepository extends PostgresAbstractRepository<User> {
 
     const andConditions: WhereOptions[] = [];
 
-    // isActive filter
     if (typeof isActive === 'boolean') {
       andConditions.push({ isActive });
     }
@@ -284,22 +283,21 @@ export class UserRepository extends PostgresAbstractRepository<User> {
 
     // Job title filter
     if (Array.isArray(job_titles) && job_titles.length > 0) {
-      andConditions.push({
-        [Op.or]: job_titles.map((jobTitleId) => ({
-          '$jobTitle.id$': jobTitleId,
-        })),
-      });
+      andConditions.push(
+        literal(`EXISTS (
+          SELECT 1
+          FROM job_title jt
+          WHERE jt.id = "User"."jobTitleId"
+            AND jt.id IN (${job_titles.join(',')})
+        )`),
+      );
     }
 
-    // Final WHERE clause
     const whereClause =
       andConditions.length === 1
         ? andConditions[0]
-        : andConditions.length > 1
-          ? { [Op.and]: andConditions }
-          : {};
+        : { [Op.and]: andConditions };
 
-    // Sorting (if any)
     const order: any[] = [];
     if (sortEntityType) {
       order.push([
