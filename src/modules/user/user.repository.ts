@@ -246,17 +246,18 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       roles,
       job_titles,
     } = data;
+
     const { where, fn, col, literal } = Sequelize;
-    const and: WhereOptions[] = [];
     const offset = (page - 1) * limit;
-    const orFilters: WhereOptions[] = [];
+
+    const andConditions: WhereOptions[] = [];
 
     if (typeof isActive === 'boolean') {
-      and.push({ isActive });
+      andConditions.push({ isActive });
     }
 
     if (search) {
-      and.push({
+      andConditions.push({
         [Op.or]: [
           where(fn('concat', col('firstName'), ' ', col('lastName')), {
             [Op.iLike]: `%${search}%`,
@@ -267,31 +268,34 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       });
     }
 
-    if (roles?.length) {
-      orFilters.push(
+    if (Array.isArray(roles) && roles.length > 0) {
+      andConditions.push(
         literal(`EXISTS (
-            SELECT 1
-            FROM user_role ur
-            WHERE ur."userId" = "User"."id"
-              AND ur.role IN (${roles.map((r) => `'${r}'`).join(',')})
+          SELECT 1
+          FROM user_role ur
+          WHERE ur."userId" = "User"."id"
+            AND ur.role IN (${roles.map((r) => `'${r}'`).join(',')})
         )`),
       );
     }
-    if (job_titles?.length) {
-      orFilters.push({
-        [Op.or]: job_titles.map((jobTitle) => ({
-          '$jobTitle.id$': jobTitle,
+
+    if (Array.isArray(job_titles) && job_titles.length > 0) {
+      andConditions.push({
+        [Op.or]: job_titles.map((jobTitleId) => ({
+          '$jobTitle.id$': jobTitleId,
         })),
       });
     }
-    if (orFilters.length) {
-      and.push({ [Op.or]: orFilters });
-    }
 
     const whereClause =
-      and.length === 1 ? and[0] : and.length > 1 ? { [Op.and]: and } : {};
+      andConditions.length === 1
+        ? andConditions[0]
+        : andConditions.length > 1
+          ? { [Op.and]: andConditions }
+          : {};
 
-    const order = [];
+    // Sorting (if any)
+    const order: any[] = [];
     if (sortEntityType) {
       order.push([
         { model: UserRole, as: 'roles' },
@@ -305,8 +309,8 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       where: whereClause,
       distinct: true,
       subQuery: false,
-      limit: limit ? limit : null,
-      offset: offset ? offset : null,
+      limit: limit ?? null,
+      offset: offset ?? null,
       transaction,
       include: [
         {
@@ -319,14 +323,8 @@ export class UserRepository extends PostgresAbstractRepository<User> {
               required: false,
               as: 'roleAssignments',
               include: [
-                {
-                  model: Department,
-                  as: 'department',
-                },
-                {
-                  model: Division,
-                  as: 'division',
-                },
+                { model: Department, as: 'department' },
+                { model: Division, as: 'division' },
                 Cluster,
               ],
             },
