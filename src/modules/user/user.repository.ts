@@ -312,11 +312,11 @@ export class UserRepository extends PostgresAbstractRepository<User> {
         {
           model: UserRole,
           as: 'roles',
-          required: true,
+          required: false,
           include: [
             {
               model: RoleAssignment,
-              required: true,
+              required: false,
               as: 'roleAssignments',
               include: [
                 {
