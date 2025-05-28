@@ -133,42 +133,9 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
 
     const rows = await this.clusterModel.findAll({
       where: { id: { [Op.in]: pageIds } },
+      include: [...CLUSTER_RELATIONS, ...filterIncludes],
       order: [['createdAt', 'DESC']],
       transaction,
-      include: [
-        ...CLUSTER_RELATIONS,
-        {
-          model: RoleAssignment,
-          as: 'roleAssignments',
-          required: false,
-          where: { entityType: EUserAssignment.CLUSTER },
-          include: [
-            {
-              model: UserRole,
-              as: 'userRole',
-              required: false,
-              where: {
-                role: {
-                  [Op.in]: [
-                    ERole.EXECUTIVE,
-                    ERole.PERSONAL_ASSISTANT,
-                    ERole.SPECIAL_ASSISTANT,
-                    ERole.DELEGATED_AUTHORITY,
-                  ],
-                },
-              },
-              include: [
-                {
-                  model: User,
-                  as: 'user',
-                  required: false,
-                  where: { isActive: true },
-                },
-              ],
-            },
-          ],
-        },
-      ],
     });
 
     return { rows, count: total };
