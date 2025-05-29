@@ -298,8 +298,14 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       ]);
     }
 
+    const isActiveFilter =
+      isActive === true || isActive === false ? isActive : true;
+
     return this.userModel.findAndCountAll({
-      where: whereClause,
+      where: {
+        isActive: isActiveFilter,
+        [Op.and]: andConditions.flat(),
+      },
       distinct: true,
       subQuery: false,
       transaction,
