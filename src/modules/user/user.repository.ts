@@ -286,7 +286,7 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     const whereClause =
       andConditions.length === 1
         ? andConditions[0]
-        : { [Op.and]: andConditions };
+        : { [Op.or]: andConditions };
 
     const order: any[] = [];
     if (sortEntityType) {
