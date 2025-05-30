@@ -43,10 +43,12 @@ import { MdTotalActivitiesRepository } from '@modules/operation-plan/repositorie
 import { MdItemsDataRepository } from '@modules/operation-plan/repositories/md-items-data.repository';
 import { MdTableInfoRepository } from '@modules/operation-plan/repositories/md-table-info.repository';
 import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top-info.repository';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @Injectable()
 export class ProgressReportingService {
   constructor(
+    private readonly logger: AppLogger,
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
@@ -228,7 +230,12 @@ export class ProgressReportingService {
         sections: document.sections,
       } as unknown as OperationPlan);
 
-      await this.updateDashBoardData();
+      try{
+        await this.updateDashBoardData();
+      }catch (error){
+        this.logger.error('Error updating dashboard data:', error);
+      }
+
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
@@ -860,5 +867,23 @@ export class ProgressReportingService {
 
     await this.hdTableInfoRepository.clearCollection();
     await this.hdTableInfoRepository.fillData();
+
+    await this.mdExternalActivitiesRepository.clearCollection();
+    await this.mdExternalActivitiesRepository.fillData();
+
+    await this.mdOtherActivitiesRepository.clearCollection();
+    await this.mdOtherActivitiesRepository.fillData();
+
+    await this.mdTotalActivitiesRepository.clearCollection();
+    await this.mdTotalActivitiesRepository.fillData();
+
+    await this.mdItemsDataRepository.clearCollection();
+    await this.mdItemsDataRepository.fillData();
+
+    await this.mdTableInfoRepository.clearCollection();
+    await this.mdTableInfoRepository.fillData();
+
+    await this.mdTopInfoRepository.clearCollection();
+    await this.mdTopInfoRepository.fillData();
   }
 }
