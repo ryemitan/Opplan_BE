@@ -1,7 +1,7 @@
-
 module.exports = {
-  async up (queryInterface, Sequelize) {
-    await queryInterface.sequelize.query(`CREATE OR REPLACE VIEW public.hd_all_data_line_chart as (
+  async up(queryInterface, Sequelize) {
+    await queryInterface.sequelize
+      .query(`CREATE OR REPLACE VIEW public.hd_all_data_line_chart as (
   with total_activities as (
     select 
       year,
@@ -59,7 +59,9 @@ module.exports = {
 );`);
   },
 
-  async down (queryInterface, Sequelize) {
-    await queryInterface.sequelize.query(`drop view if exists public.hd_all_data_line_chart;`);
-  }
+  async down(queryInterface, Sequelize) {
+    await queryInterface.sequelize.query(
+      `drop view if exists public.hd_all_data_line_chart;`,
+    );
+  },
 };

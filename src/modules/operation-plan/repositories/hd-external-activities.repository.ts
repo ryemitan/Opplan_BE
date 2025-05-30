@@ -19,7 +19,8 @@ export class HdExternalActivitiesRepository extends PostgresAbstractRepository<H
   }
 
   async fillData() {
-    return this.sequelize.query(`insert into public.hd_external_activities("year",
+    return this.sequelize
+      .query(`insert into public.hd_external_activities("year",
                                                                            status,
                                                                            tier_1,
                                                                            tier_175,

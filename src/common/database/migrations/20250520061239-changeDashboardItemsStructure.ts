@@ -1,6 +1,8 @@
 module.exports = {
-  async up (queryInterface, Sequelize) {
-    await queryInterface.sequelize.query('TRUNCATE TABLE "dashboard_items_data" ');
+  async up(queryInterface, Sequelize) {
+    await queryInterface.sequelize.query(
+      'TRUNCATE TABLE "dashboard_items_data" ',
+    );
     await queryInterface.sequelize.query('TRUNCATE TABLE "dashboard_data" ');
 
     await queryInterface.addColumn('dashboard_data', 'opplan_id', {
@@ -13,8 +15,8 @@ module.exports = {
     });
   },
 
-  async down (queryInterface, Sequelize) {
+  async down(queryInterface, Sequelize) {
     await queryInterface.removeColumn('dashboard_items_data', 'opplan_id');
     await queryInterface.removeColumn('dashboard_data', 'opplan_id');
-  }
+  },
 };

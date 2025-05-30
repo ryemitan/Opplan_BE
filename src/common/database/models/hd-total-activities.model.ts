@@ -1,5 +1,11 @@
-import { AllowNull, Column, DataType, Default, Model, Table } from 'sequelize-typescript';
-
+import {
+  AllowNull,
+  Column,
+  DataType,
+  Default,
+  Model,
+  Table,
+} from 'sequelize-typescript';
 
 @Table({
   tableName: 'hd_total_activities',

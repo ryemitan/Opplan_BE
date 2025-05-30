@@ -1,6 +1,7 @@
 module.exports = {
-  async up (queryInterface, Sequelize) {
-    await queryInterface.sequelize.query(`CREATE OR REPLACE VIEW public.user_role_assignment
+  async up(queryInterface, Sequelize) {
+    await queryInterface.sequelize
+      .query(`CREATE OR REPLACE VIEW public.user_role_assignment
 AS SELECT DISTINCT u.id AS user_id,
     concat(u."firstName", ' ', u."lastName") AS full_name,
     jt."shortName" AS job_title_name,
@@ -30,7 +31,9 @@ AS SELECT DISTINCT u.id AS user_id,
   ORDER BY u.id, jt."shortName", u.email;`);
   },
 
-  async down (queryInterface, Sequelize) {
-    await queryInterface.sequelize.query(`drop view if exists public.user_role_assignment;`);
-  }
+  async down(queryInterface, Sequelize) {
+    await queryInterface.sequelize.query(
+      `drop view if exists public.user_role_assignment;`,
+    );
+  },
 };

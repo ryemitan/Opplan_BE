@@ -1,7 +1,7 @@
 import { DataTypes } from 'sequelize';
 
 module.exports = {
-  async up (queryInterface, Sequelize) {
+  async up(queryInterface, Sequelize) {
     await queryInterface.createTable('hd_external_activities', {
       year: {
         type: DataTypes.INTEGER,
@@ -47,7 +47,7 @@ module.exports = {
     });
   },
 
-  async down (queryInterface, Sequelize) {
+  async down(queryInterface, Sequelize) {
     await queryInterface.dropTable('hd_external_activities');
-  }
+  },
 };

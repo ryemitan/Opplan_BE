@@ -1,7 +1,7 @@
-
 module.exports = {
-  async up (queryInterface, Sequelize) {
-    await queryInterface.sequelize.query(`CREATE OR REPLACE VIEW public.user_div_dep_assignment
+  async up(queryInterface, Sequelize) {
+    await queryInterface.sequelize
+      .query(`CREATE OR REPLACE VIEW public.user_div_dep_assignment
 AS WITH div_dep AS (
          SELECT dv.id AS division_id,
             dv."shortName" AS division_name,
@@ -35,7 +35,9 @@ AS WITH div_dep AS (
    FROM users_data;`);
   },
 
-  async down (queryInterface, Sequelize) {
-    await queryInterface.sequelize.query(`drop view if exists public.user_div_dep_assignment;`);
-  }
+  async down(queryInterface, Sequelize) {
+    await queryInterface.sequelize.query(
+      `drop view if exists public.user_div_dep_assignment;`,
+    );
+  },
 };

@@ -271,12 +271,11 @@ export class OperationPlanController {
       operationPlanId: result?.id,
     });
 
-    try{
+    try {
       await this.operationPlanService.saveOpPdf(result.id, user['token']);
-    }catch (e){
+    } catch (e) {
       this.logger.log('OP_FAILED_GENERATE_PDF', e);
     }
-
 
     res.json(result);
   }

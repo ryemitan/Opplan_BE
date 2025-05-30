@@ -1,6 +1,7 @@
 module.exports = {
-  async up (queryInterface, Sequelize) {
-    await queryInterface.sequelize.query(`CREATE OR REPLACE VIEW public.user_activities
+  async up(queryInterface, Sequelize) {
+    await queryInterface.sequelize
+      .query(`CREATE OR REPLACE VIEW public.user_activities
 AS SELECT DISTINCT a.id AS activity_id,
     atop."operationPlanId" AS opplan_id,
     a."createdAt" AS created_date,
@@ -17,7 +18,9 @@ AS SELECT DISTINCT a.id AS activity_id,
   ORDER BY a.id;`);
   },
 
-  async down (queryInterface, Sequelize) {
-    await queryInterface.sequelize.query(`drop view if exists public.user_activities;`);
-  }
+  async down(queryInterface, Sequelize) {
+    await queryInterface.sequelize.query(
+      `drop view if exists public.user_activities;`,
+    );
+  },
 };
