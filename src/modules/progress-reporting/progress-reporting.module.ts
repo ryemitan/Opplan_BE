@@ -38,6 +38,18 @@ import { HdTotalActivitiesModel } from '@common/database/models/hd-total-activit
 import { HdTotalActivitiesRepository } from '@modules/operation-plan/repositories/hd-total-activities.repository';
 import { HdTableInfoModel } from '@common/database/models/hd-table-info.model';
 import { HdTableInfoRepository } from '@modules/operation-plan/repositories/hd-table-info.repository';
+import { MdExternalActivitiesModel } from '@common/database/models/md-external-activities.model';
+import { MdExternalActivitiesRepository } from '@modules/operation-plan/repositories/md-external-activities.repository';
+import { MdOtherActivitiesModel } from '@common/database/models/md-other-activities.model';
+import { MdOtherActivitiesRepository } from '@modules/operation-plan/repositories/md-other-activities.repository';
+import { MdTotalActivitiesModel } from '@common/database/models/md-total-activities.model';
+import { MdTotalActivitiesRepository } from '@modules/operation-plan/repositories/md-total-activities.repository';
+import { MdItemsDataModel } from '@common/database/models/md-items-data.model';
+import { MdItemsDataRepository } from '@modules/operation-plan/repositories/md-items-data.repository';
+import { MdTableInfoModel } from '@common/database/models/md-table-info.model';
+import { MdTableInfoRepository } from '@modules/operation-plan/repositories/md-table-info.repository';
+import { MdTopInfoModel } from '@common/database/models/md-top-info.model';
+import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top-info.repository';
 
 @Module({
   imports: [
@@ -58,6 +70,12 @@ import { HdTableInfoRepository } from '@modules/operation-plan/repositories/hd-t
       HdTopInfoModel,
       HdTotalActivitiesModel,
       HdTableInfoModel,
+      MdExternalActivitiesModel,
+      MdOtherActivitiesModel,
+      MdTotalActivitiesModel,
+      MdItemsDataModel,
+      MdTableInfoModel,
+      MdTopInfoModel,
     ]),
     UserModule,
     DivisionModule,
@@ -80,6 +98,12 @@ import { HdTableInfoRepository } from '@modules/operation-plan/repositories/hd-t
     HdTopInfoRepository,
     HdTotalActivitiesRepository,
     HdTableInfoRepository,
+    MdExternalActivitiesRepository,
+    MdOtherActivitiesRepository,
+    MdTotalActivitiesRepository,
+    MdItemsDataRepository,
+    MdTableInfoRepository,
+    MdTopInfoRepository,
   ],
   controllers: [ProgressReportingController],
   exports: [ProgressReportingService],

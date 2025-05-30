@@ -40,6 +40,12 @@ import { HdOtherActivitiesModel } from '@common/database/models/hd-other-activit
 import { HdTopInfoModel } from '@common/database/models/hd-top-info.model';
 import { HdTotalActivitiesModel } from '@common/database/models/hd-total-activities.model';
 import { HdTableInfoModel } from '@common/database/models/hd-table-info.model';
+import { MdExternalActivitiesModel } from '@common/database/models/md-external-activities.model';
+import { MdOtherActivitiesModel } from '@common/database/models/md-other-activities.model';
+import { MdTotalActivitiesModel } from '@common/database/models/md-total-activities.model';
+import { MdItemsDataModel } from '@common/database/models/md-items-data.model';
+import { MdTableInfoModel } from '@common/database/models/md-table-info.model';
+import { MdTopInfoModel } from '@common/database/models/md-top-info.model';
 
 export const databaseModels = [
   User,
@@ -84,4 +90,10 @@ export const databaseModels = [
   HdTopInfoModel,
   HdTotalActivitiesModel,
   HdTableInfoModel,
+  MdExternalActivitiesModel,
+  MdOtherActivitiesModel,
+  MdTotalActivitiesModel,
+  MdItemsDataModel,
+  MdTableInfoModel,
+  MdTopInfoModel,
 ];

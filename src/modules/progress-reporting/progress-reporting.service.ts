@@ -37,6 +37,12 @@ import { HdOtherActivitiesRepository } from '@modules/operation-plan/repositorie
 import { HdTopInfoRepository } from '@modules/operation-plan/repositories/hd-top-info.repository';
 import { HdTotalActivitiesRepository } from '@modules/operation-plan/repositories/hd-total-activities.repository';
 import { HdTableInfoRepository } from '@modules/operation-plan/repositories/hd-table-info.repository';
+import { MdExternalActivitiesRepository } from '@modules/operation-plan/repositories/md-external-activities.repository';
+import { MdOtherActivitiesRepository } from '@modules/operation-plan/repositories/md-other-activities.repository';
+import { MdTotalActivitiesRepository } from '@modules/operation-plan/repositories/md-total-activities.repository';
+import { MdItemsDataRepository } from '@modules/operation-plan/repositories/md-items-data.repository';
+import { MdTableInfoRepository } from '@modules/operation-plan/repositories/md-table-info.repository';
+import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top-info.repository';
 
 @Injectable()
 export class ProgressReportingService {
@@ -59,6 +65,12 @@ export class ProgressReportingService {
     private readonly hdTopInfoRepository: HdTopInfoRepository,
     private readonly hdTotalActivitiesRepository: HdTotalActivitiesRepository,
     private readonly hdTableInfoRepository: HdTableInfoRepository,
+    private readonly mdExternalActivitiesRepository: MdExternalActivitiesRepository,
+    private readonly mdOtherActivitiesRepository: MdOtherActivitiesRepository,
+    private readonly mdTotalActivitiesRepository: MdTotalActivitiesRepository,
+    private readonly mdItemsDataRepository: MdItemsDataRepository,
+    private readonly mdTableInfoRepository: MdTableInfoRepository,
+    private readonly mdTopInfoRepository: MdTopInfoRepository,
   ) {}
 
   async getList(user: User, data: ProgressReportingListDto) {
