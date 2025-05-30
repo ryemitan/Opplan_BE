@@ -2,7 +2,7 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Cluster } from '@common/database/models/cluster.model';
-import { Op, Transaction } from 'sequelize';
+import { IncludeOptions, Op, Transaction, WhereOptions } from 'sequelize';
 import { IClusterByShortName } from '@common/interfaces/cluster.interface';
 import { Division } from '@common/database/models/division.model';
 import { Department } from '@common/database/models/department.model';
@@ -10,6 +10,10 @@ import { Sequelize } from 'sequelize-typescript';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { CLUSTER_RELATIONS } from '../constants/constants';
 import { buildRoleAssignmentIncludeForSearch } from '@common/helpers/search-role-per-entity';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { UserRole } from '@common/database/models/user-role.model';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
@@ -20,7 +24,7 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
     super(clusterModel);
   }
 
-  async findAndCountAllClusters(data: {
+  async findAndCountAllClusters(params: {
     page?: number;
     limit?: number;
     search?: string;
@@ -35,62 +39,100 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
       transaction,
       idsArr,
       canGetAllClusters,
-    } = data;
+    } = params;
     const offset = (page - 1) * limit;
 
-    const where: any = {};
+    const and: WhereOptions[] = [];
 
     if (search) {
-      where[Op.or] = [
-        { shortName: { [Op.iLike]: `%${search}%` } },
-        { fullName: { [Op.iLike]: `%${search}%` } },
-        {
-          '$roleAssignments.userRole.user.firstName$': {
-            [Op.iLike]: `%${search}%`,
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
+          {
+            '$roleAssignments.userRole.user.firstName$': {
+              [Op.iLike]: `%${search}%`,
+            },
           },
-        },
-        {
-          '$roleAssignments.userRole.user.lastName$': {
-            [Op.iLike]: `%${search}%`,
+          {
+            '$roleAssignments.userRole.user.lastName$': {
+              [Op.iLike]: `%${search}%`,
+            },
           },
-        },
-        {
-          '$departments.shortName$': { [Op.iLike]: `%${search}%` },
-        },
-        {
-          '$departments.fullName$': { [Op.iLike]: `%${search}%` },
-        },
-        {
-          '$divisions.shortName$': { [Op.iLike]: `%${search}%` },
-        },
-        {
-          '$divisions.fullName$': { [Op.iLike]: `%${search}%` },
-        },
-      ];
+        ],
+      });
     }
 
     if (idsArr?.length && !canGetAllClusters) {
-      where.id = { [Op.in]: idsArr };
+      and.push({ id: { [Op.in]: idsArr } });
     }
 
-    const roleAssignmentInclude = search
-      ? buildRoleAssignmentIncludeForSearch(search, EUserAssignment.CLUSTER)
-      : undefined;
+    const whereClause = and.length ? { [Op.and]: and } : {};
 
-    const include = [...CLUSTER_RELATIONS, roleAssignmentInclude].filter(
-      Boolean,
-    );
+    const filterIncludes = search
+      ? [
+          {
+            model: RoleAssignment,
+            as: 'roleAssignments',
+            required: false,
+            where: { entityType: EUserAssignment.CLUSTER },
+            include: [
+              {
+                model: UserRole,
+                as: 'userRole',
+                required: false,
+                where: {
+                  role: {
+                    [Op.in]: [
+                      ERole.EXECUTIVE,
+                      ERole.PERSONAL_ASSISTANT,
+                      ERole.SPECIAL_ASSISTANT,
+                      ERole.DELEGATED_AUTHORITY,
+                    ],
+                  },
+                },
+                include: [
+                  {
+                    model: User,
+                    as: 'user',
+                    required: false,
+                    where: { isActive: true },
+                  },
+                ],
+              },
+            ],
+          },
+        ]
+      : [];
 
-    return await this.clusterModel.findAndCountAll({
-      where,
-      include,
-      distinct: true,
+    const allMatching = await this.clusterModel.findAll({
+      attributes: ['id'],
+      where: whereClause,
+      include: filterIncludes,
       order: [['createdAt', 'DESC']],
-      ...(search ? { subQuery: false } : {}),
-      limit,
-      offset,
+      subQuery: false,
       transaction,
     });
+
+    const allIds = allMatching
+      .map((r) => r.id)
+      .filter((id): id is number => typeof id === 'number');
+
+    const total = allIds.length;
+    const pageIds = allIds.slice(offset, offset + limit);
+
+    if (!pageIds.length) {
+      return { rows: [], count: 0 };
+    }
+
+    const rows = await this.clusterModel.findAll({
+      where: { id: { [Op.in]: pageIds } },
+      include: [...CLUSTER_RELATIONS, ...filterIncludes],
+      order: [['createdAt', 'DESC']],
+      transaction,
+    });
+
+    return { rows, count: total };
   }
 
   async findAllByShortNames(

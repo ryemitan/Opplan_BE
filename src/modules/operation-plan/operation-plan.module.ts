@@ -46,7 +46,7 @@ import { DashboardItemsDataRepository } from '@modules/operation-plan/repositori
 import { OpAttachment } from '@common/database/models/op-attachment.model';
 import { OpAttachmentRepository } from '@modules/operation-plan/repositories/op-attachment.repository';
 import { forwardRef } from '@nestjs/common';
-import {OperationalPlanReviewModule} from '@modules/operational-plan-review/operational-plan-review.module';
+import { OperationalPlanReviewModule } from '@modules/operational-plan-review/operational-plan-review.module';
 
 @Module({
   imports: [

@@ -121,7 +121,7 @@ export class DashboardService {
         ? `${this.config.clientUrl}/dashboard/preview-content?for=image&${filters.join('&')}`
         : '${this.config.clientUrl}/dashboard/preview-content?for=pdf';
 
-    const imageBuffer = await this.pdfService.generatePDFBuffer({
+    const imageBuffer = await this.pdfService.generateImagePdf({
       link,
       token,
       landscape: false,
@@ -129,6 +129,7 @@ export class DashboardService {
       selector: '#dashboard-preview',
     });
 
+    // @ts-expect-error unreachable code
     const base64 = Buffer.from(imageBuffer).toString('base64');
 
     if (this.config.appEnv === ENodeEnv.LOCAL) {

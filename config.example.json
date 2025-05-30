@@ -38,6 +38,9 @@
     },
     "ses": {
       "senderEmail": "example@test.com"
+    },
+    "sqs": {
+      "pdfGenerationLambdaQueue": "stub"
     }
   },
   "mailing": {

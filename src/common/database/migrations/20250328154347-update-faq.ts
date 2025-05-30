@@ -3,7 +3,7 @@ module.exports = {
     await queryInterface.addColumn('help_support_faq', 'position', {
       type: Sequelize.INTEGER,
       allowNull: false,
-      defaultValue: 0,  
+      defaultValue: 0,
     });
   },
 

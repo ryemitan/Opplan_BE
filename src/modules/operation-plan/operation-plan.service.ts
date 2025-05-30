@@ -2194,7 +2194,7 @@ export class OperationPlanService {
 
   async saveOpPdf(documentId: string, token: string) {
     const document = await this.operationPlanRepository.findOne(documentId);
-    await this.pdfService.generatePDF(
+    const { fileName } = await this.pdfService.generatePDF(
       {
         documentId,
         filename: document.title,
@@ -2203,6 +2203,13 @@ export class OperationPlanService {
       },
       token,
     );
+    await this.operationPlanRepository.update(documentId, {
+      pdfFilename: 'generating',
+    });
+
+    return {
+      fileName,
+    };
   }
 
   async createAndAddStepsToOp(
@@ -2678,10 +2685,6 @@ export class OperationPlanService {
           transaction,
         );
       }
-
-      // await this.operationPlanRepository.update(mainOperationPlanId, {
-      //   pdfFilename: 'generating',
-      // } as unknown as OperationPlan);
 
       // TODO ask about dashboard
       try {

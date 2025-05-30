@@ -115,27 +115,19 @@ export class UserService {
     const sortedUsers = users.sort((userA, userB) => {
       const hasTypeA = userA.roles.some((role) =>
         role.roleAssignments.some(
-          (assign) =>
-            assign.entityType === sortEntityType.toLowerCase() &&
-            (!sortEntityId || assign.entityId === sortEntityId),
+          (assign) => assign.entityType === sortEntityType.toLowerCase(),
         ),
       );
 
       const hasTypeB = userB.roles.some((role) =>
         role.roleAssignments.some(
-          (assign) =>
-            assign.entityType === sortEntityType.toLowerCase() &&
-            (!sortEntityId || assign.entityId === sortEntityId),
+          (assign) => assign.entityType === sortEntityType.toLowerCase(),
         ),
       );
 
-      if (hasTypeA && !hasTypeB) {
-        return -1;
-      } else if (!hasTypeA && hasTypeB) {
-        return 1;
-      } else {
-        return 0;
-      }
+      if (hasTypeA && !hasTypeB) return -1;
+      if (!hasTypeA && hasTypeB) return 1;
+      return 0;
     });
 
     const startIndex = (page - 1) * limit;
@@ -149,8 +141,6 @@ export class UserService {
     const result = await this.userRepository.findAndCountAllUsers({
       ...data,
       search: undefined,
-      page: undefined,
-      limit: undefined,
     });
 
     // Enrich users with computed fields
@@ -203,7 +193,14 @@ export class UserService {
             page,
             limit,
           )
-        : filteredRows.slice(startIndex, endIndex);
+        : filteredRows
+            .slice()
+            .sort((a, b) =>
+              a.firstName.localeCompare(b.firstName, 'en', {
+                sensitivity: 'base',
+              }),
+            )
+            .slice(startIndex, endIndex);
 
     // Final transformation
     const finalRows = await Promise.all(

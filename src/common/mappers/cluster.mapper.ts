@@ -29,6 +29,9 @@ export const clusterMapper = (clusters: Cluster[]): TClusterResponse[] => {
     }
 
     roleAssignments.forEach((roleAssignment: RoleAssignment) => {
+      if (!roleAssignment.userRole) {
+        return;
+      }
       const { user } = roleAssignment.userRole;
 
       if (user) {
