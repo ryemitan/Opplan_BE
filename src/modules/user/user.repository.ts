@@ -304,7 +304,7 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     return this.userModel.findAndCountAll({
       where: {
         isActive: isActiveFilter,
-        [Op.and]: andConditions.flat(),
+        [Op.or]: andConditions.flat(),
       },
       distinct: true,
       subQuery: false,
