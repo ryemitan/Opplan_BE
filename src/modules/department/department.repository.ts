@@ -97,10 +97,11 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       canGetAllDepartments,
       clusters,
       divisions,
-      hasOpPlan,
+      canHasAnOpPlan,
     } = params;
     const offset = (page - 1) * limit;
     const and: WhereOptions[] = [];
+    const orFilters: WhereOptions[] = [];
 
     if (search) {
       and.push({
@@ -110,12 +111,12 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
           { '$division.shortName$': { [Op.iLike]: `%${search}%` } },
           { '$cluster.shortName$': { [Op.iLike]: `%${search}%` } },
           {
-            '$roleAssignments.userRole.user.firstName$': {
+            '$roleAssignmentsSearch.userRoleSearch.userSearch.firstName$': {
               [Op.iLike]: `%${search}%`,
             },
           },
           {
-            '$roleAssignments.userRole.user.lastName$': {
+            '$roleAssignmentsSearch.userRoleSearch.userSearch.lastName$': {
               [Op.iLike]: `%${search}%`,
             },
           },
@@ -126,21 +127,23 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
     if (idsArr && idsArr.length && !canGetAllDepartments) {
       and.push({ id: { [Op.in]: idsArr } });
     }
-
     if (divisionId) {
       and.push({ divisionId, canHasAnOpPlan: false });
     }
-
     if (clusters?.length) {
-      and.push({ clusterId: { [Op.in]: clusters } });
+      orFilters.push({ clusterId: { [Op.in]: clusters } });
+    }
+    if (divisions?.length) {
+      orFilters.push({ divisionId: { [Op.in]: divisions } });
+    }
+    if (typeof canHasAnOpPlan === 'boolean') {
+      orFilters.push({ canHasAnOpPlan });
+    }
+    if (orFilters.length) {
+      and.push({ [Op.or]: orFilters });
     }
 
-    if (divisions?.length) {
-      and.push({ divisionId: { [Op.in]: divisions } });
-    }
-    if (typeof hasOpPlan === 'boolean') {
-      and.push({ hasAnOpPlan: hasOpPlan });
-    }
+    const whereClause: WhereOptions = and.length ? { [Op.and]: and } : {};
 
     const roleAssignmentRelation = search
       ? this.buildRoleAssignmentIncludeForSearch(search)
@@ -151,18 +154,26 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       roleAssignmentRelation,
     ].filter(Boolean);
 
-    const whereClause: WhereOptions = and.length ? { [Op.and]: and } : {};
-
-    return this.departmentModel.findAndCountAll({
+    const departments = await this.departmentModel.findAll({
       where: whereClause,
       order: [['createdAt', 'DESC']],
-      distinct: true,
       ...(search ? { subQuery: false } : {}),
-      limit,
-      offset,
       transaction,
       include,
     });
+
+    // @TDOD: Move pagination logic to sequelize if possible
+    const depMap = new Map<number, Department>();
+    for (const department of departments) {
+      if (!depMap.has(department.id)) depMap.set(department.id, department);
+    }
+    const uniqueDepartments = Array.from(depMap.values());
+    const pagedDepartments = uniqueDepartments.slice(offset, offset + limit);
+
+    return {
+      rows: pagedDepartments,
+      count: uniqueDepartments.length,
+    };
   }
 
   private buildRoleAssignmentIncludeForSearch(
@@ -172,14 +183,16 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
 
     return {
       model: RoleAssignment,
-      as: 'roleAssignments',
+      as: 'roleAssignmentsSearch',
       required: false,
+      attributes: [],
       where: { entityType: EUserAssignment.DEPARTMENT },
       include: [
         {
           model: UserRole,
-          as: 'userRole',
-          required: true,
+          as: 'userRoleSearch',
+          required: false,
+          attributes: [],
           where: {
             role: {
               [Op.in]: [
@@ -191,8 +204,9 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
           include: [
             {
               model: User,
-              as: 'user',
-              required: true,
+              as: 'userSearch',
+              required: false,
+              attributes: [],
               where: { isActive: true },
             },
           ],

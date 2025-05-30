@@ -29,6 +29,9 @@ export class RoleAssignment extends Model {
   @BelongsTo(() => UserRole, { foreignKey: 'roleId' })
   userRole: UserRole;
 
+  @BelongsTo(() => UserRole, { foreignKey: 'roleId', constraints: false })
+  userRoleSearch: UserRole;
+
   @BelongsTo(() => Division, { foreignKey: 'entityId', constraints: false })
   division: Division;
 

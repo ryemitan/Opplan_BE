@@ -141,8 +141,6 @@ export class UserService {
     const result = await this.userRepository.findAndCountAllUsers({
       ...data,
       search: undefined,
-      page: undefined,
-      limit: undefined,
     });
 
     // Enrich users with computed fields
@@ -166,9 +164,6 @@ export class UserService {
         if (search) {
           const searchLower = search.toLowerCase();
           return (
-            (user.firstName + ' ' + user.lastName)
-              .toLowerCase()
-              .includes(searchLower) ||
             user.firstName.toLowerCase().includes(searchLower) ||
             user.lastName.toLowerCase().includes(searchLower) ||
             user.email.toLowerCase().includes(searchLower) ||
@@ -198,7 +193,14 @@ export class UserService {
             page,
             limit,
           )
-        : filteredRows.slice(startIndex, endIndex);
+        : filteredRows
+            .slice()
+            .sort((a, b) =>
+              a.firstName.localeCompare(b.firstName, 'en', {
+                sensitivity: 'base',
+              }),
+            )
+            .slice(startIndex, endIndex);
 
     // Final transformation
     const finalRows = await Promise.all(

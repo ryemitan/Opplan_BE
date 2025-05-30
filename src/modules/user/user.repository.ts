@@ -3,7 +3,7 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op, Transaction } from 'sequelize';
+import { Op, Transaction, WhereOptions } from 'sequelize';
 import { UserRole } from '@common/database/models/user-role.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { Division } from '@common/database/models/division.model';
@@ -237,55 +237,58 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     data: GetUserDto,
     transaction?: Transaction,
   ): Promise<{ rows: User[]; count: number }> {
-    const {
-      search,
-      isActive,
-      limit,
-      page,
-      sortEntityType,
-      roles,
-      job_titles: jobTitles,
-    } = data;
+    const { isActive, search, sortEntityType, roles, job_titles } = data;
+
     const { where, fn, col, literal } = Sequelize;
-    const offset = (page - 1) * limit;
-    const and: any[] = [];
 
-    and.push({ isActive: typeof isActive !== 'boolean' ? true : isActive });
+    const andConditions: WhereOptions[] = [];
 
+    if (typeof isActive === 'boolean') {
+      andConditions.push({ isActive });
+    }
+
+    // Search filter
     if (search) {
-      and.push({
+      andConditions.push({
         [Op.or]: [
-          where(fn('concat', col('firstName'), ' ', col('lastName')), {
-            [Op.iLike]: `%${search}%`,
-          }),
+          { firstName: { [Op.iLike]: `%${search}%` } },
+          { lastName: { [Op.iLike]: `%${search}%` } },
           { email: { [Op.iLike]: `%${search}%` } },
           { employeeId: { [Op.iLike]: `%${search}%` } },
         ],
       });
     }
 
-    if (roles?.length) {
-      and.push(
+    // Role filter
+    if (Array.isArray(roles) && roles.length > 0) {
+      andConditions.push(
         literal(`EXISTS (
-            SELECT 1
-            FROM user_role ur
-            WHERE ur."userId" = "User"."id"
-              AND ur.role IN (${roles.map((r) => `'${r}'`).join(',')})
+          SELECT 1
+          FROM user_role ur
+          WHERE ur."userId" = "User"."id"
+            AND ur.role IN (${roles.map((r) => `'${r}'`).join(',')})
         )`),
       );
     }
 
-    if (jobTitles?.length) {
-      and.push({
-        [Op.or]: jobTitles.map((jobTitle) => ({
-          '$jobTitle.id$': jobTitle,
-        })),
-      });
+    // Job title filter
+    if (Array.isArray(job_titles) && job_titles.length > 0) {
+      andConditions.push(
+        literal(`EXISTS (
+          SELECT 1
+          FROM job_title jt
+          WHERE jt.id = "User"."jobTitleId"
+            AND jt.id IN (${job_titles.join(',')})
+        )`),
+      );
     }
 
-    const whereClause = and.length ? { [Op.and]: and } : {};
+    const whereClause =
+      andConditions.length === 1
+        ? andConditions[0]
+        : { [Op.or]: andConditions };
 
-    const order = [];
+    const order: any[] = [];
     if (sortEntityType) {
       order.push([
         { model: UserRole, as: 'roles' },
@@ -295,32 +298,30 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       ]);
     }
 
+    const isActiveFilter =
+      isActive === true || isActive === false ? isActive : true;
+
     return this.userModel.findAndCountAll({
-      where: whereClause,
+      where: {
+        isActive: isActiveFilter,
+        [Op.and]: andConditions.flat(),
+      },
       distinct: true,
       subQuery: false,
-      limit: limit ? limit : null,
-      offset: offset ? offset : null,
       transaction,
       include: [
         {
           model: UserRole,
           as: 'roles',
-          required: true,
+          required: false,
           include: [
             {
               model: RoleAssignment,
-              required: true,
+              required: false,
               as: 'roleAssignments',
               include: [
-                {
-                  model: Department,
-                  as: 'department',
-                },
-                {
-                  model: Division,
-                  as: 'division',
-                },
+                { model: Department, as: 'department' },
+                { model: Division, as: 'division' },
                 Cluster,
               ],
             },
@@ -329,7 +330,7 @@ export class UserRepository extends PostgresAbstractRepository<User> {
         {
           model: JobTitle,
           as: 'jobTitle',
-          required: true,
+          required: false,
         },
       ],
     });

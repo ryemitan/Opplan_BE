@@ -33,7 +33,12 @@ export class GetUserDto extends PaginationDto {
   })
   @IsOptional()
   @IsNotEmpty()
-  @Transform(({ value }) => value === 'true')
+  @Transform(({ value }) => {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') return value.toLowerCase() === 'true';
+    return undefined;
+  })
   @IsBoolean()
   isActive?: boolean;
 
@@ -58,7 +63,7 @@ export class GetUserDto extends PaginationDto {
   sortEntityId?: number;
 
   @ApiProperty({
-    example: ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+    example: [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT],
     description: 'User roles',
     required: false,
   })
@@ -67,7 +72,7 @@ export class GetUserDto extends PaginationDto {
   roles?: ERole[];
 
   @ApiProperty({
-    example: 1,
+    example: [1],
     description: 'Job Title IDs',
     required: false,
   })

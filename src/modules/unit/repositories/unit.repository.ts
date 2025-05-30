@@ -1,15 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { Unit } from '@common/database/models/unit.model';
 import { InjectModel } from '@nestjs/sequelize';
-import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
+import {
+  IDbUnit,
+  IFindManyDbUnitsOptions,
+} from '@modules/unit/interfaces/db-unit.interface';
 import { Division } from '@common/database/models/division.model';
 import { Department } from '@common/database/models/department.model';
 import { User } from '@common/database/models/user.model';
 import { ICreateDbUnitInput } from '@modules/unit/interfaces/create-db-unit-input.interface';
 import { IUpdateDbUnitInput } from '@modules/unit/interfaces/update-db-unit-input.interface';
-import { PaginationDto } from '@common/validation/common.dto';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
-import { Attributes, literal, Op, Transaction, WhereOptions } from 'sequelize';
+import { Attributes, Op, Transaction, WhereOptions } from 'sequelize';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 
 @Injectable()
@@ -34,22 +36,52 @@ export class UnitRepository {
   }
 
   async findMany(
-    pagination: PaginationDto,
-    search?: string,
+    opts: IFindManyDbUnitsOptions,
   ): Promise<IPaginationOutput<IDbUnit>> {
+    const { search, pagination, departments, divisions } = opts;
     const { page, limit } = pagination;
-    let where = {};
+    const and: WhereOptions[] = [];
+    const orFilters: WhereOptions[] = [];
 
     if (search) {
-      const searchObject = {
-        [Op.like]: literal(`LOWER("Unit"."fullName") LIKE '%${search}%'`),
-      };
-
-      where = { ...searchObject };
+      const pattern = `%${search}%`;
+      const searchCols = [
+        'fullName',
+        'shortName',
+        '$headOfUnit.firstName$',
+        '$headOfUnit.lastName$',
+        '$department.shortName$',
+        '$division.shortName$',
+      ];
+      and.push({
+        [Op.or]: searchCols.map((col) => ({
+          [col]: { [Op.iLike]: pattern },
+        })),
+      });
     }
 
+    if (departments?.length) {
+      orFilters.push({
+        '$department.id$': {
+          [Op.in]: departments,
+        },
+      });
+    }
+    if (divisions?.length) {
+      orFilters.push({
+        '$division.id$': {
+          [Op.in]: divisions,
+        },
+      });
+    }
+    if (orFilters.length) {
+      and.push({ [Op.or]: orFilters });
+    }
+
+    const whereClause: WhereOptions = and.length ? { [Op.and]: and } : {};
+
     return (await this.unitModel.findAndCountAll({
-      where,
+      where: whereClause,
       attributes: [
         'id',
         'shortName',
