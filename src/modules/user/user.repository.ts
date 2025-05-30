@@ -301,11 +301,17 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     const isActiveFilter =
       isActive === true || isActive === false ? isActive : true;
 
+    const baseWhere: WhereOptions = andConditions.length
+      ? {
+          isActive: isActiveFilter,
+          [Op.or]: andConditions,
+        }
+      : {
+          isActive: isActiveFilter,
+        };
+
     return this.userModel.findAndCountAll({
-      where: {
-        isActive: isActiveFilter,
-        [Op.or]: andConditions.flat(),
-      },
+      where: baseWhere,
       distinct: true,
       subQuery: false,
       transaction,
