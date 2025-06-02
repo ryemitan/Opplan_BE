@@ -243,10 +243,6 @@ export class UserRepository extends PostgresAbstractRepository<User> {
 
     const andConditions: WhereOptions[] = [];
 
-    if (typeof isActive === 'boolean') {
-      andConditions.push({ isActive });
-    }
-
     // Search filter
     if (search) {
       andConditions.push({
@@ -283,11 +279,6 @@ export class UserRepository extends PostgresAbstractRepository<User> {
       );
     }
 
-    const whereClause =
-      andConditions.length === 1
-        ? andConditions[0]
-        : { [Op.or]: andConditions };
-
     const order: any[] = [];
     if (sortEntityType) {
       order.push([
@@ -301,11 +292,13 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     const isActiveFilter =
       isActive === true || isActive === false ? isActive : true;
 
+    const baseWhere: any = { isActive: isActiveFilter };
+    if (andConditions.length > 0) {
+      baseWhere[Op.or] = andConditions;
+    }
+
     return this.userModel.findAndCountAll({
-      where: {
-        isActive: isActiveFilter,
-        [Op.and]: andConditions.flat(),
-      },
+      where: baseWhere,
       distinct: true,
       subQuery: false,
       transaction,
@@ -395,3 +388,4 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     });
   }
 }
+//stub
