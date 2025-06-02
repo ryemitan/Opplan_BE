@@ -37,10 +37,23 @@ export class StuTableInfoRepository extends PostgresAbstractRepository<StuTableI
                                                                                 main_data as (SELECT *
                                                                                               from prefiltered_data
                                                                                               where target_date < current_date),
-                                                                                users_data
-                                                                                    AS (SELECT DISTINCT user_id, email, name, entity_id, entity_type
-                                                                                        from user_role_assignment
-                                                                                        WHERE role = 'standard_user'),
+                                                                                users_data AS (SELECT DISTINCT user_id,
+                                                                                                               email,
+                                                                                                               name,
+                                                                                                               entity_id,
+                                                                                                               entity_type,
+                                                                                                               case
+                                                                                                                   when entity_type = 'Department'
+                                                                                                                       then entity_id
+                                                                                                                   else null
+                                                                                                                   end as department_id,
+                                                                                                               case
+                                                                                                                   when entity_type = 'Division'
+                                                                                                                       then entity_id
+                                                                                                                   else null
+                                                                                                                   end as division_id
+                                                                                               from user_role_assignment
+                                                                                               WHERE role = 'standard_user'),
                                                                                 internal_data AS (SELECT m.year,
                                                                                                          m.tier_1,
                                                                                                          m.tier_175,
@@ -63,16 +76,32 @@ export class StuTableInfoRepository extends PostgresAbstractRepository<StuTableI
                                                                                                          u.email,
                                                                                                          NULLIF(m.step_name, 'NA')                                       as description,
                                                                                                          NULLIF(target_date, date('1999-01-01'))                         as target_date,
-                                                                                                         NULLIF(ua.department_name, 'NA')                                as department,
+                                                                                                         NULLIF(u.name, 'NA')                                            as department,
                                                                                                          ROW_NUMBER()
                                                                                                          OVER (PARTITION BY m.subactivity_id ORDER BY m.created_at DESC) AS rank
                                                                                                   from main_data m
                                                                                                            join users_data u on u.user_id = ANY (m.manpower_ids)
-                                                                                                           left join user_activities ua on ua.activity_id = m.subactivity_id
-                                                                                                  where
-                                                                                                      ua.department_id not in
-                                                                                                      (select DISTINCT ud.entity_id
-                                                                                                       from users_data ud))
+                                                                                                  where (
+                                                                                                      NOT (
+                                                                                                          u.division_id IS NOT DISTINCT FROM m.division_id
+                                                                                                              OR
+                                                                                                          u.department_id IS NOT DISTINCT FROM m.department_id
+                                                                                                          )
+                                                                                                      )
+                                                                                                     or (
+                                                                                                      (
+                                                                                                          m.department_id IS NOT NULL AND m.department_id != u.department_id
+                                                                                                          )
+                                                                                                          OR
+                                                                                                      (
+                                                                                                          m.department_id IS NULL
+                                                                                                              AND
+                                                                                                          m.division_id IS NOT NULL
+                                                                                                              AND
+                                                                                                          m.division_id !=
+                                                                                                          u.division_id
+                                                                                                          )
+                                                                                                      ))
                                                                            SELECT DISTINCT tier_1,
                                                                                            tier_175,
                                                                                            tier_2,

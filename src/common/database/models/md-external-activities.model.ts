@@ -34,10 +34,13 @@ export class MdExternalActivitiesModel extends Model {
   division_id?: number;
 
   @Column(DataType.DECIMAL)
-  percentage?: number;
+  total_count?: number;
 
   @Column(DataType.DECIMAL)
-  total_count?: number;
+  activities_count?: number;
+
+  @Column(DataType.DECIMAL)
+  percentage?: number;
 
   @Column(DataType.STRING)
   step_status?: string;

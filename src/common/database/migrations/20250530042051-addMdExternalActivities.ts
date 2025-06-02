@@ -47,6 +47,10 @@ module.exports = {
         type: DataTypes.DECIMAL,
         allowNull: true,
       },
+      activities_count: {
+        type: DataTypes.DECIMAL,
+        allowNull: true,
+      },
       total_count: {
         type: DataTypes.DECIMAL,
         allowNull: true,

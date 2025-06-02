@@ -20,11 +20,14 @@ export class StuExternalActivitiesModel extends Model {
   @Column(DataType.TEXT)
   email?: string;
 
-  @Column(DataType.DECIMAL)
-  percentage?: number;
+  @Column(DataType.BIGINT)
+  activities_count?: number;
 
   @Column(DataType.BIGINT)
   total_count?: number;
+
+  @Column(DataType.DECIMAL)
+  percentage?: number;
 
   @Column(DataType.DECIMAL)
   percentage_status?: number;

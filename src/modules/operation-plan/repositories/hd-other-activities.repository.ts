@@ -45,11 +45,17 @@ export class HdOtherActivitiesRepository extends PostgresAbstractRepository<HdOt
                                                             'personal_assistant'
                                                                )
                                                        and u.entity_type_id = 1),
-                                      total_activities AS (SELECT m.opplan_id,
+                                      depart_users as (select distinct u.user_id, u.email, ud.entity_id
+                                                       from user_role_assignment u
+                                                                join users_data ud on ud.entity_id = u.entity_id
+                                                           and u.entity_type = ud.entity_type
+                                                       WHERE u.role = 'standard_user'),
+                                      total_activities AS (SELECT m.year,
+                                                                  m.department_id,
                                                                   COUNT(distinct m.id) AS activities_count
                                                            FROM main_data m
-                                                                    JOIN users_data u ON u.entity_id = m.department_id
-                                                           GROUP BY 1)
+                                                                    JOIN depart_users u ON u.entity_id = m.department_id
+                                                           GROUP BY 1, 2)
                                  SELECT m.year,
                                         m.status,
                                         m.tier_1,
@@ -80,8 +86,8 @@ export class HdOtherActivitiesRepository extends PostgresAbstractRepository<HdOt
                                  FROM main_data m
                                           JOIN users_data u
                                                ON u.entity_id = m.department_id AND u.user_id != ANY (m.manpower_ids)
-                                          JOIN total_activities ta ON m.opplan_id = ta.opplan_id
-                                     and u.entity_id = m.department_id
+                                          JOIN total_activities ta ON m.year = ta.year
+                                     and ta.department_id = u.entity_id
                                  GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, m.step_status, ta.activities_count, u.entity_id
                                  order by 1, u.email, m.step_status`);
   }

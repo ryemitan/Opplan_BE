@@ -35,6 +35,10 @@ module.exports = {
         type: DataTypes.BIGINT,
         allowNull: true,
       },
+      activities_count: {
+        type: DataTypes.BIGINT,
+        allowNull: true,
+      },
       percentage_status: {
         type: DataTypes.DECIMAL,
         allowNull: true,
