@@ -219,7 +219,8 @@ export class DivisionService {
 
     if (
       divisionWithDepartments &&
-      divisionWithDepartments?.departments?.length
+      (divisionWithDepartments?.departments?.length ||
+        divisionWithDepartments?.units?.length)
     ) {
       throw new BadRequestException(
         DIVISION_ERROR_VOCABULARY.DIVISION_CAN_NOT_BE_DELETED,
