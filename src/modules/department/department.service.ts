@@ -1,5 +1,10 @@
 import { Sequelize } from 'sequelize-typescript';
-import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { ClusterService } from '@modules/cluster/cluster.service';
 import { Op, Transaction } from 'sequelize';
@@ -7,7 +12,7 @@ import { DepartmentRepository } from '@modules/department/department.repository'
 import { IManipulateDepartmentRequest } from '@modules/department/interfaces/department.interface';
 import { DivisionService } from '@modules/division/division.service';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
-import { DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
+import { EXTENDED_DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
 import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
@@ -239,12 +244,18 @@ export class DepartmentService {
     const department = await this.departmentRepository.findOne(
       id,
       transaction,
-      DEPARTMENT_RELATIONS,
+      EXTENDED_DEPARTMENT_RELATIONS,
     );
 
     if (!department && throwError) {
       throw new NotFoundException(
         DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_NOT_FOUND,
+      );
+    }
+
+    if (department?.units?.length) {
+      throw new BadRequestException(
+        DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_CAN_NOT_BE_DELETED,
       );
     }
 
