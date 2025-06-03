@@ -84,6 +84,7 @@ import { GetOpQueryParamsDto } from '@modules/operation-plan/dto/get-op-query-pa
 import { DeleteOperationPlanDto } from '@modules/operation-plan/dto/delete-operation-plan.dto';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { AppConfigService } from '@modules/app-config/app-config.service';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -119,6 +120,22 @@ export class OperationPlanController {
   @ApiResponse(getYearsFilterResponse)
   async getYearsForFilter() {
     return this.operationPlanService.getYearsForFilter();
+  }
+
+  @Get('/copy')
+  @UseGuards(OktaAuthGuard)
+  // @CheckPermission(
+  //   EPermissionAction.VIEW_OP_PLAN,
+  //   OperationPlanPermissionEntity,
+  // )
+  //@ApiResponse(getOpPlanListResponse)
+  async findPrevious() {
+    // eslint-disable-next-line no-console
+    console.log('HIT /copy route');
+    return this.operationPlanService.getOPPlanListForEntity(
+      EOperationPlanEntityType.DIVISION,
+      1,
+    );
   }
 
   @Get(':id')
@@ -212,6 +229,23 @@ export class OperationPlanController {
     return this.operationPlanService.getOPPermissionsByActionsArray(
       user,
       actions,
+    );
+  }
+
+  @Get('/copy/:id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiResponse(getOpPlanListResponse)
+  findOne(
+    @GetUser() user: User,
+    //@Query() operationalPlanListDto: GetOperationPlanListDto,
+  ) {
+    return this.operationPlanService.getOPPlanListForEntity(
+      EOperationPlanEntityType.DIVISION,
+      1,
     );
   }
 

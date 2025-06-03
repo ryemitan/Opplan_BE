@@ -197,6 +197,22 @@ export class OperationPlanService {
     );
   }
 
+  async getOPPlanListForEntity(
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ) {
+    const opList = await this.operationPlanRepository.findPriorOPPlansForEntity(
+      entityType,
+      entityId,
+    );
+    if (!opList.rows.length) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND.message,
+      );
+    }
+    return opList;
+  }
+
   async getAlteredStatusByOpPlan(opplanId: string) {
     const altered = await this.operationalPlanReviewRepository.findAll(null, {
       documentId: opplanId,
