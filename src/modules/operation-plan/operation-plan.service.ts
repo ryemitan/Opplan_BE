@@ -105,6 +105,7 @@ import { MdTotalActivitiesRepository } from '@modules/operation-plan/repositorie
 import { MdItemsDataRepository } from '@modules/operation-plan/repositories/md-items-data.repository';
 import { MdTableInfoRepository } from '@modules/operation-plan/repositories/md-table-info.repository';
 import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top-info.repository';
+import { UserRepository } from '@modules/user/user.repository';
 
 @Injectable()
 export class OperationPlanService {
@@ -131,6 +132,7 @@ export class OperationPlanService {
     private readonly operationPlanEventService: OperationPlanEventService,
     private readonly progressReportingService: ProgressReportingService,
     private readonly opAttachmentRepository: OpAttachmentRepository,
+    private readonly userRepository: UserRepository,
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
     private readonly logger: AppLogger,
@@ -197,12 +199,20 @@ export class OperationPlanService {
     );
   }
 
-  async getOPPlanListForEntity(
-    entityType: EOperationPlanEntityType,
-    entityId: number,
-  ) {
+  async getOPPlanListForEntity(userId: number) {
+    const { entityType, entityId } =
+      await this.userRepository.getAssignmentByUserId(userId);
+    let fetchedEntityType;
+    if (entityType && entityId) {
+      switch (entityType) {
+        case EUserAssignment.DEPARTMENT:
+          fetchedEntityType = EOperationPlanEntityType.DEPARTMENT;
+        case EUserAssignment.DIVISION:
+          fetchedEntityType = EOperationPlanEntityType.DIVISION;
+      }
+    }
     const opList = await this.operationPlanRepository.findPriorOPPlansForEntity(
-      entityType,
+      fetchedEntityType,
       entityId,
     );
     if (!opList.rows.length) {
@@ -1067,7 +1077,7 @@ export class OperationPlanService {
       departmentIds,
     };
   }
-
+  //may be here
   async getUserOPPermissions(
     user: User,
     action: EPermissionAction,

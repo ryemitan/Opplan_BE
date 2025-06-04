@@ -129,13 +129,8 @@ export class OperationPlanController {
   //   OperationPlanPermissionEntity,
   // )
   //@ApiResponse(getOpPlanListResponse)
-  async findPrevious() {
-    // eslint-disable-next-line no-console
-    console.log('HIT /copy route');
-    return this.operationPlanService.getOPPlanListForEntity(
-      EOperationPlanEntityType.DIVISION,
-      1,
-    );
+  async findPrevious(@GetUser() user: User) {
+    return this.operationPlanService.getOPPlanListForEntity(user.id);
   }
 
   @Get(':id')
@@ -243,10 +238,7 @@ export class OperationPlanController {
     @GetUser() user: User,
     //@Query() operationalPlanListDto: GetOperationPlanListDto,
   ) {
-    return this.operationPlanService.getOPPlanListForEntity(
-      EOperationPlanEntityType.DIVISION,
-      1,
-    );
+    return this.operationPlanService.getOPPlanListForEntity(user.id);
   }
 
   @Post(':id/edit/start')
