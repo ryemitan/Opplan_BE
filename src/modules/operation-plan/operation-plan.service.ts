@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import {
   BadRequestException,
@@ -221,6 +222,23 @@ export class OperationPlanService {
       );
     }
     return opList;
+  }
+
+  async getOpPlanCopyById(id: string): Promise<OperationPlan> {
+    const opOriginal = await this.getOPById(id);
+    if (!opOriginal) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+      );
+    }
+    // Remove the original ID
+    const opCopyData = {
+      ...opOriginal,
+      _id: undefined,
+    };
+
+    const opCopy = await this.operationPlanRepository.create(opCopyData);
+    return opCopy;
   }
 
   async getAlteredStatusByOpPlan(opplanId: string) {

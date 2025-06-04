@@ -235,10 +235,11 @@ export class OperationPlanController {
   )
   @ApiResponse(getOpPlanListResponse)
   findOne(
-    @GetUser() user: User,
+    //@GetUser() user: User,
     //@Query() operationalPlanListDto: GetOperationPlanListDto,
+    @Param() idDto: IdDtoMongo,
   ) {
-    return this.operationPlanService.getOPPlanListForEntity(user.id);
+    return this.operationPlanService.getOpPlanCopyById(idDto.id);
   }
 
   @Post(':id/edit/start')
