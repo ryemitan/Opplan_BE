@@ -253,12 +253,6 @@ export class DepartmentService {
       );
     }
 
-    if (department?.units?.length) {
-      throw new BadRequestException(
-        DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_CAN_NOT_BE_DELETED,
-      );
-    }
-
     const [mappedDepartment] = departmentMapper([department]);
 
     return mappedDepartment;
@@ -270,6 +264,13 @@ export class DepartmentService {
       id,
       EUserAssignment.DEPARTMENT,
     );
+
+    if (department?.units?.length) {
+      throw new BadRequestException(
+        DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_CAN_NOT_BE_DELETED,
+      );
+    }
+
     const transaction = await this.sequelize.transaction();
 
     try {
