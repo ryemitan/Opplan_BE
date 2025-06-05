@@ -23,6 +23,7 @@ import { UserRole } from '@common/database/models/user-role.model';
 import { User } from '@common/database/models/user.model';
 import { Cluster } from '@common/database/models/cluster.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
+import { Unit } from '@common/database/models/unit.model';
 
 @Injectable()
 export class DivisionRepository extends PostgresAbstractRepository<Division> {
@@ -55,6 +56,11 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
         {
           model: Department,
           as: 'departments',
+          required: false,
+        },
+        {
+          model: Unit,
+          as: 'units',
           required: false,
         },
       ],
