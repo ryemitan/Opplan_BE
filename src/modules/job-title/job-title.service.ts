@@ -47,6 +47,11 @@ export class JobTitleService {
     return result;
   }
 
+  async findOne(id: number) {
+    const result = await this.jobTitleRepository.findById(id);
+    return result;
+  }
+
   async update(id: number, data: UpdateJobTitleDto) {
     const jobTitle = await this.jobTitleRepository.findOne(id);
 

@@ -124,11 +124,11 @@ export class OperationPlanController {
 
   @Get('/copy')
   @UseGuards(OktaAuthGuard)
-  // @CheckPermission(
-  //   EPermissionAction.VIEW_OP_PLAN,
-  //   OperationPlanPermissionEntity,
-  // )
-  //@ApiResponse(getOpPlanListResponse)
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiResponse(getOpPlanListResponse)
   async findPrevious(@GetUser() user: User) {
     return this.operationPlanService.getOPPlanListForEntity(user.id);
   }
@@ -233,12 +233,8 @@ export class OperationPlanController {
     EPermissionAction.VIEW_OP_PLAN,
     OperationPlanPermissionEntity,
   )
-  @ApiResponse(getOpPlanListResponse)
-  findOne(
-    //@GetUser() user: User,
-    //@Query() operationalPlanListDto: GetOperationPlanListDto,
-    @Param() idDto: IdDtoMongo,
-  ) {
+  @ApiResponse(getOperationPlanResponse)
+  findOne(@Param() idDto: IdDtoMongo) {
     return this.operationPlanService.getOpPlanCopyById(idDto.id);
   }
 

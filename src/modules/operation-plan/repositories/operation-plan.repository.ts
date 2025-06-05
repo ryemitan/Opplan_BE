@@ -126,6 +126,14 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         ? { $and: queryConditions }
         : queryConditions[0] ?? {};
 
+    queryFilter.status = {
+      $in: [
+        EOperationPlanStatus.CLEARED,
+        EOperationPlanStatus.EXECUTIVE_REVIEW,
+        EOperationPlanStatus.APPROVED,
+      ],
+    };
+
     const [rows, count] = await Promise.all([
       this.operationPlanModel.find(queryFilter).lean().exec(),
       this.operationPlanModel.countDocuments(queryFilter).exec(),

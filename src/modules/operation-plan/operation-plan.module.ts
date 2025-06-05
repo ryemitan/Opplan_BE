@@ -73,6 +73,7 @@ import { MdTableInfoModel } from '@common/database/models/md-table-info.model';
 import { MdTableInfoRepository } from '@modules/operation-plan/repositories/md-table-info.repository';
 import { MdTopInfoModel } from '@common/database/models/md-top-info.model';
 import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top-info.repository';
+import { JobTitleModule } from '@modules/job-title/job-title.module';
 
 @Module({
   imports: [
@@ -117,6 +118,7 @@ import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top
     PdfModule,
     OPRedisModule,
     ProgressReportingModule,
+    JobTitleModule,
   ],
   providers: [
     OperationPlanRepository,
