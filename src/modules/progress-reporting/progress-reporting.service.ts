@@ -729,7 +729,7 @@ export class ProgressReportingService {
     const filteredActivities = activities.filter(filter).flat();
 
     function removeForbiddenSteps(activity: IActivityEntity) {
-      if (activity.children && activity.children.length) {
+      if (activity?.children?.length) {
         const childrenIsStep = activity.children.every(
           (child) => child.type === 'STEP',
         );
@@ -748,7 +748,7 @@ export class ProgressReportingService {
         activity.children = modifiedChildren;
       }
 
-      if (activity.type !== 'STEP' && !activity.children.length) {
+      if (activity?.type !== 'STEP' && !activity.children?.length) {
         return null;
       }
 
