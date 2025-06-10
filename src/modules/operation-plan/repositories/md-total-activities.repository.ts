@@ -57,7 +57,10 @@ export class MdTotalActivitiesRepository extends PostgresAbstractRepository<MdTo
                                          else 'Total Subactivities Assigned'
                                          end as step_status,
                                      ROUND(
-                                             100.0
+                                             100.0 * SUM(CASE
+                                                             WHEN m.step_status = 'complete' THEN 1
+                                                             ELSE 0
+                                                 END) OVER (PARTITION BY m.division_id, m.year, u.email)
                                                  / NULLIF(COUNT(*) OVER (PARTITION BY m.division_id, m.year, u.email), 0),
                                              4
                                      ) AS percentage_status
