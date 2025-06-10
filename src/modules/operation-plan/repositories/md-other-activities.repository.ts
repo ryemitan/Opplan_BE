@@ -137,7 +137,14 @@ export class MdOtherActivitiesRepository extends PostgresAbstractRepository<MdOt
                                          END AS step_status,
                                      COALESCE(ut.user_tasks_total, 0) AS percentage,
                                      t.total_count,
-                                     ROUND(f.activities_assigned_to_others * 100.0 / NULLIF(t.total_count, 0), 2) AS percentage_status
+                                     ROUND(
+                                             100.0 * SUM(CASE
+                                                             WHEN f.step_status = 'External Subactivities Completed' THEN f.activities_assigned_to_others
+                                                             ELSE 0
+                                                 END) OVER (PARTITION BY f.year, f.email)
+                                                 / COALESCE(SUM(f.activities_assigned_to_others) OVER (PARTITION BY f.year, f.email), 0),
+                                             2
+                                     ) AS percentage_status
                                  FROM final f
                                           JOIN total_counts t
                                                ON f.division_id = t.division_id AND f.year = t.year
