@@ -20,8 +20,7 @@ export class StuExternalActivitiesRepository extends PostgresAbstractRepository<
   }
 
   async fillData() {
-    return this.sequelize
-      .query(`insert into public.stu_external_activities (
+    return this.sequelize.query(`insert into public.stu_external_activities (
           year,
           tier_1,
           tier_175,
