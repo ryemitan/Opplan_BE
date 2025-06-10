@@ -95,10 +95,17 @@ export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuU
                                                                                               )                          AS percentage,
                                                                                               COALESCE(t.total_count, 0) AS total_count,
                                                                                               ROUND(
-                                                                                                      100.0
-                                                                                                          /
-                                                                                                      COALESCE(COUNT(*) OVER (PARTITION BY a.year, a.email), 0),
-                                                                                                      4
+                                                                                                      100.0 * SUM(CASE
+                                                                                                                      WHEN a.step_status = 'complete'
+                                                                                                                          THEN a.assigned_count
+                                                                                                                      ELSE 0
+                                                                                                          end
+                                                                                                                 )
+                                                                                                              OVER (PARTITION BY a.year, a.email)
+                                                                                                          / NULLIF(
+                                                                                                                      SUM(a.assigned_count) OVER (PARTITION BY a.year, a.email),
+                                                                                                                      0),
+                                                                                                      2
                                                                                               )                          AS percentage_status,
                                                                                               CASE
                                                                                                   WHEN a.step_status = 'complete'
