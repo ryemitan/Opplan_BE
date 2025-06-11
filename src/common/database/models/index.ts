@@ -46,6 +46,7 @@ import { MdTotalActivitiesModel } from '@common/database/models/md-total-activit
 import { MdItemsDataModel } from '@common/database/models/md-items-data.model';
 import { MdTableInfoModel } from '@common/database/models/md-table-info.model';
 import { MdTopInfoModel } from '@common/database/models/md-top-info.model';
+import { ObjectiveEdge } from './objective-edge.model';
 
 export const databaseModels = [
   User,
@@ -96,4 +97,5 @@ export const databaseModels = [
   MdItemsDataModel,
   MdTableInfoModel,
   MdTopInfoModel,
+  ObjectiveEdge,
 ];

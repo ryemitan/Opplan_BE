@@ -17,6 +17,7 @@ import { IDbObjective } from '@modules/objective/interfaces/db-objective.interfa
 import { UpdateObjectiveDto } from '@modules/objective/dto/update/update-objective.dto';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { ObjectiveEdge } from '@common/database/models/objective-edge.model';
 
 @Injectable()
 export class ObjectiveRepository {
@@ -27,6 +28,8 @@ export class ObjectiveRepository {
     private objectiveToDepartmentModel: typeof ObjectiveToDepartment,
     @InjectModel(ObjectiveToDivision)
     private objectiveToDivisionModel: typeof ObjectiveToDivision,
+    @InjectModel(ObjectiveEdge)
+    private objectiveEdgeModel: typeof ObjectiveEdge,
     private sequelize: Sequelize,
     private logger: AppLogger,
   ) {}

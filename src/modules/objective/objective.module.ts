@@ -13,6 +13,7 @@ import { ObjectiveToDepartment } from '@common/database/models/objectives-to-dep
 import { ObjectivesToOperationPlansRepository } from '@modules/objective/repositories/objectives-to-operation-plans.repository';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 import { OperationPlanComponentModule } from '@modules/operation-plan-components/operation-plan-component.module';
+import { ObjectiveEdge } from '@common/database/models/objective-edge.model';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { OperationPlanComponentModule } from '@modules/operation-plan-components
       ObjectiveToDepartment,
       Division,
       ObjectivesToOperationPlans,
+      ObjectiveEdge,
     ]),
     UserModule,
     DepartmentModule,
