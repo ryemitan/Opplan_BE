@@ -26,10 +26,29 @@ import { DashboardDataRepository } from '@modules/operation-plan/repositories/da
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
 import { Department } from '@common/database/models/department.model';
 import { Division } from '@common/database/models/division.model';
+import { EAssessmentLevelOP } from '@common/enums/assessment-level.enum';
+import { StuUserActivitiesRepository } from '@modules/operation-plan/repositories/stu-user-activities.repository';
+import { StuTableInfoRepository } from '@modules/operation-plan/repositories/stu-table-info.repository';
+import { StuInternalActivitiesRepository } from '@modules/operation-plan/repositories/stu-internal-activities.repository';
+import { StuExternalActivitiesRepository } from '@modules/operation-plan/repositories/stu-external-activities.repository';
+import { HdExternalActivitiesRepository } from '@modules/operation-plan/repositories/hd-external-activities.repository';
+import { HdItemsDataRepository } from '@modules/operation-plan/repositories/hd-items-data.repository';
+import { HdOtherActivitiesRepository } from '@modules/operation-plan/repositories/hd-other-activities.repository';
+import { HdTopInfoRepository } from '@modules/operation-plan/repositories/hd-top-info.repository';
+import { HdTotalActivitiesRepository } from '@modules/operation-plan/repositories/hd-total-activities.repository';
+import { HdTableInfoRepository } from '@modules/operation-plan/repositories/hd-table-info.repository';
+import { MdExternalActivitiesRepository } from '@modules/operation-plan/repositories/md-external-activities.repository';
+import { MdOtherActivitiesRepository } from '@modules/operation-plan/repositories/md-other-activities.repository';
+import { MdTotalActivitiesRepository } from '@modules/operation-plan/repositories/md-total-activities.repository';
+import { MdItemsDataRepository } from '@modules/operation-plan/repositories/md-items-data.repository';
+import { MdTableInfoRepository } from '@modules/operation-plan/repositories/md-table-info.repository';
+import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top-info.repository';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @Injectable()
 export class ProgressReportingService {
   constructor(
+    private readonly logger: AppLogger,
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
@@ -38,6 +57,22 @@ export class ProgressReportingService {
     private readonly sequelize: Sequelize,
     private readonly dashboardDataRepository: DashboardDataRepository,
     private readonly dashboardItemsDataRepository: DashboardItemsDataRepository,
+    private readonly stuUserActivitiesRepository: StuUserActivitiesRepository,
+    private readonly stuTableInfoRepository: StuTableInfoRepository,
+    private readonly stuInternalActivitiesRepository: StuInternalActivitiesRepository,
+    private readonly stuExternalActivitiesRepository: StuExternalActivitiesRepository,
+    private readonly hdExternalActivitiesRepository: HdExternalActivitiesRepository,
+    private readonly hdItemsDataRepository: HdItemsDataRepository,
+    private readonly hdOtherActivitiesRepository: HdOtherActivitiesRepository,
+    private readonly hdTopInfoRepository: HdTopInfoRepository,
+    private readonly hdTotalActivitiesRepository: HdTotalActivitiesRepository,
+    private readonly hdTableInfoRepository: HdTableInfoRepository,
+    private readonly mdExternalActivitiesRepository: MdExternalActivitiesRepository,
+    private readonly mdOtherActivitiesRepository: MdOtherActivitiesRepository,
+    private readonly mdTotalActivitiesRepository: MdTotalActivitiesRepository,
+    private readonly mdItemsDataRepository: MdItemsDataRepository,
+    private readonly mdTableInfoRepository: MdTableInfoRepository,
+    private readonly mdTopInfoRepository: MdTopInfoRepository,
   ) {}
 
   async getList(user: User, data: ProgressReportingListDto) {
@@ -195,7 +230,12 @@ export class ProgressReportingService {
         sections: document.sections,
       } as unknown as OperationPlan);
 
-      await this.updateDashBoardData();
+      try {
+        await this.updateDashBoardData();
+      } catch (error) {
+        this.logger.error('Error updating dashboard data:', error);
+      }
+
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
@@ -716,11 +756,129 @@ export class ProgressReportingService {
   private async updateDashBoardData() {
     const data = await this.operationPlanRepository.collectDashboardData();
     await this.dashboardDataRepository.clearCollection();
-    await this.dashboardDataRepository.bulkCreate(data);
+    await this.dashboardDataRepository.bulkCreate(
+      data.map((d) => {
+        const tiers = d.tier ?? [];
+        const manPower =
+          d.manpower?.map((m) => m.id)?.filter((m) => typeof m === 'number') ??
+          [];
+
+        let divisionId: number;
+        let departmentId: number;
+
+        if (d.entity_type === EOperationPlanEntityType.DIVISION) {
+          divisionId = d.entity_id;
+          departmentId = d.department_id;
+        } else if (d.entity_type === EOperationPlanEntityType.DEPARTMENT) {
+          departmentId = d.department_id || d.entity_id;
+        }
+        return {
+          opplan_id: d.opplan_id.toString(),
+          created_at: d.created_at ? new Date(d.created_at) : undefined,
+          status: d.status,
+          title: d.title,
+          year: d.year,
+          entity_type: d.entity_type,
+          entity_id: d.entity_id,
+          division_id: divisionId,
+          department_id: departmentId,
+          subactivity_id: d.subactivity_id,
+          step_name: d.step_name,
+          step_budget: d.step_budget,
+          step_status: d.step_status,
+          manpower_ids: manPower,
+          tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
+          tier_175: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_175),
+          tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
+          tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
+          target_date: d.target_date ? new Date(d.target_date) : undefined,
+        };
+      }),
+    );
 
     const itemsData =
       await this.operationPlanRepository.collectDashboardItemsData();
     await this.dashboardItemsDataRepository.clearCollection();
-    await this.dashboardItemsDataRepository.bulkCreate(itemsData);
+    await this.dashboardItemsDataRepository.bulkCreate(
+      itemsData.map((i) => {
+        const tiers = i.tier ?? [];
+
+        let divisionId: number;
+        let departmentId: number;
+
+        if (i.entity_type === EOperationPlanEntityType.DIVISION) {
+          divisionId = i.entity_id;
+          departmentId = i.department_id;
+        } else if (i.entity_type === EOperationPlanEntityType.DEPARTMENT) {
+          departmentId = i.department_id || i.entity_id;
+        }
+
+        return {
+          status: i.status,
+          opplan_id: i.opplan_id.toString(),
+          title: i.title,
+          year: i.year,
+          entity_type: i.entity_type,
+          entity_id: i.entity_id,
+          division_id: divisionId,
+          department_id: departmentId,
+          object_id: i.object_id,
+          object_status: i.object_status,
+          type: i.type,
+          tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
+          tier_175: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_175),
+          tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
+          tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
+        };
+      }),
+    );
+
+    await this.stuUserActivitiesRepository.clearCollection();
+    await this.stuUserActivitiesRepository.fillData();
+
+    await this.stuTableInfoRepository.clearCollection();
+    await this.stuTableInfoRepository.fillData();
+
+    await this.stuInternalActivitiesRepository.clearCollection();
+    await this.stuInternalActivitiesRepository.fillData();
+
+    await this.stuExternalActivitiesRepository.clearCollection();
+    await this.stuExternalActivitiesRepository.fillData();
+
+    await this.hdExternalActivitiesRepository.clearCollection();
+    await this.hdExternalActivitiesRepository.fillData();
+
+    await this.hdItemsDataRepository.clearCollection();
+    await this.hdItemsDataRepository.fillData();
+
+    await this.hdOtherActivitiesRepository.clearCollection();
+    await this.hdOtherActivitiesRepository.fillData();
+
+    await this.hdTopInfoRepository.clearCollection();
+    await this.hdTopInfoRepository.fillData();
+
+    await this.hdTotalActivitiesRepository.clearCollection();
+    await this.hdTotalActivitiesRepository.fillData();
+
+    await this.hdTableInfoRepository.clearCollection();
+    await this.hdTableInfoRepository.fillData();
+
+    await this.mdExternalActivitiesRepository.clearCollection();
+    await this.mdExternalActivitiesRepository.fillData();
+
+    await this.mdOtherActivitiesRepository.clearCollection();
+    await this.mdOtherActivitiesRepository.fillData();
+
+    await this.mdTotalActivitiesRepository.clearCollection();
+    await this.mdTotalActivitiesRepository.fillData();
+
+    await this.mdItemsDataRepository.clearCollection();
+    await this.mdItemsDataRepository.fillData();
+
+    await this.mdTableInfoRepository.clearCollection();
+    await this.mdTableInfoRepository.fillData();
+
+    await this.mdTopInfoRepository.clearCollection();
+    await this.mdTopInfoRepository.fillData();
   }
 }

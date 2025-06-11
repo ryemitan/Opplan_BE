@@ -19,6 +19,7 @@
     "migrate:up": "ts-node -r tsconfig-paths/register src/common/database/migrate-up.ts",
     "migrate:up:local": "npm run build && node dist/common/database/migrate-up.js",
     "migrate:down": "ts-node -r tsconfig-paths/register src/common/database/migrate-down.ts --name",
+    "migrate:down:local": "npm run build && node dist/common/database/migrate-down.js --name",
     "migrate:down-all": "ts-node -r tsconfig-paths/register src/common/database/migrate-down-all.ts",
     "prepush": "concurrently --kill-others-on-fail \"npm run lint\" \"npm run format\" \"npm run compile-check\"",
     "prepare": "husky"

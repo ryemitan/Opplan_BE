@@ -210,6 +210,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec()) as unknown as { _id: string; status: EOperationPlanStatus };
   }
 
+  // https://github.com/africanexportimportbank/operation-plan-superset/blob/staging/backup/queries/mongo_db_pipelines/pipelines.txt
   async collectDashboardData() {
     const layer1 = await this.operationPlanModel.aggregate([
       {
@@ -245,7 +246,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -257,18 +258,20 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           activity_id: {
             $ifNull: ['$sections.section4.entities.item.id', null],
           },
+          step_name: {
+            $ifNull: ['$sections.section4.entities.children.description', null],
+          },
+          step_status: {
+            $ifNull: ['$sections.section4.entities.info.status', null],
+          },
           step_budget: {
             $ifNull: ['$sections.section4.entities.children.budget', null],
           },
-          step_status: {
-            $ifNull: [
-              '$sections.section4.entities.children.info.status',
-              'incompleted',
-            ],
-          },
-          step: '$sections.section4.entities.children',
           manpower: {
             $ifNull: ['$sections.section4.entities.children.manpower', []],
+          },
+          target_date: {
+            $ifNull: ['$sections.section4.entities.children.targetDate', null],
           },
         },
       },
@@ -314,7 +317,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -326,23 +329,31 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           activity_id: {
             $ifNull: ['$sections.section4.entities.children.item.id', null],
           },
+          step_name: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.description',
+              null,
+            ],
+          },
+          step_status: {
+            $ifNull: ['$sections.section4.entities.children.info.status', null],
+          },
           step_budget: {
             $ifNull: [
               '$sections.section4.entities.children.children.budget',
               null,
             ],
           },
-          step_status: {
-            $ifNull: [
-              '$sections.section4.entities.children.children.info.status',
-              'incompleted',
-            ],
-          },
-          step: '$sections.section4.entities.children.children',
           manpower: {
             $ifNull: [
               '$sections.section4.entities.children.children.manpower',
               [],
+            ],
+          },
+          target_date: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.targetDate',
+              null,
             ],
           },
         },
@@ -395,7 +406,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -410,23 +421,34 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               null,
             ],
           },
+          step_name: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.description',
+              null,
+            ],
+          },
+          step_status: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.info.status',
+              null,
+            ],
+          },
           step_budget: {
             $ifNull: [
               '$sections.section4.entities.children.children.children.budget',
               null,
             ],
           },
-          step_status: {
-            $ifNull: [
-              '$sections.section4.entities.children.children.children.info.status',
-              'incompleted',
-            ],
-          },
-          step: '$sections.section4.entities.children.children.children',
           manpower: {
             $ifNull: [
               '$sections.section4.entities.children.children.children.manpower',
               [],
+            ],
+          },
+          target_date: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.targetDate',
+              null,
             ],
           },
         },
@@ -486,7 +508,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -501,23 +523,34 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               null,
             ],
           },
+          step_name: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.children.description',
+              null,
+            ],
+          },
+          step_status: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.info.status',
+              null,
+            ],
+          },
           step_budget: {
             $ifNull: [
               '$sections.section4.entities.children.children.children.children.budget',
               null,
             ],
           },
-          step_status: {
-            $ifNull: [
-              '$sections.section4.entities.children.children.children.children.info.status',
-              'incompleted',
-            ],
-          },
-          step: '$sections.section4.entities.children.children.children.children',
           manpower: {
             $ifNull: [
               '$sections.section4.entities.children.children.children.children.manpower',
               [],
+            ],
+          },
+          target_date: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.children.targetDate',
+              null,
             ],
           },
         },
@@ -572,7 +605,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -597,8 +630,8 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $group: {
           _id: {
-            id: '$id',
-            created_at: '$creted_at',
+            opplan_id: '$opplan_id',
+            created_at: '$created_at',
             status: '$status',
             title: '$title',
             year: '$year',
@@ -615,7 +648,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $project: {
           _id: 0,
-          id: '$_id.id',
+          opplan_id: '$_id.opplan_id',
           created_at: '$_id.created_at',
           status: '$_id.status',
           title: '$_id.title',
@@ -675,7 +708,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -706,7 +739,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $group: {
           _id: {
-            id: '$id',
+            opplan_id: '$opplan_id',
             created_at: '$created_at',
             status: '$status',
             title: '$title',
@@ -724,7 +757,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $project: {
           _id: 0,
-          id: '$_id.id',
+          opplan_id: '$_id.opplan_id',
           created_at: '$_id.created_at',
           status: '$_id.status',
           title: '$_id.title',
@@ -790,7 +823,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -827,7 +860,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $group: {
           _id: {
-            id: '$id',
+            opplan_id: '$opplan_id',
             created_at: '$created_at',
             status: '$status',
             title: '$title',
@@ -845,7 +878,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $project: {
           _id: 0,
-          id: '$_id.id',
+          opplan_id: '$_id.opplan_id',
           created_at: '$_id.created_at',
           status: '$_id.status',
           title: '$_id.title',
@@ -920,7 +953,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -944,7 +977,6 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             $ifNull: [
               '$sections.section4.entities.children.children.children.info.status',
               'incompleted',
-              null,
             ],
           },
           type: {
@@ -958,7 +990,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $group: {
           _id: {
-            id: '$id',
+            opplan_id: '$opplan_id',
             created_at: '$created_at',
             status: '$status',
             title: '$title',
@@ -976,7 +1008,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $project: {
           _id: 0,
-          id: '$_id.id',
+          opplan_id: '$_id.opplan_id',
           created_at: '$_id.created_at',
           status: '$_id.status',
           title: '$_id.title',

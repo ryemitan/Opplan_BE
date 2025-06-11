@@ -28,6 +28,24 @@ import { ReviewFeedbackResponse } from '@common/database/models/review-feedback-
 import { FAQ } from './help-support-faq.model';
 import { SystemSetting } from '@common/database/models/system-setting.model';
 import { UploadedFile } from '@common/database/models/uploaded-file.model';
+import { DashboardDataModel } from '@common/database/models/dashboard-data.model';
+import { DashboardItemsDataModel } from '@common/database/models/dashboard-data-items.model';
+import { StuUserActivitiesModel } from '@common/database/models/stu-user-activities.model';
+import { StuTableInfoModel } from '@common/database/models/stu-table-info.model';
+import { StuInternalActivitiesModel } from '@common/database/models/stu-internal-activities.model';
+import { StuExternalActivitiesModel } from '@common/database/models/stu-external-activities.model';
+import { HdExternalActivityModel } from '@common/database/models/hd-external-activities.model';
+import { HdItemsDataModel } from '@common/database/models/hd-items-data.model';
+import { HdOtherActivitiesModel } from '@common/database/models/hd-other-activities.model';
+import { HdTopInfoModel } from '@common/database/models/hd-top-info.model';
+import { HdTotalActivitiesModel } from '@common/database/models/hd-total-activities.model';
+import { HdTableInfoModel } from '@common/database/models/hd-table-info.model';
+import { MdExternalActivitiesModel } from '@common/database/models/md-external-activities.model';
+import { MdOtherActivitiesModel } from '@common/database/models/md-other-activities.model';
+import { MdTotalActivitiesModel } from '@common/database/models/md-total-activities.model';
+import { MdItemsDataModel } from '@common/database/models/md-items-data.model';
+import { MdTableInfoModel } from '@common/database/models/md-table-info.model';
+import { MdTopInfoModel } from '@common/database/models/md-top-info.model';
 
 export const databaseModels = [
   User,
@@ -60,4 +78,22 @@ export const databaseModels = [
   FAQ,
   SystemSetting,
   UploadedFile,
+  DashboardDataModel,
+  DashboardItemsDataModel,
+  StuUserActivitiesModel,
+  StuTableInfoModel,
+  StuInternalActivitiesModel,
+  StuExternalActivitiesModel,
+  HdExternalActivityModel,
+  HdItemsDataModel,
+  HdOtherActivitiesModel,
+  HdTopInfoModel,
+  HdTotalActivitiesModel,
+  HdTableInfoModel,
+  MdExternalActivitiesModel,
+  MdOtherActivitiesModel,
+  MdTotalActivitiesModel,
+  MdItemsDataModel,
+  MdTableInfoModel,
+  MdTopInfoModel,
 ];
