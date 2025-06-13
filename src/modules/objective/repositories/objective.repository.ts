@@ -248,13 +248,46 @@ export class ObjectiveRepository {
       };
     }
 
-    return (await Objective.findAndCountAll({
-      attributes: [
-        'id',
-        'name',
-        'createdAt',
-        'updatedAt',
-      ] satisfies (keyof Objective)[],
+    const objectivesPage = await Objective.findAll({
+      attributes: ['id'],
+      include: [
+        {
+          model: AssessmentLevel,
+          as: 'tier',
+          required: true,
+          where: whereConditionAssessmentLevel,
+          attributes: [],
+        },
+      ],
+      where: whereCondition,
+      subQuery: false,
+      offset: (page - 1) * limit,
+      limit,
+      order: [
+        [{ model: AssessmentLevel, as: 'tier' }, 'title', 'ASC'],
+        ['createdAt', 'DESC'],
+      ],
+    });
+    const objectiveIds = objectivesPage.map((obj) => obj.id);
+
+    const count = await Objective.count({
+      where: whereCondition,
+      include: [
+        {
+          model: AssessmentLevel,
+          as: 'tier',
+          required: true,
+          where: whereConditionAssessmentLevel,
+        },
+      ],
+      distinct: true,
+    });
+
+    const rows = await Objective.findAll({
+      where: {
+        ...whereCondition,
+        id: { [Op.in]: objectiveIds },
+      },
       include: [
         {
           model: ObjectivesToOperationPlans,
@@ -264,50 +297,30 @@ export class ObjectiveRepository {
           model: AssessmentLevel,
           as: 'tier',
           required: true,
-          attributes: [
-            'id',
-            'title',
-            'type',
-          ] satisfies (keyof AssessmentLevel)[],
-          where: whereConditionAssessmentLevel,
+          attributes: ['id', 'title', 'type'],
         },
         {
           model: Department,
           as: 'departments',
           required: false,
-          attributes: [
-            'id',
-            'shortName',
-            'hasAnOpPlan',
-          ] satisfies (keyof Department)[],
-          through: {
-            attributes: [],
-          },
+          attributes: ['id', 'shortName', 'hasAnOpPlan'],
+          through: { attributes: [] },
         },
         {
           model: Division,
           as: 'divisions',
           required: false,
-          attributes: [
-            'id',
-            'shortName',
-            'hasAnOpPlan',
-          ] satisfies (keyof Division)[],
-          through: {
-            attributes: [],
-          },
+          attributes: ['id', 'shortName', 'hasAnOpPlan'],
+          through: { attributes: [] },
         },
       ],
-      distinct: true,
-      subQuery: false,
-      where: whereCondition,
-      offset: (page - 1) * limit,
-      limit,
       order: [
         [{ model: AssessmentLevel, as: 'tier' }, 'title', 'ASC'],
         ['createdAt', 'DESC'],
       ],
-    })) as IPaginationOutput<IDbObjective>;
+    });
+
+    return { count, rows } as IPaginationOutput<IDbObjective>;
   }
 
   async findOne(id: number): Promise<IDbObjective> {

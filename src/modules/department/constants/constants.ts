@@ -4,6 +4,7 @@ import { Division } from '@common/database/models/division.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { UserRole } from '@common/database/models/user-role.model';
+import { Unit } from '@common/database/models/unit.model';
 
 export const DEPARTMENT_RELATIONS = [
   {
@@ -36,5 +37,14 @@ export const DEPARTMENT_RELATIONS = [
         ],
       },
     ],
+  },
+];
+
+export const EXTENDED_DEPARTMENT_RELATIONS = [
+  ...DEPARTMENT_RELATIONS,
+  {
+    model: Unit,
+    as: 'units',
+    required: false,
   },
 ];
