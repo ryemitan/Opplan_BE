@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   HttpException,
   Injectable,
+  InternalServerErrorException,
 } from '@nestjs/common';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { User } from '@common/database/models/user.model';
@@ -218,6 +219,9 @@ export class ProgressReportingService {
         transaction,
       );
       const document = await this.operationPlanRepository.findOne(documentId);
+      if (!document?.sections?.section4?.entities) {
+        throw new InternalServerErrorException('Document structure is invalid');
+      }
       const updatedEntities = this.addInfoToStep(
         document.sections['section4'].entities,
         stepId,
@@ -232,14 +236,23 @@ export class ProgressReportingService {
 
       try {
         await this.updateDashBoardData();
-      } catch (error) {
-        this.logger.error('Error updating dashboard data:', error);
+      } catch (dashboardError) {
+        this.logger.error('Error updating dashboard data', dashboardError);
       }
 
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
-      throw new HttpException(error?.response, error?.status || 500);
+
+      this.logger.error('Failed to mark step as complete', error);
+
+      if (error instanceof HttpException) {
+        throw error;
+      }
+
+      throw new InternalServerErrorException(
+        'Unexpected error occurred while completing the step',
+      );
     }
   }
 
@@ -716,7 +729,7 @@ export class ProgressReportingService {
     const filteredActivities = activities.filter(filter).flat();
 
     function removeForbiddenSteps(activity: IActivityEntity) {
-      if (activity.children && activity.children.length) {
+      if (activity?.children?.length) {
         const childrenIsStep = activity.children.every(
           (child) => child.type === 'STEP',
         );
@@ -735,7 +748,7 @@ export class ProgressReportingService {
         activity.children = modifiedChildren;
       }
 
-      if (activity.type !== 'STEP' && !activity.children.length) {
+      if (activity?.type !== 'STEP' && !activity.children?.length) {
         return null;
       }
 
