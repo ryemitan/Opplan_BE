@@ -97,6 +97,17 @@ module.exports = {
         `DROP TABLE IF EXISTS dup_dep_objectives, dup_div_objectives, map_dep, map_div;`,
         { transaction: t },
       );
+
+      // 5. Change unique name constraint
+      await queryInterface.sequelize.query(
+        `ALTER TABLE public.objective
+        DROP CONSTRAINT IF EXISTS objective_name_key;`,
+        { transaction: t },
+      );
+      await queryInterface.sequelize.query(
+        `CREATE UNIQUE INDEX IF NOT EXISTS objective_name_t1_unique ON public.objective (name) WHERE "tierId" = 5;`,
+        { transaction: t },
+      );
     });
   },
 

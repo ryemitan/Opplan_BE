@@ -27,16 +27,18 @@ export class CreateObjectiveDto {
   name: string; // Must for all tiers
 
   @IsOptional()
-  @IsInt({ each: true })
-  @IsArray()
-  @Type(() => Number)
-  divisionIds?: number[]; // Must only for tier 1.75
+  @IsInt()
+  divisionId?: number; // Must only for tier 1.75
+
+  @IsOptional()
+  @IsInt()
+  departmentId?: number; // Must only for tier 2
 
   @IsOptional()
   @IsInt({ each: true })
   @IsArray()
   @Type(() => Number)
-  departmentIds?: number[]; // Must only for tier 2
+  parentIds?: number[]; // Must only for tier 1.75 and 2
 
   static fromTier1Dto(dto: CreateObjectiveTier1Dto): CreateObjectiveDto {
     return plainToInstance(CreateObjectiveDto, {
@@ -49,7 +51,8 @@ export class CreateObjectiveDto {
     return plainToInstance(CreateObjectiveDto, {
       tierId: EAssessmentLevelIdObjective.TIER_175,
       name: dto.name,
-      divisionIds: dto.divisionIds,
+      divisionId: dto.divisionId,
+      parentIds: dto.parentIds,
     } satisfies CreateObjectiveDto);
   }
 
@@ -57,12 +60,13 @@ export class CreateObjectiveDto {
     return plainToInstance(CreateObjectiveDto, {
       tierId: EAssessmentLevelIdObjective.TIER_2,
       name: dto.name,
-      departmentIds: dto.departmentIds,
+      departmentId: dto.departmentId,
+      parentIds: dto.parentIds,
     } satisfies CreateObjectiveDto);
   }
 }
 
-// export class CreateObjectiveDto {
+// export class old_CreateObjectiveDto {
 //   @ApiProperty({
 //     type: 'number',
 //     enum: Object.values(EAssessmentLevelIdObjective).filter(
@@ -77,18 +81,16 @@ export class CreateObjectiveDto {
 //   name: string; // Must for all tiers
 
 //   @IsOptional()
-//   @IsInt()
-//   divisionId?: number; // Must only for tier 1.75
-
-//   @IsOptional()
-//   @IsInt()
-//   departmentId?: number; // Must only for tier 2
+//   @IsInt({ each: true })
+//   @IsArray()
+//   @Type(() => Number)
+//   divisionIds?: number[]; // Must only for tier 1.75
 
 //   @IsOptional()
 //   @IsInt({ each: true })
 //   @IsArray()
 //   @Type(() => Number)
-//   parentIds?: number[]; // Must only for tier 1.75 and 2
+//   departmentIds?: number[]; // Must only for tier 2
 
 //   static fromTier1Dto(dto: CreateObjectiveTier1Dto): CreateObjectiveDto {
 //     return plainToInstance(CreateObjectiveDto, {

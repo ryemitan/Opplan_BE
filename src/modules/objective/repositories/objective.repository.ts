@@ -2,7 +2,7 @@ import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Objective } from '@common/database/models/objective.model';
 import { CreateObjectiveDto } from '@modules/objective/dto/create/create-objective.dto';
-import { literal, Op, Transaction } from 'sequelize';
+import { Includeable, literal, Op, Transaction } from 'sequelize';
 import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
 import { Sequelize } from 'sequelize-typescript';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
@@ -13,7 +13,10 @@ import { Department } from '@common/database/models/department.model';
 import { Division } from '@common/database/models/division.model';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
-import { IDbObjective } from '@modules/objective/interfaces/db-objective.interface';
+import {
+  IDbObjective,
+  ObjectivNameLookupPayload,
+} from '@modules/objective/interfaces/db-objective.interface';
 import { UpdateObjectiveDto } from '@modules/objective/dto/update/update-objective.dto';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
@@ -41,7 +44,7 @@ export class ObjectiveRepository {
           [Op.in]: ids,
         },
       },
-      attributes: ['id', 'name'],
+      attributes: ['id', 'name', 'tierId'],
       transaction,
     });
   }
@@ -52,30 +55,38 @@ export class ObjectiveRepository {
     });
 
     try {
-      const { tierId, name, departmentIds, divisionIds } = dto;
+      const { tierId, name, departmentId, divisionId, parentIds } = dto;
 
       const createdObjective = await this.objectiveModel.create(
         { tierId, name },
         { transaction },
       );
 
-      if (departmentIds?.length) {
-        await this.objectiveToDepartmentModel.bulkCreate(
-          departmentIds.map((departmentId) => ({
-            departmentId,
-            objectiveId: createdObjective.id,
-          })),
+      if (departmentId) {
+        await this.objectiveToDepartmentModel.create(
+          { departmentId, objectiveId: createdObjective.id },
           { transaction },
         );
       }
 
-      if (divisionIds?.length) {
-        await this.objectiveToDivisionModel.bulkCreate(
-          divisionIds.map((divisionId) => ({
-            divisionId,
-            objectiveId: createdObjective.id,
-          })),
+      if (divisionId) {
+        await this.objectiveToDivisionModel.create(
+          { divisionId, objectiveId: createdObjective.id },
           { transaction },
+        );
+      }
+
+      if (parentIds?.length) {
+        await this.objectiveEdgeModel.bulkCreate(
+          parentIds?.map((parentId) => ({
+            parentId,
+            childId: createdObjective.id,
+          })) ?? [],
+          {
+            transaction,
+            ignoreDuplicates: true,
+            validate: true,
+          },
         );
       }
 
@@ -96,7 +107,7 @@ export class ObjectiveRepository {
     });
 
     try {
-      const { tierId, name, departmentIds, divisionIds } = dto;
+      const { tierId, name, departmentId, divisionId, parentIds } = dto;
 
       await this.objectiveModel.update(
         { tierId, name },
@@ -113,26 +124,46 @@ export class ObjectiveRepository {
         transaction,
       });
 
-      if (departmentIds?.length) {
-        await this.objectiveToDepartmentModel.bulkCreate(
-          departmentIds.map((departmentId) => ({
-            departmentId,
-            objectiveId: id,
-          })),
+      if (departmentId) {
+        await this.objectiveToDepartmentModel.create(
+          { departmentId, objectiveId: id },
           { transaction },
         );
       }
 
-      if (divisionIds?.length) {
-        await this.objectiveToDivisionModel.bulkCreate(
-          divisionIds.map((divisionId) => ({
-            divisionId,
-            objectiveId: id,
-          })),
+      if (divisionId) {
+        await this.objectiveToDivisionModel.create(
+          { divisionId, objectiveId: id },
           { transaction },
         );
       }
+/*
+      // @TODO: Implement objectives edges linking (using parentIds)
+      const uniqueParentIds = [...new Set(parentIds ?? [])];
+      // check for cycles in parent-child relationships
+      const cycle = await this.objectiveEdgeModel.findOne({
+        where: { parentId: id, childId: uniqueParentIds },
+        transaction,
+      });
+      if (cycle) {
+        // CHECK IF THIS IS EVEN POSSIBLE AND ADD SPECIFIC ERROR
+        throw new InternalServerErrorException('Cycle detected in parent-child relationships');
+      }
 
+      // update edges
+      const oldParentIds = (
+        await this.objectiveEdgeModel.findAll({
+          where: { childId: id },
+          attributes: ['parentId'],
+          transaction,
+        })
+      ).map((edge) => edge.parentId);
+
+      console.log('Old parent IDs:', oldParentIds);
+
+
+      throw new InternalServerErrorException('Temp block');
+*/
       await transaction.commit();
     } catch (err: Error | unknown) {
       this.logger.error('Failed to create objective', err);
@@ -144,14 +175,42 @@ export class ObjectiveRepository {
     }
   }
 
-  async findIdByName(name: string): Promise<{ id: number } | null> {
+  async findIdByName(
+    payload: ObjectivNameLookupPayload,
+  ): Promise<{ id: number } | null> {
+    const { name, entityAssessmentLevel, entityId } = payload;
+
+    let include: Includeable[] = [];
+    if (
+      entityAssessmentLevel !== EAssessmentLevelIdObjective.TIER_1 &&
+      entityId
+    ) {
+      include = [
+        {
+          model:
+            entityAssessmentLevel === EAssessmentLevelIdObjective.TIER_175
+              ? Division
+              : Department,
+          as:
+            entityAssessmentLevel === EAssessmentLevelIdObjective.TIER_175
+              ? 'divisions'
+              : 'departments',
+          where: { id: entityId },
+        },
+      ];
+    }
+
     return (await this.objectiveModel.findOne({
       where: {
         name: {
           [Op.iLike]: name,
         },
+        ...(entityAssessmentLevel === EAssessmentLevelIdObjective.TIER_1 && {
+          tierId: 5,
+        }),
       },
       attributes: ['id'],
+      include,
     })) as { id: number } | null;
   }
 
@@ -464,6 +523,21 @@ export class ObjectiveRepository {
           departmentId: { [Op.in]: departmentIds },
         },
         include,
+      })
+      .then((objectiveIdObjects) =>
+        objectiveIdObjects.map(({ objectiveId }) => objectiveId),
+      );
+  }
+
+  public async findObjectivesIdsByDivisionId(
+    divisionId: number,
+  ): Promise<number[]> {
+    return await this.objectiveToDivisionModel
+      .findAll({
+        attributes: ['objectiveId'],
+        where: {
+          divisionId: { [Op.in]: [divisionId] },
+        },
       })
       .then((objectiveIdObjects) =>
         objectiveIdObjects.map(({ objectiveId }) => objectiveId),

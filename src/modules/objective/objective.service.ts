@@ -22,7 +22,10 @@ import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
 import { ObjectivesFilterDto } from '@modules/objective/dto/objectives-filter.dto';
 import { DepartmentService } from '@modules/department/department.service';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
-import { IDbObjective } from '@modules/objective/interfaces/db-objective.interface';
+import {
+  IDbObjective,
+  ObjectivNameLookupPayload,
+} from '@modules/objective/interfaces/db-objective.interface';
 import { UpdateObjectiveTier1Dto } from '@modules/objective/dto/update/create-objective-tier-1.dto';
 import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.dto';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
@@ -79,7 +82,8 @@ export class ObjectiveService {
   }
 
   async updateObjective(id: number, updateObjectiveDto: UpdateObjectiveDto) {
-    const { tierId, name, divisionIds, departmentIds } = updateObjectiveDto;
+    const { tierId, name, divisionId, departmentId, parentIds } =
+      updateObjectiveDto;
 
     const objective = await this.objectiveRepository.findById(id);
 
@@ -87,6 +91,7 @@ export class ObjectiveService {
       throw new BadRequestException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND);
     }
 
+    // @TODO: Refactor this to check for one department or division only
     const objectiveInOPs =
       await this.objectivesToOperationPlansRepository.findAllCombinationsByObjectiveId(
         id,
@@ -104,11 +109,11 @@ export class ObjectiveService {
         objective.tierId !== tierId ||
         (objectiveDepartmentIds.length &&
           !objectiveDepartmentIds.every((objectiveId) =>
-            departmentIds.includes(objectiveId),
+            [departmentId].includes(objectiveId),
           )) ||
         (objectiveDivisionIds.length &&
           !objectiveDivisionIds.every((objectiveId) =>
-            divisionIds.includes(objectiveId),
+            [divisionId].includes(objectiveId),
           ))
       ) {
         throw new BadRequestException(
@@ -122,32 +127,44 @@ export class ObjectiveService {
     }
 
     if (tierId === EAssessmentLevelIdObjective.TIER_175) {
-      if (!divisionIds) {
+      if (!divisionId) {
         throw new BadRequestException(
-          OBJECTIVE_ERROR_VOCABULARY.DIVISION_IDS_SHOULD_BE_SET_FOR_TIER_1_75.message,
+          OBJECTIVE_ERROR_VOCABULARY.DIVISION_ID_SHOULD_BE_SET_FOR_TIER_1_75.message,
         );
       }
 
-      if (divisionIds) {
+      if (!parentIds?.length) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_SHOULD_BE_SET_FOR_TIER_1_75.message,
+        );
+      }
+
+      if (divisionId && parentIds?.length) {
         return this.updateTier175(
           id,
-          new CreateObjectiveTier175Dto(name, divisionIds),
+          new CreateObjectiveTier175Dto(name, divisionId, parentIds),
           objective,
         );
       }
     }
 
     if (tierId === EAssessmentLevelIdObjective.TIER_2) {
-      if (!departmentIds) {
+      if (!departmentId) {
         throw new BadRequestException(
-          OBJECTIVE_ERROR_VOCABULARY.DEPARTMENT_IDS_SHOULD_BE_SET_FOR_TIER_2.message,
+          OBJECTIVE_ERROR_VOCABULARY.DEPARTMENT_ID_SHOULD_BE_SET_FOR_TIER_2.message,
         );
       }
 
-      if (departmentIds) {
+      if (!parentIds?.length) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_SHOULD_BE_SET_FOR_TIER_2.message,
+        );
+      }
+
+      if (departmentId && parentIds?.length) {
         return this.updateTier2(
           id,
-          new CreateObjectiveTier2Dto(name, departmentIds),
+          new CreateObjectiveTier2Dto(name, departmentId, parentIds),
           objective,
         );
       }
@@ -184,15 +201,24 @@ export class ObjectiveService {
   }
 
   async createTier1(dto: CreateObjectiveTier1Dto): Promise<void> {
-    await this.validateNameUniqueForCreate(dto.name);
+    await this.validateNameUniqueForCreate({
+      name: dto.name,
+      entityAssessmentLevel: EAssessmentLevelIdObjective.TIER_1,
+    });
     await this.objectiveRepository.create(CreateObjectiveDto.fromTier1Dto(dto));
   }
 
   async createTier175(dto: CreateObjectiveTier175Dto): Promise<void> {
-    const { divisionIds, name } = dto;
+    const { divisionId, name, parentIds } = dto;
+    const objectiveTier = EAssessmentLevelIdObjective.TIER_175;
 
-    await this.validateNameUniqueForCreate(name);
-    await this.validateDivisionExistence(divisionIds);
+    await this.validateNameUniqueForCreate({
+      name,
+      entityAssessmentLevel: objectiveTier,
+      entityId: divisionId,
+    });
+    await this.validateDivisionExistence([divisionId]);
+    await this.validateParents(parentIds, objectiveTier);
 
     await this.objectiveRepository.create(
       CreateObjectiveDto.fromTier175Dto(dto),
@@ -200,10 +226,17 @@ export class ObjectiveService {
   }
 
   async createTier2(dto: CreateObjectiveTier2Dto): Promise<void> {
-    const { departmentIds, name } = dto;
+    const { departmentId, name, parentIds } = dto;
+    const objectiveTier = EAssessmentLevelIdObjective.TIER_2;
 
-    await this.validateNameUniqueForCreate(name);
-    await this.validateDepartmentsExistence(departmentIds);
+    await this.validateNameUniqueForCreate({
+      name,
+      entityAssessmentLevel: objectiveTier,
+      entityId: departmentId,
+    });
+
+    await this.validateDepartmentsExistence([departmentId]);
+    await this.validateParents(parentIds, objectiveTier, departmentId);
 
     await this.objectiveRepository.create(CreateObjectiveDto.fromTier2Dto(dto));
   }
@@ -366,12 +399,17 @@ export class ObjectiveService {
     dto: UpdateObjectiveTier1Dto,
     objective: Objective,
   ): Promise<void> {
-    await this.validateNameUniqueForUpdate(dto.name, id);
+    await this.validateNameUniqueForUpdate({
+      name: dto.name,
+      entityAssessmentLevel: EAssessmentLevelIdObjective.TIER_1,
+      id,
+    });
     await this.objectiveRepository.update(
       id,
       UpdateObjectiveDto.fromTier1Dto(dto),
     );
 
+    // @TODO: Refactor if needed in AOP-3335
     await this.updateObjectiveInOP(dto, objective);
   }
 
@@ -380,16 +418,24 @@ export class ObjectiveService {
     dto: CreateObjectiveTier175Dto,
     objective: Objective,
   ): Promise<void> {
-    const { divisionIds, name } = dto;
+    const { divisionId, name, parentIds } = dto;
+    const objectiveTier = EAssessmentLevelIdObjective.TIER_175;
 
-    await this.validateNameUniqueForUpdate(name, id);
-    await this.validateDivisionExistence(divisionIds);
+    await this.validateNameUniqueForUpdate({
+      name,
+      entityAssessmentLevel: objectiveTier,
+      entityId: divisionId,
+      id,
+    });
+    await this.validateDivisionExistence([divisionId]);
+    await this.validateParents(parentIds, objectiveTier);
 
     await this.objectiveRepository.update(
       id,
       UpdateObjectiveDto.fromTier175Dto(dto),
     );
 
+    // @TODO: Refactor if needed in AOP-3335
     await this.updateObjectiveInOP(dto, objective);
   }
 
@@ -398,15 +444,24 @@ export class ObjectiveService {
     dto: CreateObjectiveTier2Dto,
     objective: Objective,
   ): Promise<void> {
-    const { departmentIds, name } = dto;
+    const { departmentId, name, parentIds } = dto;
+    const objectiveTier = EAssessmentLevelIdObjective.TIER_2;
 
-    await this.validateNameUniqueForUpdate(name, id);
-    await this.validateDepartmentsExistence(departmentIds);
+    await this.validateNameUniqueForUpdate({
+      name,
+      entityAssessmentLevel: objectiveTier,
+      entityId: departmentId,
+      id,
+    });
+    await this.validateDepartmentsExistence([departmentId]);
+    await this.validateParents(parentIds, objectiveTier, departmentId);
 
     await this.objectiveRepository.update(
       id,
       UpdateObjectiveDto.fromTier2Dto(dto),
     );
+
+    // @TODO: Refactor if needed in AOP-3335
     await this.updateObjectiveInOP(dto, objective);
   }
 
@@ -465,8 +520,10 @@ export class ObjectiveService {
     );
   }
 
-  private async validateNameUniqueForCreate(name: string): Promise<boolean> {
-    const foundByName = await this.objectiveRepository.findIdByName(name);
+  private async validateNameUniqueForCreate(
+    payload: ObjectivNameLookupPayload,
+  ): Promise<boolean> {
+    const foundByName = await this.objectiveRepository.findIdByName(payload);
 
     // Name uniqueness check
     if (foundByName) {
@@ -479,10 +536,10 @@ export class ObjectiveService {
   }
 
   private async validateNameUniqueForUpdate(
-    name: string,
-    id: number,
+    payload: ObjectivNameLookupPayload,
   ): Promise<boolean> {
-    const foundByName = await this.objectiveRepository.findIdByName(name);
+    const { id } = payload;
+    const foundByName = await this.objectiveRepository.findIdByName(payload);
 
     // Name uniqueness check
     if (foundByName && foundByName.id !== id) {
@@ -644,5 +701,51 @@ export class ObjectiveService {
     return await this.divisionService.findAllDepartmentIdsForDivisions(
       divisionIds,
     );
+  }
+
+  private async validateParents(
+    parentIds: number[],
+    objectiveTier:
+      | EAssessmentLevelIdObjective.TIER_175
+      | EAssessmentLevelIdObjective.TIER_2,
+    departmentId?: number,
+  ): Promise<boolean> {
+    const newParentObjectives =
+      await this.objectiveRepository.findAllByIds(parentIds);
+
+    if (!newParentObjectives?.length) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_ARE_NOT_VALID.message,
+      );
+    }
+
+    // Validate tiers hierarchy
+    newParentObjectives.forEach((parentObjective) => {
+      if (parentObjective.tierId >= objectiveTier) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_ARE_NOT_VALID.message,
+        );
+      }
+    });
+
+    // Validate department level objectives can only have its parent division's objectives (if reporting to division)
+    if (objectiveTier === EAssessmentLevelIdObjective.TIER_2 && departmentId) {
+      const department = await this.departmentRepository.findOne(departmentId);
+      if (department?.divisionId) {
+        const divisionObjectives =
+          await this.objectiveRepository.findObjectivesIdsByDivisionId(
+            department.divisionId,
+          );
+        newParentObjectives.forEach((parentObjective) => {
+          if (!divisionObjectives.includes(parentObjective.id)) {
+            throw new BadRequestException(
+              OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_ARE_NOT_VALID.message,
+            );
+          }
+        });
+      }
+    }
+
+    return true;
   }
 }

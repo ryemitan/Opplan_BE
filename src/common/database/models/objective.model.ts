@@ -23,7 +23,7 @@ export class Objective extends Model<
   @ForeignKey(() => AssessmentLevel)
   tierId: number;
 
-  @Column({ unique: true })
+  @Column
   name: string;
 
   @BelongsTo(() => AssessmentLevel)

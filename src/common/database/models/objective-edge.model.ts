@@ -1,4 +1,10 @@
-import { ForeignKey, Model, PrimaryKey, Table } from 'sequelize-typescript';
+import {
+  Column,
+  ForeignKey,
+  Model,
+  PrimaryKey,
+  Table,
+} from 'sequelize-typescript';
 import { InferAttributes, InferCreationAttributes } from 'sequelize';
 import { Objective } from './objective.model';
 
@@ -9,9 +15,11 @@ export class ObjectiveEdge extends Model<
 > {
   @ForeignKey(() => Objective)
   @PrimaryKey
+  @Column
   parentId: number;
 
   @ForeignKey(() => Objective)
   @PrimaryKey
+  @Column
   childId: number;
 }
