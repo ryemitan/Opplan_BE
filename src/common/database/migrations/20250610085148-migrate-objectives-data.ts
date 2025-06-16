@@ -108,6 +108,18 @@ module.exports = {
         `CREATE UNIQUE INDEX IF NOT EXISTS objective_name_t1_unique ON public.objective (name) WHERE "tierId" = 5;`,
         { transaction: t },
       );
+
+      // 6. Add unique constraints on objective in relation tables
+      await queryInterface.sequelize.query(
+        `ALTER TABLE public.objectives_to_departments
+        ADD CONSTRAINT objectives_to_departments_obj_unique UNIQUE ("objectiveId");`,
+        { transaction: t },
+      );
+      await queryInterface.sequelize.query(
+        `ALTER TABLE public.objectives_to_divisions
+        ADD CONSTRAINT objectives_to_divisions_obj_unique UNIQUE ("objectiveId");`,
+        { transaction: t },
+      );
     });
   },
 

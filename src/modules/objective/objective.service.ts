@@ -48,6 +48,28 @@ export class ObjectiveService {
     return this.objectiveRepository.findAllByIds(ids);
   }
 
+  async findManyByDepartmentId(departmentId: number, userRoles: UserRole[]) {
+    const isExecutiveOrPlatformAdmin =
+      this.checkIfExecutiveOrPlatformAdministrator(userRoles);
+
+    if (isExecutiveOrPlatformAdmin) {
+      return await this.objectiveRepository.findObjectivesByDepartmentId(
+        departmentId,
+      );
+    } else {
+      const allowedDepartmentIds =
+        await this.getAllowedDepartmentIds(userRoles);
+      if (!allowedDepartmentIds.has(departmentId)) {
+        throw new ForbiddenException(
+          OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
+        );
+      }
+      return await this.objectiveRepository.findObjectivesByDepartmentId(
+        departmentId,
+      );
+    }
+  }
+
   async assignObjectiveToOP(
     objectiveIds: number[],
     operationPlanId: string,
@@ -728,7 +750,21 @@ export class ObjectiveService {
       }
     });
 
-    // Validate department level objectives can only have its parent division's objectives (if reporting to division)
+    // Validation rules for Tier 1.75 objectives:
+    // can select parent(-s) from Tier 1 Objectives
+    if (objectiveTier === EAssessmentLevelIdObjective.TIER_175) {
+      newParentObjectives.forEach((parentObjective) => {
+        if (parentObjective.tierId !== EAssessmentLevelIdObjective.TIER_1) {
+          throw new BadRequestException(
+            OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_ARE_NOT_VALID.message,
+          );
+        }
+      });
+    }
+
+    // Validation rules for Tier 2 objectives:
+    // If Department reports to a Division - can select parent(-s) from Tier 1.75 Objectives of parent Division
+    // If Department doesn’t report to a Division - can select parent(-s) from Tier 1 Objectives
     if (objectiveTier === EAssessmentLevelIdObjective.TIER_2 && departmentId) {
       const department = await this.departmentRepository.findOne(departmentId);
       if (department?.divisionId) {
@@ -738,6 +774,14 @@ export class ObjectiveService {
           );
         newParentObjectives.forEach((parentObjective) => {
           if (!divisionObjectives.includes(parentObjective.id)) {
+            throw new BadRequestException(
+              OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_ARE_NOT_VALID.message,
+            );
+          }
+        });
+      } else if (department?.clusterId) {
+        newParentObjectives.forEach((parentObjective) => {
+          if (parentObjective.tierId !== EAssessmentLevelIdObjective.TIER_1) {
             throw new BadRequestException(
               OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_ARE_NOT_VALID.message,
             );

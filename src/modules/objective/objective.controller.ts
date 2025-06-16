@@ -30,6 +30,7 @@ import { ApiHttpExceptionRes } from '@common/open-api/decorators/api-http-except
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
 import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.dto';
 import { ObjectivePermissionEntity } from '@common/permissions/entities';
+import { IDbObjective } from './interfaces/db-objective.interface';
 
 @ApiTags('Objective')
 @Controller('objective')
@@ -178,5 +179,25 @@ export class ObjectiveController {
   @CheckPermission(EPermissionAction.DELETE, ObjectivePermissionEntity)
   async delete(@GetUser() user: User, @Param('id') id: string): Promise<void> {
     return await this.objectiveService.delete(+id, user.roles);
+  }
+
+  @Get('/by-department/:departmentId')
+  @ApiHttpExceptionRes(
+    ForbiddenException,
+    OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
+  )
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
+  )
+  @CheckPermission(EPermissionAction.VIEW, ObjectivePermissionEntity)
+  async findManyByDepartment(
+    @GetUser() user: User,
+    @Param('departmentId') departmentId: string,
+  ): Promise<IDbObjective[]> {
+    return await this.objectiveService.findManyByDepartmentId(
+      +departmentId,
+      user.roles,
+    );
   }
 }

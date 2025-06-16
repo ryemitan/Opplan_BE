@@ -21,6 +21,7 @@ import { UpdateObjectiveDto } from '@modules/objective/dto/update/update-objecti
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { ObjectiveEdge } from '@common/database/models/objective-edge.model';
+import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
 
 @Injectable()
 export class ObjectiveRepository {
@@ -137,20 +138,9 @@ export class ObjectiveRepository {
           { transaction },
         );
       }
-/*
-      // @TODO: Implement objectives edges linking (using parentIds)
-      const uniqueParentIds = [...new Set(parentIds ?? [])];
-      // check for cycles in parent-child relationships
-      const cycle = await this.objectiveEdgeModel.findOne({
-        where: { parentId: id, childId: uniqueParentIds },
-        transaction,
-      });
-      if (cycle) {
-        // CHECK IF THIS IS EVEN POSSIBLE AND ADD SPECIFIC ERROR
-        throw new InternalServerErrorException('Cycle detected in parent-child relationships');
-      }
 
-      // update edges
+      // Update objective edges
+      const uniqueParentIds = [...new Set(parentIds ?? [])];
       const oldParentIds = (
         await this.objectiveEdgeModel.findAll({
           where: { childId: id },
@@ -159,11 +149,24 @@ export class ObjectiveRepository {
         })
       ).map((edge) => edge.parentId);
 
-      console.log('Old parent IDs:', oldParentIds);
+      const toAdd = uniqueParentIds.filter((p) => !oldParentIds.includes(p));
+      const toRemove = oldParentIds.filter((p) => !uniqueParentIds.includes(p));
+      if (toAdd.length) {
+        await this.objectiveEdgeModel.bulkCreate(
+          toAdd.map((parentId) => ({
+            parentId,
+            childId: id,
+          })),
+          { transaction, ignoreDuplicates: true },
+        );
+      }
+      if (toRemove.length) {
+        await this.objectiveEdgeModel.destroy({
+          where: { parentId: { [Op.in]: toRemove }, childId: id },
+          transaction,
+        });
+      }
 
-
-      throw new InternalServerErrorException('Temp block');
-*/
       await transaction.commit();
     } catch (err: Error | unknown) {
       this.logger.error('Failed to create objective', err);
@@ -542,5 +545,24 @@ export class ObjectiveRepository {
       .then((objectiveIdObjects) =>
         objectiveIdObjects.map(({ objectiveId }) => objectiveId),
       );
+  }
+
+  public async findObjectivesByDepartmentId(
+    departmentId: number,
+  ): Promise<IDbObjective[]> {
+    const objectives = await this.objectiveToDepartmentModel.findAll({
+      attributes: ['objectiveId'],
+      where: {
+        departmentId: { [Op.in]: [departmentId] },
+      },
+      include: [
+        {
+          model: Objective,
+          as: 'objective',
+          required: true,
+        },
+      ],
+    });
+    return objectives.map((obj) => obj.objective.toJSON() as IDbObjective);
   }
 }
