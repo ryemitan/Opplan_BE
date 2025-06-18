@@ -1,5 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { EntityBaseFormValues } from '@common/database/schemas/entity-base-form-values.schema';
+import {
+  EntityBaseFormValues,
+  EntityWithName,
+} from '@common/database/schemas/entity-base-form-values.schema';
 import { StepSchema, Step } from '@common/database/schemas/step.schema';
 import { Types } from 'mongoose';
 import { EOperationPlanSubsectionEntityType } from '@common/enums/operation-plan.enum';
@@ -11,6 +14,9 @@ export class Activity extends EntityBaseFormValues {
 
   @Prop({ type: [StepSchema], required: false })
   children?: Types.Array<Step>;
+
+  @Prop({ type: EntityWithName, required: false })
+  objective?: EntityWithName;
 }
 
 export const ActivitySchema = SchemaFactory.createForClass(Activity);
