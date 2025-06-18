@@ -102,3 +102,13 @@ export class ObjectiveDivisionEntity {
     this.hasAnOpPlan = data.hasAnOpPlan;
   }
 }
+
+export class ObjectiveEdgeEntity {
+  parentId: number;
+  childId: number;
+
+  constructor(data: { parentId: number; childId: number }) {
+    this.parentId = data.parentId;
+    this.childId = data.childId;
+  }
+}

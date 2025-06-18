@@ -5,6 +5,7 @@ import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { UserRole } from '@common/database/models/user-role.model';
 import { Unit } from '@common/database/models/unit.model';
+import { Objective } from '@common/database/models/objective.model';
 
 export const DEPARTMENT_RELATIONS = [
   {
@@ -37,6 +38,11 @@ export const DEPARTMENT_RELATIONS = [
         ],
       },
     ],
+  },
+  {
+    model: Objective,
+    as: 'objectives',
+    required: false,
   },
 ];
 

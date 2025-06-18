@@ -1,4 +1,7 @@
-import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
+import {
+  EAssessmentLevelIdObjective,
+  EAssessmentLevelType,
+} from '@common/enums/assessment-level.enum';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 
 export interface IDbObjective {
@@ -24,4 +27,11 @@ export interface IDbObjective {
   createdAt: Date;
   updatedAt: Date;
   opTitles?: string[];
+}
+
+export interface ObjectivNameLookupPayload {
+  name: string;
+  entityAssessmentLevel: EAssessmentLevelIdObjective;
+  entityId?: number;
+  id?: number;
 }
