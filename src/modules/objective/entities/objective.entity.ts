@@ -1,5 +1,6 @@
 import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
 import { IDbObjective } from '@modules/objective/interfaces/db-objective.interface';
+import { PickType } from '@nestjs/swagger';
 
 export class ObjectiveEntity {
   id: number;
@@ -110,5 +111,22 @@ export class ObjectiveEdgeEntity {
   constructor(data: { parentId: number; childId: number }) {
     this.parentId = data.parentId;
     this.childId = data.childId;
+  }
+}
+
+export class ObjectiveBriefDto extends PickType(ObjectiveEntity, [
+  'id',
+  'name',
+] as const) {
+  constructor(data: { id: number; name: string }) {
+    super();
+    this.id = data.id;
+    this.name = data.name;
+  }
+  static fromDbObjective(dbObjective: IDbObjective): ObjectiveBriefDto {
+    return new ObjectiveBriefDto({
+      id: dbObjective.id,
+      name: dbObjective.name,
+    });
   }
 }

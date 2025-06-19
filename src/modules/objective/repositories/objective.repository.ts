@@ -22,6 +22,7 @@ import { ObjectivesToOperationPlans } from '@common/database/models/objectives-t
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { ObjectiveEdge } from '@common/database/models/objective-edge.model';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
+import { GetObjectiveByTierDto } from '../dto/get.objective.by-tier.dto';
 
 @Injectable()
 export class ObjectiveRepository {
@@ -548,8 +549,9 @@ export class ObjectiveRepository {
   }
 
   public async findObjectivesByDepartmentId(
-    departmentId: number,
-  ): Promise<IDbObjective[]> {
+    dto: GetObjectiveByTierDto,
+  ): Promise<IPaginationOutput<IDbObjective>> {
+    const { entityId: departmentId, page, limit } = dto;
     const objectives = await this.objectiveToDepartmentModel.findAll({
       attributes: ['objectiveId'],
       where: {
@@ -562,7 +564,87 @@ export class ObjectiveRepository {
           required: true,
         },
       ],
+      offset: (page - 1) * limit,
+      limit,
     });
-    return objectives.map((obj) => obj.objective.toJSON() as IDbObjective);
+    const rows = objectives.map(
+      (obj) => obj.objective.toJSON() as IDbObjective,
+    );
+    const count = rows.length;
+    return { count, rows } as IPaginationOutput<IDbObjective>;
+  }
+
+  public async findObjectivesByDivisionId(
+    dto: GetObjectiveByTierDto,
+  ): Promise<IPaginationOutput<IDbObjective>> {
+    const { entityId: divisionId, page, limit } = dto;
+    const objectives = await this.objectiveToDivisionModel.findAll({
+      attributes: ['objectiveId'],
+      where: {
+        divisionId: { [Op.in]: [divisionId] },
+      },
+      include: [
+        {
+          model: Objective,
+          as: 'objective',
+          required: true,
+        },
+      ],
+      offset: (page - 1) * limit,
+      limit,
+    });
+    const rows = objectives.map(
+      (obj) => obj.objective.toJSON() as IDbObjective,
+    );
+    const count = rows.length;
+    return { count, rows } as IPaginationOutput<IDbObjective>;
+  }
+
+  public async findManyBrief(
+    tierId:
+      | EAssessmentLevelIdObjective.TIER_175
+      | EAssessmentLevelIdObjective.TIER_2,
+    dto: GetObjectiveByTierDto,
+    filter?: { [x: string]: number[] },
+  ): Promise<IPaginationOutput<IDbObjective>> {
+    const { page, limit } = dto;
+    const include: Includeable[] = [];
+
+    if (filter.departmentIds?.length) {
+      include.push({
+        model: Department,
+        as: 'departments',
+        required: true,
+        attributes: ['id'],
+        where: { id: { [Op.in]: filter.departmentIds } },
+      });
+    } else if (filter.divisionIds?.length) {
+      include.push({
+        model: Division,
+        as: 'divisions',
+        required: true,
+        attributes: ['id'],
+        where: { id: { [Op.in]: filter.divisionIds } },
+      });
+    }
+
+    const count = await Objective.count({
+      where: {
+        tierId,
+      },
+      include,
+    });
+
+    const rows = await Objective.findAll({
+      attributes: ['id', 'name'],
+      where: {
+        tierId,
+      },
+      include,
+      offset: (page - 1) * limit,
+      limit,
+    });
+
+    return { count, rows } as IPaginationOutput<IDbObjective>;
   }
 }
