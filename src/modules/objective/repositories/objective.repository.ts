@@ -2,7 +2,7 @@ import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Objective } from '@common/database/models/objective.model';
 import { CreateObjectiveDto } from '@modules/objective/dto/create/create-objective.dto';
-import { Includeable, literal, Op, Transaction } from 'sequelize';
+import { col, fn, Includeable, Op, Transaction, where } from 'sequelize';
 import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
 import { Sequelize } from 'sequelize-typescript';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
@@ -21,7 +21,6 @@ import { UpdateObjectiveDto } from '@modules/objective/dto/update/update-objecti
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { ObjectiveEdge } from '@common/database/models/objective-edge.model';
-import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
 import { GetObjectiveByTierDto } from '../dto/get.objective.by-tier.dto';
 
 @Injectable()
@@ -252,11 +251,13 @@ export class ObjectiveRepository {
     let whereCondition: Record<string, any> & { [Op.or]?: object[] } = {};
 
     if (search) {
-      const searchObject = {
-        [Op.like]: literal(`LOWER("name") LIKE ('%${search}%')`),
+      whereCondition = {
+        [Op.and]: [
+          where(fn('LOWER', col('Objective.name')), {
+            [Op.like]: `%${search.toLowerCase()}%`,
+          }),
+        ],
       };
-
-      whereCondition = { ...searchObject };
     }
 
     if (
@@ -377,6 +378,13 @@ export class ObjectiveRepository {
           as: 'divisions',
           required: false,
           attributes: ['id', 'shortName', 'hasAnOpPlan'],
+          through: { attributes: [] },
+        },
+        {
+          model: Objective,
+          as: 'parents',
+          required: false,
+          attributes: ['id', 'name'],
           through: { attributes: [] },
         },
       ],
