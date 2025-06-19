@@ -233,6 +233,47 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     });
   }
 
+  async getAssignmentByUserId(
+    userId: number,
+  ): Promise<{ entityType: EUserAssignment; entityId: number }> {
+    //get entityType and entityId for user
+    const user = await this.userModel.findOne({
+      where: { id: userId },
+      include: [
+        {
+          model: UserRole,
+          as: 'roles',
+          include: [
+            {
+              model: RoleAssignment,
+              as: 'roleAssignments',
+              required: true,
+              attributes: ['entityType', 'entityId', 'isMainAssignment'],
+            },
+          ],
+        },
+      ],
+    });
+    if (!user || !user.roles || user.roles.length === 0) {
+      throw new Error(`User with ID ${userId} has no roles or assignments.`);
+    }
+    const roleAssignments = user.roles.flatMap((role) => role.roleAssignments);
+    if (roleAssignments.length === 0) {
+      throw new Error(`User with ID ${userId} has no role assignments.`);
+    }
+    // select row where isMainAssignment = true
+    const mainAssignment = roleAssignments.find(
+      (assignment) => assignment.isMainAssignment,
+    );
+    if (!mainAssignment) {
+      throw new Error(`User with ID ${userId} has no main role assignment.`);
+    }
+    return {
+      entityType: mainAssignment.entityType as EUserAssignment,
+      entityId: mainAssignment.entityId,
+    };
+  }
+
   async findAndCountAllUsers(
     data: GetUserDto,
     transaction?: Transaction,
@@ -388,4 +429,3 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     });
   }
 }
-//stub
