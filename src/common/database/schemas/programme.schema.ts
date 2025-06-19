@@ -1,5 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { EntityBaseFormValues } from '@common/database/schemas/entity-base-form-values.schema';
+import {
+  EntityBaseFormValues,
+  EntityWithName,
+} from '@common/database/schemas/entity-base-form-values.schema';
 import {
   Activity,
   ActivitySchema,
@@ -17,6 +20,9 @@ export class Programme extends EntityBaseFormValues {
 
   @Prop({ type: [ActivitySchema], required: true })
   children: Types.Array<Activity>;
+
+  @Prop({ type: EntityWithName, required: false })
+  objective?: EntityWithName;
 }
 
 export const ProgrammeSchema = SchemaFactory.createForClass(Programme);

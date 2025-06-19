@@ -98,6 +98,50 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     return { rows, count };
   }
 
+  async findPriorOPPlansForEntity(
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ) {
+    const currentYear = new Date().getFullYear();
+
+    const queryConditions = [];
+
+    if (entityType === EOperationPlanEntityType.DEPARTMENT) {
+      queryConditions.push({
+        entityId: entityId,
+        entityType: EOperationPlanEntityType.DEPARTMENT,
+      });
+    } else if (entityType === EOperationPlanEntityType.DIVISION) {
+      queryConditions.push({
+        entityId: entityId,
+        entityType: EOperationPlanEntityType.DIVISION,
+      });
+    }
+
+    // eslint-disable-next-line no-console
+    console.log('Query filter:', queryConditions);
+
+    const queryFilter =
+      queryConditions.length > 1
+        ? { $and: queryConditions }
+        : queryConditions[0] ?? {};
+
+    queryFilter.status = {
+      $in: [
+        EOperationPlanStatus.CLEARED,
+        EOperationPlanStatus.EXECUTIVE_REVIEW,
+        EOperationPlanStatus.APPROVED,
+      ],
+    };
+
+    const [rows, count] = await Promise.all([
+      this.operationPlanModel.find(queryFilter).lean().exec(),
+      this.operationPlanModel.countDocuments(queryFilter).exec(),
+    ]);
+
+    return { rows, count };
+  }
+
   async getAllOPEntities() {
     return this.operationPlanModel
       .find({}, { entityId: 1, entityType: 1 })
