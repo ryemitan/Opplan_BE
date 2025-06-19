@@ -14,6 +14,7 @@ import { AssessmentLevel } from '@common/database/models/assessment-level.model'
 import { ObjectiveToDepartment } from '@common/database/models/objectives-to-departments.model';
 import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
+import { ObjectiveEdge } from './objective-edge.model';
 
 @Table({ tableName: 'objective' })
 export class Objective extends Model<
@@ -37,4 +38,7 @@ export class Objective extends Model<
 
   @HasMany(() => ObjectivesToOperationPlans)
   objectivesToOperationPlans: ObjectivesToOperationPlans[];
+
+  @BelongsToMany(() => Objective, () => ObjectiveEdge, 'childId', 'parentId')
+  parents: Objective[];
 }
