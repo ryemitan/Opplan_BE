@@ -1,9 +1,11 @@
 export class CreateObjectiveTier175Dto {
   name: string;
-  divisionIds: number[];
+  divisionId: number;
+  parentIds: number[];
 
-  constructor(name: string, divisionIds: number[]) {
+  constructor(name: string, divisionId: number, parentIds: number[]) {
     this.name = name;
-    this.divisionIds = divisionIds;
+    this.divisionId = divisionId;
+    this.parentIds = parentIds;
   }
 }
