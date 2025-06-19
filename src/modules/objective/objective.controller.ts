@@ -24,13 +24,16 @@ import { CreateObjectiveTier175Dto } from '@modules/objective/dto/create/create-
 import { CreateObjectiveTier2Dto } from '@modules/objective/dto/create/create-objective-tier-2.dto';
 import { ApiTags } from '@nestjs/swagger';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
-import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
+import {
+  ObjectiveBriefDto,
+  ObjectiveEntity,
+} from '@modules/objective/entities/objective.entity';
 import { ApiPagePaginatedRes } from '@common/open-api/decorators/api-page-pagineted-res.decorator';
 import { ApiHttpExceptionRes } from '@common/open-api/decorators/api-http-exception-response.decorator';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
 import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.dto';
 import { ObjectivePermissionEntity } from '@common/permissions/entities';
-import { IDbObjective } from './interfaces/db-objective.interface';
+import { GetObjectiveByTierDto } from './dto/get.objective.by-tier.dto';
 
 @ApiTags('Objective')
 @Controller('objective')
@@ -181,23 +184,39 @@ export class ObjectiveController {
     return await this.objectiveService.delete(+id, user.roles);
   }
 
-  @Get('/by-department/:departmentId')
+  @Get('/by-tier/:tierId')
   @ApiHttpExceptionRes(
     ForbiddenException,
     OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
   )
   @ApiHttpExceptionRes(
     NotFoundException,
-    OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
+    OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND.message,
   )
   @CheckPermission(EPermissionAction.VIEW, ObjectivePermissionEntity)
-  async findManyByDepartment(
+  async findManyByTier(
     @GetUser() user: User,
-    @Param('departmentId') departmentId: string,
-  ): Promise<IDbObjective[]> {
-    return await this.objectiveService.findManyByDepartmentId(
-      +departmentId,
-      user.roles,
-    );
+    @Param('tierId')
+    tierId:
+      | EAssessmentLevelIdObjective.TIER_175
+      | EAssessmentLevelIdObjective.TIER_2,
+    @Query() dto: GetObjectiveByTierDto,
+  ): Promise<PaginationOutputEntity<ObjectiveBriefDto>> {
+    if (
+      tierId !== EAssessmentLevelIdObjective.TIER_175 &&
+      tierId !== EAssessmentLevelIdObjective.TIER_2
+    ) {
+      throw new NotFoundException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND.message);
+    }
+    if (!dto.entityId) {
+      return this.objectiveService.findManyByTierId(dto, tierId, user.roles);
+    }
+    if (tierId === EAssessmentLevelIdObjective.TIER_175) {
+      return this.objectiveService.findManyByDivisionId(dto, user.roles);
+    }
+    if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+      return this.objectiveService.findManyByDepartmentId(dto, user.roles);
+    }
+    throw new NotFoundException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND.message);
   }
 }
