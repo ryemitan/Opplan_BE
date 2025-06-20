@@ -85,4 +85,8 @@ export const OBJECTIVE_ERROR_VOCABULARY = {
     error_code: 101,
     message: 'parentIds are not valid',
   },
+  OBJECTIVE_CAN_NOT_BE_UPDATED_INVALID_INPUT: {
+    error_code: 105,
+    message: 'Objective can not be updated because of invalid input',
+  },
 } as const satisfies IErrorVocabulary;

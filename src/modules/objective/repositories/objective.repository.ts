@@ -102,10 +102,16 @@ export class ObjectiveRepository {
     }
   }
 
-  async update(id: number, dto: UpdateObjectiveDto): Promise<void> {
-    const transaction = await this.sequelize.transaction({
-      isolationLevel: ISOLATION_LEVELS.READ_COMMITTED,
-    });
+  async update(
+    id: number,
+    dto: UpdateObjectiveDto,
+    tx?: Transaction,
+  ): Promise<void> {
+    const transaction =
+      tx ??
+      (await this.sequelize.transaction({
+        isolationLevel: ISOLATION_LEVELS.READ_COMMITTED,
+      }));
 
     try {
       const { tierId, name, departmentId, divisionId, parentIds } = dto;
@@ -167,10 +173,14 @@ export class ObjectiveRepository {
         });
       }
 
-      await transaction.commit();
+      if (!tx) {
+        await transaction.commit();
+      }
     } catch (err: Error | unknown) {
       this.logger.error('Failed to create objective', err);
-      await transaction.rollback();
+      if (!tx) {
+        await transaction.rollback();
+      }
 
       throw new InternalServerErrorException('Failed to create objective', {
         cause: err,
@@ -654,5 +664,24 @@ export class ObjectiveRepository {
     });
 
     return { count, rows } as IPaginationOutput<IDbObjective>;
+  }
+
+  async findAllByDepartmentId(id: number, transaction: Transaction) {
+    return this.objectiveModel.findAll({
+      attributes: ['id', 'name', 'tierId'],
+      include: [
+        {
+          model: Department,
+          as: 'departments',
+          required: true,
+          attributes: ['id'] satisfies (keyof Department)[],
+          through: {
+            attributes: [],
+          },
+          where: { id },
+        },
+      ],
+      transaction,
+    });
   }
 }
