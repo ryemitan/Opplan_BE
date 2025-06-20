@@ -14,6 +14,7 @@ import { ObjectivesToOperationPlansRepository } from '@modules/objective/reposit
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 import { OperationPlanComponentModule } from '@modules/operation-plan-components/operation-plan-component.module';
 import { ObjectiveEdge } from '@common/database/models/objective-edge.model';
+import { ObjectiveDataModule } from './objective-data.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { ObjectiveEdge } from '@common/database/models/objective-edge.model';
     DepartmentModule,
     DivisionModule,
     OperationPlanComponentModule,
+    ObjectiveDataModule,
   ],
   controllers: [ObjectiveController],
   providers: [

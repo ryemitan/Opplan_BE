@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { GetAllClustersDto } from '@modules/cluster/dto/cluster.dto';
 import { EDepartmentType } from '@common/enums/department';
@@ -233,4 +234,39 @@ export class UpdateDepartmentDto {
   @Type(() => Number)
   @IsInt({ each: true })
   officeManager: number[];
+
+  @ApiProperty({
+    example: [
+      {
+        objectiveId: 211,
+        parentIds: [120, 121],
+      },
+    ],
+    description: 'List of objectives with their parent IDs',
+    required: false,
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ObjectiveParentMapDto)
+  objectivesMap?: ObjectiveParentMapDto[];
+}
+
+export class ObjectiveParentMapDto {
+  @ApiProperty({
+    example: 211,
+    description: 'Objective ID',
+    required: true,
+  })
+  @IsInt()
+  objectiveId: number;
+
+  @ApiProperty({
+    example: [120, 121],
+    description: 'List of parent objective IDs',
+    required: true,
+  })
+  @IsArray()
+  @IsInt({ each: true })
+  parentIds: number[];
 }
