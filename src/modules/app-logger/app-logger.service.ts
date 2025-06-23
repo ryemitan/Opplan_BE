@@ -32,6 +32,14 @@ export class AppLogger implements LoggerService {
   private readonly winston: Logger;
 
   private readonly formatObject = (param: unknown) => {
+    if (param instanceof Error) {
+      return JSON.stringify({
+        name: param.name,
+        message: param.message,
+        stack: param.stack,
+      });
+    }
+
     if (param instanceof Object) {
       return JSON.stringify(param);
     }
