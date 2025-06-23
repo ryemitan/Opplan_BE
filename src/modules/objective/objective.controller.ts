@@ -197,17 +197,9 @@ export class ObjectiveController {
   async findManyByTier(
     @GetUser() user: User,
     @Param('tierId')
-    tierId:
-      | EAssessmentLevelIdObjective.TIER_175
-      | EAssessmentLevelIdObjective.TIER_2,
+    tierId: EAssessmentLevelIdObjective,
     @Query() dto: GetObjectiveByTierDto,
   ): Promise<PaginationOutputEntity<ObjectiveBriefDto>> {
-    if (
-      tierId !== EAssessmentLevelIdObjective.TIER_175 &&
-      tierId !== EAssessmentLevelIdObjective.TIER_2
-    ) {
-      throw new NotFoundException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND.message);
-    }
     if (!dto.entityId) {
       return this.objectiveService.findManyByTierId(dto, tierId, user.roles);
     }
