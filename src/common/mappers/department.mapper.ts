@@ -12,7 +12,7 @@ export const departmentMapper = (
   }
 
   return departments.map((department) => {
-    const { roleAssignments, objectives, ...departmentRest } = department.get({
+    const { roleAssignments, ...departmentRest } = department.get({
       plain: true,
     });
 
