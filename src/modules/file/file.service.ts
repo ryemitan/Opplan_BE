@@ -444,7 +444,7 @@ export class FileService {
       const buffer = Buffer.from(base64Image, 'base64');
       const fileName = `${crypto.randomUUID()}.jpg`;
       const uploadParams = {
-        Bucket: process.env.S3_BUCKET_NAME,
+        Bucket: this.appConfigService.awsS3BucketNameOpPlan,
         Key: fileName,
         Body: buffer,
         ContentEncoding: 'base64',
