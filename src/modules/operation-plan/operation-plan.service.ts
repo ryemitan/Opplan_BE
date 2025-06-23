@@ -2401,6 +2401,7 @@ export class OperationPlanService {
       };
     } catch (error) {
       await transaction.rollback();
+      this.logger.error('UPDATE_OP_PLAN_FAILED', error);
       throw new HttpException(error?.response, error?.status || 500);
     }
   }
