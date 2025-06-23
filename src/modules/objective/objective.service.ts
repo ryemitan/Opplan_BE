@@ -117,9 +117,7 @@ export class ObjectiveService {
 
   async findManyByTierId(
     dto: GetObjectiveByTierDto,
-    tierId:
-      | EAssessmentLevelIdObjective.TIER_175
-      | EAssessmentLevelIdObjective.TIER_2,
+    tierId: EAssessmentLevelIdObjective,
     userRoles: UserRole[],
   ): Promise<PaginationOutputEntity<ObjectiveBriefDto>> {
     const isExecutiveOrPlatformAdmin =
@@ -134,19 +132,26 @@ export class ObjectiveService {
         }));
     } else {
       let allowedEntities: Set<number>;
-      if (tierId === EAssessmentLevelIdObjective.TIER_175) {
-        allowedEntities = this.getAllowedDivisionIds(userRoles);
+      let entityFilter = {} as { [x: string]: number[] };
+      switch (tierId) {
+        case EAssessmentLevelIdObjective.TIER_175:
+          allowedEntities = this.getAllowedDivisionIds(userRoles);
+          entityFilter = { divisionIds: [...allowedEntities] };
+          break;
+        case EAssessmentLevelIdObjective.TIER_2:
+          allowedEntities = await this.getAllowedDepartmentIds(userRoles);
+          entityFilter = { departmentIds: [...allowedEntities] };
+          break;
+        case EAssessmentLevelIdObjective.TIER_1:
+          return { rows: [], count: 0 };
+        default:
+          throw new BadRequestException(
+            OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+          );
       }
-      if (tierId === EAssessmentLevelIdObjective.TIER_2) {
-        allowedEntities = await this.getAllowedDepartmentIds(userRoles);
-      }
-      const entityKey =
-        tierId === EAssessmentLevelIdObjective.TIER_175
-          ? 'divisionIds'
-          : 'departmentIds';
 
       return await this.objectiveRepository
-        .findManyBrief(tierId, dto, { [entityKey]: [...allowedEntities] })
+        .findManyBrief(tierId, dto, entityFilter)
         .then(({ count, rows }) => ({
           count,
           rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),

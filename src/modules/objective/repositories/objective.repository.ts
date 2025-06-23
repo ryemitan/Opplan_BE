@@ -619,16 +619,14 @@ export class ObjectiveRepository {
   }
 
   public async findManyBrief(
-    tierId:
-      | EAssessmentLevelIdObjective.TIER_175
-      | EAssessmentLevelIdObjective.TIER_2,
+    tierId: EAssessmentLevelIdObjective,
     dto: GetObjectiveByTierDto,
     filter?: { [x: string]: number[] },
   ): Promise<IPaginationOutput<IDbObjective>> {
     const { page, limit } = dto;
     const include: Includeable[] = [];
 
-    if (filter.departmentIds?.length) {
+    if (filter?.departmentIds?.length) {
       include.push({
         model: Department,
         as: 'departments',
@@ -636,7 +634,7 @@ export class ObjectiveRepository {
         attributes: ['id'],
         where: { id: { [Op.in]: filter.departmentIds } },
       });
-    } else if (filter.divisionIds?.length) {
+    } else if (filter?.divisionIds?.length) {
       include.push({
         model: Division,
         as: 'divisions',
