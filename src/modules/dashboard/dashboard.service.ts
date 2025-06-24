@@ -104,7 +104,11 @@ export class DashboardService {
     }
   }
 
-  async getImage(data: GenerateImageDto, token: string) {
+  async generateImage(data: GenerateImageDto, token: string) {
     return this.pdfService.generateImagePdf(data, token);
+  }
+
+  async getImageByFilename(filename: string) {
+    return this.pdfService.getImagePdfByFilename(filename);
   }
 }
