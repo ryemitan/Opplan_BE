@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsString } from 'class-validator';
 
-export class GetImageDto {
+export class GenerateImageDto {
   @ApiProperty({
     example: 'global_filter',
     description: 'Filter for dashboard PDF',
