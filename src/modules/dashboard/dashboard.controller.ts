@@ -4,10 +4,14 @@ import { DashboardService } from '@modules/dashboard/dashboard.service';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { getDashboardTokenResponse } from '@common/response-samples/dashboard.response';
 import { GetTokenDto } from '@modules/dashboard/dto/get-token.dto';
-import { GetImageDto } from '@modules/dashboard/dto/get-image.dto';
+import { GenerateImageDto } from '@modules/dashboard/dto/generate-image.dto';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { Response } from 'express';
+import { CheckPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { OperationPlanPermissionEntity } from '@common/permissions/entities';
+import { GetPdfDto } from '@modules/pdf/dto/get-pdf.dto';
 
 @ApiTags('Dashboard')
 @Controller('dashboard')
@@ -23,21 +27,23 @@ export class DashboardController {
 
   @Get('/image')
   @UseGuards(OktaAuthGuard)
-  @ApiResponse(getDashboardTokenResponse)
-  async getImage(
-    @Query() query: GetImageDto,
+  async generateImage(
+    @Query() query: GenerateImageDto,
     @GetUser() user: User & { token: string },
-    @Res() res: Response,
   ) {
-    const result = await this.dashboardService.getImage(query, user.token);
+    const result = await this.dashboardService.generateImage(query, user.token);
 
-    if (typeof result === 'string') {
-      return res.json(result);
-    }
+    return {
+      fileName: result.fileName,
+    };
+  }
 
-    res.header('Content-Type', 'image');
-    res.header('Content-Disposition', `attachment; filename=${query.filename}`);
-
-    result.pipe(res);
+  @Get('/image/get')
+  @UseGuards(OktaAuthGuard)
+  async getImage(@Query() data: GetPdfDto) {
+    const response = await this.dashboardService.getImageByFilename(
+      data.filename,
+    );
+    return response;
   }
 }
