@@ -8,6 +8,10 @@ import { GenerateImageDto } from '@modules/dashboard/dto/generate-image.dto';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { Response } from 'express';
+import { CheckPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { OperationPlanPermissionEntity } from '@common/permissions/entities';
+import { GetPdfDto } from '@modules/pdf/dto/get-pdf.dto';
 
 @ApiTags('Dashboard')
 @Controller('dashboard')
@@ -23,14 +27,23 @@ export class DashboardController {
 
   @Get('/image')
   @UseGuards(OktaAuthGuard)
-  async getImage(
+  async generateImage(
     @Query() query: GenerateImageDto,
     @GetUser() user: User & { token: string },
   ) {
-    const result = await this.dashboardService.getImage(query, user.token);
+    const result = await this.dashboardService.generateImage(query, user.token);
 
     return {
       fileName: result.fileName,
     };
+  }
+
+  @Get('/image/get')
+  @UseGuards(OktaAuthGuard)
+  async getImage(@Query() data: GetPdfDto) {
+    const response = await this.dashboardService.getImageByFilename(
+      data.filename,
+    );
+    return response;
   }
 }

@@ -21,6 +21,19 @@ export class PdfService {
     private readonly sqsService: SqsService,
   ) {}
 
+  async getImagePdfByFilename(
+    filename: string,
+  ): Promise<
+    | { hasResponse: true; data: { url: string } }
+    | { hasResponse: false; data: null }
+  > {
+    try {
+      return this.fileService.fetchPdfFromS3(filename);
+    } catch (error) {
+      throw new NotFoundException(PDF_ERROR_VOCABULARY.IMAGE_NOT_FOUND);
+    }
+  }
+
   async getPdfByFilename(
     filename: string,
   ): Promise<
