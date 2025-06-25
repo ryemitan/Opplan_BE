@@ -1,7 +1,7 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
-import { GetImageDto } from '@modules/dashboard/dto/get-image.dto';
+import { GenerateImageDto } from '@modules/dashboard/dto/generate-image.dto';
 import { PdfService } from '@modules/pdf/pdf.service';
 import { Readable } from 'stream';
 import { ENodeEnv } from '@common/enums/node-env.enum';
@@ -104,39 +104,11 @@ export class DashboardService {
     }
   }
 
-  async getImage(data: GetImageDto, token: string) {
-    const { global_filters, local_filters } = data;
-    const filters = [];
+  async generateImage(data: GenerateImageDto, token: string) {
+    return this.pdfService.generateImagePdf(data, token);
+  }
 
-    if (global_filters) {
-      filters.push(`global_filters=${global_filters}`);
-    }
-
-    if (local_filters) {
-      filters.push(`local_filters=${local_filters}`);
-    }
-
-    const link =
-      global_filters || local_filters
-        ? `${this.config.clientUrl}/dashboard/preview-content?for=image&${filters.join('&')}`
-        : '${this.config.clientUrl}/dashboard/preview-content?for=pdf';
-
-    const imageBuffer = await this.pdfService.generateImagePdf({
-      link,
-      token,
-      landscape: false,
-      image: true,
-      selector: '#dashboard-preview',
-    });
-
-    // @ts-expect-error unreachable code
-    const base64 = Buffer.from(imageBuffer).toString('base64');
-
-    if (this.config.appEnv === ENodeEnv.LOCAL) {
-      fs.writeFileSync(`${data.filename}.png`, base64, 'base64');
-      return 'Image generated';
-    }
-
-    return Readable.from(base64);
+  async getImageByFilename(filename: string) {
+    return this.pdfService.getImagePdfByFilename(filename);
   }
 }

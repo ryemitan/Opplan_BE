@@ -11,6 +11,7 @@ import { SqsService } from '@modules/sqs/sqs.service';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import * as dayjs from 'dayjs';
 import { AWS_REGION } from '@common/constanst/constants';
+import { GenerateImageDto } from '@modules/dashboard/dto/generate-image.dto';
 
 @Injectable()
 export class PdfService {
@@ -19,6 +20,19 @@ export class PdfService {
     private readonly appConfigService: AppConfigService,
     private readonly sqsService: SqsService,
   ) {}
+
+  async getImagePdfByFilename(
+    filename: string,
+  ): Promise<
+    | { hasResponse: true; data: { url: string } }
+    | { hasResponse: false; data: null }
+  > {
+    try {
+      return this.fileService.fetchPdfFromS3(filename);
+    } catch (error) {
+      throw new NotFoundException(PDF_ERROR_VOCABULARY.IMAGE_NOT_FOUND);
+    }
+  }
 
   async getPdfByFilename(
     filename: string,
@@ -48,9 +62,19 @@ export class PdfService {
     return { fileName: filename };
   }
 
-  async generateImagePdf(data: IGeneratePdfData) {
-    if (true) {
-      throw new InternalServerErrorException('Not Implemented');
-    }
+  async generateImagePdf(data: GenerateImageDto, token: string) {
+    const queueUrl = this.appConfigService.sqsPdfGenerationQueue;
+
+    const filename = `${data.filename}-image-${dayjs().format('DD-MM-YYYY_HH:mm:ss')}.png`;
+    await this.sqsService.sendMessage(
+      JSON.stringify({
+        ...data,
+        type: 'dashboard_image',
+        filename,
+        token,
+      }),
+      queueUrl,
+    );
+    return { fileName: filename };
   }
 }
