@@ -2,7 +2,15 @@ import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Objective } from '@common/database/models/objective.model';
 import { CreateObjectiveDto } from '@modules/objective/dto/create/create-objective.dto';
-import { col, fn, Includeable, Op, Transaction, where } from 'sequelize';
+import {
+  col,
+  fn,
+  Includeable,
+  Op,
+  QueryTypes,
+  Transaction,
+  where,
+} from 'sequelize';
 import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
 import { Sequelize } from 'sequelize-typescript';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
@@ -15,6 +23,7 @@ import { IPaginationOutput } from '@common/interfaces/pagination-output.interfac
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 import {
   IDbObjective,
+  ObjectiveForObjectivesActivitiesHierarchy,
   ObjectivNameLookupPayload,
 } from '@modules/objective/interfaces/db-objective.interface';
 import { UpdateObjectiveDto } from '@modules/objective/dto/update/update-objective.dto';
@@ -681,5 +690,62 @@ export class ObjectiveRepository {
       ],
       transaction,
     });
+  }
+
+  async getObjectivesHierarchy(
+    objectiveIds: number[],
+    direction: 'up' | 'down',
+    transaction?: Transaction,
+  ): Promise<ObjectiveForObjectivesActivitiesHierarchy[]> {
+    try {
+      if (!objectiveIds.length) {
+        return [];
+      }
+      let result = [];
+      if (direction === 'up') {
+        result = await this.sequelize.query(
+          `
+          WITH RECURSIVE obj_hierarchy AS (
+            SELECT
+              e."childId" AS id,
+              c.name,
+              c."tierId",
+              e."parentId"
+            FROM objectives_edges e
+            JOIN objective c ON c.id = e."childId"
+            WHERE e."childId" = ANY (ARRAY[:seedIds])
+
+          UNION ALL
+
+            SELECT
+              e."parentId" AS id,
+              p.name,
+              p."tierId",
+              e2."parentId"
+            FROM obj_hierarchy h
+            JOIN objectives_edges e ON e."childId" = h.id
+            JOIN objective p ON p.id = e."parentId"
+            LEFT JOIN objectives_edges e2 ON e2."childId" = p.id
+          )
+          SELECT DISTINCT id, name, "tierId", "parentId"
+          FROM obj_hierarchy
+        `,
+          {
+            replacements: { seedIds: objectiveIds },
+            type: QueryTypes.SELECT,
+            transaction,
+          },
+        );
+      } else {
+        // @TODO: Implement 'down' direction logic when needed
+        return [];
+      }
+
+      return result;
+    } catch (error) {
+      throw new InternalServerErrorException(
+        'Failed to get objectives hierarchy',
+      );
+    }
   }
 }
