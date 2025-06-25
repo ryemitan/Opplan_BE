@@ -37,3 +37,11 @@ export interface ObjectivNameLookupPayload {
   entityId?: number;
   id?: number;
 }
+
+export type ObjectiveForObjectivesActivitiesHierarchy = Pick<
+  IDbObjective,
+  'id' | 'name'
+> & {
+  tierId: number;
+  parentId: number | null;
+};

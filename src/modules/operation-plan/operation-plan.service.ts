@@ -70,7 +70,11 @@ import { OperationalPlanVersionService } from '@modules/operational-plan-version
 import { PdfService } from '@modules/pdf/pdf.service';
 import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
 import { ActivityStepRepository } from '@modules/activity/repositories/activity-step.repository';
-import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
+import {
+  IActivityEntity,
+  IObjectiveActivityEntity,
+  IObjectiveActivityNode,
+} from '@modules/operation-plan/interfaces/activity-entity.interface';
 import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
 import { TOperationPlanCopyWithEntity } from '@common/types/operation-plan.types';
@@ -110,6 +114,7 @@ import { UserRepository } from '@modules/user/user.repository';
 import { Manpower } from '@common/database/schemas/manpower.schema';
 import { ManpowerStaff } from '@common/database/schemas/manpower-staff.schema';
 import { JobTitleService } from '@modules/job-title/job-title.service';
+import { ObjectiveForObjectivesActivitiesHierarchy } from '@modules/objective/interfaces/db-objective.interface';
 
 @Injectable()
 export class OperationPlanService {
@@ -2900,6 +2905,14 @@ export class OperationPlanService {
         );
       }
 
+      // @TODO: Build objectives-activities hierarchy
+      await this.upsertObjectivesActivitiesHierarchy(
+        mainOperationPlanId,
+        updatedOpPlan,
+        user.id,
+        transaction,
+      );
+
       // TODO ask about dashboard
       try {
         await this.updateDashBoardData();
@@ -3315,5 +3328,102 @@ export class OperationPlanService {
     } catch (error) {
       this.logger.error('Error updating dashboard data:', error);
     }
+  }
+
+  async upsertObjectivesActivitiesHierarchy(
+    id: string,
+    updatedOpPlan: OperationPlan | OperationPlanCopy,
+    changedByUser: number | CreatedByUser,
+    transaction?: Transaction,
+  ) {
+    if (!updatedOpPlan.sections['section4']?.entities) {
+      return;
+    }
+
+    const entities = updatedOpPlan.sections['section4']
+      .entities as IActivityEntity[];
+
+    const objectivesActivities =
+      this.buildObjectivesActivitiesLinksMap(entities);
+    const objectiveIds = objectivesActivities.map((item) => item.objectiveId);
+    const objectives =
+      await this.objectiveService.getObjectivesHierarchyFromBottomToTop(
+        objectiveIds,
+        transaction,
+      );
+
+    const objectviesActivitiesHierarchy =
+      this.buildObjectivesActivitiesHierarchy(objectives, objectivesActivities);
+
+    updatedOpPlan.sections['section4'].objectviesActivitiesHierarchy =
+      objectviesActivitiesHierarchy;
+
+    await this.updateOpAndRelatedEntity(id, updatedOpPlan, changedByUser);
+    return;
+  }
+
+  private buildObjectivesActivitiesLinksMap(
+    entities: IActivityEntity[],
+  ): IObjectiveActivityEntity[] {
+    const result = [];
+    function traverse(list: IActivityEntity[]) {
+      for (const entity of list) {
+        if (entity.type !== 'UNIT' && entity.item && entity.objective) {
+          result.push({
+            entityId: entity.item.id,
+            entityName:
+              entity.item.name ||
+              (entity.type === 'STEP' && entity.description),
+            objectiveId: entity.objective.id,
+            objectiveName: entity.objective.name,
+            type: entity.type,
+          });
+        }
+
+        if (entity.children && entity.children.length) {
+          traverse(entity.children);
+        }
+      }
+    }
+
+    traverse(entities);
+    return result;
+  }
+
+  private buildObjectivesActivitiesHierarchy(
+    objectives: ObjectiveForObjectivesActivitiesHierarchy[],
+    activitiesObjectives: IObjectiveActivityEntity[],
+  ): IObjectiveActivityNode[] {
+    const nodes = new Map<number, IObjectiveActivityNode>();
+    for (const o of objectives) {
+      nodes.set(o.id, {
+        id: o.id,
+        name: o.name,
+        tierId: o.tierId,
+        children: [],
+      });
+    }
+    for (const o of objectives) {
+      if (o.parentId !== null) {
+        nodes.get(o.parentId)!.children.push(nodes.get(o.id)!);
+      }
+    }
+
+    const byObjective = new Map<number, IObjectiveActivityNode>();
+    nodes.forEach((n) => byObjective.set(n.id, n));
+    for (const ao of activitiesObjectives) {
+      const node = byObjective.get(ao.objectiveId);
+      if (node) {
+        (node.activities ||= []).push({
+          id: ao.entityId,
+          name: ao.entityName,
+          type: ao.type,
+        });
+      }
+    }
+
+    return [...nodes.values()].filter((n) =>
+      objectives.every((o) => o.id !== n.id || o.parentId === null),
+    );
   }
 }

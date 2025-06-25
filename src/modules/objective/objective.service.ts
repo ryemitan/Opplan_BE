@@ -27,6 +27,7 @@ import { DepartmentService } from '@modules/department/department.service';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
 import {
   IDbObjective,
+  ObjectiveForObjectivesActivitiesHierarchy,
   ObjectivNameLookupPayload,
 } from '@modules/objective/interfaces/db-objective.interface';
 import { UpdateObjectiveTier1Dto } from '@modules/objective/dto/update/create-objective-tier-1.dto';
@@ -880,5 +881,17 @@ export class ObjectiveService {
     }
 
     return true;
+  }
+
+  public async getObjectivesHierarchyFromBottomToTop(
+    objectiveIds: number[],
+    transaction?: Transaction,
+  ): Promise<ObjectiveForObjectivesActivitiesHierarchy[]> {
+    const direction = 'up';
+    return this.objectiveRepository.getObjectivesHierarchy(
+      objectiveIds,
+      direction,
+      transaction,
+    );
   }
 }
