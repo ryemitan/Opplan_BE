@@ -2,7 +2,15 @@ import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Objective } from '@common/database/models/objective.model';
 import { CreateObjectiveDto } from '@modules/objective/dto/create/create-objective.dto';
-import { col, fn, Includeable, Op, Transaction, where } from 'sequelize';
+import {
+  col,
+  fn,
+  Includeable,
+  Op,
+  Transaction,
+  where,
+  WhereOptions,
+} from 'sequelize';
 import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
 import { Sequelize } from 'sequelize-typescript';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
@@ -569,7 +577,7 @@ export class ObjectiveRepository {
   public async findObjectivesByDepartmentId(
     dto: GetObjectiveByTierDto,
   ): Promise<IPaginationOutput<IDbObjective>> {
-    const { entityId: departmentId, page, limit } = dto;
+    const { entityId: departmentId, page, limit, search } = dto;
     const objectives = await this.objectiveToDepartmentModel.findAll({
       attributes: ['objectiveId'],
       where: {
@@ -580,6 +588,11 @@ export class ObjectiveRepository {
           model: Objective,
           as: 'objective',
           required: true,
+          where: search
+            ? {
+                name: { [Op.iLike]: `%${search}%` },
+              }
+            : {},
         },
       ],
       offset: (page - 1) * limit,
@@ -595,7 +608,8 @@ export class ObjectiveRepository {
   public async findObjectivesByDivisionId(
     dto: GetObjectiveByTierDto,
   ): Promise<IPaginationOutput<IDbObjective>> {
-    const { entityId: divisionId, page, limit } = dto;
+    const { entityId: divisionId, page, limit, search } = dto;
+
     const objectives = await this.objectiveToDivisionModel.findAll({
       attributes: ['objectiveId'],
       where: {
@@ -606,6 +620,11 @@ export class ObjectiveRepository {
           model: Objective,
           as: 'objective',
           required: true,
+          where: search
+            ? {
+                name: { [Op.iLike]: `%${search}%` },
+              }
+            : {},
         },
       ],
       offset: (page - 1) * limit,
@@ -623,7 +642,7 @@ export class ObjectiveRepository {
     dto: GetObjectiveByTierDto,
     filter?: { [x: string]: number[] },
   ): Promise<IPaginationOutput<IDbObjective>> {
-    const { page, limit } = dto;
+    const { page, limit, search } = dto;
     const include: Includeable[] = [];
 
     if (filter?.departmentIds?.length) {
@@ -644,18 +663,24 @@ export class ObjectiveRepository {
       });
     }
 
+    const nameSearch: WhereOptions = search
+      ? {
+          name: { [Op.iLike]: `%${search}%` },
+        }
+      : {};
+    const whereClause: WhereOptions = {
+      tierId,
+      ...nameSearch,
+    };
+
     const count = await Objective.count({
-      where: {
-        tierId,
-      },
+      where: whereClause,
       include,
     });
 
     const rows = await Objective.findAll({
       attributes: ['id', 'name'],
-      where: {
-        tierId,
-      },
+      where: whereClause,
       include,
       offset: (page - 1) * limit,
       limit,
