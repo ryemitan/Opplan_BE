@@ -1572,7 +1572,7 @@ export class OperationPlanService {
   }
 
   async findOne(id: string, user: User, copy = false) {
-    const operationPlan = copy
+    let operationPlan = copy
       ? await this.getOpCopyById(id, user.id)
       : await this.getOPById(id, true);
 
@@ -1617,6 +1617,10 @@ export class OperationPlanService {
         await this.operationalPlanVersionService.addPreviousVersionsToOpPlans([
           operationPlan as OperationPlan,
         ]);
+
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(operationPlan);
+      operationPlan = operationPlanWithImages.updatedOpPlan;
 
       return {
         id: operationPlan._id,
@@ -2648,7 +2652,7 @@ export class OperationPlanService {
         );
       }
 
-      const { updatedOpPlan, newImageUrls } =
+      let { updatedOpPlan, newImageUrls } =
         await this.fileService.processObjectAndUploadImages(copy);
 
       await this.removeUnusedOpPlanImages(
@@ -2749,6 +2753,10 @@ export class OperationPlanService {
       );
       await this.operationPlanCopyRepository.delete(id);
       await transaction.commit();
+
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(updatedOpPlan);
+      updatedOpPlan = operationPlanWithImages.updatedOpPlan;
 
       return {
         id: mainOperationPlanId,
