@@ -39,7 +39,6 @@ module.exports = {
         type: DataTypes.BIGINT,
         allowNull: true,
       },
-
     });
 
     await queryInterface.sequelize
