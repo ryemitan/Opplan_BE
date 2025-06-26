@@ -444,7 +444,7 @@ export class FileService {
       const buffer = Buffer.from(base64Image, 'base64');
       const fileName = `${crypto.randomUUID()}.jpg`;
       const uploadParams = {
-        Bucket: this.appConfigService.awsS3AttachmentsBucketName,
+        Bucket: this.appConfigService.awsS3BucketNameOpPlan,
         Key: fileName,
         Body: buffer,
         ContentEncoding: 'base64',
@@ -460,9 +460,43 @@ export class FileService {
     return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${new Date().getTime()}`;
   }
 
+  async getImageFromBucketAsBase64(url: string) {
+    const res = url.split(
+      `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/`,
+    );
+
+    if (res.length !== 2 || this.appConfigService.appEnv === ENodeEnv.LOCAL) {
+      return url;
+    }
+
+    const fileName = res[1];
+
+    const command = new GetObjectCommand({
+      Bucket: this.appConfigService.awsS3BucketNameOpPlan,
+      Key: fileName,
+    });
+
+    const result = await this.s3.send(command);
+
+    const base64Image = await result.Body.transformToString('base64');
+
+    return base64Image;
+  }
+
   isBase64Image(str: string): boolean {
     const base64Regex = /^data:image\/[a-zA-Z]+;base64,/;
     return base64Regex.test(str);
+  }
+
+  isUrlImage(url: string): boolean {
+    const res = url.split(
+      `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/`,
+    );
+
+    if (res.length !== 2) {
+      return true;
+    }
+    return false;
   }
 
   async processObjectAndUploadImages(
@@ -507,6 +541,47 @@ export class FileService {
     return {
       updatedOpPlan: obj,
       newImageUrls,
+    };
+  }
+
+  async processObjectAndDownloadImages(
+    obj: OperationPlan | OperationPlanCopy,
+  ): Promise<{
+    updatedOpPlan: OperationPlan | OperationPlanCopy;
+  }> {
+    const processContent = async (
+      content: Comment,
+    ): Promise<string | Comment> => {
+      if (typeof content === 'string') {
+        try {
+          const parsedContent = JSON.parse(content);
+
+          return JSON.stringify(await processContent(parsedContent));
+        } catch (e) {
+          if (this.isUrlImage(content)) {
+            const image = await this.getImageFromBucketAsBase64(content);
+            return image;
+          } else {
+            return content;
+          }
+        }
+      } else if (typeof content === 'object' && content !== null) {
+        for (const key in content) {
+          content[key] = await processContent(content[key]);
+        }
+        return content;
+      } else {
+        return content;
+      }
+    };
+
+    for (const sectionKey in obj.sections) {
+      const section = obj.sections[sectionKey];
+      section.content = await processContent(section.content);
+    }
+
+    return {
+      updatedOpPlan: obj,
     };
   }
 
