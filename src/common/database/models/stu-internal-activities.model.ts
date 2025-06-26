@@ -20,15 +20,9 @@ export class StuInternalActivitiesModel extends Model {
   @Column(DataType.TEXT)
   email?: string;
 
-  @Column(DataType.BIGINT)
-  activities_count?: number;
-
-  @Column(DataType.DECIMAL)
-  percentage?: number;
-
-  @Column(DataType.DECIMAL)
-  percentage_status?: number;
-
   @Column(DataType.STRING(255))
   step_status?: string;
+
+  @Column(DataType.BIGINT)
+  total_count?: number;
 }
