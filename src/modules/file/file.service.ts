@@ -441,14 +441,21 @@ export class FileService {
 
   async uploadBase64ImageToS3(base64Image: string) {
     if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
-      const buffer = Buffer.from(base64Image, 'base64');
+      const matches = base64Image.match(/^data:(.+);base64,(.*)$/);
+
+      if (!matches) {
+        throw new Error('Invalid base64 data URI');
+      }
+      const mimeType = matches[1];
+      const base64 = matches[2];
+
+      const buffer = Buffer.from(base64);
       const fileName = `${crypto.randomUUID()}.jpg`;
       const uploadParams = {
         Bucket: this.appConfigService.awsS3BucketNameOpPlan,
         Key: fileName,
         Body: buffer,
-        ContentEncoding: 'base64',
-        ContentType: 'image/jpeg',
+        ContentType: mimeType,
       };
 
       const command = new PutObjectCommand(uploadParams);
@@ -481,7 +488,8 @@ export class FileService {
 
       const base64Image = await result.Body.transformToString('base64');
 
-      return base64Image;
+      const dataUri = `data:${result.ContentType};base64,${base64Image}`;
+      return dataUri;
     } catch (e) {
       this.logger.warn('FAILED_LOAD_IMAGE', {
         message: e.message,
