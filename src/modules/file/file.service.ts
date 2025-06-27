@@ -465,7 +465,7 @@ export class FileService {
       `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/`,
     );
 
-    if (res.length !== 2 || this.appConfigService.appEnv === ENodeEnv.LOCAL) {
+    if (res.length !== 2) {
       return url;
     }
 
@@ -476,11 +476,19 @@ export class FileService {
       Key: fileName,
     });
 
-    const result = await this.s3.send(command);
+    try {
+      const result = await this.s3.send(command);
 
-    const base64Image = await result.Body.transformToString('base64');
+      const base64Image = await result.Body.transformToString('base64');
 
-    return base64Image;
+      return base64Image;
+    } catch (e) {
+      this.logger.warn('FAILED_LOAD_IMAGE', {
+        message: e.message,
+        fileName,
+      });
+      return url;
+    }
   }
 
   isBase64Image(str: string): boolean {
@@ -493,7 +501,7 @@ export class FileService {
       `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/`,
     );
 
-    if (res.length !== 2) {
+    if (res.length === 2) {
       return true;
     }
     return false;
