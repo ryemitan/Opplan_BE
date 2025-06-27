@@ -19,6 +19,7 @@ import {
   Manpower,
   ManpowerSchema,
 } from '@common/database/schemas/manpower.schema';
+import { IObjectiveActivityNode } from '@modules/operation-plan/interfaces/activity-entity.interface';
 
 @Schema({ _id: false })
 export class Section {
@@ -61,6 +62,13 @@ export class Section {
     default: null,
   })
   objectives?: Types.Array<StrategicObjective>;
+
+  @Prop({
+    type: [Object],
+    required: false,
+    default: null,
+  })
+  objectviesActivitiesHierarchy?: Types.Array<IObjectiveActivityNode>;
 }
 
 export const SectionSchema = SchemaFactory.createForClass(Section);
