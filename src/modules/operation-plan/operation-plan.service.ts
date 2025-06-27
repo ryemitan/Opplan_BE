@@ -2716,7 +2716,7 @@ export class OperationPlanService {
     });
 
     await this.operationPlanEventService.addUserToEditList(id, user.id);
-    const newCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
+    let newCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
     await this.operationPlanRepository.pushCopyIdToOPCopies(
       id,
       newCopy._id as ObjectId,
@@ -2732,6 +2732,10 @@ export class OperationPlanService {
       operationPlan.entityType,
       operationPlan.entityId,
     );
+
+    const operationPlanWithImages =
+      await this.fileService.processObjectAndDownloadImages(newCopy);
+    newCopy = operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
     return {
       id: newCopy._id,
