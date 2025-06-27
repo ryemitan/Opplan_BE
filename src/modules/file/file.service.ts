@@ -450,11 +450,11 @@ export class FileService {
       const base64 = matches[2];
 
       const fileName = `${crypto.randomUUID()}.jpg`;
-
+      const buffer = Buffer.from(base64, 'base64');
       const command = new PutObjectCommand({
         Bucket: this.appConfigService.awsS3BucketNameOpPlan,
         Key: fileName,
-        Body: base64,
+        Body: buffer,
         ContentEncoding: 'base64',
         ContentType: mimeType,
       });
