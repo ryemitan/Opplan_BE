@@ -51,6 +51,14 @@ import { UploadedFileRepository } from '@modules/file/uploaded-file.repository';
 import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
+async function streamToBuffer(stream: Readable): Promise<Buffer> {
+  const chunks: any[] = [];
+  for await (const chunk of stream) {
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 @Injectable()
 export class FileService {
   private readonly s3: S3Client;
@@ -485,17 +493,8 @@ export class FileService {
     try {
       const result = await this.s3.send(command);
 
-      async function streamToBuffer(stream: Readable): Promise<Buffer> {
-        const chunks: any[] = [];
-        for await (const chunk of stream) {
-          chunks.push(chunk);
-        }
-        return Buffer.concat(chunks);
-      }
       const buffer = await streamToBuffer(result.Body as Readable);
       const base64Image = buffer.toString('base64');
-
-      // const base64Image = await result.Body.transformToString('base64');
 
       const dataUri = `data:${result.ContentType};base64,${base64Image}`;
       return dataUri;
