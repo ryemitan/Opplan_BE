@@ -449,16 +449,15 @@ export class FileService {
       const mimeType = matches[1];
       const base64 = matches[2];
 
-      const buffer = Buffer.from(base64);
       const fileName = `${crypto.randomUUID()}.jpg`;
-      const uploadParams = {
+
+      const command = new PutObjectCommand({
         Bucket: this.appConfigService.awsS3BucketNameOpPlan,
         Key: fileName,
-        Body: buffer,
+        Body: base64,
+        ContentEncoding: 'base64',
         ContentType: mimeType,
-      };
-
-      const command = new PutObjectCommand(uploadParams);
+      });
       await this.s3.send(command);
 
       return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${fileName}`;
