@@ -485,7 +485,17 @@ export class FileService {
     try {
       const result = await this.s3.send(command);
 
-      const base64Image = await result.Body.transformToString('base64');
+      async function streamToBuffer(stream: Readable): Promise<Buffer> {
+        const chunks: any[] = [];
+        for await (const chunk of stream) {
+          chunks.push(chunk);
+        }
+        return Buffer.concat(chunks);
+      }
+      const buffer = await streamToBuffer(result.Body as Readable);
+      const base64Image = buffer.toString('base64');
+
+      // const base64Image = await result.Body.transformToString('base64');
 
       const dataUri = `data:${result.ContentType};base64,${base64Image}`;
       return dataUri;
