@@ -2180,8 +2180,10 @@ export class OperationPlanService {
         EPermissionAction.UPDATE_OP_PLAN,
       );
 
-      const { updatedOpPlan, newImageUrls } =
+      const processObjectAndUploadImagesResp =
         await this.fileService.processObjectAndUploadImages(data);
+      let updatedOpPlan = processObjectAndUploadImagesResp.updatedOpPlan;
+      const newImageUrls = processObjectAndUploadImagesResp.newImageUrls;
 
       await this.removeUnusedOpPlanImages(newImageUrls, id);
       await this.operationPlanImageRepository.insertMany(
@@ -2215,6 +2217,10 @@ export class OperationPlanService {
       }
 
       await this.operationPlanCopyRepository.update(id, updatePayload);
+
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(updatedOpPlan);
+      updatedOpPlan = operationPlanWithImages.updatedOpPlan;
 
       await transaction.commit();
 
@@ -2652,8 +2658,11 @@ export class OperationPlanService {
         );
       }
 
-      let { updatedOpPlan, newImageUrls } =
+      const processObjectAndUploadImagesResp =
         await this.fileService.processObjectAndUploadImages(copy);
+
+      const newImageUrls = processObjectAndUploadImagesResp.newImageUrls;
+      let updatedOpPlan = processObjectAndUploadImagesResp.updatedOpPlan;
 
       await this.removeUnusedOpPlanImages(
         newImageUrls,
