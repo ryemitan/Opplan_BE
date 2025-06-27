@@ -84,7 +84,6 @@ import { GetOpQueryParamsDto } from '@modules/operation-plan/dto/get-op-query-pa
 import { DeleteOperationPlanDto } from '@modules/operation-plan/dto/delete-operation-plan.dto';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { AppConfigService } from '@modules/app-config/app-config.service';
-import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
