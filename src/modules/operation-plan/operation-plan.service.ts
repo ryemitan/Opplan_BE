@@ -1758,7 +1758,7 @@ export class OperationPlanService {
   }
 
   async findOne(id: string, user: User, copy = false) {
-    const operationPlan = copy
+    let operationPlan = copy
       ? await this.getOpCopyById(id, user.id)
       : await this.getOPById(id, true);
 
@@ -1803,6 +1803,10 @@ export class OperationPlanService {
         await this.operationalPlanVersionService.addPreviousVersionsToOpPlans([
           operationPlan as OperationPlan,
         ]);
+
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(operationPlan);
+      operationPlan = operationPlanWithImages.updatedOpPlan;
 
       return {
         id: operationPlan._id,
@@ -2362,8 +2366,10 @@ export class OperationPlanService {
         EPermissionAction.UPDATE_OP_PLAN,
       );
 
-      const { updatedOpPlan, newImageUrls } =
+      const processObjectAndUploadImagesResp =
         await this.fileService.processObjectAndUploadImages(data);
+      let updatedOpPlan = processObjectAndUploadImagesResp.updatedOpPlan;
+      const newImageUrls = processObjectAndUploadImagesResp.newImageUrls;
 
       await this.removeUnusedOpPlanImages(newImageUrls, id);
       await this.operationPlanImageRepository.insertMany(
@@ -2397,6 +2403,10 @@ export class OperationPlanService {
       }
 
       await this.operationPlanCopyRepository.update(id, updatePayload);
+
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(updatedOpPlan);
+      updatedOpPlan = operationPlanWithImages.updatedOpPlan;
 
       await transaction.commit();
 
@@ -2669,10 +2679,7 @@ export class OperationPlanService {
       userId: user.id,
     });
 
-    const previouslyCreatedCopy = await this.getOPCopyByOPIdForEdit(
-      id,
-      user.id,
-    );
+    let previouslyCreatedCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
 
     if (previouslyCreatedCopy) {
       const operationPlanEntity = await this.getOpPlanEntity(
@@ -2682,6 +2689,12 @@ export class OperationPlanService {
 
       await this.operationPlanEventService.addUserToEditList(id, user.id);
 
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(
+          previouslyCreatedCopy,
+        );
+      previouslyCreatedCopy =
+        operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
       return {
         id: previouslyCreatedCopy._id,
         ...previouslyCreatedCopy,
@@ -2706,7 +2719,7 @@ export class OperationPlanService {
     });
 
     await this.operationPlanEventService.addUserToEditList(id, user.id);
-    const newCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
+    let newCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
     await this.operationPlanRepository.pushCopyIdToOPCopies(
       id,
       newCopy._id as ObjectId,
@@ -2722,6 +2735,10 @@ export class OperationPlanService {
       operationPlan.entityType,
       operationPlan.entityId,
     );
+
+    const operationPlanWithImages =
+      await this.fileService.processObjectAndDownloadImages(newCopy);
+    newCopy = operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
     return {
       id: newCopy._id,
@@ -2834,8 +2851,11 @@ export class OperationPlanService {
         );
       }
 
-      const { updatedOpPlan, newImageUrls } =
+      const processObjectAndUploadImagesResp =
         await this.fileService.processObjectAndUploadImages(copy);
+
+      const newImageUrls = processObjectAndUploadImagesResp.newImageUrls;
+      let updatedOpPlan = processObjectAndUploadImagesResp.updatedOpPlan;
 
       await this.removeUnusedOpPlanImages(
         newImageUrls,
@@ -2943,6 +2963,10 @@ export class OperationPlanService {
       );
       await this.operationPlanCopyRepository.delete(id);
       await transaction.commit();
+
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(updatedOpPlan);
+      updatedOpPlan = operationPlanWithImages.updatedOpPlan;
 
       return {
         id: mainOperationPlanId,
