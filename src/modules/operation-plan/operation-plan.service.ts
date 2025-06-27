@@ -2493,10 +2493,7 @@ export class OperationPlanService {
       userId: user.id,
     });
 
-    const previouslyCreatedCopy = await this.getOPCopyByOPIdForEdit(
-      id,
-      user.id,
-    );
+    let previouslyCreatedCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
 
     if (previouslyCreatedCopy) {
       const operationPlanEntity = await this.getOpPlanEntity(
@@ -2506,6 +2503,12 @@ export class OperationPlanService {
 
       await this.operationPlanEventService.addUserToEditList(id, user.id);
 
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(
+          previouslyCreatedCopy,
+        );
+      previouslyCreatedCopy =
+        operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
       return {
         id: previouslyCreatedCopy._id,
         ...previouslyCreatedCopy,
