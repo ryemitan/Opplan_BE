@@ -118,9 +118,6 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       });
     }
 
-    // eslint-disable-next-line no-console
-    console.log('Query filter:', queryConditions);
-
     const queryFilter =
       queryConditions.length > 1
         ? { $and: queryConditions }
