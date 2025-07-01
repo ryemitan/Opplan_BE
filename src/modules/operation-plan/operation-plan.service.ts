@@ -209,28 +209,25 @@ export class OperationPlanService {
     );
   }
   //list should match cleared, executive review, or approved statuses
-  async getOPPlanListForEntity(userId: number) {
-    const { entityType, entityId } =
-      await this.userRepository.getAssignmentByUserId(userId);
-    let fetchedEntityType;
-    if (entityType && entityId) {
-      switch (entityType) {
-        case EUserAssignment.DEPARTMENT:
-          fetchedEntityType = EOperationPlanEntityType.DEPARTMENT;
-        case EUserAssignment.DIVISION:
-          fetchedEntityType = EOperationPlanEntityType.DIVISION;
-      }
-    }
+  async getOPPlanListForEntity(
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ) {
     const opList = await this.operationPlanRepository.findPriorOPPlansForEntity(
-      fetchedEntityType,
+      entityType,
       entityId,
     );
     if (!opList.rows.length) {
-      throw new NotFoundException(
-        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND.message,
-      );
+      return [];
     }
-    return opList;
+    // Replace _id to id for each row
+    return {
+      ...opList,
+      rows: opList.rows.map(({ _id, ...rest }) => ({
+        id: _id,
+        ...rest,
+      })),
+    };
   }
 
   async getOpPlanCopyById(id: string) {
