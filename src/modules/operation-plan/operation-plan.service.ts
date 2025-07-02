@@ -218,7 +218,10 @@ export class OperationPlanService {
       entityId,
     );
     if (!opList.rows.length) {
-      return [];
+      return {
+        count: 0,
+        rows: [],
+      };
     }
     // Replace _id to id for each row
     return {

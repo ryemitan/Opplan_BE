@@ -136,7 +136,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       this.operationPlanModel.countDocuments(queryFilter).exec(),
     ]);
 
-    return { rows, count };
+    return { count, rows };
   }
 
   async getAllOPEntities() {
