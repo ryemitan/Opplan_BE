@@ -115,6 +115,7 @@ import { Manpower } from '@common/database/schemas/manpower.schema';
 import { ManpowerStaff } from '@common/database/schemas/manpower-staff.schema';
 import { JobTitleService } from '@modules/job-title/job-title.service';
 import { ObjectiveForObjectivesActivitiesHierarchy } from '@modules/objective/interfaces/db-objective.interface';
+import { randomUUID } from 'node:crypto';
 
 @Injectable()
 export class OperationPlanService {
@@ -1432,6 +1433,7 @@ export class OperationPlanService {
       ],
       data: [
         {
+          rowId: randomUUID(),
           keyProcesses: '',
           outcomes: '',
           deliverables: '',
@@ -1551,7 +1553,7 @@ export class OperationPlanService {
         },
         section3: {
           title: sectionThreeTitle,
-          table: sectionThreeTable,
+          keyProcessesTable: sectionThreeTable,
           entities: null,
           objectives: null,
           manpower: null,
