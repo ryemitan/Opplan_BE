@@ -219,7 +219,10 @@ export class OperationPlanService {
       entityId,
     );
     if (!opList.rows.length) {
-      return [];
+      return {
+        count: 0,
+        rows: [],
+      };
     }
     // Replace _id to id for each row
     return {
@@ -246,7 +249,6 @@ export class OperationPlanService {
 
     // Clear specific sections
     opCopyData.sections.set('section4', undefined);
-    opCopyData.sections.set('section5', undefined);
 
     opCopyData._id = undefined;
     opCopyData.status = EOperationPlanStatus.DRAFT;
@@ -1415,7 +1417,6 @@ export class OperationPlanService {
     let sectionOneTitle: string;
     let sectionTwoTitle: string;
     let sectionThreeTitle: string;
-    let sectionStrategicObjectiveTitle: string;
     const sectionThreeTable: Table = {
       columns: [
         {
@@ -1490,10 +1491,6 @@ export class OperationPlanService {
         sectionThreeTitle = `${shortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${shortName}'s Operational Plan for ${opPlanYear}`;
         sectionManPowerResourcesTitle = `Manpower Resources needed to support ${shortName}'s ${opPlanYear} Operational Plan`;
-        sectionStrategicObjectiveTitle =
-          type === EDepartmentType.MANAGEMENT_UNIT
-            ? 'Alignment (Mapping) of Enterprise Strategic Objective, Management Unit Strategic Objectives and Operational Level Action Plan'
-            : 'Alignment (Mapping) of Enterprise Strategic Objective, Departmental Strategic Objectives and Operational Level Action Plan';
         break;
       case EOperationPlanEntityType.DIVISION:
         const { shortName: divisionShortName, fullName: divisionFullName } =
@@ -1505,8 +1502,6 @@ export class OperationPlanService {
         sectionThreeTitle = `${divisionShortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${divisionShortName}'s Operational Plan for ${opPlanYear}`;
         sectionManPowerResourcesTitle = `Manpower Resources needed to support ${divisionShortName}'s ${opPlanYear} Operational Plan`;
-        sectionStrategicObjectiveTitle =
-          'Alignment (Mapping) of Enterprise Strategic Objective, Divisional Strategic Objectives and Operational Level Action Plan';
         break;
       default:
         break;
@@ -1562,12 +1557,6 @@ export class OperationPlanService {
           title: sectionFourTitle,
           entities: [],
           objectives: null,
-          manpower: null,
-        },
-        section5: {
-          title: sectionStrategicObjectiveTitle,
-          entities: null,
-          objectives: [],
           manpower: null,
         },
         section6: {
