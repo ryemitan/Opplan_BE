@@ -69,6 +69,9 @@ export class Section {
     default: null,
   })
   objectviesActivitiesHierarchy?: Types.Array<IObjectiveActivityNode>;
+
+  @Prop({ type: TableSchema, required: false })
+  keyProcessesTable?: Table;
 }
 
 export const SectionSchema = SchemaFactory.createForClass(Section);
