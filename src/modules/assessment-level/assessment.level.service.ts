@@ -90,12 +90,14 @@ export class AssessmentLevelService {
     }
 
     const tierIds = [];
-    const result = accessToAssessmentLevels.filter((tier) => {
-      if (!tierIds.includes(tier.id)) {
-        tierIds.push(tier.id);
-        return true;
-      }
-    });
+    const result = accessToAssessmentLevels
+      .filter((tier) => {
+        if (!tierIds.includes(tier.id)) {
+          tierIds.push(tier.id);
+          return true;
+        }
+      })
+      .sort((a, b) => a.id - b.id);
 
     return {
       rows: result,
