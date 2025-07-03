@@ -21,11 +21,7 @@ export class OperationPlanComponentService {
     activityToUpdate: Activity,
   ): Map<string, Section> {
     function recurse(entity: IActivityEntity) {
-      if (
-        entity.type === EActivityType.ACTIVITY &&
-        entity.item &&
-        entity.item.id === activityToUpdate.id
-      ) {
+      if (entity.item && entity.item.id === activityToUpdate.id) {
         entity.item.name = activityToUpdate.name;
       }
 

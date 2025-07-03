@@ -115,6 +115,7 @@ import { Manpower } from '@common/database/schemas/manpower.schema';
 import { ManpowerStaff } from '@common/database/schemas/manpower-staff.schema';
 import { JobTitleService } from '@modules/job-title/job-title.service';
 import { ObjectiveForObjectivesActivitiesHierarchy } from '@modules/objective/interfaces/db-objective.interface';
+import { randomUUID } from 'node:crypto';
 
 @Injectable()
 export class OperationPlanService {
@@ -209,28 +210,28 @@ export class OperationPlanService {
     );
   }
   //list should match cleared, executive review, or approved statuses
-  async getOPPlanListForEntity(userId: number) {
-    const { entityType, entityId } =
-      await this.userRepository.getAssignmentByUserId(userId);
-    let fetchedEntityType;
-    if (entityType && entityId) {
-      switch (entityType) {
-        case EUserAssignment.DEPARTMENT:
-          fetchedEntityType = EOperationPlanEntityType.DEPARTMENT;
-        case EUserAssignment.DIVISION:
-          fetchedEntityType = EOperationPlanEntityType.DIVISION;
-      }
-    }
+  async getOPPlanListForEntity(
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ) {
     const opList = await this.operationPlanRepository.findPriorOPPlansForEntity(
-      fetchedEntityType,
+      entityType,
       entityId,
     );
     if (!opList.rows.length) {
-      throw new NotFoundException(
-        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND.message,
-      );
+      return {
+        count: 0,
+        rows: [],
+      };
     }
-    return opList;
+    // Replace _id to id for each row
+    return {
+      ...opList,
+      rows: opList.rows.map(({ _id, ...rest }) => ({
+        id: _id,
+        ...rest,
+      })),
+    };
   }
 
   async getOpPlanCopyById(id: string) {
@@ -248,7 +249,6 @@ export class OperationPlanService {
 
     // Clear specific sections
     opCopyData.sections.set('section4', undefined);
-    opCopyData.sections.set('section5', undefined);
 
     opCopyData._id = undefined;
     opCopyData.status = EOperationPlanStatus.DRAFT;
@@ -1417,7 +1417,6 @@ export class OperationPlanService {
     let sectionOneTitle: string;
     let sectionTwoTitle: string;
     let sectionThreeTitle: string;
-    let sectionStrategicObjectiveTitle: string;
     const sectionThreeTable: Table = {
       columns: [
         {
@@ -1435,6 +1434,7 @@ export class OperationPlanService {
       ],
       data: [
         {
+          rowId: randomUUID(),
           keyProcesses: '',
           outcomes: '',
           deliverables: '',
@@ -1491,10 +1491,6 @@ export class OperationPlanService {
         sectionThreeTitle = `${shortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${shortName}'s Operational Plan for ${opPlanYear}`;
         sectionManPowerResourcesTitle = `Manpower Resources needed to support ${shortName}'s ${opPlanYear} Operational Plan`;
-        sectionStrategicObjectiveTitle =
-          type === EDepartmentType.MANAGEMENT_UNIT
-            ? 'Alignment (Mapping) of Enterprise Strategic Objective, Management Unit Strategic Objectives and Operational Level Action Plan'
-            : 'Alignment (Mapping) of Enterprise Strategic Objective, Departmental Strategic Objectives and Operational Level Action Plan';
         break;
       case EOperationPlanEntityType.DIVISION:
         const { shortName: divisionShortName, fullName: divisionFullName } =
@@ -1506,8 +1502,6 @@ export class OperationPlanService {
         sectionThreeTitle = `${divisionShortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${divisionShortName}'s Operational Plan for ${opPlanYear}`;
         sectionManPowerResourcesTitle = `Manpower Resources needed to support ${divisionShortName}'s ${opPlanYear} Operational Plan`;
-        sectionStrategicObjectiveTitle =
-          'Alignment (Mapping) of Enterprise Strategic Objective, Divisional Strategic Objectives and Operational Level Action Plan';
         break;
       default:
         break;
@@ -1554,7 +1548,7 @@ export class OperationPlanService {
         },
         section3: {
           title: sectionThreeTitle,
-          table: sectionThreeTable,
+          keyProcessesTable: sectionThreeTable,
           entities: null,
           objectives: null,
           manpower: null,
@@ -1563,12 +1557,6 @@ export class OperationPlanService {
           title: sectionFourTitle,
           entities: [],
           objectives: null,
-          manpower: null,
-        },
-        section5: {
-          title: sectionStrategicObjectiveTitle,
-          entities: null,
-          objectives: [],
           manpower: null,
         },
         section6: {
@@ -1758,7 +1746,7 @@ export class OperationPlanService {
   }
 
   async findOne(id: string, user: User, copy = false) {
-    const operationPlan = copy
+    let operationPlan = copy
       ? await this.getOpCopyById(id, user.id)
       : await this.getOPById(id, true);
 
@@ -1803,6 +1791,10 @@ export class OperationPlanService {
         await this.operationalPlanVersionService.addPreviousVersionsToOpPlans([
           operationPlan as OperationPlan,
         ]);
+
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(operationPlan);
+      operationPlan = operationPlanWithImages.updatedOpPlan;
 
       return {
         id: operationPlan._id,
@@ -2362,8 +2354,10 @@ export class OperationPlanService {
         EPermissionAction.UPDATE_OP_PLAN,
       );
 
-      const { updatedOpPlan, newImageUrls } =
+      const processObjectAndUploadImagesResp =
         await this.fileService.processObjectAndUploadImages(data);
+      let updatedOpPlan = processObjectAndUploadImagesResp.updatedOpPlan;
+      const newImageUrls = processObjectAndUploadImagesResp.newImageUrls;
 
       await this.removeUnusedOpPlanImages(newImageUrls, id);
       await this.operationPlanImageRepository.insertMany(
@@ -2397,6 +2391,10 @@ export class OperationPlanService {
       }
 
       await this.operationPlanCopyRepository.update(id, updatePayload);
+
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(updatedOpPlan);
+      updatedOpPlan = operationPlanWithImages.updatedOpPlan;
 
       await transaction.commit();
 
@@ -2669,10 +2667,7 @@ export class OperationPlanService {
       userId: user.id,
     });
 
-    const previouslyCreatedCopy = await this.getOPCopyByOPIdForEdit(
-      id,
-      user.id,
-    );
+    let previouslyCreatedCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
 
     if (previouslyCreatedCopy) {
       const operationPlanEntity = await this.getOpPlanEntity(
@@ -2682,6 +2677,12 @@ export class OperationPlanService {
 
       await this.operationPlanEventService.addUserToEditList(id, user.id);
 
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(
+          previouslyCreatedCopy,
+        );
+      previouslyCreatedCopy =
+        operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
       return {
         id: previouslyCreatedCopy._id,
         ...previouslyCreatedCopy,
@@ -2706,7 +2707,7 @@ export class OperationPlanService {
     });
 
     await this.operationPlanEventService.addUserToEditList(id, user.id);
-    const newCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
+    let newCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
     await this.operationPlanRepository.pushCopyIdToOPCopies(
       id,
       newCopy._id as ObjectId,
@@ -2722,6 +2723,10 @@ export class OperationPlanService {
       operationPlan.entityType,
       operationPlan.entityId,
     );
+
+    const operationPlanWithImages =
+      await this.fileService.processObjectAndDownloadImages(newCopy);
+    newCopy = operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
     return {
       id: newCopy._id,
@@ -2834,8 +2839,11 @@ export class OperationPlanService {
         );
       }
 
-      const { updatedOpPlan, newImageUrls } =
+      const processObjectAndUploadImagesResp =
         await this.fileService.processObjectAndUploadImages(copy);
+
+      const newImageUrls = processObjectAndUploadImagesResp.newImageUrls;
+      let updatedOpPlan = processObjectAndUploadImagesResp.updatedOpPlan;
 
       await this.removeUnusedOpPlanImages(
         newImageUrls,
@@ -2943,6 +2951,10 @@ export class OperationPlanService {
       );
       await this.operationPlanCopyRepository.delete(id);
       await transaction.commit();
+
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(updatedOpPlan);
+      updatedOpPlan = operationPlanWithImages.updatedOpPlan;
 
       return {
         id: mainOperationPlanId,

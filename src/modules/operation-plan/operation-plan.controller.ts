@@ -84,7 +84,7 @@ import { GetOpQueryParamsDto } from '@modules/operation-plan/dto/get-op-query-pa
 import { DeleteOperationPlanDto } from '@modules/operation-plan/dto/delete-operation-plan.dto';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { AppConfigService } from '@modules/app-config/app-config.service';
-import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import { OPCopyDto } from './dto/op-copy.dto';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -129,8 +129,11 @@ export class OperationPlanController {
     OperationPlanPermissionEntity,
   )
   @ApiResponse(getOpPlanListResponse)
-  async findPrevious(@GetUser() user: User) {
-    return this.operationPlanService.getOPPlanListForEntity(user.id);
+  async findPrevious(@Query() opCopy: OPCopyDto) {
+    return this.operationPlanService.getOPPlanListForEntity(
+      opCopy.entityType,
+      opCopy.entityId,
+    );
   }
 
   @Get(':id')
