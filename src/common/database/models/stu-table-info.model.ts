@@ -31,7 +31,4 @@ export class StuTableInfoModel extends Model {
 
   @Column(DataType.STRING(255))
   overdue?: string;
-
-  @Column(DataType.BIGINT)
-  rank?: number;
 }

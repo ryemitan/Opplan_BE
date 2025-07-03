@@ -31,7 +31,7 @@ export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuU
                                  WITH main_data AS (SELECT *
                                                     FROM dashboard_data),
                                       users_data AS (SELECT DISTINCT user_id, email, department_id, division_id
-                                                     FROM user_role_assignment_test
+                                                     FROM user_role_assignment
                                                      WHERE role = 'standard_user'),
                                       all_user_activities AS (SELECT m.id AS subactivity_id,
                                                                      u.email,

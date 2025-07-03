@@ -37,11 +37,5 @@ export class MdOtherActivitiesModel extends Model {
   step_status?: string;
 
   @Column(DataType.BIGINT)
-  percentage?: number;
-
-  @Column(DataType.BIGINT)
   total_count?: number;
-
-  @Column(DataType.DECIMAL)
-  percentage_status?: number;
 }
