@@ -203,6 +203,15 @@ export class ObjectiveService {
       throw new BadRequestException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND);
     }
 
+    if (objective?.tierId && objective?.tierId !== tierId) {
+      const hasChildren = await this.objectiveRepository.hasChildren(id);
+      if (hasChildren) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CAN_NOT_BE_EDITED_HAS_CHILDREN,
+        );
+      }
+    }
+
     // @TODO: Refactor this to check for one department or division only
     const objectiveInOPs =
       await this.objectivesToOperationPlansRepository.findAllCombinationsByObjectiveId(
@@ -582,10 +591,15 @@ export class ObjectiveService {
     await this.findOne(id, userRoles);
 
     const isAssigned = await this.checkIsObjectiveAssignedToOP(id);
-
     if (isAssigned) {
       throw new BadRequestException(
         OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CAN_NOT_BE_DELETED,
+      );
+    }
+    const hasChildren = await this.objectiveRepository.hasChildren(id);
+    if (hasChildren) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CAN_NOT_BE_EDITED_HAS_CHILDREN,
       );
     }
 

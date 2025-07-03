@@ -766,4 +766,11 @@ export class ObjectiveRepository {
       );
     }
   }
+
+  async hasChildren(objectiveId: number): Promise<boolean> {
+    const count = await this.objectiveEdgeModel.count({
+      where: { parentId: objectiveId },
+    });
+    return count > 0;
+  }
 }
