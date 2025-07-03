@@ -89,11 +89,18 @@ export class ObjectiveDepartmentEntity {
   id: number;
   shortName: string;
   hasAnOpPlan: boolean;
+  divisionId?: number;
 
-  constructor(data: { id: number; shortName: string; hasAnOpPlan: boolean }) {
+  constructor(data: {
+    id: number;
+    shortName: string;
+    hasAnOpPlan: boolean;
+    divisionId?: number;
+  }) {
     this.id = data.id;
     this.shortName = data.shortName;
     this.hasAnOpPlan = data.hasAnOpPlan;
+    this.divisionId = data.divisionId;
   }
 }
 

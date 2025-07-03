@@ -390,7 +390,7 @@ export class ObjectiveRepository {
           model: Department,
           as: 'departments',
           required: false,
-          attributes: ['id', 'shortName', 'hasAnOpPlan'],
+          attributes: ['id', 'shortName', 'hasAnOpPlan', 'divisionId'],
           through: { attributes: [] },
         },
         {

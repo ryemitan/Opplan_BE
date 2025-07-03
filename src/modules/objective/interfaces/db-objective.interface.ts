@@ -18,6 +18,7 @@ export interface IDbObjective {
     id: number;
     shortName: string;
     hasAnOpPlan: boolean;
+    divisionId?: number;
   }[];
   divisions: {
     id: number;
