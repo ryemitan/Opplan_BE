@@ -36,7 +36,7 @@ export class StuInternalActivitiesRepository extends PostgresAbstractRepository<
                                      FROM dashboard_data
                                  ), users_data AS (
                                      SELECT DISTINCT user_id, email, department_id, division_id
-                                     FROM user_role_assignment_test
+                                     FROM user_role_assignment
                                      WHERE role = 'standard_user'
                                  ), internal_tasks AS (
                                      SELECT

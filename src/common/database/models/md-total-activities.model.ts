@@ -35,7 +35,4 @@ export class MdTotalActivitiesModel extends Model {
 
   @Column(DataType.STRING)
   step_status?: string;
-
-  @Column(DataType.DECIMAL)
-  percentage_status?: number;
 }
