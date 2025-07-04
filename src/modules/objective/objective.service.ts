@@ -101,7 +101,11 @@ export class ObjectiveService {
           rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
         }));
     } else {
-      const allowedDivisionIds = this.getAllowedDivisionIds(userRoles);
+      const directDivs = this.getAllowedDivisionIds(userRoles);
+      const deptDivs =
+        await this.getAllowedDivisionIdsFromAllowedDepartmentIds(userRoles);
+      const allowedDivisionIds = new Set([...directDivs, ...deptDivs]);
+
       if (!allowedDivisionIds.has(divisionId)) {
         throw new ForbiddenException(
           OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
@@ -144,7 +148,26 @@ export class ObjectiveService {
           entityFilter = { departmentIds: [...allowedEntities] };
           break;
         case EAssessmentLevelIdObjective.TIER_1:
-          return { rows: [], count: 0 };
+          const isDivisionLevelManagement =
+            this.checkIfDivisionLevelManagement(userRoles);
+          const isDepartmentLevelManagement =
+            this.checkIfDepartmentLevelManagement(userRoles);
+          const isStandaLoneDepartment =
+            await this.checkIfStandaloneDepartmentByUserRole(userRoles);
+
+          if (
+            isDivisionLevelManagement ||
+            (isDepartmentLevelManagement && isStandaLoneDepartment)
+          ) {
+            return await this.objectiveRepository
+              .findManyBrief(tierId, dto)
+              .then(({ count, rows }) => ({
+                count,
+                rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
+              }));
+          } else {
+            return { rows: [], count: 0 };
+          }
         default:
           throw new BadRequestException(
             OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
@@ -201,6 +224,15 @@ export class ObjectiveService {
 
     if (!objective) {
       throw new BadRequestException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND);
+    }
+
+    if (objective?.tierId && objective?.tierId !== tierId) {
+      const hasChildren = await this.objectiveRepository.hasChildren(id);
+      if (hasChildren) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CAN_NOT_BE_EDITED_HAS_CHILDREN,
+        );
+      }
     }
 
     // @TODO: Refactor this to check for one department or division only
@@ -582,10 +614,15 @@ export class ObjectiveService {
     await this.findOne(id, userRoles);
 
     const isAssigned = await this.checkIsObjectiveAssignedToOP(id);
-
     if (isAssigned) {
       throw new BadRequestException(
         OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CAN_NOT_BE_DELETED,
+      );
+    }
+    const hasChildren = await this.objectiveRepository.hasChildren(id);
+    if (hasChildren) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CAN_NOT_BE_EDITED_HAS_CHILDREN,
       );
     }
 
@@ -629,6 +666,33 @@ export class ObjectiveService {
         ERole.EXECUTIVE,
         ERole.DELEGATED_AUTHORITY,
       ].includes(role),
+    );
+  }
+
+  private checkIfDivisionLevelManagement(userRoles: UserRole[]): boolean {
+    return userRoles.some(
+      ({ role, roleAssignments }) =>
+        [ERole.MANAGING_DIRECTOR, ERole.DIVISION_ADMINISTRATOR].includes(
+          role,
+        ) ||
+        (role === ERole.PERSONAL_ASSISTANT &&
+          roleAssignments.some(
+            (a) => a.entityType === EUserAssignment.DIVISION,
+          )),
+    );
+  }
+
+  private checkIfDepartmentLevelManagement(userRoles: UserRole[]): boolean {
+    return userRoles.some(
+      ({ role, roleAssignments }) =>
+        [
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ERole.DEPARTMENT_ADMINISTRATOR,
+        ].includes(role) ||
+        (role === ERole.PERSONAL_ASSISTANT &&
+          roleAssignments.some(
+            (a) => a.entityType === EUserAssignment.DEPARTMENT,
+          )),
     );
   }
 
@@ -813,6 +877,70 @@ export class ObjectiveService {
     return await this.divisionService.findAllDepartmentIdsForDivisions(
       divisionIds,
     );
+  }
+
+  private async getAllowedDivisionIdsFromAllowedDepartmentIds(
+    userRoles: UserRole[],
+  ): Promise<Set<number>> {
+    const departmentIds = userRoles.flatMap((r) => {
+      if (
+        [
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ERole.DEPARTMENT_ADMINISTRATOR,
+          ERole.PERSONAL_ASSISTANT,
+        ].includes(r.role)
+      ) {
+        return r.roleAssignments
+          .filter(
+            (assignment) =>
+              assignment.entityType === EUserAssignment.DEPARTMENT,
+          )
+          .map((assignment) => assignment.entityId);
+      }
+      return [];
+    });
+
+    const divisionIds =
+      await this.departmentService.findAllDivisionIdsForDepartments(
+        departmentIds,
+      );
+    return new Set(divisionIds);
+  }
+
+  private async checkIfStandaloneDepartmentByUserRole(
+    userRoles: UserRole[],
+  ): Promise<boolean> {
+    const departmentIds = this.getDepartmentIdsFromUserRoles(userRoles);
+    if (!departmentIds.length) {
+      return false;
+    }
+
+    const departments =
+      await this.departmentRepository.findStandAloneDepartmentsByIds(
+        departmentIds,
+      );
+
+    return departments?.length > 0 ? true : false;
+  }
+
+  private getDepartmentIdsFromUserRoles(userRoles: UserRole[]): number[] {
+    return userRoles.flatMap((r) => {
+      if (
+        [
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ERole.DEPARTMENT_ADMINISTRATOR,
+          ERole.PERSONAL_ASSISTANT,
+        ].includes(r.role)
+      ) {
+        return r.roleAssignments
+          .filter(
+            (assignment) =>
+              assignment.entityType === EUserAssignment.DEPARTMENT,
+          )
+          .map((assignment) => assignment.entityId);
+      }
+      return [];
+    });
   }
 
   private async validateParents(

@@ -375,6 +375,20 @@ export class ObjectiveRepository {
         ...whereCondition,
         id: { [Op.in]: objectiveIds },
       },
+      attributes: {
+        include: [
+          [
+            this.sequelize.literal(`
+              EXISTS (
+                SELECT 1
+                FROM objectives_edges oe
+                WHERE oe."parentId" = "Objective"."id"
+              )
+            `),
+            'hasChildren',
+          ],
+        ],
+      },
       include: [
         {
           model: ObjectivesToOperationPlans,
@@ -765,5 +779,12 @@ export class ObjectiveRepository {
         'Failed to get objectives hierarchy',
       );
     }
+  }
+
+  async hasChildren(objectiveId: number): Promise<boolean> {
+    const count = await this.objectiveEdgeModel.count({
+      where: { parentId: objectiveId },
+    });
+    return count > 0;
   }
 }

@@ -89,4 +89,8 @@ export const OBJECTIVE_ERROR_VOCABULARY = {
     error_code: 105,
     message: 'Objective can not be updated because of invalid input',
   },
+  OBJECTIVE_CAN_NOT_BE_EDITED_HAS_CHILDREN: {
+    error_code: 107,
+    message: 'Objective can not be edited because it has children',
+  },
 } as const satisfies IErrorVocabulary;

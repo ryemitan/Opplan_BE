@@ -30,6 +30,7 @@ export interface IDbObjective {
   updatedAt: Date;
   opTitles?: string[];
   parents?: ObjectiveBriefDto[];
+  hasChildren?: boolean;
 }
 
 export interface ObjectivNameLookupPayload {
