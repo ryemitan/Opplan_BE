@@ -33,8 +33,7 @@ export class MdTotalActivitiesRepository extends PostgresAbstractRepository<MdTo
         email,
         department_id,
         division_id,
-        step_status,
-        percentage_status
+        step_status
     )
                                  with main_data as (
                                      select
@@ -55,17 +54,9 @@ export class MdTotalActivitiesRepository extends PostgresAbstractRepository<MdTo
                                          when m.step_status = 'complete'
                                              then 'Total Subactivities Completed'
                                          else 'Total Subactivities Assigned'
-                                         end as step_status,
-                                     ROUND(
-                                             100.0 * SUM(CASE
-                                                             WHEN m.step_status = 'complete' THEN 1
-                                                             ELSE 0
-                                                 END) OVER (PARTITION BY m.division_id, m.year, u.email)
-                                                 / NULLIF(COUNT(*) OVER (PARTITION BY m.division_id, m.year, u.email), 0),
-                                             4
-                                     ) AS percentage_status
+                                         end as step_status
                                  from main_data m
                                           join user_div_dep_assignment u
-                                               on (u.department_id = m.department_id or u.division_id = m.division_id)`);
+                                               on (m.department_id = any(u.department_id) or m.division_id = u.division_id)`);
   }
 }

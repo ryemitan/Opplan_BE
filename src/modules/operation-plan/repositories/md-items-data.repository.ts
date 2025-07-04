@@ -33,12 +33,13 @@ export class MdItemsDataRepository extends PostgresAbstractRepository<MdItemsDat
                                                                   email,
                                                                   department_id,
                                                                   division_id,
+                                                                  division_name,
+                                                                  department_name,
                                                                   type,
-                                                                  activities_status,
-                                                                  percentage_status)
+                                                                  activities_status)
                                  with main_data as (select *
                                                     from dashboard_items_data)
-                                 SELECT m.year,
+                                 select m.year,
                                         m.status,
                                         m.tier_1,
                                         m.tier_175,
@@ -47,21 +48,19 @@ export class MdItemsDataRepository extends PostgresAbstractRepository<MdItemsDat
                                         u.email,
                                         m.department_id,
                                         m.division_id,
+                                        d."shortName"  as division_name,
+                                        dp."shortName" as department_name,
                                         m.type,
                                         case
                                             when m.object_status = 'complete'
                                                 then 'Completed'
                                             else 'Total'
-                                            end as activities_status,
-                                        ROUND(
-                                                100.0
-                                                    / NULLIF(
-                                                                COUNT(*) OVER (PARTITION BY m.division_id, m.year, u.email, m.type),
-                                                                0),
-                                                4
-                                        )       AS percentage_status
+                                            end        as activities_status
                                  from main_data m
                                           join user_div_dep_assignment u
-                                               on (u.department_id = m.department_id or u.division_id = m.division_id)`);
+                                               on (m.department_id = any (u.department_id) or
+                                                   m.division_id = u.division_id)
+                                          join division d on d.id = u.division_id
+                                          left join department dp on dp.id = m.department_id`);
   }
 }

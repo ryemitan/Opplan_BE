@@ -49,14 +49,6 @@ export class HdOtherActivitiesModel extends Model<HdOtherActivitiesModel> {
   total_count?: number;
 
   @AllowNull
-  @Column(DataType.DECIMAL)
-  percentage?: number;
-
-  @AllowNull
   @Column(DataType.TEXT)
   step_status?: string;
-
-  @AllowNull
-  @Column(DataType.DECIMAL)
-  percentage_status?: number;
 }

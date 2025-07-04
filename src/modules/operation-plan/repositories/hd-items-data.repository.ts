@@ -29,20 +29,18 @@ export class HdItemsDataRepository extends PostgresAbstractRepository<HdItemsDat
                                                                   email,
                                                                   department_id,
                                                                   type,
-                                                                  activities_status,
-                                                                  percentage_status)
+                                                                  activities_status)
                                  with main_data as (select *
                                                     from dashboard_items_data
                                                     where department_id is not Null
                                                        or entity_type = 'Department'),
-                                      users_data as (select distinct u.user_id, u.email, u.entity_id, u.entity_type
-                                                     from user_role_assignment u
-                                                     where u."role" in
+                                      users_data as (SELECT DISTINCT email, department_id
+                                                     FROM user_role_assignment
+                                                     WHERE role in
                                                            ('department_administrator',
                                                             'head_of_department_or_management_unit',
                                                             'personal_assistant'
-                                                               )
-                                                       and u.entity_type_id = 1)
+                                                               ))
                                  SELECT m.year,
                                         m.status,
                                         m.tier_1,
@@ -56,13 +54,8 @@ export class HdItemsDataRepository extends PostgresAbstractRepository<HdItemsDat
                                             when m.object_status = 'complete'
                                                 then 'Completed'
                                             else 'Total'
-                                            end as activities_status,
-                                        ROUND(
-                                                100.0
-                                                    / NULLIF(COUNT(*) OVER (PARTITION BY m.year, u.email, m.type), 0),
-                                                4
-                                        )       AS percentage_status
+                                            end as activities_status
                                  from main_data m
-                                          join users_data u on u.entity_id = m.department_id`);
+                                          join users_data u on m.department_id = any (u.department_id)`);
   }
 }

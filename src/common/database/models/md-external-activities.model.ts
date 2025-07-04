@@ -36,15 +36,6 @@ export class MdExternalActivitiesModel extends Model {
   @Column(DataType.DECIMAL)
   total_count?: number;
 
-  @Column(DataType.DECIMAL)
-  activities_count?: number;
-
-  @Column(DataType.DECIMAL)
-  percentage?: number;
-
   @Column(DataType.STRING)
   step_status?: string;
-
-  @Column(DataType.DECIMAL)
-  percentage_status?: number;
 }

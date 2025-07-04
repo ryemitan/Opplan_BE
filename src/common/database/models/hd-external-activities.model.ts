@@ -41,18 +41,9 @@ export class HdExternalActivityModel extends Model<HdExternalActivityModel> {
   @Column(DataType.BIGINT)
   department_id?: number;
 
-  @Column(DataType.DECIMAL)
-  percentage!: number;
-
-  @Column(DataType.BIGINT)
-  activities_count?: number;
-
   @Column(DataType.BIGINT)
   total_count!: number;
 
   @Column(DataType.TEXT)
   step_status!: string;
-
-  @Column(DataType.DECIMAL)
-  percentage_status!: number;
 }

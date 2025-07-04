@@ -31,20 +31,18 @@ export class HdTotalActivitiesRepository extends PostgresAbstractRepository<HdTo
                                                                         tier_3,
                                                                         email,
                                                                         department_id,
-                                                                        step_status,
-                                                                        percentage_status)
+                                                                        step_status)
                                  with main_data as (select *
                                                     from dashboard_data
                                                     where department_id is not Null
                                                        or entity_type = 'Department'),
-                                      users_data as (select distinct u.user_id, u.email, u.entity_id, u.entity_type
-                                                     from user_role_assignment u
-                                                     where u."role" in
+                                      users_data as (SELECT DISTINCT email, department_id
+                                                     FROM user_role_assignment
+                                                     WHERE role in
                                                            ('department_administrator',
                                                             'head_of_department_or_management_unit',
                                                             'personal_assistant'
-                                                               )
-                                                       and u.entity_type_id = 1)
+                                                               ))
                                  SELECT m.year,
                                         m.status,
                                         m.tier_1,
@@ -57,15 +55,9 @@ export class HdTotalActivitiesRepository extends PostgresAbstractRepository<HdTo
                                             when m.step_status = 'complete'
                                                 then 'Total Subactivities Completed'
                                             else 'Total Subactivities Assigned'
-                                            end as step_status,
-                                        ROUND(
-                                                100.0
-                                                    / NULLIF(COUNT(*) OVER (PARTITION BY m.year, u.email), 0),
-                                                4
-                                        )       AS percentage_status
+                                            end as step_status
                                  from main_data m
-                                          join users_data u on u.entity_id = m.department_id
-                                 group by 1, 2, 3, 4, 5, 6, 7, 8, 9, m.step_status, m.id
+                                          join users_data u on m.department_id = any (u.department_id)
                                  order by u.email, m.step_status`);
   }
 }
