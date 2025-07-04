@@ -47,7 +47,4 @@ export class MdTableInfoModel extends Model {
 
   @Column(DataType.STRING)
   step_status?: string;
-
-  @Column(DataType.BIGINT)
-  rank?: number;
 }

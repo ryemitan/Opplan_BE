@@ -26,95 +26,60 @@ export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuU
                                                                          tier_2,
                                                                          tier_3,
                                                                          email,
-                                                                         percentage,
-                                                                         total_count,
-                                                                         percentage_status,
-                                                                         step_status) (WITH main_data AS (SELECT *
-                                                                                                          FROM dashboard_data),
-                                                                                            users_data
-                                                                                                AS (SELECT DISTINCT user_id, email, entity_id, entity_type
-                                                                                                    FROM user_role_assignment
-                                                                                                    WHERE role = 'standard_user'),
-                                                                                            user_assigned
-                                                                                                AS (SELECT m.id AS subactivity_id,
-                                                                                                           u.email,
-                                                                                                           m.year,
-                                                                                                           m.department_id,
-                                                                                                           m.division_id,
-                                                                                                           m.tier_1,
-                                                                                                           m.tier_175,
-                                                                                                           m.tier_2,
-                                                                                                           m.tier_3,
-                                                                                                           m.step_status
-                                                                                                    FROM main_data m
-                                                                                                             JOIN users_data u ON u.user_id = ANY (m.manpower_ids)),
-                                                                                            user_scope_subactivities
-                                                                                                AS (SELECT DISTINCT m.id AS subactivity_id,
-                                                                                                                    u.email,
-                                                                                                                    m.year,
-                                                                                                                    m.department_id,
-                                                                                                                    m.division_id
-                                                                                                    FROM main_data m
-                                                                                                             JOIN users_data u
-                                                                                                                  ON (
-                                                                                                                      (u.entity_type = 'department' AND u.entity_id = m.department_id)
-                                                                                                                          OR
-                                                                                                                      (u.entity_type = 'division' AND u.entity_id = m.division_id)
-                                                                                                                          OR
-                                                                                                                      (u.user_id = ANY (m.manpower_ids))
-                                                                                                                      )),
-                                                                                            total_subactivities
-                                                                                                AS (SELECT us.email,
-                                                                                                           us.year,
-                                                                                                           COUNT(DISTINCT us.subactivity_id) AS total_count
-                                                                                                    FROM user_scope_subactivities us
-                                                                                                    GROUP BY us.email, us.year),
-                                                                                            assigned_subactivities
-                                                                                                AS (select ua.subactivity_id,
-                                                                                                           ua.email,
-                                                                                                           ua.year,
-                                                                                                           ua.step_status,
-                                                                                                           ua.tier_1,
-                                                                                                           ua.tier_2,
-                                                                                                           ua.tier_175,
-                                                                                                           ua.tier_3,
-                                                                                                           COUNT(DISTINCT ua.subactivity_id) AS assigned_count
-                                                                                                    FROM user_assigned ua
-                                                                                                    GROUP BY 1, 2, 3, 4, 5, 6, 7, 8)
-                                                                                       SELECT a.year,
-                                                                                              a.tier_1,
-                                                                                              a.tier_175,
-                                                                                              a.tier_2,
-                                                                                              a.tier_3,
-                                                                                              a.email,
-                                                                                              ROUND(
-                                                                                                      COALESCE(a.assigned_count::decimal, 0) *
-                                                                                                      100.0 /
-                                                                                                      NULLIF(t.total_count, 0),
-                                                                                                      2
-                                                                                              )                          AS percentage,
-                                                                                              COALESCE(t.total_count, 0) AS total_count,
-                                                                                              ROUND(
-                                                                                                      100.0 * SUM(CASE
-                                                                                                                      WHEN a.step_status = 'complete'
-                                                                                                                          THEN a.assigned_count
-                                                                                                                      ELSE 0
-                                                                                                          end
-                                                                                                                 )
-                                                                                                              OVER (PARTITION BY a.year, a.email)
-                                                                                                          / NULLIF(
-                                                                                                                      SUM(a.assigned_count) OVER (PARTITION BY a.year, a.email),
-                                                                                                                      0),
-                                                                                                      2
-                                                                                              )                          AS percentage_status,
-                                                                                              CASE
-                                                                                                  WHEN a.step_status = 'complete'
-                                                                                                      THEN 'Total Subactivities Completed'
-                                                                                                  ELSE 'Total Subactivities Assigned'
-                                                                                                  END                    AS step_status
-                                                                                       FROM assigned_subactivities a
-                                                                                                LEFT JOIN total_subactivities t
-                                                                                                          ON t.email = a.email AND t.year = a.year
-                                                                                       ORDER BY 1, 2, 3, 4, 5, 6, 7, 8, 10);`);
+                                                                         step_status,
+                                                                         total_count)
+                                 WITH main_data AS (SELECT *
+                                                    FROM dashboard_data),
+                                      users_data AS (SELECT DISTINCT user_id, email, department_id, division_id
+                                                     FROM user_role_assignment
+                                                     WHERE role = 'standard_user'),
+                                      all_user_activities AS (SELECT m.id AS subactivity_id,
+                                                                     u.email,
+                                                                     m.year,
+                                                                     m.division_id,
+                                                                     m.department_id,
+                                                                     m.tier_1,
+                                                                     m.tier_175,
+                                                                     m.tier_2,
+                                                                     m.tier_3,
+                                                                     m.step_status
+                                                              FROM main_data m
+                                                                       JOIN users_data u
+                                                                            ON u.user_id = ANY (m.manpower_ids)),
+                                      selected_units as (select year,
+                                                                email,
+                                                                array_agg(DISTINCT department_id) as dep_ids,
+                                                                array_agg(DISTINCT division_id)   as div_ids
+                                                         from all_user_activities
+                                                         group by 1, 2),
+                                      total_data as (SELECT m.year,
+                                                            u.email,
+                                                            u.dep_ids,
+                                                            u.div_ids,
+                                                            count(distinct m.id) as total_count
+                                                     FROM main_data m
+                                                              JOIN selected_units u
+                                                                   ON (m.department_id = ANY (u.dep_ids)
+                                                                       or m.division_id = ANY (u.div_ids)
+                                                                       )
+                                                     group by 1, 2, 3, 4)
+                                 select a.year,
+                                        a.tier_1,
+                                        a.tier_175,
+                                        a.tier_2,
+                                        a.tier_3,
+                                        a.email,
+                                        CASE
+                                            WHEN a.step_status = 'complete' THEN 'Total Subactivities Completed'
+                                            ELSE 'Total Subactivities Assigned'
+                                            END AS step_status,
+                                        t.total_count
+                                 from all_user_activities a
+                                          join total_data t on a.year = t.year
+                                     and a.email = t.email
+                                     and (
+                                                                   a.department_id = any (t.dep_ids)
+                                                                       or a.division_id = any (t.div_ids)
+                                                                   )`);
   }
 }

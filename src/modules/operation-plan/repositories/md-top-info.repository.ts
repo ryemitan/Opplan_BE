@@ -39,42 +39,40 @@ export class MdTopInfoRepository extends PostgresAbstractRepository<MdTopInfoMod
                                                                 subactivities)
                                  with main_data as (select *
                                                     from dashboard_data),
-                                      users_data AS (select distinct u.user_id,
-                                                                     ud.email,
-                                                                     u.full_name      as "Name",
-                                                                     u.job_title_name as "Job Title",
-                                                                     case
-                                                                         when u.entity_type = 'Department'
-                                                                             then u.entity_id
-                                                                         else null
-                                                                         end          as department_id,
-                                                                     case
-                                                                         when u.entity_type = 'Division'
-                                                                             then u.entity_id
-                                                                         else null
-                                                                         end          as division_id
-                                                     from user_role_assignment u
-                                                              join (select distinct u.user_id, u.email, u.department_id, u.division_id
-                                                                    from user_div_dep_assignment u) ud
-                                                                   on (ud.division_id = u.entity_id and u.entity_type = 'Division')
-                                                                       or
-                                                                      (ud.department_id = u.entity_id and u.entity_type = 'Department')
-                                                     WHERE u.role = 'standard_user')
-                                 SELECT m.year   as "Year",
+                                      users_data as (select email                 as md_email,
+                                                            division_id,
+                                                            unnest(department_id) AS department_id
+                                                     from user_div_dep_assignment),
+                                      div_users as (select ud.md_email,
+                                                           ud.division_id,
+                                                           unnest(u.department_id) as department_id,
+                                                           u.user_id,
+                                                           u.full_name             as "Name",
+                                                           u.job_title_name        as "Job Title"
+                                                    from users_data ud
+                                                             join user_role_assignment u on
+                                                        ud.division_id = any (u.division_id) or
+                                                        ud.department_id = ANY (u.department_id)
+                                                    where u.role = 'standard_user'
+                                                    order by 2, 1)
+                                 SELECT m.year     as "Year",
                                         m.status,
                                         m.tier_1,
                                         m.tier_175,
                                         m.tier_2,
                                         m.tier_3,
-                                        u.email,
+                                        u.md_email as email,
                                         u.division_id,
-                                        u.department_id,
+                                        case
+                                            when m.department_id is not null
+                                                then u.department_id
+                                            end    as department_id,
                                         u."Name",
                                         u."Job Title",
-                                        count(*) as "Subactivities"
+                                        count(*)   as subactivities
                                  from main_data m
-                                          join users_data u
-                                               on (u.department_id = m.department_id or u.division_id = m.division_id)
+                                          join div_users u on u.user_id = any (manpower_ids) and
+                                                              (u.department_id = m.department_id or u.division_id = m.division_id)
                                  group by 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11`);
   }
 }

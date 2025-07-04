@@ -34,43 +34,39 @@ export class HdTopInfoRepository extends PostgresAbstractRepository<HdTopInfoMod
                                                                 "Job Title",
                                                                 activities)
                                  with main_data as (SELECT *
-                                                    from dashboard_data
-                                                    where (department_id is not Null or entity_type = 'Department')),
-                                      users_data as (select distinct u.user_id,
-                                                                     u.email,
-                                                                     u.entity_id,
-                                                                     u.entity_type,
-                                                                     u.name as department_name
-                                                     from user_role_assignment u
-                                                     where u."role" in
-                                                           ('department_administrator',
-                                                            'head_of_department_or_management_unit',
-                                                            'personal_assistant'
-                                                               )
-                                                       and u.entity_type_id = 1),
-                                      depart_users as (select distinct u.user_id,
-                                                                       u.email,
-                                                                       ud.entity_id,
-                                                                       ud.department_name,
-                                                                       u.full_name      as "Name",
-                                                                       u.job_title_name as "Job Title"
-                                                       from user_role_assignment u
-                                                                join users_data ud on ud.entity_id = u.entity_id
-                                                           and u.entity_type = ud.entity_type
-                                                       WHERE u.role = 'standard_user')
-                                 SELECT m.year                           as "Year",
+                                                    FROM dashboard_data d
+                                                    where department_id is not null),
+                                      users_data as (SELECT DISTINCT email                 as hd_email,
+                                                                     unnest(department_id) AS department_id
+                                                     FROM user_role_assignment
+                                                     WHERE role IN (
+                                                                    'department_administrator',
+                                                                    'head_of_department_or_management_unit',
+                                                                    'personal_assistant'
+                                                         )),
+                                      depart_users as (select ud.hd_email,
+                                                              ud.department_id,
+                                                              u.user_id,
+                                                              u.full_name      as "Name",
+                                                              u.job_title_name as "Job Title"
+                                                       from users_data ud
+                                                                join user_role_assignment u on ud.department_id = ANY (u.department_id)
+                                                       where u.role = 'standard_user'
+                                                       order by 2, 1)
+                                 SELECT m.year               as "Year",
                                         m.status,
                                         m.tier_1,
                                         m.tier_175,
                                         m.tier_2,
                                         m.tier_3,
                                         m.department_id,
-                                        u.email,
+                                        u.hd_email           as email,
                                         u."Name",
                                         u."Job Title",
-                                        count(DISTINCT m.subactivity_id) as "Activities"
+                                        count(DISTINCT m.id) as activities
                                  from main_data m
                                           JOIN depart_users u ON u.user_id = ANY (m.manpower_ids)
+                                     and m.department_id = u.department_id
                                  group by 1, 2, 3, 4, 5, 6, 7, 8, 9, 10`);
   }
 }
