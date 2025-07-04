@@ -10,6 +10,7 @@ export class ObjectiveEntity {
   departments: ObjectiveDepartmentEntity[];
   divisions: ObjectiveDivisionEntity[];
   parents: ObjectiveBriefDto[];
+  hasChildren?: boolean;
   createdAt: Date;
   updatedAt: Date;
 
@@ -21,6 +22,7 @@ export class ObjectiveEntity {
     departments: ObjectiveDepartmentEntity[];
     divisions: ObjectiveDivisionEntity[];
     parents: ObjectiveBriefDto[];
+    hasChildren?: boolean;
     createdAt: Date;
     updatedAt: Date;
   }) {
@@ -31,6 +33,7 @@ export class ObjectiveEntity {
     this.departments = data.departments;
     this.divisions = data.divisions;
     this.parents = data.parents;
+    this.hasChildren = data.hasChildren ?? false;
     this.createdAt = data.createdAt;
     this.updatedAt = data.updatedAt;
   }
@@ -46,6 +49,7 @@ export class ObjectiveEntity {
       divisions,
       objectivesToOperationPlans,
       parents,
+      hasChildren,
     } = dbObjective;
     const hasAnOpPlan = !!(
       objectivesToOperationPlans && objectivesToOperationPlans.length
@@ -69,6 +73,7 @@ export class ObjectiveEntity {
       departments: objectiveDepartments,
       divisions: objectiveDivisions,
       parents,
+      hasChildren: hasChildren ?? false,
     });
   }
 }

@@ -375,6 +375,20 @@ export class ObjectiveRepository {
         ...whereCondition,
         id: { [Op.in]: objectiveIds },
       },
+      attributes: {
+        include: [
+          [
+            this.sequelize.literal(`
+              EXISTS (
+                SELECT 1
+                FROM objectives_edges oe
+                WHERE oe."parentId" = "Objective"."id"
+              )
+            `),
+            'hasChildren',
+          ],
+        ],
+      },
       include: [
         {
           model: ObjectivesToOperationPlans,
