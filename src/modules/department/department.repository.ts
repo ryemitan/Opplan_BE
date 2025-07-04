@@ -222,4 +222,32 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       })
     ).map((department) => department.id);
   }
+
+  async findAllDivisionIdsForDepartments(
+    departmentIds: number[],
+  ): Promise<number[]> {
+    const result = await this.departmentModel.findAll({
+      attributes: ['divisionId'],
+      where: {
+        id: {
+          [Op.in]: departmentIds,
+        },
+      },
+    });
+    return result.map((item) => item.divisionId);
+  }
+
+  async findStandAloneDepartmentsByIds(ids: number[]): Promise<Department[]> {
+    return await this.departmentModel.findAll({
+      where: {
+        id: {
+          [Op.in]: ids,
+        },
+        divisionId: {
+          [Op.is]: null,
+        },
+      },
+      attributes: ['id'],
+    });
+  }
 }

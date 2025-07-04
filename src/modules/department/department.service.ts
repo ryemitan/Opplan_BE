@@ -489,4 +489,12 @@ export class DepartmentService {
 
     return;
   }
+
+  async findAllDivisionIdsForDepartments(
+    departmentIds: number[],
+  ): Promise<number[]> {
+    return this.departmentRepository.findAllDivisionIdsForDepartments(
+      departmentIds,
+    );
+  }
 }
