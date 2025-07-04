@@ -675,8 +675,10 @@ export class ObjectiveService {
         [ERole.MANAGING_DIRECTOR, ERole.DIVISION_ADMINISTRATOR].includes(
           role,
         ) ||
-        // eslint-disable-next-line
-        (role === ERole.PERSONAL_ASSISTANT && roleAssignments.some((a) => a.entityType === EUserAssignment.DIVISION))
+        (role === ERole.PERSONAL_ASSISTANT &&
+          roleAssignments.some(
+            (a) => a.entityType === EUserAssignment.DIVISION,
+          )),
     );
   }
 
@@ -687,8 +689,10 @@ export class ObjectiveService {
           ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
           ERole.DEPARTMENT_ADMINISTRATOR,
         ].includes(role) ||
-        // eslint-disable-next-line
-        (role === ERole.PERSONAL_ASSISTANT && roleAssignments.some((a) => a.entityType === EUserAssignment.DEPARTMENT))
+        (role === ERole.PERSONAL_ASSISTANT &&
+          roleAssignments.some(
+            (a) => a.entityType === EUserAssignment.DEPARTMENT,
+          )),
     );
   }
 
