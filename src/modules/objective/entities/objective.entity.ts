@@ -33,7 +33,7 @@ export class ObjectiveEntity {
     this.departments = data.departments;
     this.divisions = data.divisions;
     this.parents = data.parents;
-    this.hasChildren = data.hasChildren ?? false;
+    this.hasChildren = data.hasChildren;
     this.createdAt = data.createdAt;
     this.updatedAt = data.updatedAt;
   }
@@ -49,8 +49,12 @@ export class ObjectiveEntity {
       divisions,
       objectivesToOperationPlans,
       parents,
-      hasChildren,
     } = dbObjective;
+
+    const hasChildren = (dbObjective as any).get
+      ? (dbObjective as any).get('hasChildren')
+      : (dbObjective as any).hasChildren;
+
     const hasAnOpPlan = !!(
       objectivesToOperationPlans && objectivesToOperationPlans.length
     );
