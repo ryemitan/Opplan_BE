@@ -44,7 +44,4 @@ export class MdItemsDataModel extends Model {
 
   @Column(DataType.STRING)
   activities_status?: string;
-
-  @Column(DataType.DECIMAL)
-  percentage_status?: number;
 }

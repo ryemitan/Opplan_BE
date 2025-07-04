@@ -50,8 +50,4 @@ export class HdItemsDataModel extends Model<HdItemsDataModel> {
   @AllowNull
   @Column(DataType.TEXT)
   activities_status?: string;
-
-  @AllowNull
-  @Column(DataType.DECIMAL)
-  percentage_status?: number;
 }

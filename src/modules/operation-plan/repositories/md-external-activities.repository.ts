@@ -30,101 +30,94 @@ export class MdExternalActivitiesRepository extends PostgresAbstractRepository<M
                                                                            email,
                                                                            department_id,
                                                                            division_id,
-                                                                           activities_count,
                                                                            total_count,
-                                                                           percentage,
-                                                                           step_status,
-                                                                           percentage_status)
-                                 WITH main_data AS (select *
+                                                                           step_status)
+                                 WITH main_data AS (SELECT d.id::uuid             as subactivity_id,
+                                                           d.year,
+                                                           d.status,
+                                                           d.tier_1,
+                                                           d.tier_175,
+                                                           d.tier_2,
+                                                           d.tier_3,
+                                                           d.step_status,
+                                                           unnest(d.manpower_ids) as user_id,
+                                                           d.department_id,
+                                                           case
+                                                               when d.department_id is null
+                                                                   then d.division_id
+                                                               else null
+                                                               end                as division_id
                                                     FROM dashboard_data d),
-                                      users_data AS (select distinct u.user_id,
-                                                                     ud.email,
-                                                                     case
-                                                                         when u.entity_type = 'Department'
-                                                                             then u.entity_id
-                                                                         else null
-                                                                         end as department_id,
-                                                                     case
-                                                                         when u.entity_type = 'Division'
-                                                                             then u.entity_id
-                                                                         else null
-                                                                         end as division_id
-                                                     from user_role_assignment u
-                                                              join (select distinct u.user_id, u.email, u.department_id, u.division_id
-                                                                    from user_div_dep_assignment u) ud
-                                                                   on (ud.division_id = u.entity_id and u.entity_type = 'Division')
-                                                                       or
-                                                                      (ud.department_id = u.entity_id and u.entity_type = 'Department')
-                                                     WHERE u.role = 'standard_user'),
-                                      part_1 as (select m.year,
-                                                        m.status,
-                                                        m.tier_1,
-                                                        m.tier_175,
-                                                        m.tier_2,
-                                                        m.tier_3,
-                                                        u.email,
-                                                        u.division_id   as division_id,
-                                                        u.department_id as department_id,
-                                                        CASE
-                                                            WHEN m.step_status = 'complete'
-                                                                THEN 'External Subactivities Completed'
-                                                            ELSE 'External Subactivities Assigned'
-                                                            END         AS step_status,
-                                                        COUNT(*)        AS activities_count
-                                                 from main_data m
-                                                          join users_data u ON u.user_id != ANY (m.manpower_ids)
-                                                     AND (
-                                                                                   (u.department_id IS NOT NULL AND u.department_id = m.department_id)
-                                                                                       OR
-                                                                                   (u.division_id IS NOT NULL AND u.division_id = m.division_id)
-                                                                                   )
-                                                 group by 1, 2, 3, 4, 5, 6, 7, 8, 9, 10),
-                                      part_2 as (select year,
-                                                        division_id,
-                                                        department_id,
-                                                        sum(activities_count) AS total_count
-                                                 from part_1
-                                                 group by 1, 2, 3)
-                                 select distinct p1.year,
-                                                 p1.status,
-                                                 p1.tier_1,
-                                                 p1.tier_175,
-                                                 p1.tier_2,
-                                                 p1.tier_3,
-                                                 p1.email,
-                                                 p1.department_id,
-                                                 p1.division_id,
-                                                 p1.activities_count,
-                                                 COALESCE(p2.total_count, 0) AS total_count,
-                                                 ROUND(
-                                                         (COALESCE(p1.activities_count, 0) * 100.0) /
-                                                         COALESCE(p2.total_count, 0),
-                                                         2
-                                                 )                           AS percentage,
-                                                 p1.step_status,
-                                                 ROUND(
-                                                         100.0 * SUM(CASE
-                                                                         WHEN p1.step_status = 'External Subactivities Completed'
-                                                                             THEN p1.activities_count
-                                                                         ELSE 0
-                                                             END) OVER (PARTITION BY p1.year, p1.email)
-                                                             / COALESCE(
-                                                                         SUM(p1.activities_count) OVER (PARTITION BY p1.year, p1.email),
-                                                                         0),
-                                                         2
-                                                 )                           AS percentage_status
-                                 FROM part_1 p1
-                                          join part_2 p2
-                                               on NOT (
-                                                   p1.division_id IS DISTINCT FROM p2.division_id
-                                                       OR
-                                                   p1.department_id IS DISTINCT FROM p2.department_id
-                                                   )
-                                                   OR (
-                                                      (p2.department_id IS NOT NULL AND p2.department_id = p1.department_id)
-                                                          OR
-                                                      (p2.department_id IS NULL AND p2.division_id IS NOT NULL AND
-                                                       p2.division_id = p1.division_id)
-                                                      )`);
+                                      users_data as (select email                 as md_email,
+                                                            division_id,
+                                                            unnest(department_id) AS department_id
+                                                     from user_div_dep_assignment),
+                                      div_users as (select ud.md_email,
+                                                           ud.division_id,
+                                                           unnest(u.department_id)       as department_id,
+                                                           array_agg(distinct u.user_id) as div_user_ids
+                                                    from users_data ud
+                                                             join user_role_assignment u on
+                                                        ud.division_id = any (u.division_id) or
+                                                        ud.department_id = ANY (u.department_id)
+                                                    where u.role = 'standard_user'
+                                                    group by 1, 2, 3
+                                                    order by 2, 1),
+                                      external_tasks AS (SELECT m.subactivity_id,
+                                                                m.year,
+                                                                m.status,
+                                                                m.tier_1,
+                                                                m.tier_175,
+                                                                m.tier_2,
+                                                                m.tier_3,
+                                                                m.step_status,
+                                                                m.user_id,
+                                                                u.md_email      as email,
+                                                                u.division_id   as main_division_id,
+                                                                u.department_id as main_department_id,
+                                                                m.department_id,
+                                                                m.division_id
+                                                         FROM main_data m
+                                                                  JOIN div_users u
+                                                                       ON m.user_id = ANY (u.div_user_ids) and
+                                                                          (m.department_id != u.department_id or m.division_id != u.division_id)),
+                                      selected_units as (select year,
+                                                                email,
+                                                                array_agg(DISTINCT division_id)   as div_ids,
+                                                                array_agg(DISTINCT department_id) as dep_ids
+                                                         from external_tasks
+                                                         group by 1, 2),
+                                      total_count as (SELECT m.year,
+                                                             u.email,
+                                                             array_agg(distinct m.department_id) as dep_ids,
+                                                             array_agg(distinct m.division_id)   as div_ids,
+                                                             count(distinct m.subactivity_id)    as total_count
+                                                      FROM main_data m
+                                                               JOIN selected_units u
+                                                                    ON (m.department_id = ANY (u.dep_ids)
+                                                                        or m.division_id = ANY (u.div_ids)
+                                                                        )
+                                                      group by 1, 2)
+                                 select i.year,
+                                        i.status,
+                                        i.tier_1,
+                                        i.tier_175,
+                                        i.tier_2,
+                                        i.tier_3,
+                                        i.email,
+                                        i.main_department_id as department_id,
+                                        i.main_division_id   as division_id,
+                                        t.total_count,
+                                        CASE
+                                            WHEN i.step_status = 'complete' THEN 'External Subactivities Completed'
+                                            ELSE 'External Subactivities Assigned'
+                                            END              AS step_status
+                                 from external_tasks i
+                                          join total_count t on i.year = t.year
+                                     and i.email = t.email
+                                     and (
+                                                                    i.department_id = any (t.dep_ids)
+                                                                        or i.division_id = any (t.div_ids)
+                                                                    )`);
   }
 }

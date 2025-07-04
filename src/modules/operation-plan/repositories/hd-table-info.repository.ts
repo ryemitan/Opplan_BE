@@ -36,29 +36,37 @@ export class HdTableInfoRepository extends PostgresAbstractRepository<HdTableInf
                                                                   department_name,
                                                                   description,
                                                                   target_date)
-                                 with main_data as (SELECT *
-                                                    from dashboard_data
-                                                    where (department_id is not Null or entity_type = 'Department')
-                                                      and target_date < current_date
-                                                      and target_date is not null),
-                                      users_data as (select distinct u.user_id,
-                                                                     u.email,
-                                                                     u.entity_id,
-                                                                     u.entity_type,
-                                                                     u.name as department_name
-                                                     from user_role_assignment u
-                                                     where u."role" in
-                                                           ('department_administrator',
-                                                            'head_of_department_or_management_unit',
-                                                            'personal_assistant'
-                                                               )
-                                                       and u.entity_type_id = 1),
-                                      depart_users
-                                          as (select distinct u.user_id, u.email, ud.entity_id, ud.department_name
-                                              from user_role_assignment u
-                                                       join users_data ud on ud.entity_id = u.entity_id
-                                                  and u.entity_type = ud.entity_type
-                                              WHERE u.role = 'standard_user'),
+                                 with main_data as (SELECT d.year,
+                                                           d.status,
+                                                           d.tier_1,
+                                                           d.tier_175,
+                                                           d.tier_2,
+                                                           d.tier_3,
+                                                           d.step_status,
+                                                           d.step_name,
+                                                           unnest(d.manpower_ids) as user_id,
+                                                           d.department_id,
+                                                           d.target_date
+                                                    FROM dashboard_data d
+                                                    where d.target_date < current_date
+                                                      and d.target_date is not null
+                                                      and d.step_status != 'complete'),
+                                      users_data as (SELECT DISTINCT email                 as hd_email,
+                                                                     unnest(department_id) AS department_id
+                                                     FROM user_role_assignment
+                                                     WHERE role IN (
+                                                                    'department_administrator',
+                                                                    'head_of_department_or_management_unit',
+                                                                    'personal_assistant'
+                                                         )),
+                                      depart_users as (select ud.hd_email,
+                                                              ud.department_id,
+                                                              array_agg(u.user_id) as dep_user_ids
+                                                       from users_data ud
+                                                                join user_role_assignment u on ud.department_id = ANY (u.department_id)
+                                                       where u.role = 'standard_user'
+                                                       group by 1, 2
+                                                       order by 2, 1),
                                       total_act as (select m.year,
                                                            m.tier_1,
                                                            m.tier_175,
@@ -66,29 +74,32 @@ export class HdTableInfoRepository extends PostgresAbstractRepository<HdTableInf
                                                            m.tier_3,
                                                            m.status,
                                                            m.department_id,
-                                                           u.email,
-                                                           u.department_name,
+                                                           u.hd_email                  as email,
+                                                           d."shortName"               as department_name,
                                                            COALESCE(m.step_name, 'NA') as description,
                                                            m.target_date::date         as target_date,
                                                            'Internal'                  as type
                                                     from main_data m
-                                                             join users_data u
-                                                                  on u.entity_id = m.department_id and u.user_id = ANY (m.manpower_ids)),
+                                                             join department d on d.id = m.department_id
+                                                             JOIN depart_users u
+                                                                  ON m.department_id = u.department_id),
                                       ext_act as (select m.year,
                                                          m.tier_1,
                                                          m.tier_175,
                                                          m.tier_2,
                                                          m.tier_3,
                                                          m.status,
-                                                         m.department_id,
-                                                         u.email,
-                                                         u.department_name,
+                                                         u.department_id,
+                                                         u.hd_email                  as email,
+                                                         d."shortName"               as department_name,
                                                          COALESCE(m.step_name, 'NA') as description,
                                                          m.target_date::date         as target_date,
                                                          'External'                  as type
                                                   from main_data m
-                                                           JOIN depart_users u ON u.user_id = ANY (m.manpower_ids)
-                                                      and u.entity_id != m.department_id)
+                                                           join department d on d.id = m.department_id
+                                                           JOIN depart_users u
+                                                                ON m.user_id = ANY (u.dep_user_ids) and
+                                                                   (m.department_id != u.department_id or m.department_id is null))
                                  select year,
                                         status,
                                         tier_1,
