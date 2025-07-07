@@ -45,7 +45,7 @@ import { MdItemsDataRepository } from '@modules/operation-plan/repositories/md-i
 import { MdTableInfoRepository } from '@modules/operation-plan/repositories/md-table-info.repository';
 import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top-info.repository';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
-//jkjkjkjkjkjk
+
 @Injectable()
 export class ProgressReportingService {
   constructor(
