@@ -42,8 +42,12 @@ export class CheckPermissionGuard implements CanActivate {
               action,
               new entity({
                 tierId: request.body.tierId,
-                divisionIds: request.body.divisionIds,
-                departmentIds: request.body.departmentIds,
+                divisionIds: request.body.divisionId && [
+                  request.body.divisionId,
+                ],
+                departmentIds: request.body.departmentId && [
+                  request.body.departmentId,
+                ],
               }),
             );
           case EPermissionAction.UPDATE:
