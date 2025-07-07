@@ -45,7 +45,7 @@ import { MdItemsDataRepository } from '@modules/operation-plan/repositories/md-i
 import { MdTableInfoRepository } from '@modules/operation-plan/repositories/md-table-info.repository';
 import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top-info.repository';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
-
+//jkjkjkjkjkjk
 @Injectable()
 export class ProgressReportingService {
   constructor(
@@ -127,11 +127,31 @@ export class ProgressReportingService {
       }
     }
 
-    const sections = OPs.map((op) => ({
-      sections: op.sections['section4'],
-      entityId: op.entityId,
-      entityType: op.entityType,
-    }));
+    const sections = OPs.map((op) => {
+      try {
+        if (
+          !op.sections ||
+          !op.sections['section4'] ||
+          !op.sections['section4'].entities
+        ) {
+          this.logger.warn(
+            `OperationPlan ${op._id || op.id} is missing section4 or entities. Skipping.`,
+          );
+          return null;
+        }
+        return {
+          sections: op.sections['section4'],
+          entityId: op.entityId,
+          entityType: op.entityType,
+        };
+      } catch (err) {
+        this.logger.error(
+          `Error accessing section4.entities for OP ${op._id || op.id}:`,
+          err,
+        );
+        return null;
+      }
+    }).filter(Boolean);
     const sectionEntities = sections.map((elem) => {
       return elem.sections.entities.map((entity: object) => ({
         ...entity,
@@ -219,7 +239,15 @@ export class ProgressReportingService {
         transaction,
       );
       const document = await this.operationPlanRepository.findOne(documentId);
-      if (!document?.sections?.section4?.entities) {
+      if (
+        !document ||
+        !document.sections ||
+        !document.sections.section4 ||
+        !document.sections.section4.entities
+      ) {
+        this.logger.error(
+          `Document ${documentId} is missing section4 or entities. Cannot mark as complete.`,
+        );
         throw new InternalServerErrorException('Document structure is invalid');
       }
       const updatedEntities = this.addInfoToStep(
