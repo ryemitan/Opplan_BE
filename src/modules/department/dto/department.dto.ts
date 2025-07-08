@@ -5,6 +5,7 @@ import {
   IsBoolean,
   IsEnum,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   ValidateIf,
@@ -28,8 +29,9 @@ export class CreateDepartmentDto {
     description: 'short name',
     required: false,
   })
-  @IsOptional()
   @IsString()
+  @Transform(({ value }) => value.trim())
+  @IsNotEmpty()
   shortName: string;
 
   @ApiProperty({
@@ -37,8 +39,9 @@ export class CreateDepartmentDto {
     description: 'full name',
     required: false,
   })
-  @IsOptional()
   @IsString()
+  @Transform(({ value }) => value.trim())
+  @IsNotEmpty()
   fullName: string;
 
   @ApiProperty({
