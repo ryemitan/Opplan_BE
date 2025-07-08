@@ -2439,7 +2439,7 @@ export class OperationPlanService {
       })
     ).map((step) => step.id);
 
-    if (existedStepsIds.length) {
+    if (existedStepsIds.length && operationPlan.sections.get('section4')) {
       const stepsFromOp = operationPlan.sections
         .get('section4')
         .entities.map((entity) => this.findStepsIds(entity))
@@ -2461,7 +2461,10 @@ export class OperationPlanService {
     }
 
     const modifiedEntities = [];
-    if (operationPlan.sections.get('section4')?.entities) {
+    if (
+      operationPlan.sections.get('section4') &&
+      operationPlan.sections.get('section4')?.entities
+    ) {
       for (const entity of operationPlan.sections.get('section4').entities) {
         const modifiedEntity = await this.mapActivities(
           entity,
@@ -3348,7 +3351,10 @@ export class OperationPlanService {
     changedByUser: number | CreatedByUser,
     transaction?: Transaction,
   ) {
-    if (!updatedOpPlan.sections['section4']?.entities) {
+    if (
+      !updatedOpPlan.sections['section4'] ||
+      !updatedOpPlan.sections['section4'].entities
+    ) {
       return;
     }
 
