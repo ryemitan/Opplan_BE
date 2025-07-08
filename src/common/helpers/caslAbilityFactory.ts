@@ -17,6 +17,7 @@ import {
   UserPermissionEntity,
   SystemSettingsPermissionEntity,
   UserGuidePermissionEntity,
+  FAQPermissionEntity,
 } from '@common/permissions/entities';
 import { AbilityBuilder, createMongoAbility } from '@casl/ability';
 import { User } from '@common/database/models/user.model';
@@ -952,6 +953,11 @@ export class CaslAbilityFactory {
           )
         ) {
           can(EPermissionAction.READ, UserGuidePermissionEntity);
+        }
+        break;
+      case FAQPermissionEntity:
+        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+          can(EPermissionAction.VIEW_FAQ, FAQPermissionEntity);
         }
         break;
       default:
