@@ -255,6 +255,7 @@ export class OperationPlanService {
     const nextYear = new Date().getFullYear() + 1;
     opCopyData.year = nextYear;
     opCopyData.title = await this.getTitleForOP(opOriginal);
+    opCopyData.createdAt = new Date();
 
     //unit actualization section
     const section6 = opCopyData.sections.get('section6');
