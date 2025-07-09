@@ -559,7 +559,9 @@ export class FileService {
 
     for (const sectionKey in obj.sections) {
       const section = obj.sections[sectionKey];
-      section.content = await processContent(section.content);
+      if (section && typeof section === 'object') {
+        section.content = await processContent(section.content);
+      }
     }
 
     return {
@@ -601,7 +603,9 @@ export class FileService {
 
     for (const sectionKey in obj.sections) {
       const section = obj.sections[sectionKey];
-      section.content = await processContent(section.content);
+      if (section && typeof section === 'object') {
+        section.content = await processContent(section.content);
+      }
     }
 
     return {
