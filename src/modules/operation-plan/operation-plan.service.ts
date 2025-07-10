@@ -248,14 +248,23 @@ export class OperationPlanService {
     };
 
     // Clear specific sections
-    opCopyData.sections.set('section4', undefined);
+
+    const { result, sectionFourTitle } = await this.getTitleForOP(opOriginal);
 
     opCopyData._id = undefined;
     opCopyData.status = EOperationPlanStatus.DRAFT;
     const nextYear = new Date().getFullYear() + 1;
     opCopyData.year = nextYear;
-    opCopyData.title = await this.getTitleForOP(opOriginal);
     opCopyData.createdAt = new Date();
+    opCopyData.title = result;
+
+    const section4 = {
+      title: sectionFourTitle,
+      entities: [],
+      objectives: null,
+      manpower: null,
+    };
+    opCopyData.sections.set('section4', section4);
 
     //unit actualization section
     const section6 = opCopyData.sections.get('section6');
@@ -350,7 +359,7 @@ export class OperationPlanService {
     return true;
   }
 
-  async getTitleForOP(op: OperationPlan): Promise<string> {
+  async getTitleForOP(op: OperationPlan) {
     const entityType = op.entityType;
     const nextYear = new Date().getFullYear() + 1;
     let shortName = '';
@@ -381,7 +390,11 @@ export class OperationPlanService {
     }
 
     const result = `${fullName} ${entityType} (${shortName}) ${nextYear} Operational Plan`;
-    return result;
+    const sectionFourTitle = `${shortName}'s Operational Plan for ${nextYear}`;
+    return {
+      result,
+      sectionFourTitle,
+    };
   }
 
   async getAlteredStatusByOpPlan(opplanId: string) {
