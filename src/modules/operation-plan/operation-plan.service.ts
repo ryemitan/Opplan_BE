@@ -249,6 +249,8 @@ export class OperationPlanService {
 
     // Clear specific sections
 
+    opCopyData.sections.delete('section5');
+
     const { result, sectionFourTitle } = await this.getTitleForOP(opOriginal);
 
     opCopyData._id = undefined;
