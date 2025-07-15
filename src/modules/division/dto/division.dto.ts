@@ -17,8 +17,9 @@ export class CreateDivisionDto {
     description: 'short name',
     required: false,
   })
-  @IsNotEmpty()
   @IsString()
+  @Transform(({ value }) => value.trim())
+  @IsNotEmpty()
   shortName: string;
 
   @ApiProperty({
@@ -26,8 +27,9 @@ export class CreateDivisionDto {
     description: 'full name',
     required: false,
   })
-  @IsNotEmpty()
   @IsString()
+  @Transform(({ value }) => value.trim())
+  @IsNotEmpty()
   fullName: string;
 
   @ApiProperty({

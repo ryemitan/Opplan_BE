@@ -47,6 +47,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { OPRecallModule } from './operation-plan-recall/operational-plan-recall.module';
 import { FAQModule } from './faq/faq.module';
 import { SystemModule } from '@modules/system/system.module';
+import { ObjectiveDataModule } from './objective/objective-data.module';
 
 @Module({
   imports: [
@@ -163,6 +164,7 @@ import { SystemModule } from '@modules/system/system.module';
     DashboardModule,
     EventEmitterModule.forRoot(),
     SystemModule,
+    ObjectiveDataModule,
   ],
 })
 export class AppModule {}

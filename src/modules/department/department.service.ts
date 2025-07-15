@@ -25,6 +25,8 @@ import { UserRoleService } from '@modules/user-role/user-role.service';
 import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
 import { User } from '@common/database/models/user.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { ObjectiveRepository } from '@modules/objective/repositories/objective.repository';
+import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
 
 @Injectable()
 export class DepartmentService {
@@ -37,6 +39,7 @@ export class DepartmentService {
     private readonly managementUnitService: ManagementUnitService,
     private readonly userRoleService: UserRoleService,
     private readonly assessmentLevelService: AssessmentLevelService,
+    private objectiveRepository: ObjectiveRepository,
   ) {}
 
   async create(createClusterReq: IManipulateDepartmentRequest): Promise<void> {
@@ -353,6 +356,9 @@ export class DepartmentService {
             transaction,
           },
         );
+
+        // reassign  objectives
+        await this.reassignObjectives(id, changeDepartmentReq, transaction);
       }
 
       await this.userService.changeRolesAssignment({
@@ -423,5 +429,72 @@ export class DepartmentService {
         [Op.in]: ids,
       },
     });
+  }
+
+  private async reassignObjectives(
+    id: number,
+    changeDepartmentReq: IManipulateDepartmentRequest,
+    transaction?: Transaction,
+  ) {
+    const { objectivesMap, clusterId, divisionId } = changeDepartmentReq;
+    if (
+      !objectivesMap ||
+      !objectivesMap.length ||
+      (!clusterId && !divisionId)
+    ) {
+      return;
+    }
+
+    // Validate objectives in dto
+    const objectiveIdsFromMap = objectivesMap.map((obj) => obj.objectiveId);
+    const departmentObjectives =
+      await this.objectiveRepository.findAllByDepartmentId(id, transaction);
+    const departmentObjectiveIds = departmentObjectives.map(
+      (obj) => obj.id,
+    ) as number[];
+    const invalidObjectiveIds = objectiveIdsFromMap.filter(
+      (objectiveId) => !departmentObjectiveIds.includes(objectiveId),
+    );
+    if (
+      invalidObjectiveIds.length ||
+      objectiveIdsFromMap.length !== departmentObjectiveIds.length
+    ) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CAN_NOT_BE_UPDATED_INVALID_INPUT,
+      );
+    }
+
+    // @TODO: Add additional validation for parents - confirm parent obejctives correspond to the tierId of department's parent
+
+    // Reassign each objective in the map
+    for (const objective of objectivesMap) {
+      const name = departmentObjectives.find(
+        (obj) => obj.id === objective.objectiveId,
+      )?.name;
+      if (!name) {
+        throw new NotFoundException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND);
+      }
+
+      await this.objectiveRepository.update(
+        objective.objectiveId,
+        {
+          tierId: EAssessmentLevelIdObjective.TIER_2,
+          name,
+          departmentId: id,
+          parentIds: objective.parentIds,
+        },
+        transaction,
+      );
+    }
+
+    return;
+  }
+
+  async findAllDivisionIdsForDepartments(
+    departmentIds: number[],
+  ): Promise<number[]> {
+    return this.departmentRepository.findAllDivisionIdsForDepartments(
+      departmentIds,
+    );
   }
 }

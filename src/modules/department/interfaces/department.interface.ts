@@ -1,5 +1,6 @@
 import { EDepartmentType } from '@common/enums/department';
 import { Transaction } from 'sequelize';
+import { ObjectiveParentMapDto } from '../dto/department.dto';
 
 export interface IManipulateDepartmentRequest {
   type?: EDepartmentType;
@@ -11,6 +12,7 @@ export interface IManipulateDepartmentRequest {
   personalAssistant?: number[];
   canHasAnOpPlan?: boolean;
   officeManager?: number[];
+  objectivesMap?: ObjectiveParentMapDto[];
 }
 export interface IFindAndCountAllDepartmentsOptions {
   page?: number;

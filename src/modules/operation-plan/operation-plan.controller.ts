@@ -84,6 +84,7 @@ import { GetOpQueryParamsDto } from '@modules/operation-plan/dto/get-op-query-pa
 import { DeleteOperationPlanDto } from '@modules/operation-plan/dto/delete-operation-plan.dto';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { AppConfigService } from '@modules/app-config/app-config.service';
+import { OPCopyDto } from './dto/op-copy.dto';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -119,6 +120,20 @@ export class OperationPlanController {
   @ApiResponse(getYearsFilterResponse)
   async getYearsForFilter() {
     return this.operationPlanService.getYearsForFilter();
+  }
+
+  @Get('/copy')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiResponse(getOpPlanListResponse)
+  async findPrevious(@Query() opCopy: OPCopyDto) {
+    return this.operationPlanService.getOPPlanListForEntity(
+      opCopy.entityType,
+      opCopy.entityId,
+    );
   }
 
   @Get(':id')
@@ -213,6 +228,17 @@ export class OperationPlanController {
       user,
       actions,
     );
+  }
+
+  @Get('/copy/:id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiResponse(getOperationPlanResponse)
+  findOne(@Param() idDto: IdDtoMongo) {
+    return this.operationPlanService.getOpPlanCopyById(idDto.id);
   }
 
   @Post(':id/edit/start')

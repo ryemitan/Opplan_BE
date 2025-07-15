@@ -49,4 +49,16 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     error_code: 89,
     message: 'Forbidden to get an attachment',
   },
+  DEPARTMENT_NOT_FOUND: {
+    error_code: 102,
+    message: 'Department not found',
+  },
+  UNIT_NOT_FOUND: {
+    error_code: 103,
+    message: 'Unit not found',
+  },
+  DIVISION_NOT_FOUND: {
+    error_code: 104,
+    message: 'Division not found',
+  },
 } as const satisfies IErrorVocabulary;
