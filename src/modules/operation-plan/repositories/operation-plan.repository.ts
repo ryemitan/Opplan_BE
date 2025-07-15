@@ -277,11 +277,42 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
+          allExpenditures: {
+            $objectToArray: '$sections.section7.budgetData.expenditure',
+          },
         },
       },
       {
         $match: {
           'sections.section4.entities.children.type': 'STEP',
+        },
+      },
+      {
+        $addFields: {
+          allValues: {
+            $reduce: {
+              input: '$allExpenditures',
+              initialValue: [],
+              in: {
+                $concatArrays: [
+                  '$$value',
+                  {
+                    $cond: [
+                      { $isArray: { $objectToArray: '$$this.v' } },
+                      {
+                        $map: {
+                          input: { $objectToArray: '$$this.v' },
+                          as: 'item',
+                          in: '$$item.v',
+                        },
+                      },
+                      [],
+                    ],
+                  },
+                ],
+              },
+            },
+          },
         },
       },
       {
@@ -295,6 +326,20 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          total_expenses: {
+            $ifNull: [
+              {
+                $sum: {
+                  $filter: {
+                    input: '$allValues',
+                    as: 'v',
+                    cond: { $ne: ['$$v', null] },
+                  },
+                },
+              },
+              0,
+            ],
+          },
           tier: '$sections.section4.entities.children.tierTrackingLevel',
           activity_id: {
             $ifNull: ['$sections.section4.entities.item.id', null],
@@ -310,6 +355,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           },
           manpower: {
             $ifNull: ['$sections.section4.entities.children.manpower', []],
+          },
+          timeline: {
+            $ifNull: ['$sections.section4.entities.children.timeline', 0],
           },
           target_date: {
             $ifNull: ['$sections.section4.entities.children.targetDate', null],
@@ -342,6 +390,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
+          allExpenditures: {
+            $objectToArray: '$sections.section7.budgetData.expenditure',
+          },
         },
       },
       {
@@ -356,6 +407,34 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       },
       {
+        $addFields: {
+          allValues: {
+            $reduce: {
+              input: '$allExpenditures',
+              initialValue: [],
+              in: {
+                $concatArrays: [
+                  '$$value',
+                  {
+                    $cond: [
+                      { $isArray: { $objectToArray: '$$this.v' } },
+                      {
+                        $map: {
+                          input: { $objectToArray: '$$this.v' },
+                          as: 'item',
+                          in: '$$item.v',
+                        },
+                      },
+                      [],
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+      {
         $project: {
           _id: 0,
           opplan_id: '$_id',
@@ -366,6 +445,20 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          total_expenses: {
+            $ifNull: [
+              {
+                $sum: {
+                  $filter: {
+                    input: '$allValues',
+                    as: 'v',
+                    cond: { $ne: ['$$v', null] },
+                  },
+                },
+              },
+              0,
+            ],
+          },
           tier: '$sections.section4.entities.children.children.tierTrackingLevel',
           activity_id: {
             $ifNull: ['$sections.section4.entities.children.item.id', null],
@@ -389,6 +482,12 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             $ifNull: [
               '$sections.section4.entities.children.children.manpower',
               [],
+            ],
+          },
+          timeline: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.timeline',
+              0,
             ],
           },
           target_date: {
@@ -425,6 +524,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
+          allExpenditures: {
+            $objectToArray: '$sections.section7.budgetData.expenditure',
+          },
         },
       },
       {
@@ -445,6 +547,34 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       },
       {
+        $addFields: {
+          allValues: {
+            $reduce: {
+              input: '$allExpenditures',
+              initialValue: [],
+              in: {
+                $concatArrays: [
+                  '$$value',
+                  {
+                    $cond: [
+                      { $isArray: { $objectToArray: '$$this.v' } },
+                      {
+                        $map: {
+                          input: { $objectToArray: '$$this.v' },
+                          as: 'item',
+                          in: '$$item.v',
+                        },
+                      },
+                      [],
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+      {
         $project: {
           _id: 0,
           opplan_id: '$_id',
@@ -455,6 +585,20 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          total_expenses: {
+            $ifNull: [
+              {
+                $sum: {
+                  $filter: {
+                    input: '$allValues',
+                    as: 'v',
+                    cond: { $ne: ['$$v', null] },
+                  },
+                },
+              },
+              0,
+            ],
+          },
           tier: '$sections.section4.entities.children.children.children.tierTrackingLevel',
           activity_id: {
             $ifNull: [
@@ -484,6 +628,12 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             $ifNull: [
               '$sections.section4.entities.children.children.children.manpower',
               [],
+            ],
+          },
+          timeline: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.timeline',
+              0,
             ],
           },
           target_date: {
@@ -520,6 +670,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
+          allExpenditures: {
+            $objectToArray: '$sections.section7.budgetData.expenditure',
+          },
         },
       },
       {
@@ -547,6 +700,34 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       },
       {
+        $addFields: {
+          allValues: {
+            $reduce: {
+              input: '$allExpenditures',
+              initialValue: [],
+              in: {
+                $concatArrays: [
+                  '$$value',
+                  {
+                    $cond: [
+                      { $isArray: { $objectToArray: '$$this.v' } },
+                      {
+                        $map: {
+                          input: { $objectToArray: '$$this.v' },
+                          as: 'item',
+                          in: '$$item.v',
+                        },
+                      },
+                      [],
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+      {
         $project: {
           _id: 0,
           opplan_id: '$_id',
@@ -557,6 +738,20 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          total_expenses: {
+            $ifNull: [
+              {
+                $sum: {
+                  $filter: {
+                    input: '$allValues',
+                    as: 'v',
+                    cond: { $ne: ['$$v', null] },
+                  },
+                },
+              },
+              0,
+            ],
+          },
           tier: '$sections.section4.entities.children.children.children.children.tierTrackingLevel',
           activity_id: {
             $ifNull: [
@@ -586,6 +781,12 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             $ifNull: [
               '$sections.section4.entities.children.children.children.children.manpower',
               [],
+            ],
+          },
+          timeline: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.children.timeline',
+              0,
             ],
           },
           target_date: {
