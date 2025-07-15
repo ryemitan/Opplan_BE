@@ -116,6 +116,9 @@ import { ManpowerStaff } from '@common/database/schemas/manpower-staff.schema';
 import { JobTitleService } from '@modules/job-title/job-title.service';
 import { ObjectiveForObjectivesActivitiesHierarchy } from '@modules/objective/interfaces/db-objective.interface';
 import { randomUUID } from 'node:crypto';
+import { ExItemsDataRepository } from './repositories/ex-items-data.repository';
+import { ExGeneralMetricsRepository } from './repositories/ex-general-metrics.repository';
+import { ExTopInfoRepository } from './repositories/ex-top-info.repository';
 
 @Injectable()
 export class OperationPlanService {
@@ -163,6 +166,9 @@ export class OperationPlanService {
     private readonly mdItemsDataRepository: MdItemsDataRepository,
     private readonly mdTableInfoRepository: MdTableInfoRepository,
     private readonly mdTopInfoRepository: MdTopInfoRepository,
+    private readonly exGeneralMetricsRepository: ExGeneralMetricsRepository,
+    private readonly exItemsDataRepository: ExItemsDataRepository,
+    private readonly exTopInfoRepository: ExTopInfoRepository,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -3030,6 +3036,8 @@ export class OperationPlanService {
           tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
           tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
           target_date: d.target_date ? new Date(d.target_date) : undefined,
+          timeline: d.timeline,
+          total_expenses: d.total_expenses,
         };
       }),
     );
@@ -3118,6 +3126,15 @@ export class OperationPlanService {
 
     await this.mdTopInfoRepository.clearCollection();
     await this.mdTopInfoRepository.fillData();
+
+    await this.exItemsDataRepository.clearCollection();
+    await this.exItemsDataRepository.fillData();
+
+    await this.exGeneralMetricsRepository.clearCollection();
+    await this.exGeneralMetricsRepository.fillData();
+
+    await this.exTopInfoRepository.clearCollection();
+    await this.exTopInfoRepository.fillData();
   }
 
   async getYearsForFilter() {

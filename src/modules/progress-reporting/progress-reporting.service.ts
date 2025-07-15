@@ -45,6 +45,9 @@ import { MdItemsDataRepository } from '@modules/operation-plan/repositories/md-i
 import { MdTableInfoRepository } from '@modules/operation-plan/repositories/md-table-info.repository';
 import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top-info.repository';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { ExItemsDataRepository } from '@modules/operation-plan/repositories/ex-items-data.repository';
+import { ExGeneralMetricsRepository } from '@modules/operation-plan/repositories/ex-general-metrics.repository';
+import { ExTopInfoRepository } from '@modules/operation-plan/repositories/ex-top-info.repository';
 // stub
 @Injectable()
 export class ProgressReportingService {
@@ -74,6 +77,9 @@ export class ProgressReportingService {
     private readonly mdItemsDataRepository: MdItemsDataRepository,
     private readonly mdTableInfoRepository: MdTableInfoRepository,
     private readonly mdTopInfoRepository: MdTopInfoRepository,
+    private readonly exItemsDataRepository: ExItemsDataRepository,
+    private readonly exGeneralMetricsRepository: ExGeneralMetricsRepository,
+    private readonly exTopInfoRepository: ExTopInfoRepository,
   ) {}
 
   async getList(user: User, data: ProgressReportingListDto) {
@@ -833,6 +839,8 @@ export class ProgressReportingService {
           tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
           tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
           target_date: d.target_date ? new Date(d.target_date) : undefined,
+          timeline: d.timeline,
+          total_expenses: d.total_expenses,
         };
       }),
     );
@@ -921,5 +929,14 @@ export class ProgressReportingService {
 
     await this.mdTopInfoRepository.clearCollection();
     await this.mdTopInfoRepository.fillData();
+
+    await this.exItemsDataRepository.clearCollection();
+    await this.exItemsDataRepository.fillData();
+
+    await this.exGeneralMetricsRepository.clearCollection();
+    await this.exGeneralMetricsRepository.fillData();
+
+    await this.exTopInfoRepository.clearCollection();
+    await this.exTopInfoRepository.fillData();
   }
 }

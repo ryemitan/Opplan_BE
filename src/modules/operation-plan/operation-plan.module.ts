@@ -74,6 +74,12 @@ import { MdTableInfoRepository } from '@modules/operation-plan/repositories/md-t
 import { MdTopInfoModel } from '@common/database/models/md-top-info.model';
 import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top-info.repository';
 import { JobTitleModule } from '@modules/job-title/job-title.module';
+import { ExGeneralMetricsRepository } from './repositories/ex-general-metrics.repository';
+import { ExItemsDataRepository } from './repositories/ex-items-data.repository';
+import { ExTopInfoRepository } from './repositories/ex-top-info.repository';
+import { ExItemsDataModel } from '@common/database/models/ex-items-data.model';
+import { ExGeneralMetricsModel } from '@common/database/models/ex-general-metrics.model';
+import { ExTopInfoModel } from '@common/database/models/ex-top-info.model';
 
 @Module({
   imports: [
@@ -99,6 +105,9 @@ import { JobTitleModule } from '@modules/job-title/job-title.module';
       MdItemsDataModel,
       MdTableInfoModel,
       MdTopInfoModel,
+      ExItemsDataModel,
+      ExGeneralMetricsModel,
+      ExTopInfoModel,
     ]),
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
@@ -145,6 +154,9 @@ import { JobTitleModule } from '@modules/job-title/job-title.module';
     MdItemsDataRepository,
     MdTableInfoRepository,
     MdTopInfoRepository,
+    ExGeneralMetricsRepository,
+    ExItemsDataRepository,
+    ExTopInfoRepository,
   ],
   controllers: [OperationPlanController],
   exports: [OperationPlanRepository, OperationPlanService],
