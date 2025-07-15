@@ -24,12 +24,16 @@ import { CreateObjectiveTier175Dto } from '@modules/objective/dto/create/create-
 import { CreateObjectiveTier2Dto } from '@modules/objective/dto/create/create-objective-tier-2.dto';
 import { ApiTags } from '@nestjs/swagger';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
-import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
+import {
+  ObjectiveBriefDto,
+  ObjectiveEntity,
+} from '@modules/objective/entities/objective.entity';
 import { ApiPagePaginatedRes } from '@common/open-api/decorators/api-page-pagineted-res.decorator';
 import { ApiHttpExceptionRes } from '@common/open-api/decorators/api-http-exception-response.decorator';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
 import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.dto';
 import { ObjectivePermissionEntity } from '@common/permissions/entities';
+import { GetObjectiveByTierDto } from './dto/get.objective.by-tier.dto';
 
 @ApiTags('Objective')
 @Controller('objective')
@@ -43,8 +47,8 @@ export class ObjectiveController {
     OBJECTIVE_ERROR_VOCABULARY.SOME_DIVISIONS_NOT_EXISTS.message,
     OBJECTIVE_ERROR_VOCABULARY.THE_DIVISION_IDS_IS_NOT_ALLOWED.message,
     OBJECTIVE_ERROR_VOCABULARY.THE_DEPARTMENT_IDS_IS_NOT_ALLOWED.message,
-    OBJECTIVE_ERROR_VOCABULARY.DIVISION_IDS_SHOULD_BE_SET_FOR_TIER_1_75.message,
-    OBJECTIVE_ERROR_VOCABULARY.DEPARTMENT_IDS_SHOULD_BE_SET_FOR_TIER_2.message,
+    OBJECTIVE_ERROR_VOCABULARY.DIVISION_ID_SHOULD_BE_SET_FOR_TIER_1_75.message,
+    OBJECTIVE_ERROR_VOCABULARY.DEPARTMENT_ID_SHOULD_BE_SET_FOR_TIER_2.message,
     OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
   )
   @ApiHttpExceptionRes(
@@ -58,7 +62,8 @@ export class ObjectiveController {
     @GetUser() user: User,
     @Body() createObjectiveDto: CreateObjectiveDto,
   ) {
-    const { tierId, name, divisionIds, departmentIds } = createObjectiveDto;
+    const { tierId, name, divisionId, departmentId, parentIds } =
+      createObjectiveDto;
 
     if (tierId === EAssessmentLevelIdObjective.TIER_1) {
       return this.objectiveService.createTier1(
@@ -67,29 +72,41 @@ export class ObjectiveController {
     }
 
     if (tierId === EAssessmentLevelIdObjective.TIER_175) {
-      if (!divisionIds) {
+      if (!divisionId) {
         throw new BadRequestException(
-          OBJECTIVE_ERROR_VOCABULARY.DIVISION_IDS_SHOULD_BE_SET_FOR_TIER_1_75.message,
+          OBJECTIVE_ERROR_VOCABULARY.DIVISION_ID_SHOULD_BE_SET_FOR_TIER_1_75.message,
         );
       }
 
-      if (divisionIds) {
+      if (!parentIds?.length) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_SHOULD_BE_SET_FOR_TIER_1_75.message,
+        );
+      }
+
+      if (divisionId && parentIds?.length) {
         return this.objectiveService.createTier175(
-          new CreateObjectiveTier175Dto(name, divisionIds),
+          new CreateObjectiveTier175Dto(name, divisionId, parentIds),
         );
       }
     }
 
     if (tierId === EAssessmentLevelIdObjective.TIER_2) {
-      if (!departmentIds) {
+      if (!departmentId) {
         throw new BadRequestException(
-          OBJECTIVE_ERROR_VOCABULARY.DEPARTMENT_IDS_SHOULD_BE_SET_FOR_TIER_2.message,
+          OBJECTIVE_ERROR_VOCABULARY.DEPARTMENT_ID_SHOULD_BE_SET_FOR_TIER_2.message,
         );
       }
 
-      if (departmentIds) {
+      if (!parentIds?.length) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_SHOULD_BE_SET_FOR_TIER_2.message,
+        );
+      }
+
+      if (departmentId && parentIds?.length) {
         return this.objectiveService.createTier2(
-          new CreateObjectiveTier2Dto(name, departmentIds),
+          new CreateObjectiveTier2Dto(name, departmentId, parentIds),
         );
       }
     }
@@ -130,8 +147,8 @@ export class ObjectiveController {
     OBJECTIVE_ERROR_VOCABULARY.SOME_DIVISIONS_NOT_EXISTS.message,
     OBJECTIVE_ERROR_VOCABULARY.THE_DIVISION_IDS_IS_NOT_ALLOWED.message,
     OBJECTIVE_ERROR_VOCABULARY.THE_DEPARTMENT_IDS_IS_NOT_ALLOWED.message,
-    OBJECTIVE_ERROR_VOCABULARY.DIVISION_IDS_SHOULD_BE_SET_FOR_TIER_1_75.message,
-    OBJECTIVE_ERROR_VOCABULARY.DEPARTMENT_IDS_SHOULD_BE_SET_FOR_TIER_2.message,
+    OBJECTIVE_ERROR_VOCABULARY.DIVISION_ID_SHOULD_BE_SET_FOR_TIER_1_75.message,
+    OBJECTIVE_ERROR_VOCABULARY.DEPARTMENT_ID_SHOULD_BE_SET_FOR_TIER_2.message,
     OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
   )
   @ApiHttpExceptionRes(
@@ -165,5 +182,33 @@ export class ObjectiveController {
   @CheckPermission(EPermissionAction.DELETE, ObjectivePermissionEntity)
   async delete(@GetUser() user: User, @Param('id') id: string): Promise<void> {
     return await this.objectiveService.delete(+id, user.roles);
+  }
+
+  @Get('/by-tier/:tierId')
+  @ApiHttpExceptionRes(
+    ForbiddenException,
+    OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
+  )
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND.message,
+  )
+  @CheckPermission(EPermissionAction.VIEW, ObjectivePermissionEntity)
+  async findManyByTier(
+    @GetUser() user: User,
+    @Param('tierId')
+    tierId: EAssessmentLevelIdObjective,
+    @Query() dto: GetObjectiveByTierDto,
+  ): Promise<PaginationOutputEntity<ObjectiveBriefDto>> {
+    if (!dto.entityId) {
+      return this.objectiveService.findManyByTierId(dto, tierId, user.roles);
+    }
+    if (tierId === EAssessmentLevelIdObjective.TIER_175) {
+      return this.objectiveService.findManyByDivisionId(dto, user.roles);
+    }
+    if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+      return this.objectiveService.findManyByDepartmentId(dto, user.roles);
+    }
+    throw new NotFoundException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND.message);
   }
 }

@@ -17,7 +17,8 @@ export class UpdateObjectiveDto extends CreateObjectiveDto {
     return plainToInstance(CreateObjectiveDto, {
       tierId: EAssessmentLevelIdObjective.TIER_175,
       name: dto.name,
-      divisionIds: dto.divisionIds,
+      divisionId: dto.divisionId,
+      parentIds: dto.parentIds,
     } satisfies CreateObjectiveDto);
   }
 
@@ -25,7 +26,8 @@ export class UpdateObjectiveDto extends CreateObjectiveDto {
     return plainToInstance(CreateObjectiveDto, {
       tierId: EAssessmentLevelIdObjective.TIER_2,
       name: dto.name,
-      departmentIds: dto.departmentIds,
+      departmentId: dto.departmentId,
+      parentIds: dto.parentIds,
     } satisfies CreateObjectiveDto);
   }
 }

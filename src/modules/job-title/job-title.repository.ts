@@ -22,6 +22,10 @@ export class JobTitleRepository extends PostgresAbstractRepository<JobTitle> {
     return this.jobTitleModel.findOne({ where: { fullName }, transaction });
   }
 
+  async findById(id: number, transaction?: Transaction) {
+    return this.jobTitleModel.findOne({ where: { id }, transaction });
+  }
+
   async findAllByFullName(fullNames: string[]) {
     return (await this.jobTitleModel.findAll({
       where: {
