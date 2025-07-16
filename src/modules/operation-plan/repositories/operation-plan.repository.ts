@@ -1269,6 +1269,145 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     return [...layer1, ...layer2, ...layer3, ...layer4];
   }
 
+  async collectDashboardObjectivesData() {
+    return await this.operationPlanModel.aggregate([
+      {
+        $unwind: {
+          path: '$sections.section4.objectviesActivitiesHierarchy',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.objectviesActivitiesHierarchy.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $addFields: {
+          department_id: {
+            $cond: {
+              if: {
+                $eq: ['$sections.section4.entities.type', 'DEPARTMENT'],
+              },
+              then: '$sections.section4.entities.id',
+              else: null,
+            },
+          },
+          child_objective_key_activities: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 'ACTIVITY'] },
+            },
+          },
+          child_objective_initiatives: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 'INITIATIVE'] },
+            },
+          },
+          child_objective_programmes: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 'PROGRAMME'] },
+            },
+          },
+          child_objective_activities: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 'STEP'] },
+            },
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          opplan_id: '$_id',
+          created_at: '$createdAt',
+          status: '$status',
+          title: '$title',
+          year: '$year',
+          entity_type: '$entityType',
+          entity_id: '$entityId',
+          department_id: '$department_id',
+          main_objective_id: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.id',
+              null,
+            ],
+          },
+          main_objective_name: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.name',
+              null,
+            ],
+          },
+          main_objective_tier: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.tierId',
+              null,
+            ],
+          },
+          child_objective_id: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.children.id',
+              null,
+            ],
+          },
+          child_objective_name: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.children.name',
+              null,
+            ],
+          },
+          child_objective_tier: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.children.tierId',
+              null,
+            ],
+          },
+          child_objective_key_activities_count: {
+            $cond: {
+              if: { $isArray: '$child_objective_key_activities' },
+              then: { $size: '$child_objective_key_activities' },
+              else: 0,
+            },
+          },
+          child_objective_initiatives_count: {
+            $cond: {
+              if: { $isArray: '$child_objective_initiatives' },
+              then: { $size: '$child_objective_initiatives' },
+              else: 0,
+            },
+          },
+          child_objective_programmes_count: {
+            $cond: {
+              if: { $isArray: '$child_objective_programmes' },
+              then: { $size: '$child_objective_programmes' },
+              else: 0,
+            },
+          },
+          child_objective_activities_count: {
+            $cond: {
+              if: { $isArray: '$child_objective_activities' },
+              then: { $size: '$child_objective_activities' },
+              else: 0,
+            },
+          },
+        },
+      },
+    ]);
+  }
+
   async findDocumentIdByStepId(stepId: number) {
     const layer1 = await this.operationPlanModel.aggregate([
       {

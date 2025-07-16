@@ -119,6 +119,9 @@ import { randomUUID } from 'node:crypto';
 import { ExItemsDataRepository } from './repositories/ex-items-data.repository';
 import { ExGeneralMetricsRepository } from './repositories/ex-general-metrics.repository';
 import { ExTopInfoRepository } from './repositories/ex-top-info.repository';
+import { DashboardObjectiveDataRepository } from './repositories/dashboard-objective-data.repository';
+import { HdObjectiveRepository } from './repositories/hd-objective.repository';
+import { MdObjectiveRepository } from './repositories/md-objective.repository';
 
 @Injectable()
 export class OperationPlanService {
@@ -169,6 +172,9 @@ export class OperationPlanService {
     private readonly exGeneralMetricsRepository: ExGeneralMetricsRepository,
     private readonly exItemsDataRepository: ExItemsDataRepository,
     private readonly exTopInfoRepository: ExTopInfoRepository,
+    private readonly dashboardObjectiveDataRepository: DashboardObjectiveDataRepository,
+    private readonly hdObjectiveRepository: HdObjectiveRepository,
+    private readonly mdObjectiveRepository: MdObjectiveRepository,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -3079,6 +3085,47 @@ export class OperationPlanService {
       }),
     );
 
+    const objectivesData =
+      await this.operationPlanRepository.collectDashboardObjectivesData();
+    await this.dashboardObjectiveDataRepository.clearCollection();
+    await this.dashboardObjectiveDataRepository.bulkCreate(
+      objectivesData.map((o) => {
+        let divisionId: number;
+        let departmentId: number;
+
+        if (o.entity_type === EOperationPlanEntityType.DIVISION) {
+          divisionId = o.entity_id;
+          departmentId = o.department_id;
+        } else if (o.entity_type === EOperationPlanEntityType.DEPARTMENT) {
+          departmentId = o.department_id || o.entity_id;
+        }
+
+        return {
+          opplan_id: o.opplan_id.toString(),
+          created_at: o.created_at,
+          status: o.status,
+          title: o.title,
+          year: o.year,
+          entity_type: o.entity_type,
+          entity_id: o.entity_id,
+          department_id: departmentId,
+          division_id: divisionId,
+          main_objective_id: o.main_objective_id,
+          main_objective_name: o.main_objective_name,
+          main_objective_tier: o.main_objective_tier,
+          child_objective_id: o.child_objective_id,
+          child_objective_name: o.child_objective_name,
+          child_objective_tier: o.child_objective_tier,
+          child_objective_key_activities_count:
+            o.child_objective_key_activities_count,
+          child_objective_initiatives_count:
+            o.child_objective_initiatives_count,
+          child_objective_programmes_count: o.child_objective_programmes_count,
+          child_objective_activities_count: o.child_objective_activities_count,
+        };
+      }),
+    );
+
     await this.stuUserActivitiesRepository.clearCollection();
     await this.stuUserActivitiesRepository.fillData();
 
@@ -3135,6 +3182,12 @@ export class OperationPlanService {
 
     await this.exTopInfoRepository.clearCollection();
     await this.exTopInfoRepository.fillData();
+
+    await this.hdObjectiveRepository.clearCollection();
+    await this.hdObjectiveRepository.fillData();
+
+    await this.mdObjectiveRepository.clearCollection();
+    await this.mdObjectiveRepository.fillData();
   }
 
   async getYearsForFilter() {
