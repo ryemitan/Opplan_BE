@@ -106,6 +106,33 @@ export class UserRepository extends PostgresAbstractRepository<User> {
                     `"roles->roleAssignments"."entityType" = '${EUserAssignment.DEPARTMENT}'`,
                   ),
                 },
+                {
+                  model: Cluster,
+                  as: 'cluster',
+                  required: false,
+                  where: Sequelize.literal(
+                    `"roles->roleAssignments"."entityType" = '${EUserAssignment.CLUSTER}'`,
+                  ),
+                  include: [
+                    {
+                      model: Division,
+                      as: 'divisions',
+                      required: false,
+                      include: [
+                        {
+                          model: Department,
+                          as: 'departments',
+                          required: false,
+                        },
+                      ],
+                    },
+                    {
+                      model: Department,
+                      as: 'departments',
+                      required: false,
+                    },
+                  ],
+                },
               ],
             },
           ],
