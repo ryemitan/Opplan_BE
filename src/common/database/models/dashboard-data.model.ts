@@ -52,6 +52,9 @@ export class DashboardDataModel extends Model {
   @Column(DataType.INTEGER)
   subactivity_id?: number;
 
+  @Column(DataType.INTEGER)
+  total_expenses?: number;
+
   @Column(DataType.TEXT)
   step_name?: string;
 
@@ -82,4 +85,7 @@ export class DashboardDataModel extends Model {
 
   @Column(DataType.DATEONLY)
   target_date?: Date;
+
+  @Column(DataType.INTEGER)
+  timeline?: number;
 }

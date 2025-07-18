@@ -50,6 +50,12 @@ import { MdTableInfoModel } from '@common/database/models/md-table-info.model';
 import { MdTableInfoRepository } from '@modules/operation-plan/repositories/md-table-info.repository';
 import { MdTopInfoModel } from '@common/database/models/md-top-info.model';
 import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top-info.repository';
+import { ExItemsDataRepository } from '@modules/operation-plan/repositories/ex-items-data.repository';
+import { ExGeneralMetricsRepository } from '@modules/operation-plan/repositories/ex-general-metrics.repository';
+import { ExTopInfoRepository } from '@modules/operation-plan/repositories/ex-top-info.repository';
+import { ExItemsDataModel } from '@common/database/models/ex-items-data.model';
+import { ExGeneralMetricsModel } from '@common/database/models/ex-general-metrics.model';
+import { ExTopInfoModel } from '@common/database/models/ex-top-info.model';
 
 @Module({
   imports: [
@@ -76,6 +82,9 @@ import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top
       MdItemsDataModel,
       MdTableInfoModel,
       MdTopInfoModel,
+      ExItemsDataModel,
+      ExGeneralMetricsModel,
+      ExTopInfoModel,
     ]),
     UserModule,
     DivisionModule,
@@ -104,6 +113,9 @@ import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top
     MdItemsDataRepository,
     MdTableInfoRepository,
     MdTopInfoRepository,
+    ExItemsDataRepository,
+    ExGeneralMetricsRepository,
+    ExTopInfoRepository,
   ],
   controllers: [ProgressReportingController],
   exports: [ProgressReportingService],

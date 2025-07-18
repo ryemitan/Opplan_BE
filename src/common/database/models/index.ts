@@ -47,6 +47,12 @@ import { MdItemsDataModel } from '@common/database/models/md-items-data.model';
 import { MdTableInfoModel } from '@common/database/models/md-table-info.model';
 import { MdTopInfoModel } from '@common/database/models/md-top-info.model';
 import { ObjectiveEdge } from './objective-edge.model';
+import { ExItemsDataModel } from './ex-items-data.model';
+import { ExGeneralMetricsModel } from './ex-general-metrics.model';
+import { ExTopInfoModel } from './ex-top-info.model';
+import { DashboardObjectiveDataModel } from './dashboard-objective-data.model';
+import { HdObjectiveModel } from './hd-objectives.model';
+import { MdObjectiveModel } from './md-objectives.model';
 
 export const databaseModels = [
   User,
@@ -98,4 +104,10 @@ export const databaseModels = [
   MdTableInfoModel,
   MdTopInfoModel,
   ObjectiveEdge,
+  ExItemsDataModel,
+  ExGeneralMetricsModel,
+  ExTopInfoModel,
+  DashboardObjectiveDataModel,
+  HdObjectiveModel,
+  MdObjectiveModel,
 ];
