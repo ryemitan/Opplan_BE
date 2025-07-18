@@ -36,6 +36,7 @@ import { IAddFeedbackParams } from '@modules/review-feedback/interfaces/add-feed
 import { DivisionRepository } from '@modules/division/division.repository';
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
 import { INextStage } from '@modules/operational-plan-review/interfaces/next-stage.interface';
+import { OperationPlanValidationService } from '@modules/operation-plan/operation-plan-validation.service';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -52,6 +53,7 @@ export class OperationalPlanReviewService {
     @Inject(forwardRef(() => OperationPlanService))
     private readonly operationPlanService: OperationPlanService,
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
+    private readonly operationPlanValidationService: OperationPlanValidationService,
   ) {}
 
   async createOpReviewRequest(documentId: string, user: User) {
@@ -97,6 +99,12 @@ export class OperationalPlanReviewService {
         throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
       }
 
+      // Here we should validate OP fields
+      console.log('START. Validating operation plan. Department.')
+      await this.operationPlanValidationService.validateOperationPlanForReview(
+        document,
+      );
+
       await this.operationPlanRepository.update(document._id, {
         status: EOperationPlanStatus.DEPARTMENT_REVIEW,
       } as unknown as OperationPlan);
@@ -120,6 +128,12 @@ export class OperationalPlanReviewService {
       if (!Division.REQUEST_DOCUMENT_REVIEW.includes(document.entityId)) {
         throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
       }
+
+      // Here we should validate OP fields
+      console.log('START. Validating operation plan. Division.')
+      await this.operationPlanValidationService.validateOperationPlanForReview(
+        document,
+      );
 
       await this.operationPlanRepository.update(document._id, {
         status: EOperationPlanStatus.DIVISION_REVIEW,
