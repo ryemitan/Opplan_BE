@@ -54,7 +54,7 @@ export class OperationalPlanReviewRepository extends PostgresAbstractRepository<
     documentId: string,
     reviewStage: EOperationalPlanReviewStage,
   ): Promise<void> {
-    this.operationalPlanReviewModel.destroy({
+    await this.operationalPlanReviewModel.destroy({
       where: {
         documentId,
         reviewStage,
