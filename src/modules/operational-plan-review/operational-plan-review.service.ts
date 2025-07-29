@@ -99,8 +99,6 @@ export class OperationalPlanReviewService {
         throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
       }
 
-      // Here we should validate OP fields
-      console.log('START. Validating operation plan. Department.')
       await this.operationPlanValidationService.validateOperationPlanForReview(
         document,
       );
@@ -129,8 +127,6 @@ export class OperationalPlanReviewService {
         throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
       }
 
-      // Here we should validate OP fields
-      console.log('START. Validating operation plan. Division.')
       await this.operationPlanValidationService.validateOperationPlanForReview(
         document,
       );

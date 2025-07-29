@@ -16,6 +16,18 @@ export interface IOperationPlanValidationEntityNode {
   objective?: { id: number; name?: string };
   tierTrackingLevel?: { id: number; title: string }[];
   children?: IOperationPlanValidationEntityNode[];
+  description?: string;
+  manpower?: Array<any>;
+  outcomes?: string;
+  timeline?: number;
+  measure?: any;
+  tracking?: string;
+  // target fields for STEP measure
+  targetCurrency?: number;
+  targetDate?: string;
+  targetNumber?: number;
+  targetPercentage?: number;
+  targetText?: string;
 }
 
 export interface IOperationPlanValidationEntityTraverseResult {

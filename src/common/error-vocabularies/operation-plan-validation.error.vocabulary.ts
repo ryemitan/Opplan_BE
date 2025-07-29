@@ -5,9 +5,9 @@ export const OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY = {
     error_code: 150,
     message: 'Debug ok. Stop.',
   },
-  GENERAL_SECTION_NOT_VALID: {
+  GENERAL_SECTION_MISSING_FIELDS: {
     error_code: 110,
-    message: 'General section is not valid. Title and year are required.',
+    message: 'General section: Some mandatory fields are missing.',
   },
   GENERAL_SECTION_OP_ENTITY_NOT_FOUND: {
     error_code: 111,
@@ -63,5 +63,26 @@ export const OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY = {
     error_code: 122,
     message:
       'Section 4: Some mandatory fields are missing in the entities. Please check the entities',
+  },
+  SECTION_5_NOT_FOUND: {
+    error_code: 123,
+    message: 'Section 5 not found',
+  },
+  SECTION_5_MANPOWER_NOT_FOUND: {
+    error_code: 124,
+    message: 'Section 5 must have at least 1 manpower entry',
+  },
+  SECTION_6_NOT_FOUND: {
+    error_code: 125,
+    message: 'Section 6 not found',
+  },
+  SECTION_7_NOT_FOUND: {
+    error_code: 126,
+    message: 'Section 7 not found',
+  },
+  SECTION_7_TABLE_DATA_NOT_VALID: {
+    error_code: 127,
+    message:
+      'Section 7 must have at least 1 row with risks and mitigants filled',
   },
 } as const satisfies IErrorVocabulary;

@@ -21,35 +21,29 @@ export class OperationPlanValidationService {
   ) {}
 
   async validateOperationPlanForReview(document: any): Promise<void> {
-    console.log('Validating operation plan for review', document);
-
     this.validateGeneralSection(document);
+    // NOTE: oPValidationEntity may be used to additionally check activity and objective ids relevance in Postgres
     const oPValidationEntity = await this.getOPEntity(document);
 
     this.validateSection1(document);
     this.validateSection2(document);
     this.validateSection3(document);
     this.validateSection4(document);
+    this.validateSection5(document);
     this.validateSection6(document);
     this.validateSection7(document);
-    // section4
-    //@TODO: if divisional plan: assignTo ??
-
-    throw new BadRequestException(
-      OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.DEBUG_STOP_ERROR,
-    );
   }
 
   private validateGeneralSection(document: any): void {
     if (!document.title || !document.year || !document.entityId) {
       throw new BadRequestException(
-        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.GENERAL_SECTION_NOT_VALID,
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.GENERAL_SECTION_MISSING_FIELDS,
       );
     }
   }
 
   private async getOPEntity(
-    document: any
+    document: any,
   ): Promise<EOperationPlanValidationEntityType> {
     const entityType = document.entityType;
     const entityId = document.entityId;
@@ -162,18 +156,16 @@ export class OperationPlanValidationService {
       );
     }
 
-    // @TODO: check activity ids result.activityIds
-    // use data from const oPValidationEntity = await this.getOPEntity(document);
+    // NOTE: may be expanded to additionally check activity and objective ids relevance in Postgres
+    // use `result.activityIds` and `result.objectiveIds` to check against existing ids
 
-    // @TODO: check objective ids result.objectiveIds
-    // use data from const oPValidationEntity = await this.getOPEntity(document);
-
+    // NOTE: Temporarily disabled
     // NOTE: may be expanded to throw error on each invalid node
-    if (result.invalidBudgetNodes.length) {
-      throw new BadRequestException(
-        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_4_BUDGET_NOT_VALID,
-      );
-    }
+    // if (result.invalidBudgetNodes.length) {
+    //   throw new BadRequestException(
+    //     OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_4_BUDGET_NOT_VALID,
+    //   );
+    // }
 
     // NOTE: may be expanded to throw error on each invalid node
     if (result.missingFields.length) {
@@ -181,16 +173,55 @@ export class OperationPlanValidationService {
         OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_4_MISSING_FIELDS,
       );
     }
+  }
 
-    //@TODO: if divisional plan: assignTo ??
+  private validateSection5(document: any): void {
+    // @TODO: Update to section5 after refactoring
+    const s = document.sections?.section6;
+    if (!s) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_5_NOT_FOUND,
+      );
+    }
+    if (!s.manpower?.length) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_5_MANPOWER_NOT_FOUND,
+      );
+    }
   }
 
   private validateSection6(document: any): void {
-    // @TODO: Update to section5 after refactoring
-    const s = document.sections?.section6;
+    // @TODO: Update to section6 after refactoring
+    const s = document.sections?.section7;
+    if (!s) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_6_NOT_FOUND,
+      );
+    }
   }
 
-  private validateSection7(document: any): void {}
+  private validateSection7(document: any): void {
+    // @TODO: Update to section7 after refactoring
+    const s = document.sections?.section8;
+    if (!s) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_7_NOT_FOUND,
+      );
+    }
+    const table = s.table?.data;
+    const rows = table?.filter(
+      (r: any) =>
+        r.risks &&
+        r.risks.trim() !== '' &&
+        r.mitigants &&
+        r.mitigants.trim() !== '',
+    );
+    if (!rows?.length) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_7_TABLE_DATA_NOT_VALID,
+      );
+    }
+  }
 
   private hasText(item: any): boolean {
     const d = item.value?.root?.children?.[0]?.children?.[0];
@@ -245,19 +276,37 @@ export class OperationPlanValidationService {
       node: IOperationPlanValidationEntityNode,
       result: IOperationPlanValidationEntityTraverseResult,
     ) {
-      if (node.type === EOperationPlanSubsectionEntityType.UNIT) return;
       const missing: string[] = [];
-      if (node.budget == null) missing.push('budget');
-      if (!node.item?.id) missing.push('item.id');
-      if (
-        !node.item?.name &&
-        node.type !== EOperationPlanSubsectionEntityType.STEP
-      ) {
-        missing.push('item.name');
+      if (!node.type) missing.push('type');
+      if (node.type === EOperationPlanSubsectionEntityType.UNIT) return;
+
+      if (node.type !== EOperationPlanSubsectionEntityType.STEP) {
+        if (node.budget == null) missing.push('budget');
+        if (!node.item?.id) missing.push('item.id');
+        if (!node.item?.name) missing.push('item.name');
+        if (!node.objective?.id) missing.push('objective.id');
+        if (!node.objective?.name) missing.push('objective.name');
+        if (!node.tierTrackingLevel?.length) missing.push('tierTrackingLevel');
       }
-      if (!node.objective?.id) missing.push('objective.id');
-      if (!node.objective?.name) missing.push('objective.name');
-      if (!node.tierTrackingLevel?.length) missing.push('tierTrackingLevel');
+
+      if (node.type === EOperationPlanSubsectionEntityType.STEP) {
+        if (node.description?.trim() === '') missing.push('description');
+        if (node.manpower?.length === 0) missing.push('manpower');
+        if (node.outcomes?.trim() === '') missing.push('outcomes');
+        if (!node.timeline) missing.push('timeline');
+        if (!node.measure) missing.push('measure');
+        if (
+          !node.targetCurrency &&
+          node.targetDate?.trim() === '' &&
+          !node.targetNumber &&
+          !node.targetPercentage &&
+          node.targetText?.trim() === ''
+        ) {
+          missing.push('measure target');
+        }
+        if (!node.tierTrackingLevel?.length) missing.push('tierTrackingLevel');
+        if (node.tracking?.trim() === '') missing.push('tracking');
+      }
 
       if (missing.length) {
         result.missingFields.push(
