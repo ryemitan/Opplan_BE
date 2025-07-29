@@ -51,7 +51,16 @@ export class DashboardItemsDataModel extends Model {
   object_id: number;
 
   @Column(DataType.TEXT)
+  object_name?: string;
+
+  @Column(DataType.DECIMAL)
+  object_budget?: number;
+
+  @Column(DataType.TEXT)
   object_status?: string;
+
+  @Column(DataType.INTEGER)
+  step_count?: number;
 
   @Column(DataType.TEXT)
   type?: string;
