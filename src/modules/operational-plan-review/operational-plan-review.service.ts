@@ -1413,19 +1413,17 @@ export class OperationalPlanReviewService {
       );
     }
 
+    const currentStatus = document.status;
     const previousStatus = await this.getPreviousStatusForRecall(document);
     await this.operationPlanRepository.update(document._id, {
       status: previousStatus,
     } as unknown as OperationPlan);
 
-    const reviewStage =
-      document.entityType === EOperationPlanEntityType.DEPARTMENT
-        ? EOperationalPlanReviewStage.DEPARTMENT_REVIEW
-        : EOperationalPlanReviewStage.DIVISION_REVIEW;
+    const reviewStageToDelete = currentStatus;
 
-    this.operationalPlanReviewRepository.deleteByDocumentId(
+    await this.operationalPlanReviewRepository.deleteByDocumentId(
       documentId,
-      reviewStage,
+      reviewStageToDelete,
     );
   }
 
