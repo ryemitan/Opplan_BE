@@ -10,7 +10,7 @@ export interface IKeyProcessesTableRow {
 }
 
 export interface IOperationPlanValidationEntityNode {
-  type: Omit<EOperationPlanSubsectionEntityType, 'DEPARTMENT'>;
+  type: EOperationPlanSubsectionEntityType;
   budget?: number;
   item?: { id: number; name?: string };
   objective?: { id: number; name?: string };
