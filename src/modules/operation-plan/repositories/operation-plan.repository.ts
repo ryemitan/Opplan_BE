@@ -358,7 +358,10 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             $ifNull: ['$sections.section4.entities.children.description', null],
           },
           step_status: {
-            $ifNull: ['$sections.section4.entities.info.status', null],
+            $ifNull: [
+              '$sections.section4.entities.children.info.status',
+              'incomplete',
+            ],
           },
           step_budget: {
             $ifNull: ['$sections.section4.entities.children.budget', null],
@@ -480,7 +483,10 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             ],
           },
           step_status: {
-            $ifNull: ['$sections.section4.entities.children.info.status', null],
+            $ifNull: [
+              '$sections.section4.entities.children.children.info.status',
+              'incomplete',
+            ],
           },
           step_budget: {
             $ifNull: [
@@ -624,8 +630,8 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           },
           step_status: {
             $ifNull: [
-              '$sections.section4.entities.children.children.info.status',
-              null,
+              '$sections.section4.entities.children.children.children.info.status',
+              'incomplete',
             ],
           },
           step_budget: {
@@ -777,8 +783,8 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           },
           step_status: {
             $ifNull: [
-              '$sections.section4.entities.children.children.children.info.status',
-              null,
+              '$sections.section4.entities.children.children.children.children.info.status',
+              'incomplete',
             ],
           },
           step_budget: {
@@ -836,12 +842,6 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       },
       {
-        $unwind: {
-          path: '$sections.section4.entities.children',
-          preserveNullAndEmptyArrays: true,
-        },
-      },
-      {
         $addFields: {
           department_id: {
             $cond: {
@@ -849,6 +849,23 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
                 $eq: ['$sections.section4.entities.type', 'DEPARTMENT'],
               },
               then: '$sections.section4.entities.id',
+              else: null,
+            },
+          },
+          step_count: {
+            $cond: {
+              if: { $eq: ['$sections.section4.entities.type', 'ACTIVITY'] },
+              then: {
+                $size: {
+                  $filter: {
+                    input: {
+                      $ifNull: ['$sections.section4.entities.children', []],
+                    },
+                    as: 'child',
+                    cond: { $eq: ['$$child.type', 'STEP'] },
+                  },
+                },
+              },
               else: null,
             },
           },
@@ -868,14 +885,23 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           object_id: {
             $ifNull: ['$sections.section4.entities.item.id', null],
           },
+          object_name: {
+            $ifNull: ['$sections.section4.entities.item.name', null],
+          },
           tier: {
             $ifNull: ['$sections.section4.entities.tierTrackingLevel', null],
           },
           object_status: {
             $ifNull: ['$sections.section4.entities.info.status', 'incompleted'],
           },
+          object_budget: {
+            $ifNull: ['$sections.section4.entities.budget', null],
+          },
           type: {
             $ifNull: ['$sections.section4.entities.type', null],
+          },
+          step_count: {
+            $ifNull: ['$step_count', null],
           },
         },
       },
@@ -891,9 +917,12 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             entity_id: '$entity_id',
             department_id: '$department_id',
             object_id: '$object_id',
+            object_name: '$object_name',
+            object_budget: '$object_budget',
             tier: '$tier',
             object_status: '$object_status',
             type: '$type',
+            step_count: '$step_count',
           },
         },
       },
@@ -909,9 +938,14 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_id: '$_id.entity_id',
           department_id: '$_id.department_id',
           object_id: '$_id.object_id',
+          object_name: '$_id.object_name',
+          object_budget: '$_id.object_budget',
           tier: '$_id.tier',
           object_status: '$_id.object_status',
           type: '$_id.type',
+          step_count: {
+            $ifNull: ['$_id.step_count', null],
+          },
         },
       },
     ]);
@@ -920,6 +954,12 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       {
         $unwind: {
           path: '$sections.section4.entities',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.entities.children',
           preserveNullAndEmptyArrays: true,
         },
       },
@@ -939,12 +979,6 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       },
       {
-        $unwind: {
-          path: '$sections.section4.entities.children',
-          preserveNullAndEmptyArrays: true,
-        },
-      },
-      {
         $addFields: {
           department_id: {
             $cond: {
@@ -952,6 +986,28 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
                 $eq: ['$sections.section4.entities.type', 'DEPARTMENT'],
               },
               then: '$sections.section4.entities.id',
+              else: null,
+            },
+          },
+          step_count: {
+            $cond: {
+              if: {
+                $eq: ['$sections.section4.entities.children.type', 'ACTIVITY'],
+              },
+              then: {
+                $size: {
+                  $filter: {
+                    input: {
+                      $ifNull: [
+                        '$sections.section4.entities.children.children',
+                        [],
+                      ],
+                    },
+                    as: 'child',
+                    cond: { $eq: ['$$child.type', 'STEP'] },
+                  },
+                },
+              },
               else: null,
             },
           },
@@ -971,6 +1027,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           object_id: {
             $ifNull: ['$sections.section4.entities.children.item.id', null],
           },
+          object_name: {
+            $ifNull: ['$sections.section4.entities.children.item.name', null],
+          },
           tier: {
             $ifNull: [
               '$sections.section4.entities.children.tierTrackingLevel',
@@ -983,8 +1042,14 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               'incompleted',
             ],
           },
+          object_budget: {
+            $ifNull: ['$sections.section4.entities.children.budget', null],
+          },
           type: {
             $ifNull: ['$sections.section4.entities.children.type', null],
+          },
+          step_count: {
+            $ifNull: ['$step_count', null],
           },
         },
       },
@@ -1000,9 +1065,12 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             entity_id: '$entity_id',
             department_id: '$department_id',
             object_id: '$object_id',
+            object_name: '$object_name',
+            object_budget: '$object_budget',
             tier: '$tier',
             object_status: '$object_status',
             type: '$type',
+            step_count: '$step_count',
           },
         },
       },
@@ -1018,9 +1086,14 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_id: '$_id.entity_id',
           department_id: '$_id.department_id',
           object_id: '$_id.object_id',
+          object_name: '$_id.object_name',
+          object_budget: '$_id.object_budget',
           tier: '$_id.tier',
           object_status: '$_id.object_status',
           type: '$_id.type',
+          step_count: {
+            $ifNull: ['$_id.step_count', null],
+          },
         },
       },
     ]);
@@ -1070,6 +1143,31 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
+          step_count: {
+            $cond: {
+              if: {
+                $eq: [
+                  '$sections.section4.entities.children.children.type',
+                  'ACTIVITY',
+                ],
+              },
+              then: {
+                $size: {
+                  $filter: {
+                    input: {
+                      $ifNull: [
+                        '$sections.section4.entities.children.children.children',
+                        [],
+                      ],
+                    },
+                    as: 'child',
+                    cond: { $eq: ['$$child.type', 'STEP'] },
+                  },
+                },
+              },
+              else: null,
+            },
+          },
         },
       },
       {
@@ -1089,6 +1187,12 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               null,
             ],
           },
+          object_name: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.item.name',
+              null,
+            ],
+          },
           tier: {
             $ifNull: [
               '$sections.section4.entities.children.children.tierTrackingLevel',
@@ -1101,11 +1205,20 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               'incompleted',
             ],
           },
+          object_budget: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.budget',
+              null,
+            ],
+          },
           type: {
             $ifNull: [
               '$sections.section4.entities.children.children.type',
               null,
             ],
+          },
+          step_count: {
+            $ifNull: ['$step_count', null],
           },
         },
       },
@@ -1121,9 +1234,12 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             entity_id: '$entity_id',
             department_id: '$department_id',
             object_id: '$object_id',
+            object_name: '$object_name',
+            object_budget: '$object_budget',
             tier: '$tier',
             object_status: '$object_status',
             type: '$type',
+            step_count: '$step_count',
           },
         },
       },
@@ -1139,9 +1255,14 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_id: '$_id.entity_id',
           department_id: '$_id.department_id',
           object_id: '$_id.object_id',
+          object_name: '$_id.object_name',
+          object_budget: '$_id.object_budget',
           tier: '$_id.tier',
           object_status: '$_id.object_status',
           type: '$_id.type',
+          step_count: {
+            $ifNull: ['$_id.step_count', null],
+          },
         },
       },
     ]);
@@ -1200,6 +1321,31 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
+          step_count: {
+            $cond: {
+              if: {
+                $eq: [
+                  '$sections.section4.entities.children.children.children.type',
+                  'ACTIVITY',
+                ],
+              },
+              then: {
+                $size: {
+                  $filter: {
+                    input: {
+                      $ifNull: [
+                        '$sections.section4.entities.children.children.children.children',
+                        [],
+                      ],
+                    },
+                    as: 'child',
+                    cond: { $eq: ['$$child.type', 'STEP'] },
+                  },
+                },
+              },
+              else: null,
+            },
+          },
         },
       },
       {
@@ -1219,6 +1365,12 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               null,
             ],
           },
+          object_name: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.item.name',
+              null,
+            ],
+          },
           tier: {
             $ifNull: [
               '$sections.section4.entities.children.children.children.tierTrackingLevel',
@@ -1231,11 +1383,20 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               'incompleted',
             ],
           },
+          object_budget: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.budget',
+              null,
+            ],
+          },
           type: {
             $ifNull: [
               '$sections.section4.entities.children.children.children.type',
               null,
             ],
+          },
+          step_count: {
+            $ifNull: ['$step_count', null],
           },
         },
       },
@@ -1251,9 +1412,12 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             entity_id: '$entity_id',
             department_id: '$department_id',
             object_id: '$object_id',
+            object_name: '$object_name',
+            object_budget: '$object_budget',
             tier: '$tier',
             object_status: '$object_status',
             type: '$type',
+            step_count: '$step_count',
           },
         },
       },
@@ -1269,9 +1433,14 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_id: '$_id.entity_id',
           department_id: '$_id.department_id',
           object_id: '$_id.object_id',
+          object_name: '$_id.object_name',
+          object_budget: '$_id.object_budget',
           tier: '$_id.tier',
           object_status: '$_id.object_status',
           type: '$_id.type',
+          step_count: {
+            $ifNull: ['$_id.step_count', null],
+          },
         },
       },
     ]);

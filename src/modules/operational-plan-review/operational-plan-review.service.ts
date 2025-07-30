@@ -36,10 +36,8 @@ import { IAddFeedbackParams } from '@modules/review-feedback/interfaces/add-feed
 import { DivisionRepository } from '@modules/division/division.repository';
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
 import { INextStage } from '@modules/operational-plan-review/interfaces/next-stage.interface';
-import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
-import {
-  ActivityDuplicateDetectionService
-} from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
+import { OperationPlanValidationService } from '@modules/operation-plan/operation-plan-validation.service';
+import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -56,11 +54,15 @@ export class OperationalPlanReviewService {
     @Inject(forwardRef(() => OperationPlanService))
     private readonly operationPlanService: OperationPlanService,
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
+    private readonly operationPlanValidationService: OperationPlanValidationService,
     private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
   ) {}
 
   private async checkForDuplicateActivities(documentId: string) {
-    const duplicateResult = await this.activityDuplicateDetectionService.findDuplicateActivities(documentId);
+    const duplicateResult =
+      await this.activityDuplicateDetectionService.findDuplicateActivities(
+        documentId,
+      );
     return duplicateResult.totalDuplicates;
   }
 
@@ -107,6 +109,10 @@ export class OperationalPlanReviewService {
         throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
       }
 
+      await this.operationPlanValidationService.validateOperationPlanForReview(
+        document,
+      );
+
       await this.operationPlanRepository.update(document._id, {
         status: EOperationPlanStatus.DEPARTMENT_REVIEW,
       } as unknown as OperationPlan);
@@ -130,6 +136,10 @@ export class OperationalPlanReviewService {
       if (!Division.REQUEST_DOCUMENT_REVIEW.includes(document.entityId)) {
         throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
       }
+
+      await this.operationPlanValidationService.validateOperationPlanForReview(
+        document,
+      );
 
       await this.operationPlanRepository.update(document._id, {
         status: EOperationPlanStatus.DIVISION_REVIEW,
@@ -261,8 +271,13 @@ export class OperationalPlanReviewService {
       await this.checkIfUserCanApproveRejectOp(review, user, 'reject');
 
       // If rejecting at platform admin review stage, mark all duplicates as rejected
-      if (review.reviewStage === EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW) {
-        await this.activityDuplicateDetectionService.rejectDuplicates(documentId);
+      if (
+        review.reviewStage ===
+        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        await this.activityDuplicateDetectionService.rejectDuplicates(
+          documentId,
+        );
       }
 
       await review.update(

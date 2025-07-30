@@ -86,6 +86,7 @@ import { HdObjectiveRepository } from './repositories/hd-objective.repository';
 import { MdObjectiveRepository } from './repositories/md-objective.repository';
 import { HdObjectiveModel } from '@common/database/models/hd-objectives.model';
 import { MdObjectiveModel } from '@common/database/models/md-objectives.model';
+import { OperationPlanValidationService } from './operation-plan-validation.service';
 
 @Module({
   imports: [
@@ -144,6 +145,7 @@ import { MdObjectiveModel } from '@common/database/models/md-objectives.model';
     OperationPlanEventService,
     OperationPlanImageRepository,
     OperationPlanCopyRepository,
+    OperationPlanValidationService,
     DashboardDataRepository,
     DashboardItemsDataRepository,
     OpAttachmentRepository,
@@ -171,6 +173,10 @@ import { MdObjectiveModel } from '@common/database/models/md-objectives.model';
     MdObjectiveRepository,
   ],
   controllers: [OperationPlanController],
-  exports: [OperationPlanRepository, OperationPlanService],
+  exports: [
+    OperationPlanRepository,
+    OperationPlanService,
+    OperationPlanValidationService,
+  ],
 })
 export class OperationPlanModule {}
