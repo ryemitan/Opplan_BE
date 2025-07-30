@@ -24,7 +24,7 @@ export class ActivityDuplicationGroup extends Model {
   documentId: string;
 
   @Column
-  stepId: string;
+  stepId: number;
 
   @Column
   status: ActivityDuplicateStatus;

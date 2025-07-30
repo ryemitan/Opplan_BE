@@ -212,7 +212,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     return await this.operationPlanModel
       .find({
         _id: { $ne: planId },
-        status: EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
+        status: EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW, //todo check index of that status
       })
       .lean()
       .exec();
@@ -2401,43 +2401,63 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
 
   // Add this method to your OperationPlanRepository
 
-  async findStepsByDescriptions(stepDescriptions: string[]): Promise<any[]> {
+  async findStepsByDescriptions(stepIds: number[]): Promise<any[]> {
     return this.operationPlanModel
       .aggregate([
         {
-          $unwind: '$children',
+          $unwind: {
+            path: '$sections.section4.entities',
+            preserveNullAndEmptyArrays: false,
+          },
         },
         {
           $match: {
-            'children.type': 'STEP',
-            'children.description': { $in: stepDescriptions },
+            'sections.section4.entities.type': 'ACTIVITY',
+            'sections.section4.entities.children.type': 'STEP',
+            'sections.section4.entities.children.description': {
+              $exists: true,
+              $ne: null,
+            },
+            'sections.section4.entities.children.item.id': {
+              $exists: true,
+              $ne: null,
+            },
           },
         },
         {
-          $lookup: {
-            from: 'entities', // replace with actual collection name if different
-            localField: 'children.entityId',
-            foreignField: '_id',
-            as: 'entity',
+          $addFields: {
+            itemIds: {
+              $map: {
+                input: {
+                  $ifNull: ['$sections.section4.entities.children', []],
+                },
+                as: 'child',
+                in: '$$child.item.id',
+              },
+            },
           },
         },
         {
-          $unwind: '$entity',
+          $unwind: {
+            path: '$itemIds',
+          },
+        },
+        {
+          $match: {
+            itemIds: { $in: stepIds },
+          },
         },
         {
           $project: {
-            _id: 0,
+            _id: '$itemIds',
+            keyActivityName: '$sections.section4.entities.item.name',
+            keyActivityId: '$sections.section4.entities.item.id',
             opplanInfo: {
               id: '$_id',
               name: '$title',
               entityType: '$entityType',
             },
-            stepInfo: {
-              id: '$children.item.id',
-              description: '$children.description',
-              keyActivityName: '$entity.item.name',
-              keyActivityId: '$entity.item.id',
-            },
+            stepsToParse: '$sections.section4.entities.children',
           },
         },
       ])

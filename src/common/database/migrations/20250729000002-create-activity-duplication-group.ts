@@ -24,7 +24,7 @@ module.exports = {
         allowNull: false,
       },
       stepId: {
-        type: DataTypes.STRING,
+        type: DataTypes.INTEGER,
         allowNull: false,
       },
       status: {

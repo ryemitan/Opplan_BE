@@ -43,18 +43,8 @@ export class ActivityDuplicateService {
         groupIds,
       );
 
-    const duplicatedGroups = await this.activityDuplicateRepository.findAll({
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-      // @ts-expect-error
-      where: {
-        id: {
-          $in: groupIds,
-        },
-      },
-    });
-
-    const duplicatedPhrases = duplicatedGroups.map(
-      ({ stepDescription }) => stepDescription,
+    const relatedDuplicatesIds = allRelatedDuplicates.map(
+      (relatedDuplicate) => relatedDuplicate.stepId,
     );
 
     const preparedDuplicates: Array<{
@@ -74,7 +64,7 @@ export class ActivityDuplicateService {
       title: string;
     }> =
       await this.operationPlanRepository.findStepsByDescriptions(
-        duplicatedPhrases,
+        relatedDuplicatesIds,
       );
 
     const duplicates: CompleteDuplicateActivityInfo[] = [];
