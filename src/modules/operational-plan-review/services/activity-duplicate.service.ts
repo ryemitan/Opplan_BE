@@ -17,6 +17,17 @@ export class ActivityDuplicateService {
     private readonly operationPlanRepository: OperationPlanRepository,
   ) {}
 
+  async countRelativeOpDuplicates(documentId: string): Promise<number> {
+    let duplicatesRecordCount: number =
+      await this.activityDuplicationGroupRepository.findAndCountRelativeDuplicates(
+        documentId,
+      );
+    if (duplicatesRecordCount <= 1) {
+      return 0;
+    }
+    return --duplicatesRecordCount;
+  }
+
   async checkDuplicates(documentId: string): Promise<DuplicateCheckResponse> {
     const directDuplicatedActivityRecordsByDocument =
       await this.activityDuplicationGroupRepository.findGroupsByDocument(

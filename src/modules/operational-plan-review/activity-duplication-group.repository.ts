@@ -49,10 +49,8 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
     });
   }
 
-  async findRelativeDuplicateGroup(
-    documentId: string,
-  ): Promise<ActivityDuplicationGroup[]> {
-    return this.activityDuplicationGroupModel.findAll({
+  async findAndCountRelativeDuplicates(documentId: string) {
+    return this.activityDuplicationGroupModel.count({
       where: {
         activityDuplicateId: {
           [Op.eq]: literal(`(

@@ -25,6 +25,7 @@ export interface IOperationPlanBaseResponse {
   changedByUser: IOPPlanUser;
   createdByUser: IOPPlanUser;
   approvedByUser: IOPPlanUser;
+  duplicatedActivitiesCount: number;
   copies?: {
     _id: string;
   }[];

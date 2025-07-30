@@ -122,6 +122,8 @@ import { ExTopInfoRepository } from './repositories/ex-top-info.repository';
 import { DashboardObjectiveDataRepository } from './repositories/dashboard-objective-data.repository';
 import { HdObjectiveRepository } from './repositories/hd-objective.repository';
 import { MdObjectiveRepository } from './repositories/md-objective.repository';
+import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-review/activity-duplication-group.repository';
+import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 
 @Injectable()
 export class OperationPlanService {
@@ -151,6 +153,8 @@ export class OperationPlanService {
     private readonly opAttachmentRepository: OpAttachmentRepository,
     private readonly userRepository: UserRepository,
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
+    private readonly activityDuplicationGroupRepository: ActivityDuplicationGroupRepository,
+    private readonly activityDuplicateService: ActivityDuplicateService,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
     private readonly logger: AppLogger,
     private readonly stuUserActivitiesRepository: StuUserActivitiesRepository,
@@ -1764,6 +1768,7 @@ export class OperationPlanService {
     };
   }
 
+  //todo add here conter?
   async getOPById(id: string, throwError = true): Promise<OperationPlan> {
     const op = await this.operationPlanRepository.findOne(id);
     if (!op && throwError) {
@@ -1779,6 +1784,11 @@ export class OperationPlanService {
     let operationPlan = copy
       ? await this.getOpCopyById(id, user.id)
       : await this.getOPById(id, true);
+
+    const duplicatedActivitiesCount =
+      await this.activityDuplicateService.countRelativeOpDuplicates(
+        operationPlan._id as string,
+      );
 
     const opPlanEntityIds = await this.getUserOPPermissions(
       user,
@@ -1833,6 +1843,7 @@ export class OperationPlanService {
         createdByUser,
         previousVersions: opWithVersion.previousVersions,
         [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
+        duplicatedActivitiesCount,
       };
     }
 
@@ -1842,6 +1853,7 @@ export class OperationPlanService {
       changedByUser,
       createdByUser,
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
+      duplicatedActivitiesCount,
     };
   }
 
@@ -1949,6 +1961,7 @@ export class OperationPlanService {
               changedByUser,
               isAltered,
               isRecallAvailible,
+              duplicatedActivitiesCount,
             ] = await Promise.all([
               this.getOpPlanEntity(opPlan.entityType, opPlan.entityId).catch(
                 (error) => {
@@ -1988,6 +2001,9 @@ export class OperationPlanService {
               this.isRecallAvailible(opPlan._id.toString()).catch((error) => {
                 return false;
               }),
+              await this.activityDuplicateService.countRelativeOpDuplicates(
+                opPlan._id,
+              ),
             ]);
 
             return {
@@ -2000,6 +2016,7 @@ export class OperationPlanService {
               createdByUser,
               isAltered,
               isRecallAvailible,
+              duplicatedActivitiesCount,
               [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
             };
           } catch (error) {
