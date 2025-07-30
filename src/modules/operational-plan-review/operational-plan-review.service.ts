@@ -36,6 +36,10 @@ import { IAddFeedbackParams } from '@modules/review-feedback/interfaces/add-feed
 import { DivisionRepository } from '@modules/division/division.repository';
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
 import { INextStage } from '@modules/operational-plan-review/interfaces/next-stage.interface';
+import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
+import {
+  ActivityDuplicateDetectionService
+} from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -52,7 +56,13 @@ export class OperationalPlanReviewService {
     @Inject(forwardRef(() => OperationPlanService))
     private readonly operationPlanService: OperationPlanService,
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
+    private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
   ) {}
+
+  private async checkForDuplicateActivities(documentId: string) {
+    const duplicateResult = await this.activityDuplicateDetectionService.findDuplicateActivities(documentId);
+    return duplicateResult.totalDuplicates;
+  }
 
   async createOpReviewRequest(documentId: string, user: User) {
     const document = await this.operationPlanRepository.findOne(documentId);
@@ -150,6 +160,8 @@ export class OperationalPlanReviewService {
       requesterId: user.id,
       status: EOperationalPlanReviewStatus.PENDING,
     });
+
+    //todo initiate duplicate search, create duplicate record if needed
   }
 
   async approveOpReview(documentId: string, user: User) {
@@ -247,6 +259,12 @@ export class OperationalPlanReviewService {
       });
 
       await this.checkIfUserCanApproveRejectOp(review, user, 'reject');
+
+      // If rejecting at platform admin review stage, mark all duplicates as rejected
+      if (review.reviewStage === EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW) {
+        await this.activityDuplicateDetectionService.rejectDuplicates(documentId);
+      }
+
       await review.update(
         {
           status: EOperationalPlanReviewStatus.REJECTED,
@@ -385,6 +403,8 @@ export class OperationalPlanReviewService {
         error?.status || 500,
       );
     }
+
+    //todo clean up duplicates if needed
   }
 
   async reopenDocument(documentId: string, user: User) {
@@ -1485,4 +1505,43 @@ export class OperationalPlanReviewService {
         return EOperationPlanStatus.DRAFT;
     }
   }
+
+  // async createReview(data: CreateOperationalPlanReviewDto, user: User) {
+  //   const transaction = await this.sequelize.transaction();
+  //   try {
+  //     const document = await this.operationPlanRepository.findOne(data.documentId);
+  //     if (!document) {
+  //       throw new BadRequestException(
+  //         OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+  //       );
+  //     }
+  //
+  //     // Check for duplicates if it's a platform admin review
+  //     if (data.stage === EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW) {
+  //       const duplicatesResult = await this.activityDuplicateDetectionService.findDuplicateActivities(data.documentId);
+  //       if (duplicatesResult.totalDuplicates > 0) {
+  //         // Store the duplicate count in the document for reference
+  //         await this.operationPlanRepository.update(data.documentId, {
+  //           duplicatedActivitiesCount: duplicatesResult.totalDuplicates,
+  //         } as unknown as OperationPlan);
+  //       }
+  //     }
+  //
+  //     const review = await this.operationalPlanReviewRepository.create(
+  //       {
+  //         documentId: data.documentId,
+  //         reviewStage: data.stage,
+  //         requesterId: user.id,
+  //         status: EOperationalPlanReviewStatus.PENDING,
+  //       },
+  //       transaction,
+  //     );
+  //
+  //     await transaction.commit();
+  //     return review;
+  //   } catch (error) {
+  //     await transaction.rollback();
+  //     throw new HttpException(error?.response || error?.message, error?.status || 500);
+  //   }
+  // }
 }

@@ -208,6 +208,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec();
   }
 
+  async findPlatformAdministratorReview(planId: string) {
+    return await this.operationPlanModel
+      .find({
+        _id: { $ne: planId },
+        status: EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
+      })
+      .lean()
+      .exec();
+  }
+
   async findAllByIdsArr(opIds: string[]) {
     return this.operationPlanModel
       .find({
@@ -2217,6 +2227,51 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       })
       .lean()
+      .exec();
+  }
+
+  // Add this method to your OperationPlanRepository
+
+  async findStepsByDescriptions(stepDescriptions: string[]): Promise<any[]> {
+    return this.operationPlanModel
+      .aggregate([
+        {
+          $unwind: '$children',
+        },
+        {
+          $match: {
+            'children.type': 'STEP',
+            'children.description': { $in: stepDescriptions },
+          },
+        },
+        {
+          $lookup: {
+            from: 'entities', // replace with actual collection name if different
+            localField: 'children.entityId',
+            foreignField: '_id',
+            as: 'entity',
+          },
+        },
+        {
+          $unwind: '$entity',
+        },
+        {
+          $project: {
+            _id: 0,
+            opplanInfo: {
+              id: '$_id',
+              name: '$title',
+              entityType: '$entityType',
+            },
+            stepInfo: {
+              id: '$children.item.id',
+              description: '$children.description',
+              keyActivityName: '$entity.item.name',
+              keyActivityId: '$entity.item.id',
+            },
+          },
+        },
+      ])
       .exec();
   }
 }

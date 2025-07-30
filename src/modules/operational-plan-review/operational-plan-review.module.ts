@@ -10,11 +10,18 @@ import { forwardRef, Module } from '@nestjs/common';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { DivisionModule } from '@modules/division/division.module';
 import { OperationalPlanVersionModule } from '@modules/operational-plan-version/operational-plan-version.module';
-import { OPRedisModule } from '@modules/redis/redis.module';
+import { ActivityDuplicateController } from './controllers/activity-duplicate.controller';
+import { ActivityDuplicateDetectionService } from './services/activity-duplicate-detection.service';
+import { ActivityDuplicate } from '@common/database/models/activity-duplicate.model';
+import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
 
 @Module({
   imports: [
-    SequelizeModule.forFeature([OperationalPlanReview]),
+    SequelizeModule.forFeature([
+      OperationalPlanReview,
+      ActivityDuplicate,
+      ActivityDuplicationGroup,
+    ]),
     UserModule,
     ReviewFeedbackModule,
     DepartmentModule,
@@ -22,8 +29,16 @@ import { OPRedisModule } from '@modules/redis/redis.module';
     forwardRef(() => OperationPlanModule),
     OperationalPlanVersionModule,
   ],
-  providers: [OperationalPlanReviewService, OperationalPlanReviewRepository],
-  controllers: [OperationalPlanReviewController],
-  exports: [OperationalPlanReviewService, OperationalPlanReviewRepository],
+  providers: [
+    OperationalPlanReviewService,
+    OperationalPlanReviewRepository,
+    ActivityDuplicateDetectionService,
+  ],
+  controllers: [OperationalPlanReviewController, ActivityDuplicateController],
+  exports: [
+    OperationalPlanReviewService,
+    OperationalPlanReviewRepository,
+    ActivityDuplicateDetectionService,
+  ],
 })
 export class OperationalPlanReviewModule {}

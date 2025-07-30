@@ -221,6 +221,7 @@ export class OperationPlanService {
       entityType,
     );
   }
+
   //list should match cleared, executive review, or approved statuses
   async getOPPlanListForEntity(
     entityType: EOperationPlanEntityType,
@@ -1265,6 +1266,7 @@ export class OperationPlanService {
       departmentIds,
     };
   }
+
   //may be here
   async getUserOPPermissions(
     user: User,
@@ -3470,6 +3472,7 @@ export class OperationPlanService {
     entities: IActivityEntity[],
   ): IObjectiveActivityEntity[] {
     const result = [];
+
     function traverse(list: IActivityEntity[]) {
       for (const entity of list) {
         if (entity.type !== 'UNIT' && entity.item && entity.objective) {
@@ -3529,5 +3532,48 @@ export class OperationPlanService {
     return [...nodes.values()].filter((n) =>
       objectives.every((o) => o.id !== n.id || o.parentId === null),
     );
+  }
+
+  private async countDuplicateActivities(plan: OperationPlan): Promise<number> {
+    const activities = this.extractActivities(plan);
+    const otherPlans =
+      await this.operationPlanRepository.findPlatformAdministratorReview(
+        plan.id,
+      );
+
+    let duplicateCount = 0;
+    for (const activity of activities) {
+      for (const otherPlan of otherPlans) {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-expect-error
+        const otherActivities = this.extractActivities(otherPlan);
+        if (otherActivities.some((a) => a.name === activity.name)) {
+          duplicateCount++;
+        }
+      }
+    }
+    return duplicateCount;
+  }
+
+  private extractActivities(
+    plan: OperationPlan,
+  ): Array<{ id: string; name: string }> {
+    const activities = [];
+    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+    // @ts-expect-error
+    if (plan.sections?.section4?.entities) {
+      const extractFromEntity = (entity) => {
+        if (entity.type === 'STEP') {
+          activities.push({ id: entity.id, name: entity.name });
+        }
+        if (entity.children) {
+          entity.children.forEach(extractFromEntity);
+        }
+      };
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-expect-error
+      plan.sections.section4.entities.forEach(extractFromEntity);
+    }
+    return activities;
   }
 }

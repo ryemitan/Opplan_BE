@@ -783,6 +783,10 @@ export class CaslAbilityFactory {
             EPermissionAction.CAN_REOPEN_DOCUMENT,
             OperationPlanReviewPermissionEntity,
           );
+          can(
+            EPermissionAction.CAN_RESOLVE_DUPLICATES,
+            OperationPlanReviewPermissionEntity,
+          );
         }
 
         can(
