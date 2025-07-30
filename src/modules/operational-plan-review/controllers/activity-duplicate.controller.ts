@@ -16,7 +16,7 @@ import { ActivityDuplicateService } from '@modules/operational-plan-review/servi
 @ApiTags('Activity Duplicates')
 @ApiBearerAuth()
 @Controller('operational-plan-review/duplicates')
-@UseGuards(OktaAuthGuard)
+// @UseGuards(OktaAuthGuard)
 export class ActivityDuplicateController {
   constructor(
     private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,

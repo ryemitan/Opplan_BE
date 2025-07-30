@@ -14,6 +14,9 @@ import { ActivityDuplicateController } from './controllers/activity-duplicate.co
 import { ActivityDuplicateDetectionService } from './services/activity-duplicate-detection.service';
 import { ActivityDuplicate } from '@common/database/models/activity-duplicate.model';
 import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
+import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
+import { ActivityDuplicateRepository } from '@modules/operational-plan-review/activity-duplicate.repository';
+import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-review/activity-duplication-group.repository';
 
 @Module({
   imports: [
@@ -33,12 +36,18 @@ import { ActivityDuplicationGroup } from '@common/database/models/activity-dupli
     OperationalPlanReviewService,
     OperationalPlanReviewRepository,
     ActivityDuplicateDetectionService,
+    ActivityDuplicateService,
+    ActivityDuplicationGroupRepository,
+    ActivityDuplicateRepository,
   ],
   controllers: [OperationalPlanReviewController, ActivityDuplicateController],
   exports: [
     OperationalPlanReviewService,
     OperationalPlanReviewRepository,
+    ActivityDuplicationGroupRepository,
+    ActivityDuplicateRepository,
     ActivityDuplicateDetectionService,
+    ActivityDuplicateService,
   ],
 })
 export class OperationalPlanReviewModule {}

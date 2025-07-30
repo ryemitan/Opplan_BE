@@ -153,7 +153,6 @@ export class OperationPlanService {
     private readonly opAttachmentRepository: OpAttachmentRepository,
     private readonly userRepository: UserRepository,
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
-    private readonly activityDuplicationGroupRepository: ActivityDuplicationGroupRepository,
     private readonly activityDuplicateService: ActivityDuplicateService,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
     private readonly logger: AppLogger,
