@@ -1767,7 +1767,6 @@ export class OperationPlanService {
     };
   }
 
-  //todo add here conter?
   async getOPById(id: string, throwError = true): Promise<OperationPlan> {
     const op = await this.operationPlanRepository.findOne(id);
     if (!op && throwError) {
@@ -1779,7 +1778,12 @@ export class OperationPlanService {
     return op;
   }
 
-  async findOne(id: string, user: User, copy = false) {
+  async findOne(
+    id: string,
+    user: User,
+    copy = false,
+    includeDuplicatedActivitiesCount = false,
+  ) {
     let operationPlan = copy
       ? await this.getOpCopyById(id, user.id)
       : await this.getOPById(id, true);
@@ -1819,6 +1823,7 @@ export class OperationPlanService {
     );
 
     let changedByUser = null;
+    let formatedOpResponse = null;
 
     if (!copy) {
       const op = operationPlan as OperationPlan;
@@ -1835,18 +1840,24 @@ export class OperationPlanService {
         await this.fileService.processObjectAndDownloadImages(operationPlan);
       operationPlan = operationPlanWithImages.updatedOpPlan;
 
-      return {
+      formatedOpResponse = {
         id: operationPlan._id,
         ...operationPlan,
         changedByUser,
         createdByUser,
         previousVersions: opWithVersion.previousVersions,
         [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
-        duplicatedActivitiesCount,
       };
+
+      if (includeDuplicatedActivitiesCount) {
+        formatedOpResponse['duplicatedActivitiesCount'] =
+          duplicatedActivitiesCount;
+      }
+
+      return formatedOpResponse;
     }
 
-    return {
+    formatedOpResponse = {
       id: operationPlan._id,
       ...operationPlan,
       changedByUser,
@@ -1854,6 +1865,13 @@ export class OperationPlanService {
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
       duplicatedActivitiesCount,
     };
+
+    if (includeDuplicatedActivitiesCount) {
+      formatedOpResponse['duplicatedActivitiesCount'] =
+        duplicatedActivitiesCount;
+    }
+
+    return formatedOpResponse;
   }
 
   sortByPriority(

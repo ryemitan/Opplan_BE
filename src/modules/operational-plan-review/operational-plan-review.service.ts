@@ -1524,43 +1524,4 @@ export class OperationalPlanReviewService {
         return EOperationPlanStatus.DRAFT;
     }
   }
-
-  // async createReview(data: CreateOperationalPlanReviewDto, user: User) {
-  //   const transaction = await this.sequelize.transaction();
-  //   try {
-  //     const document = await this.operationPlanRepository.findOne(data.documentId);
-  //     if (!document) {
-  //       throw new BadRequestException(
-  //         OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
-  //       );
-  //     }
-  //
-  //     // Check for duplicates if it's a platform admin review
-  //     if (data.stage === EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW) {
-  //       const duplicatesResult = await this.activityDuplicateDetectionService.findDuplicateActivities(data.documentId);
-  //       if (duplicatesResult.totalDuplicates > 0) {
-  //         // Store the duplicate count in the document for reference
-  //         await this.operationPlanRepository.update(data.documentId, {
-  //           duplicatedActivitiesCount: duplicatesResult.totalDuplicates,
-  //         } as unknown as OperationPlan);
-  //       }
-  //     }
-  //
-  //     const review = await this.operationalPlanReviewRepository.create(
-  //       {
-  //         documentId: data.documentId,
-  //         reviewStage: data.stage,
-  //         requesterId: user.id,
-  //         status: EOperationalPlanReviewStatus.PENDING,
-  //       },
-  //       transaction,
-  //     );
-  //
-  //     await transaction.commit();
-  //     return review;
-  //   } catch (error) {
-  //     await transaction.rollback();
-  //     throw new HttpException(error?.response || error?.message, error?.status || 500);
-  //   }
-  // }
 }

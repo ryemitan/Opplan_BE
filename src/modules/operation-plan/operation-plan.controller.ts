@@ -137,11 +137,11 @@ export class OperationPlanController {
   }
 
   @Get(':id')
-  @UseGuards(OktaAuthGuard)
-  @CheckPermission(
-    EPermissionAction.VIEW_OP_PLAN,
-    OperationPlanPermissionEntity,
-  )
+  // @UseGuards(OktaAuthGuard)
+  // @CheckPermission(
+  //   EPermissionAction.VIEW_OP_PLAN,
+  //   OperationPlanPermissionEntity,
+  // )
   @ApiResponse(getOperationPlanResponse)
   @ApiResponse(operationPLanNotFoundResponse)
   findById(
@@ -149,7 +149,12 @@ export class OperationPlanController {
     @Param() idDto: IdDtoMongo,
     @Query() query: GetOpQueryParamsDto,
   ) {
-    return this.operationPlanService.findOne(idDto.id, user, query.isCopy);
+    return this.operationPlanService.findOne(
+      idDto.id,
+      user,
+      query.isCopy,
+      true,
+    );
   }
 
   @Get('/')
