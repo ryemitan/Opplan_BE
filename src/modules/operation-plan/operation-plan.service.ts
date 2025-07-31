@@ -2933,6 +2933,7 @@ export class OperationPlanService {
         user.id,
       );
 
+      //todo if op had duplicates and the ids of them are those which removed - reject specific duplicates
       await this.activityService.unAssignActivitiesFromOP(
         mainOperationPlanId,
         null,
@@ -2941,6 +2942,7 @@ export class OperationPlanService {
 
       const usedActivities = this.findEntityIds(copy);
 
+      //todo: add check for duplicates
       if (usedActivities.length) {
         await this.activityService.assignActivityToOP(
           usedActivities,

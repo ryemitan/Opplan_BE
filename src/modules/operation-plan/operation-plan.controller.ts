@@ -137,11 +137,11 @@ export class OperationPlanController {
   }
 
   @Get(':id')
-  // @UseGuards(OktaAuthGuard)
-  // @CheckPermission(
-  //   EPermissionAction.VIEW_OP_PLAN,
-  //   OperationPlanPermissionEntity,
-  // )
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
   @ApiResponse(getOperationPlanResponse)
   @ApiResponse(operationPLanNotFoundResponse)
   findById(
