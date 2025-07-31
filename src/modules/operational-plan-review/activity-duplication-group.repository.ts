@@ -1,15 +1,14 @@
-import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Op, literal } from 'sequelize';
-import { EActivityDuplicateStatus } from '@modules/operational-plan-review/enums/activity-duplicate-stage.enum';
 import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
+import { ActivityDuplicateStatus } from '@common/enums/activity-duplicate-status.enum';
 
 @Injectable()
 export class ActivityDuplicationGroupRepository extends PostgresAbstractRepository<ActivityDuplicationGroup> {
   constructor(
-    @InjectModel(OperationalPlanReview)
+    @InjectModel(ActivityDuplicationGroup)
     private readonly activityDuplicationGroupModel: typeof ActivityDuplicationGroup,
   ) {
     super(activityDuplicationGroupModel);
@@ -21,8 +20,8 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
         documentId,
         reviewStage: {
           [Op.or]: [
-            { reviewStage: EActivityDuplicateStatus.PENDING },
-            { reviewStage: EActivityDuplicateStatus.RESOLVED },
+            { reviewStage: ActivityDuplicateStatus.PENDING },
+            { reviewStage: ActivityDuplicateStatus.RESOLVED },
           ],
         },
       },
@@ -32,15 +31,15 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
   async findGroupsByDocument(
     documentId: string,
   ): Promise<ActivityDuplicationGroup[]> {
-    return this.activityDuplicationGroupModel.findAll({
-      where: { status: EActivityDuplicateStatus.PENDING, documentId },
+    return await this.activityDuplicationGroupModel.findAll({
+      where: { status: ActivityDuplicateStatus.PENDING, documentId },
     });
   }
 
   async findAllRelatedDuplicates(
     groupIds: number[],
   ): Promise<ActivityDuplicationGroup[]> {
-    return this.activityDuplicationGroupModel.findAll({
+    return await this.activityDuplicationGroupModel.findAll({
       where: {
         activityDuplicateId: {
           [Op.in]: groupIds,
@@ -50,7 +49,7 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
   }
 
   async findAndCountRelativeDuplicates(documentId: string) {
-    return this.activityDuplicationGroupModel.count({
+    return await this.activityDuplicationGroupModel.count({
       where: {
         activityDuplicateId: {
           [Op.eq]: literal(`(
