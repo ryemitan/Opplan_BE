@@ -1,10 +1,6 @@
 import { IErrorVocabulary } from '@common/interfaces/error.interface';
 
 export const OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY = {
-  DEBUG_STOP_ERROR: {
-    error_code: 150,
-    message: 'Debug ok. Stop.',
-  },
   GENERAL_SECTION_MISSING_FIELDS: {
     error_code: 110,
     message: 'General section: Some mandatory fields are missing.',

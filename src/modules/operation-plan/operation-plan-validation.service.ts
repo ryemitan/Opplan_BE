@@ -298,7 +298,7 @@ export class OperationPlanValidationService {
         if (!node.measure) missing.push('measure');
         if (
           !node.targetCurrency &&
-          node.targetDate?.trim() === '' &&
+          (!node.targetDate || node.targetDate?.trim() === '') &&
           !node.targetNumber &&
           !node.targetPercentage &&
           node.targetText?.trim() === ''
