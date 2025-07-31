@@ -12,18 +12,19 @@ import { ResolveDuplicateRequestDto } from '../dto/resolve-duplicate-request.dto
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
 import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
+import { IdDtoMongo } from '@common/validation/common.dto';
 
 @ApiTags('Activity Duplicates')
 @ApiBearerAuth()
 @Controller('operational-plan-review/duplicates')
-// @UseGuards(OktaAuthGuard)
+@UseGuards(OktaAuthGuard)
 export class ActivityDuplicateController {
   constructor(
     private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
     private readonly activityDuplicateService: ActivityDuplicateService,
   ) {}
 
-  @Get(':documentId')
+  @Get(':id')
   @CheckPermission(
     EPermissionAction.CAN_RESOLVE_DUPLICATES,
     ActivityDuplicationGroup,
@@ -33,8 +34,8 @@ export class ActivityDuplicateController {
     status: 200,
     description: 'Returns a list of duplicated activities in the document',
   })
-  async findDuplicates(@Param('documentId') documentId: string) {
-    return this.activityDuplicateService.checkDuplicates(documentId);
+  async findDuplicates(@Param() idDto: IdDtoMongo) {
+    return this.activityDuplicateService.checkDuplicates(idDto.id);
   }
 
   @Post(':stepId/resolve')

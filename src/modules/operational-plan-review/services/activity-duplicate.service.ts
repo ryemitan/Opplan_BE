@@ -48,20 +48,34 @@ export class ActivityDuplicateService {
     );
 
     const preparedDuplicates: Array<{
-      _id: string;
+      _id: number;
       opplanInfo: {
         id: string;
         name: string;
         entityType: string;
       };
-      stepInfo: {
-        id: number;
+      stepsToParse: Array<{
+        type: string;
+        budget: number;
         description: string;
-        keyActivityName: string;
-        keyActivityId: number;
-      };
-      entityId: number;
-      title: string;
+        item: {
+          id: number;
+        };
+        manpower: Array<{
+          id: string;
+          firstName: string;
+          lastName: string;
+          jobTitle: Array<{
+            id: string;
+            shortName: string;
+          }> | null;
+        }> | null;
+        outcomes: string;
+        timeline: number;
+        tracking: string;
+      }>;
+      keyActivityName: string;
+      keyActivityId: number;
     }> =
       await this.operationPlanRepository.findStepsByDescriptions(
         relatedDuplicatesIds,
@@ -70,25 +84,26 @@ export class ActivityDuplicateService {
     const duplicates: CompleteDuplicateActivityInfo[] = [];
 
     preparedDuplicates.map((fetchedDuplicate) => {
+      const description = fetchedDuplicate.stepsToParse.find(
+        ({ item }) => item.id === fetchedDuplicate._id,
+      ).description;
+
       const stepInfo: DuplicateActivityInfo = {
-        id: fetchedDuplicate.stepInfo.id,
-        name: fetchedDuplicate.stepInfo.description,
+        id: fetchedDuplicate._id,
+        description,
+        keyActivityName: fetchedDuplicate.keyActivityName,
+        keyActivityId: fetchedDuplicate.keyActivityId,
+      };
+
+      const opPlan: DuplicateActivityPlanInfo = {
+        id: fetchedDuplicate.opplanInfo.id,
+        name: fetchedDuplicate.opplanInfo.name,
         entityType: fetchedDuplicate.opplanInfo.entityType,
       };
 
-      const opplanInfo: DuplicateActivityPlanInfo = {
-        id: fetchedDuplicate.opplanInfo.id,
-        description: fetchedDuplicate.opplanInfo.name,
-        keyActivityName: fetchedDuplicate.stepInfo.keyActivityName,
-        keyActivityId: fetchedDuplicate.stepInfo.keyActivityId,
-      };
-
       duplicates.push({
-        stepInfo,
-        opplanInfo,
-        duplicationId: allRelatedDuplicates.find((relatedDuplicate) => {
-          return relatedDuplicate.documentId === fetchedDuplicate.opplanInfo.id;
-        }).documentId,
+        ...stepInfo,
+        opPlan,
       });
     });
 
