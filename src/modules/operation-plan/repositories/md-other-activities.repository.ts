@@ -1,10 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
-import { StuUserActivitiesModel } from '@common/database/models/stu-user-activities.model';
-import { StuExternalActivitiesModel } from '@common/database/models/stu-external-activities.model';
 import { Sequelize } from 'sequelize-typescript';
-import { MdExternalActivitiesModel } from '@common/database/models/md-external-activities.model';
 import { MdOtherActivitiesModel } from '@common/database/models/md-other-activities.model';
 
 @Injectable()
@@ -88,6 +85,6 @@ export class MdOtherActivitiesRepository extends PostgresAbstractRepository<MdOt
                                                ON (m.division_id = u.division_id or m.department_id = u.department_id)
                                                    and m.user_id != ALL (u.div_user_ids)
                                           join total_count t on t.year = m.year
-                                     and m.department_id = t.department_id`);
+                                     and (m.division_id = t.division_id or m.department_id = t.department_id)`);
   }
 }
