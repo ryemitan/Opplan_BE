@@ -8,6 +8,7 @@ import {
 import { ActivityDuplicateRepository } from '@modules/operational-plan-review/activity-duplicate.repository';
 import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-review/activity-duplication-group.repository';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @Injectable()
 export class ActivityDuplicateService {
@@ -15,6 +16,7 @@ export class ActivityDuplicateService {
     private readonly activityDuplicationGroupRepository: ActivityDuplicationGroupRepository,
     private readonly activityDuplicateRepository: ActivityDuplicateRepository,
     private readonly operationPlanRepository: OperationPlanRepository,
+    private logger: AppLogger,
   ) {}
 
   async countRelativeOpDuplicates(documentId: string): Promise<number> {
@@ -34,6 +36,16 @@ export class ActivityDuplicateService {
         documentId,
       );
 
+    if (
+      !directDuplicatedActivityRecordsByDocument ||
+      directDuplicatedActivityRecordsByDocument.length === 0
+    ) {
+      return {
+        duplicates: [],
+        totalDuplicates: 0,
+      };
+    }
+
     const groupIds = directDuplicatedActivityRecordsByDocument.map(
       (activityRecord) => activityRecord.activityDuplicateId,
     );
@@ -42,6 +54,21 @@ export class ActivityDuplicateService {
       await this.activityDuplicationGroupRepository.findAllRelatedDuplicates(
         groupIds,
       );
+
+    if (!allRelatedDuplicates || allRelatedDuplicates.length === 0) {
+      this.logger.error(
+        'Failed to fetch activityDuplicationGroup by groupIds',
+        {
+          groupIds,
+          documentId,
+        },
+      );
+
+      return {
+        duplicates: [],
+        totalDuplicates: 0,
+      };
+    }
 
     const relatedDuplicatesIds = allRelatedDuplicates.map(
       (relatedDuplicate) => relatedDuplicate.stepId,
