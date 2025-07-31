@@ -423,7 +423,10 @@ export class OperationalPlanReviewService {
       );
     }
 
-    //todo clean up duplicates if needed
+    //Resolving, accepting all duplicates per document as the whole document is accepted
+    await this.activityDuplicateDetectionService.markAsNonDuplicatesByOp(
+      documentId,
+    );
   }
 
   async reopenDocument(documentId: string, user: User) {

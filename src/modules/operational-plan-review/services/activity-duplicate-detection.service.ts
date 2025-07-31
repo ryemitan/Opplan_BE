@@ -124,13 +124,23 @@ export class ActivityDuplicateDetectionService {
     );
   }
 
+  async markAsNonDuplicatesByOp(documentId: string): Promise<void> {
+    await this.activityDuplicationGroupModel.update(
+      { status: ActivityDuplicateStatus.RESOLVED },
+      {
+        where: {
+          documentId,
+        },
+      },
+    );
+  }
+
   async rejectDuplicates(documentId: string): Promise<void> {
     await this.activityDuplicationGroupModel.update(
       { status: ActivityDuplicateStatus.REJECTED },
       {
         where: {
           documentId,
-          // status: ActivityDuplicateStatus.PENDING,
         },
       },
     );

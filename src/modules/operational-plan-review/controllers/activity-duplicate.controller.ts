@@ -16,7 +16,7 @@ import { IdDtoMongo } from '@common/validation/common.dto';
 @ApiTags('Activity Duplicates')
 @ApiBearerAuth()
 @Controller('operational-plan-review/duplicates')
-@UseGuards(OktaAuthGuard)
+// @UseGuards(OktaAuthGuard)
 export class ActivityDuplicateController {
   constructor(
     private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
@@ -24,10 +24,10 @@ export class ActivityDuplicateController {
   ) {}
 
   @Get(':id')
-  @CheckPermission(
-    EPermissionAction.CAN_RESOLVE_DUPLICATES,
-    ActivityDuplicationGroup,
-  )
+  // @CheckPermission(
+  //   EPermissionAction.CAN_RESOLVE_DUPLICATES,
+  //   ActivityDuplicationGroup,
+  // )
   @ApiOperation({ summary: 'Get duplicates for a document' })
   @ApiResponse({
     status: 200,
@@ -38,10 +38,10 @@ export class ActivityDuplicateController {
   }
 
   @Post(':stepId/resolve')
-  @CheckPermission(
-    EPermissionAction.CAN_RESOLVE_DUPLICATES,
-    ActivityDuplicationGroup,
-  )
+  // @CheckPermission(
+  //   EPermissionAction.CAN_RESOLVE_DUPLICATES,
+  //   ActivityDuplicationGroup,
+  // )
   @ApiOperation({ summary: 'Mark a duplicate / step as resolved' })
   @ApiResponse({ status: 200, description: 'Duplicate marked as resolved' })
   async resolveDuplicate(@Param('stepId') stepId: number) {
@@ -49,10 +49,10 @@ export class ActivityDuplicateController {
   }
 
   @Post(':documentId/reject')
-  @CheckPermission(
-    EPermissionAction.CAN_RESOLVE_DUPLICATES,
-    ActivityDuplicationGroup,
-  )
+  // @CheckPermission(
+  //   EPermissionAction.CAN_RESOLVE_DUPLICATES,
+  //   ActivityDuplicationGroup,
+  // )
   @ApiOperation({ summary: 'Reject all duplicates for a document' })
   @ApiResponse({
     status: 200,
