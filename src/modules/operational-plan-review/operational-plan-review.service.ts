@@ -201,6 +201,10 @@ export class OperationalPlanReviewService {
 
       await this.checkIfUserCanApproveRejectOp(review, user, 'approve');
 
+      await this.operationPlanValidationService.validateOperationPlanForReview(
+        document,
+      );
+
       await review.update(
         {
           reviewerId: user.id,

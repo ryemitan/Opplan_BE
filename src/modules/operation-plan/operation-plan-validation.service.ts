@@ -279,6 +279,7 @@ export class OperationPlanValidationService {
       const missing: string[] = [];
       if (!node.type) missing.push('type');
       if (node.type === EOperationPlanSubsectionEntityType.UNIT) return;
+      if (node.type === EOperationPlanSubsectionEntityType.DEPARTMENT) return;
 
       if (node.type !== EOperationPlanSubsectionEntityType.STEP) {
         if (node.budget == null) missing.push('budget');
@@ -297,7 +298,7 @@ export class OperationPlanValidationService {
         if (!node.measure) missing.push('measure');
         if (
           !node.targetCurrency &&
-          node.targetDate?.trim() === '' &&
+          (!node.targetDate || node.targetDate?.trim() === '') &&
           !node.targetNumber &&
           !node.targetPercentage &&
           node.targetText?.trim() === ''
