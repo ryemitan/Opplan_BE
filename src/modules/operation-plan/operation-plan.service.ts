@@ -1863,7 +1863,6 @@ export class OperationPlanService {
       changedByUser,
       createdByUser,
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
-      duplicatedActivitiesCount,
     };
 
     if (includeDuplicatedActivitiesCount) {
