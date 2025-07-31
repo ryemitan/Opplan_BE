@@ -9,9 +9,9 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
-import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
 import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 import { IdDtoMongo } from '@common/validation/common.dto';
+import { OPActivityDuplicatePermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('Activity Duplicates')
 @ApiBearerAuth()
@@ -26,7 +26,7 @@ export class ActivityDuplicateController {
   @Get(':id')
   @CheckPermission(
     EPermissionAction.CAN_RESOLVE_DUPLICATES,
-    ActivityDuplicationGroup,
+    OPActivityDuplicatePermissionEntity,
   )
   @ApiOperation({ summary: 'Get duplicates for a document' })
   @ApiResponse({
@@ -40,7 +40,7 @@ export class ActivityDuplicateController {
   @Post(':stepId/resolve')
   @CheckPermission(
     EPermissionAction.CAN_RESOLVE_DUPLICATES,
-    ActivityDuplicationGroup,
+    OPActivityDuplicatePermissionEntity,
   )
   @ApiOperation({ summary: 'Mark a duplicate / step as resolved' })
   @ApiResponse({ status: 200, description: 'Duplicate marked as resolved' })
@@ -51,7 +51,7 @@ export class ActivityDuplicateController {
   @Post(':documentId/reject')
   @CheckPermission(
     EPermissionAction.CAN_RESOLVE_DUPLICATES,
-    ActivityDuplicationGroup,
+    OPActivityDuplicatePermissionEntity,
   )
   @ApiOperation({ summary: 'Reject all duplicates for a document' })
   @ApiResponse({
