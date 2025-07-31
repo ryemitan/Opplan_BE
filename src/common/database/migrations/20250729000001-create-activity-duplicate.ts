@@ -27,9 +27,6 @@ module.exports = {
         defaultValue: Sequelize.literal('CURRENT_TIMESTAMP'),
       },
     });
-
-    // Add index for faster lookups
-    await queryInterface.addIndex('activity_duplicate', ['keyActivityName']);
   },
 
   async down(queryInterface: QueryInterface) {

@@ -41,8 +41,8 @@ export class ActivityDuplicateService {
       directDuplicatedActivityRecordsByDocument.length === 0
     ) {
       return {
-        duplicates: [],
-        totalDuplicates: 0,
+        rows: [],
+        count: 0,
       };
     }
 
@@ -65,8 +65,8 @@ export class ActivityDuplicateService {
       );
 
       return {
-        duplicates: [],
-        totalDuplicates: 0,
+        rows: [],
+        count: 0,
       };
     }
 
@@ -135,18 +135,8 @@ export class ActivityDuplicateService {
     });
 
     return {
-      duplicates,
-      totalDuplicates: duplicates.length,
+      rows: duplicates,
+      count: duplicates.length,
     };
-  }
-
-  async markAsNonDuplicate(
-    documentId: string,
-    activityId: string,
-    duplicateActivityId: string,
-  ): Promise<void> {
-    // Implementation for marking activities as non-duplicates
-    // This might involve storing the relationship in a separate table
-    // or updating metadata on the activities themselves
   }
 }

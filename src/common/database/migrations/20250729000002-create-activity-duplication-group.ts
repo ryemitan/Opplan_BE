@@ -46,7 +46,6 @@ module.exports = {
 
     // Add indexes for faster lookups
     await queryInterface.addIndex('activity_duplication_group', ['documentId']);
-    await queryInterface.addIndex('activity_duplication_group', ['stepId']);
     await queryInterface.addIndex('activity_duplication_group', ['status']);
     await queryInterface.addIndex('activity_duplication_group', [
       'activityDuplicateId',

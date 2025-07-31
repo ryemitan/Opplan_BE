@@ -57,9 +57,11 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
           SELECT "activityDuplicateId"
           FROM "activity_duplication_group"
           WHERE "documentId" = '${documentId}'
+          AND "status" = '${ActivityDuplicateStatus.PENDING}'
           LIMIT 1
         )`),
         },
+        status: ActivityDuplicateStatus.PENDING,
       },
     });
   }

@@ -27,6 +27,6 @@ export interface CompleteDuplicateActivityInfo {
 }
 
 export interface DuplicateCheckResponse {
-  duplicates: CompleteDuplicateActivityInfo[];
-  totalDuplicates: number;
+  rows: CompleteDuplicateActivityInfo[];
+  count: number;
 }
