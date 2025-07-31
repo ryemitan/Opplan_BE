@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { ActivityDuplicateDetectionService } from '../services/activity-duplicate-detection.service';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
@@ -8,7 +8,6 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { ResolveDuplicateRequestDto } from '../dto/resolve-duplicate-request.dto';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
 import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
@@ -45,14 +44,8 @@ export class ActivityDuplicateController {
   )
   @ApiOperation({ summary: 'Mark a duplicate / step as resolved' })
   @ApiResponse({ status: 200, description: 'Duplicate marked as resolved' })
-  async resolveDuplicate(
-    @Param('documentId') documentId: string,
-    @Body() body: ResolveDuplicateRequestDto,
-  ) {
-    return this.activityDuplicateDetectionService.markAsNonDuplicate(
-      documentId,
-      body.stepId,
-    );
+  async resolveDuplicate(@Param('stepId') stepId: number) {
+    return this.activityDuplicateDetectionService.markAsNonDuplicate(stepId);
   }
 
   @Post(':documentId/reject')

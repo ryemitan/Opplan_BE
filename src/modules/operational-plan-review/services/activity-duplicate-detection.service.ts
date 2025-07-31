@@ -113,12 +113,11 @@ export class ActivityDuplicateDetectionService {
     });
   }
 
-  async markAsNonDuplicate(documentId: string, stepId: string): Promise<void> {
+  async markAsNonDuplicate(stepId: number): Promise<void> {
     await this.activityDuplicationGroupModel.update(
       { status: ActivityDuplicateStatus.RESOLVED },
       {
         where: {
-          documentId,
           stepId,
         },
       },
@@ -131,7 +130,7 @@ export class ActivityDuplicateDetectionService {
       {
         where: {
           documentId,
-          status: ActivityDuplicateStatus.PENDING,
+          // status: ActivityDuplicateStatus.PENDING,
         },
       },
     );

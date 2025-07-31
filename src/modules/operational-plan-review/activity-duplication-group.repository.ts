@@ -44,6 +44,7 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
         activityDuplicateId: {
           [Op.in]: groupIds,
         },
+        status: ActivityDuplicateStatus.PENDING,
       },
     });
   }
