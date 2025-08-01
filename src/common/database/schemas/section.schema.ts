@@ -30,8 +30,8 @@ export class Section {
   @Prop({ required: true })
   title: string;
 
-  @Prop({ type: [ContentSchema], required: true })
-  content: Content;
+  @Prop({ type: [ContentSchema], required: false })
+  content?: Content;
 
   @Prop({ type: TableSchema, required: false })
   table?: Table;

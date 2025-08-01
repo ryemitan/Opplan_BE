@@ -1555,6 +1555,9 @@ export class OperationPlanService {
         );
       }
     });
+    const strategicTableTitleMain = 'Strategic Initiatives and Activities';
+    const strategicTableTitlePillar4 =
+      'Strategic Initiatives, Activities, Funding strategies, Equity mobilisation plan';
     const workProgramStrategicTable: Table = {
       columns: [],
       data: [
@@ -1642,28 +1645,28 @@ export class OperationPlanService {
             {
               id: workPrograms[0].id,
               name: workPrograms[0].name,
-              strategicTableTitle: '',
+              strategicTableTitle: strategicTableTitleMain,
               strategicTable: workProgramStrategicTable,
               newProductsTable: workProgramNewProductsTable,
             },
             {
               id: workPrograms[1].id,
               name: workPrograms[1].name,
-              strategicTableTitle: '',
+              strategicTableTitle: strategicTableTitleMain,
               strategicTable: workProgramStrategicTable,
               newProductsTable: workProgramNewProductsTable,
             },
             {
               id: workPrograms[2].id,
               name: workPrograms[2].name,
-              strategicTableTitle: '',
+              strategicTableTitle: strategicTableTitleMain,
               strategicTable: workProgramStrategicTable,
               newProductsTable: workProgramNewProductsTable,
             },
             {
               id: workPrograms[3].id,
               name: workPrograms[3].name,
-              strategicTableTitle: '',
+              strategicTableTitle: strategicTableTitlePillar4,
               strategicTable: workProgramStrategicTable,
               fundingStrategiesTable: workProgramFundingStrategiesTable,
               newProductsTable: workProgramNewProductsTable,
@@ -1671,60 +1674,61 @@ export class OperationPlanService {
             {
               id: workPrograms[4].id,
               name: workPrograms[4].name,
-              strategicTableTitle: '',
+              strategicTableTitle: strategicTableTitleMain,
               strategicTable: workProgramStrategicTable,
               newProductsTable: workProgramNewProductsTable,
             },
             {
               id: workPrograms[5].id,
               name: workPrograms[5].name,
-              strategicTableTitle: '',
+              strategicTableTitle: strategicTableTitleMain,
               strategicTable: workProgramStrategicTable,
               newProductsTable: workProgramNewProductsTable,
             },
             {
               id: workPrograms[6].id,
               name: workPrograms[6].name,
-              strategicTableTitle: '',
+              strategicTableTitle: strategicTableTitleMain,
               strategicTable: workProgramStrategicTable,
               newProductsTable: workProgramNewProductsTable,
             },
             {
               id: workPrograms[7].id,
               name: workPrograms[7].name,
-              strategicTableTitle: '',
+              strategicTableTitle: strategicTableTitleMain,
               strategicTable: workProgramStrategicTable,
               newProductsTable: workProgramNewProductsTable,
             },
             {
               id: workPrograms[8].id,
               name: workPrograms[8].name,
-              strategicTableTitle: '',
+              strategicTableTitle: strategicTableTitleMain,
               strategicTable: workProgramStrategicTable,
               newProductsTable: workProgramNewProductsTable,
             },
             {
               id: workPrograms[9].id,
               name: workPrograms[9].name,
-              strategicTableTitle: '',
+              strategicTableTitle: strategicTableTitleMain,
               strategicTable: workProgramStrategicTable,
               newProductsTable: workProgramNewProductsTable,
             },
             {
               id: workPrograms[10].id,
               name: workPrograms[10].name,
-              strategicTableTitle: '',
+              strategicTableTitle: strategicTableTitleMain,
               strategicTable: workProgramStrategicTable,
               newProductsTable: workProgramNewProductsTable,
             },
             {
               id: workPrograms[11].id,
               name: workPrograms[11].name,
-              strategicTableTitle: '',
+              strategicTableTitle: strategicTableTitleMain,
               strategicTable: workProgramStrategicTable,
               newProductsTable: workProgramNewProductsTable,
             },
           ],
+          content: null,
           entities: null,
           objectives: null,
           manpower: null,
