@@ -23,7 +23,7 @@ export class OperationPlanValidationService {
   async validateOperationPlanForReview(document: any): Promise<void> {
     this.validateGeneralSection(document);
     // NOTE: oPValidationEntity may be used to additionally check activity and objective ids relevance in Postgres
-    const oPValidationEntity = await this.getOPEntity(document);
+    // const oPValidationEntity = await this.getOPEntity(document);
 
     this.validateSection1(document);
     this.validateSection2(document);
@@ -103,18 +103,19 @@ export class OperationPlanValidationService {
       );
     }
 
-    const subsection = s.content?.filter(
-      (c) => c.type === 'subsection' && this.hasText(c),
-    );
-    const description = s.content?.filter(
-      (c) => c.type === 'description' && this.hasText(c),
-    );
+    // NOTE: disabled due to OP structure change
+    // const subsection = s.content?.filter(
+    //   (c) => c.type === 'subsection' && this.hasText(c),
+    // );
+    // const description = s.content?.filter(
+    //   (c) => c.type === 'description' && this.hasText(c),
+    // );
 
-    if (!subsection?.length || !description?.length) {
-      throw new BadRequestException(
-        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_2_CONTENT_NOT_VALID,
-      );
-    }
+    // if (!subsection?.length || !description?.length) {
+    //   throw new BadRequestException(
+    //     OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_2_CONTENT_NOT_VALID,
+    //   );
+    // }
   }
 
   private validateSection3(document: any): void {
