@@ -45,6 +45,13 @@ export const DEPARTMENT_RELATIONS = [
     as: 'objectives',
     required: false,
   },
+  {
+    model: WorkProgram,
+    as: 'workPrograms',
+    required: false,
+    attributes: ['id', 'name'],
+    through: { attributes: [] },
+  },
 ];
 
 export const EXTENDED_DEPARTMENT_RELATIONS = [
@@ -53,12 +60,5 @@ export const EXTENDED_DEPARTMENT_RELATIONS = [
     model: Unit,
     as: 'units',
     required: false,
-  },
-  {
-    model: WorkProgram,
-    as: 'workPrograms',
-    required: false,
-    attributes: ['id', 'name'],
-    through: { attributes: [] },
   },
 ];
