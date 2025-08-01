@@ -28,6 +28,7 @@ export const operationPlanBase: IOperationPlanBaseResponse = {
   division: divisionWithoutJoins,
   createdAt: new Date(),
   updatedAt: new Date(),
+  duplicatedActivitiesCount: 4,
 };
 
 export const createOperationPlanResponse: IBaseResponseSample = {

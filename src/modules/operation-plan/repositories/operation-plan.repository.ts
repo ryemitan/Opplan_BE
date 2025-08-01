@@ -208,6 +208,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec();
   }
 
+  async findPlatformAdministratorReview(planId: string) {
+    return await this.operationPlanModel
+      .find({
+        _id: { $ne: planId },
+        status: EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
+      })
+      .lean()
+      .exec();
+  }
+
   async findAllByIdsArr(opIds: string[]) {
     return this.operationPlanModel
       .find({
@@ -2386,6 +2396,71 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       })
       .lean()
+      .exec();
+  }
+
+  // Add this method to your OperationPlanRepository
+
+  async findStepsByDescriptions(stepIds: number[]): Promise<any[]> {
+    return this.operationPlanModel
+      .aggregate([
+        {
+          $unwind: {
+            path: '$sections.section4.entities',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $match: {
+            'sections.section4.entities.type': 'ACTIVITY',
+            'sections.section4.entities.children.type': 'STEP',
+            'sections.section4.entities.children.description': {
+              $exists: true,
+              $ne: null,
+            },
+            'sections.section4.entities.children.item.id': {
+              $exists: true,
+              $ne: null,
+            },
+          },
+        },
+        {
+          $addFields: {
+            itemIds: {
+              $map: {
+                input: {
+                  $ifNull: ['$sections.section4.entities.children', []],
+                },
+                as: 'child',
+                in: '$$child.item.id',
+              },
+            },
+          },
+        },
+        {
+          $unwind: {
+            path: '$itemIds',
+          },
+        },
+        {
+          $match: {
+            itemIds: { $in: stepIds },
+          },
+        },
+        {
+          $project: {
+            _id: '$itemIds',
+            keyActivityName: '$sections.section4.entities.item.name',
+            keyActivityId: '$sections.section4.entities.item.id',
+            opplanInfo: {
+              id: '$_id',
+              name: '$title',
+              entityType: '$entityType',
+            },
+            stepsToParse: '$sections.section4.entities.children',
+          },
+        },
+      ])
       .exec();
   }
 }

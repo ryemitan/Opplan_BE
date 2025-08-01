@@ -122,6 +122,8 @@ import { ExTopInfoRepository } from './repositories/ex-top-info.repository';
 import { DashboardObjectiveDataRepository } from './repositories/dashboard-objective-data.repository';
 import { HdObjectiveRepository } from './repositories/hd-objective.repository';
 import { MdObjectiveRepository } from './repositories/md-objective.repository';
+import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-review/activity-duplication-group.repository';
+import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 import { WorkProgramService } from '@modules/work-program/work-program.service';
 
 @Injectable()
@@ -152,6 +154,7 @@ export class OperationPlanService {
     private readonly opAttachmentRepository: OpAttachmentRepository,
     private readonly userRepository: UserRepository,
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
+    private readonly activityDuplicateService: ActivityDuplicateService,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
     private readonly logger: AppLogger,
     private readonly stuUserActivitiesRepository: StuUserActivitiesRepository,
@@ -223,6 +226,7 @@ export class OperationPlanService {
       entityType,
     );
   }
+
   //list should match cleared, executive review, or approved statuses
   async getOPPlanListForEntity(
     entityType: EOperationPlanEntityType,
@@ -1267,6 +1271,7 @@ export class OperationPlanService {
       departmentIds,
     };
   }
+
   //may be here
   async getUserOPPermissions(
     user: User,
@@ -1934,10 +1939,20 @@ export class OperationPlanService {
     return op;
   }
 
-  async findOne(id: string, user: User, copy = false) {
+  async findOne(
+    id: string,
+    user: User,
+    copy = false,
+    includeDuplicatedActivitiesCount = false,
+  ) {
     let operationPlan = copy
       ? await this.getOpCopyById(id, user.id)
       : await this.getOPById(id, true);
+
+    const duplicatedActivitiesCount =
+      await this.activityDuplicateService.countRelativeOpDuplicates(
+        operationPlan._id as string,
+      );
 
     const opPlanEntityIds = await this.getUserOPPermissions(
       user,
@@ -1969,6 +1984,7 @@ export class OperationPlanService {
     );
 
     let changedByUser = null;
+    let formatedOpResponse = null;
 
     if (!copy) {
       const op = operationPlan as OperationPlan;
@@ -1985,7 +2001,7 @@ export class OperationPlanService {
         await this.fileService.processObjectAndDownloadImages(operationPlan);
       operationPlan = operationPlanWithImages.updatedOpPlan;
 
-      return {
+      formatedOpResponse = {
         id: operationPlan._id,
         ...operationPlan,
         changedByUser,
@@ -1993,15 +2009,29 @@ export class OperationPlanService {
         previousVersions: opWithVersion.previousVersions,
         [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
       };
+
+      if (includeDuplicatedActivitiesCount) {
+        formatedOpResponse['duplicatedActivitiesCount'] =
+          duplicatedActivitiesCount;
+      }
+
+      return formatedOpResponse;
     }
 
-    return {
+    formatedOpResponse = {
       id: operationPlan._id,
       ...operationPlan,
       changedByUser,
       createdByUser,
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
     };
+
+    if (includeDuplicatedActivitiesCount) {
+      formatedOpResponse['duplicatedActivitiesCount'] =
+        duplicatedActivitiesCount;
+    }
+
+    return formatedOpResponse;
   }
 
   sortByPriority(
@@ -2108,6 +2138,7 @@ export class OperationPlanService {
               changedByUser,
               isAltered,
               isRecallAvailible,
+              duplicatedActivitiesCount,
             ] = await Promise.all([
               this.getOpPlanEntity(opPlan.entityType, opPlan.entityId).catch(
                 (error) => {
@@ -2147,6 +2178,9 @@ export class OperationPlanService {
               this.isRecallAvailible(opPlan._id.toString()).catch((error) => {
                 return false;
               }),
+              await this.activityDuplicateService.countRelativeOpDuplicates(
+                opPlan._id,
+              ),
             ]);
 
             return {
@@ -2159,6 +2193,7 @@ export class OperationPlanService {
               createdByUser,
               isAltered,
               isRecallAvailible,
+              duplicatedActivitiesCount,
               [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
             };
           } catch (error) {
@@ -3058,6 +3093,7 @@ export class OperationPlanService {
         user.id,
       );
 
+      //todo if op had duplicates and the ids of them are those which removed - reject specific duplicates
       await this.activityService.unAssignActivitiesFromOP(
         mainOperationPlanId,
         null,
@@ -3066,6 +3102,7 @@ export class OperationPlanService {
 
       const usedActivities = this.findEntityIds(copy);
 
+      //todo: add check for duplicates
       if (usedActivities.length) {
         await this.activityService.assignActivityToOP(
           usedActivities,
@@ -3634,6 +3671,7 @@ export class OperationPlanService {
     entities: IActivityEntity[],
   ): IObjectiveActivityEntity[] {
     const result = [];
+
     function traverse(list: IActivityEntity[]) {
       for (const entity of list) {
         if (entity.type !== 'UNIT' && entity.item && entity.objective) {
@@ -3693,5 +3731,48 @@ export class OperationPlanService {
     return [...nodes.values()].filter((n) =>
       objectives.every((o) => o.id !== n.id || o.parentId === null),
     );
+  }
+
+  private async countDuplicateActivities(plan: OperationPlan): Promise<number> {
+    const activities = this.extractActivities(plan);
+    const otherPlans =
+      await this.operationPlanRepository.findPlatformAdministratorReview(
+        plan.id,
+      );
+
+    let duplicateCount = 0;
+    for (const activity of activities) {
+      for (const otherPlan of otherPlans) {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-expect-error
+        const otherActivities = this.extractActivities(otherPlan);
+        if (otherActivities.some((a) => a.name === activity.name)) {
+          duplicateCount++;
+        }
+      }
+    }
+    return duplicateCount;
+  }
+
+  private extractActivities(
+    plan: OperationPlan,
+  ): Array<{ id: string; name: string }> {
+    const activities = [];
+    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+    // @ts-expect-error
+    if (plan.sections?.section4?.entities) {
+      const extractFromEntity = (entity) => {
+        if (entity.type === 'STEP') {
+          activities.push({ id: entity.id, name: entity.name });
+        }
+        if (entity.children) {
+          entity.children.forEach(extractFromEntity);
+        }
+      };
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-expect-error
+      plan.sections.section4.entities.forEach(extractFromEntity);
+    }
+    return activities;
   }
 }
