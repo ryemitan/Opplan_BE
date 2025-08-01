@@ -23,6 +23,6 @@ import { UserModule } from '@modules/user/user.module';
   ],
   providers: [WorkProgramService, WorkProgramRepository],
   controllers: [WorkProgramController],
-  exports: [],
+  exports: [WorkProgramService],
 })
 export class WorkProgramModule {}
