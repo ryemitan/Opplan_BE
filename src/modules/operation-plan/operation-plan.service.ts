@@ -2563,6 +2563,7 @@ export class OperationPlanService {
     isConflictsResolved = false,
   ) {
     const transaction = await this.sequelize.transaction();
+
     try {
       const { entityType, entityId } = data;
       const opDocument = await this.findOne(id, user);
