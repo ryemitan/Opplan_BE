@@ -2575,7 +2575,7 @@ export class OperationPlanService {
     const transaction = await this.sequelize.transaction();
     try {
       const { entityType, entityId } = data;
-      const opDocument = await this.findOne(id, user, true);
+      const opDocument = await this.findOne(id, user);
 
       await this.checkOPermissions(
         user,
