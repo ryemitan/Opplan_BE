@@ -1945,12 +1945,17 @@ export class OperationPlanService {
     return op;
   }
 
-  async findOne(
-    id: string,
-    user: User,
+  async findOne({
+    id,
+    user,
     copy = false,
     includeDuplicatedActivitiesCount = false,
-  ) {
+  }: {
+    id: string;
+    user: User;
+    copy?: boolean;
+    includeDuplicatedActivitiesCount?: boolean;
+  }) {
     let operationPlan = copy
       ? await this.getOpCopyById(id, user.id)
       : await this.getOPById(id, true);
@@ -2566,7 +2571,11 @@ export class OperationPlanService {
 
     try {
       const { entityType, entityId } = data;
-      const opDocument = await this.findOne(id, user);
+      const opDocument = await this.findOne({
+        id,
+        user,
+        copy: true,
+      });
 
       await this.checkOPermissions(
         user,
