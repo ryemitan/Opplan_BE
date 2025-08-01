@@ -10,8 +10,8 @@ export class WorkProgramSection {
   @Prop({ required: true, type: String })
   name: string;
 
-  @Prop({ required: false, type: String, default: '' })
-  strategicTableTitle?: string;
+  @Prop({ required: true, type: String })
+  strategicTableTitle: string;
 
   @Prop({ required: true, type: TableSchema })
   strategicTable: Table;
