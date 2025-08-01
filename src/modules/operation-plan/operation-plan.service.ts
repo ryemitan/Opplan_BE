@@ -124,6 +124,7 @@ import { HdObjectiveRepository } from './repositories/hd-objective.repository';
 import { MdObjectiveRepository } from './repositories/md-objective.repository';
 import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-review/activity-duplication-group.repository';
 import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
+import { WorkProgramService } from '@modules/work-program/work-program.service';
 
 @Injectable()
 export class OperationPlanService {
@@ -178,6 +179,7 @@ export class OperationPlanService {
     private readonly dashboardObjectiveDataRepository: DashboardObjectiveDataRepository,
     private readonly hdObjectiveRepository: HdObjectiveRepository,
     private readonly mdObjectiveRepository: MdObjectiveRepository,
+    private readonly workProgramService: WorkProgramService,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -1441,14 +1443,14 @@ export class OperationPlanService {
     }
   }
 
-  getOpPlanPreFilledFields(
+  async getOpPlanPreFilledFields(
     opPlanEntity: TDepartmentResponse | TDivisionResponse,
     opPlanYear: number,
     entityType: EOperationPlanEntityType,
   ) {
     let title: string;
     let sectionOneTitle: string;
-    let sectionTwoTitle: string;
+    let sectionOneGoalSubsectionTitle: string;
     let sectionThreeTitle: string;
     const sectionThreeTable: Table = {
       columns: [
@@ -1517,7 +1519,7 @@ export class OperationPlanService {
             ? `Overview of the ${shortName} Unit`
             : `Overview of the ${shortName} Department`;
 
-        sectionTwoTitle =
+        sectionOneGoalSubsectionTitle =
           type === EDepartmentType.MANAGEMENT_UNIT
             ? 'Management Unit Goal'
             : 'Departmental Goal';
@@ -1531,7 +1533,7 @@ export class OperationPlanService {
         title = `${divisionFullName} Division (${divisionShortName}) ${opPlanYear} Operational Plan`;
 
         sectionOneTitle = `Overview of the ${divisionShortName} Division`;
-        sectionTwoTitle = 'Division Goal';
+        sectionOneGoalSubsectionTitle = 'Division Goal';
         sectionThreeTitle = `${divisionShortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${divisionShortName}'s Operational Plan for ${opPlanYear}`;
         sectionManPowerResourcesTitle = `Manpower Resources needed to support ${divisionShortName}'s ${opPlanYear} Operational Plan`;
@@ -1539,6 +1541,54 @@ export class OperationPlanService {
       default:
         break;
     }
+
+    const workPrograms = await this.workProgramService.findMany();
+    if (!workPrograms || workPrograms.length < 12) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.WORK_PROGRAMS_NOT_FOUND,
+      );
+    }
+    workPrograms.forEach((workProgram, index) => {
+      if (!workProgram.name || !workProgram.id) {
+        throw new BadRequestException(
+          OPERATION_PLAN_ERROR_VOCABULARY.WORK_PROGRAMS_NOT_FOUND,
+        );
+      }
+    });
+    const workProgramStrategicTable: Table = {
+      columns: [],
+      data: [
+        {
+          activityToBeImplemented: '',
+          detailedDescription: '',
+          specificActivitiesInvolved: '',
+          measurableTargets: '',
+          timeline: '',
+        },
+      ],
+    };
+    const workProgramFundingStrategiesTable: Table = {
+      columns: [],
+      data: [
+        {
+          fundingStrategies: '',
+          detailedDescription: '',
+          specificActivitiesInvolved: '',
+          measurableTargets: '',
+          timeline: '',
+        },
+      ],
+    };
+    const workProgramNewProductsTable: Table = {
+      columns: [],
+      data: [
+        {
+          proposedProduct: '',
+          briefDescription: '',
+          implementationTimeline: '',
+        },
+      ],
+    };
 
     return {
       title,
@@ -1568,16 +1618,117 @@ export class OperationPlanService {
               type: ESectionContentType.DESCRIPTION,
               value: createDescriptionObject(),
             },
+            {
+              type: ESectionContentType.SUBSECTION,
+              value: createSubsectionObject({
+                ...includedChildrenStyles,
+                text: `${sectionOneGoalSubsectionTitle}`,
+              }),
+            },
+            {
+              type: ESectionContentType.DESCRIPTION,
+              value: createDescriptionObject(),
+            },
           ],
           entities: null,
           objectives: null,
           manpower: null,
+          objectviesActivitiesHierarchy: null,
+          workPrograms: null,
         },
         section2: {
-          title: sectionTwoTitle,
+          title: 'Work Programmes',
+          workPrograms: [
+            {
+              id: workPrograms[0].id,
+              name: workPrograms[0].name,
+              strategicTableTitle: '',
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[1].id,
+              name: workPrograms[1].name,
+              strategicTableTitle: '',
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[2].id,
+              name: workPrograms[2].name,
+              strategicTableTitle: '',
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[3].id,
+              name: workPrograms[3].name,
+              strategicTableTitle: '',
+              strategicTable: workProgramStrategicTable,
+              fundingStrategiesTable: workProgramFundingStrategiesTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[4].id,
+              name: workPrograms[4].name,
+              strategicTableTitle: '',
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[5].id,
+              name: workPrograms[5].name,
+              strategicTableTitle: '',
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[6].id,
+              name: workPrograms[6].name,
+              strategicTableTitle: '',
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[7].id,
+              name: workPrograms[7].name,
+              strategicTableTitle: '',
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[8].id,
+              name: workPrograms[8].name,
+              strategicTableTitle: '',
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[9].id,
+              name: workPrograms[9].name,
+              strategicTableTitle: '',
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[10].id,
+              name: workPrograms[10].name,
+              strategicTableTitle: '',
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[11].id,
+              name: workPrograms[11].name,
+              strategicTableTitle: '',
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+          ],
           entities: null,
           objectives: null,
           manpower: null,
+          objectviesActivitiesHierarchy: null,
         },
         section3: {
           title: sectionThreeTitle,
@@ -1585,12 +1736,16 @@ export class OperationPlanService {
           entities: null,
           objectives: null,
           manpower: null,
+          objectviesActivitiesHierarchy: null,
+          workPrograms: null,
         },
         section4: {
           title: sectionFourTitle,
           entities: [],
           objectives: null,
           manpower: null,
+          objectviesActivitiesHierarchy: null,
+          workPrograms: null,
         },
         section6: {
           title: sectionManPowerResourcesTitle,
@@ -1610,6 +1765,8 @@ export class OperationPlanService {
             },
           ],
           objectives: null,
+          objectviesActivitiesHierarchy: null,
+          workPrograms: null,
         },
         section7: {
           title: 'Budget',
@@ -1667,6 +1824,8 @@ export class OperationPlanService {
           entities: null,
           objectives: null,
           manpower: null,
+          objectviesActivitiesHierarchy: null,
+          workPrograms: null,
         },
         section8: {
           title: 'Risks and mitigants',
@@ -1674,6 +1833,8 @@ export class OperationPlanService {
           entities: null,
           objectives: null,
           manpower: null,
+          objectviesActivitiesHierarchy: null,
+          workPrograms: null,
         },
       },
     };
@@ -1738,7 +1899,7 @@ export class OperationPlanService {
     const currentYear = new Date().getFullYear();
     const nextYear = currentYear + 1;
 
-    const opPlanPreFieldData = this.getOpPlanPreFilledFields(
+    const opPlanPreFieldData = await this.getOpPlanPreFilledFields(
       opPlanEntity,
       nextYear,
       entityType,

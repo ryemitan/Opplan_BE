@@ -33,6 +33,7 @@ export interface IManipulateDivisionRequest {
   personalAssistant?: number[];
   canHasAnOpPlan?: boolean;
   officeManager?: number[];
+  workProgramIds?: number[];
 }
 
 export interface IChangeDivisionRoleAssignment {
