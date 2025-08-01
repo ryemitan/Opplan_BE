@@ -1945,20 +1945,20 @@ export class OperationPlanService {
     return op;
   }
 
-  async findOne(
-    id: string,
-    user: User,
+  async findOne({
+    id,
+    user,
     copy = false,
     includeDuplicatedActivitiesCount = false,
-  ) {
+  }: {
+    id: string;
+    user: User;
+    copy?: boolean;
+    includeDuplicatedActivitiesCount?: boolean;
+  }) {
     let operationPlan = copy
       ? await this.getOpCopyById(id, user.id)
       : await this.getOPById(id, true);
-
-    const duplicatedActivitiesCount =
-      await this.activityDuplicateService.countRelativeOpDuplicates(
-        operationPlan._id as string,
-      );
 
     const opPlanEntityIds = await this.getUserOPPermissions(
       user,
@@ -2015,26 +2015,21 @@ export class OperationPlanService {
         previousVersions: opWithVersion.previousVersions,
         [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
       };
-
-      if (includeDuplicatedActivitiesCount) {
-        formatedOpResponse['duplicatedActivitiesCount'] =
-          duplicatedActivitiesCount;
-      }
-
-      return formatedOpResponse;
+    } else {
+      formatedOpResponse = {
+        id: operationPlan._id,
+        ...operationPlan,
+        changedByUser,
+        createdByUser,
+        [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
+      };
     }
-
-    formatedOpResponse = {
-      id: operationPlan._id,
-      ...operationPlan,
-      changedByUser,
-      createdByUser,
-      [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
-    };
 
     if (includeDuplicatedActivitiesCount) {
       formatedOpResponse['duplicatedActivitiesCount'] =
-        duplicatedActivitiesCount;
+        await this.activityDuplicateService.countRelativeOpDuplicates(
+          formatedOpResponse.id,
+        );
     }
 
     return formatedOpResponse;
@@ -2573,9 +2568,14 @@ export class OperationPlanService {
     isConflictsResolved = false,
   ) {
     const transaction = await this.sequelize.transaction();
+
     try {
       const { entityType, entityId } = data;
-      const opDocument = await this.findOne(id, user, true);
+      const opDocument = await this.findOne({
+        id,
+        user,
+        copy: true,
+      });
 
       await this.checkOPermissions(
         user,
@@ -3737,48 +3737,5 @@ export class OperationPlanService {
     return [...nodes.values()].filter((n) =>
       objectives.every((o) => o.id !== n.id || o.parentId === null),
     );
-  }
-
-  private async countDuplicateActivities(plan: OperationPlan): Promise<number> {
-    const activities = this.extractActivities(plan);
-    const otherPlans =
-      await this.operationPlanRepository.findPlatformAdministratorReview(
-        plan.id,
-      );
-
-    let duplicateCount = 0;
-    for (const activity of activities) {
-      for (const otherPlan of otherPlans) {
-        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-        // @ts-expect-error
-        const otherActivities = this.extractActivities(otherPlan);
-        if (otherActivities.some((a) => a.name === activity.name)) {
-          duplicateCount++;
-        }
-      }
-    }
-    return duplicateCount;
-  }
-
-  private extractActivities(
-    plan: OperationPlan,
-  ): Array<{ id: string; name: string }> {
-    const activities = [];
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-expect-error
-    if (plan.sections?.section4?.entities) {
-      const extractFromEntity = (entity) => {
-        if (entity.type === 'STEP') {
-          activities.push({ id: entity.id, name: entity.name });
-        }
-        if (entity.children) {
-          entity.children.forEach(extractFromEntity);
-        }
-      };
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-      // @ts-expect-error
-      plan.sections.section4.entities.forEach(extractFromEntity);
-    }
-    return activities;
   }
 }
