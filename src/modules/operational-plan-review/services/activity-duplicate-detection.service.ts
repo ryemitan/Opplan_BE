@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
@@ -10,6 +14,7 @@ import {
   CompleteDuplicateActivityInfo,
   DuplicateCheckResponse,
 } from '@modules/operational-plan-review/types/activity-duplicate.types';
+import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 
 interface Step {
   id: number;
@@ -122,7 +127,41 @@ export class ActivityDuplicateDetectionService {
     });
   }
 
+  private handleEmptyResponses(group) {
+    if (!group) {
+      throw new NotFoundException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_FIND_DUPLICATE,
+      );
+    }
+    if (group.status !== ActivityDuplicateStatus.PENDING) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.DUPLICATE_WAS_HANDLED,
+      );
+    }
+    return group;
+  }
+
+  private async fetchOrFailStep(stepId): Promise<ActivityDuplicationGroup> {
+    return await this.activityDuplicationGroupModel
+      .findOne({
+        where: { stepId },
+      })
+      .then(this.handleEmptyResponses.bind(this));
+  }
+
+  private async fetchOrFailByOp(
+    documentId: string,
+  ): Promise<ActivityDuplicationGroup> {
+    return await this.activityDuplicationGroupModel
+      .findOne({
+        where: { documentId },
+      })
+      .then(this.handleEmptyResponses.bind(this));
+  }
+
   async markAsNonDuplicate(stepId: number): Promise<void> {
+    await this.fetchOrFailStep(stepId);
+
     await this.activityDuplicationGroupModel.update(
       { status: ActivityDuplicateStatus.RESOLVED },
       {
@@ -133,7 +172,12 @@ export class ActivityDuplicateDetectionService {
     );
   }
 
-  async markAsNonDuplicatesByOp(documentId: string): Promise<void> {
+  async markAsNonDuplicatesByOp(
+    documentId: string,
+    throwException = false,
+  ): Promise<void> {
+    if (throwException) await this.fetchOrFailByOp(documentId);
+
     await this.activityDuplicationGroupModel.update(
       { status: ActivityDuplicateStatus.RESOLVED },
       {
@@ -145,6 +189,8 @@ export class ActivityDuplicateDetectionService {
   }
 
   async rejectDuplicates(documentId: string): Promise<void> {
+    await this.fetchOrFailByOp(documentId);
+
     await this.activityDuplicationGroupModel.update(
       { status: ActivityDuplicateStatus.REJECTED },
       {
