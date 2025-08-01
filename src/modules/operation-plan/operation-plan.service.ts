@@ -1641,6 +1641,8 @@ export class OperationPlanService {
         },
         section2: {
           title: 'Work Programmes',
+          subtitle:
+            'KEY STRATEGIC INITIATIVES & ACTIVITIES (AT THE CORPORATE LEVEL) UNDER THE RELEVANT STRATEGIC PILLARS/OBJECTIVES : TIER 1',
           workPrograms: [
             {
               id: workPrograms[0].id,
