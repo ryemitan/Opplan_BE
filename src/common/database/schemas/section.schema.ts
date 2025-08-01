@@ -77,8 +77,11 @@ export class Section {
   @Prop({ type: TableSchema, required: false })
   keyProcessesTable?: Table;
 
-  @Prop({ type: [WorkProgramSectionSchema], required: false })
+  @Prop({ type: [WorkProgramSectionSchema], required: false, default: null })
   workPrograms?: Types.Array<WorkProgramSection>;
+
+  @Prop({ type: String, required: false, default: null })
+  subtitle?: string;
 }
 
 export const SectionSchema = SchemaFactory.createForClass(Section);
