@@ -34,7 +34,7 @@ export class ActivityDuplicateController {
     description: 'Returns a list of duplicated activities in the document',
   })
   async findDuplicates(@Param() idDto: IdDtoMongo) {
-    return this.activityDuplicateService.checkDuplicates(idDto.id);
+    return this.activityDuplicateService.findAllDuplicatesByDocument(idDto.id);
   }
 
   @Post(':stepId/resolve')

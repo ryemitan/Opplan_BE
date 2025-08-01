@@ -38,6 +38,7 @@ import { OperationalPlanVersionService } from '@modules/operational-plan-version
 import { INextStage } from '@modules/operational-plan-review/interfaces/next-stage.interface';
 import { OperationPlanValidationService } from '@modules/operation-plan/operation-plan-validation.service';
 import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
+import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -56,15 +57,8 @@ export class OperationalPlanReviewService {
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
     private readonly operationPlanValidationService: OperationPlanValidationService,
     private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
+    private readonly activityDuplicateService: ActivityDuplicateService,
   ) {}
-
-  async checkAndRecordDuplicateActivities(documentId: string) {
-    const duplicateResult =
-      await this.activityDuplicateDetectionService.findDuplicateActivities(
-        documentId,
-      );
-    return duplicateResult.totalDuplicates;
-  }
 
   async createOpReviewRequest(documentId: string, user: User) {
     const document = await this.operationPlanRepository.findOne(documentId);
@@ -172,7 +166,7 @@ export class OperationalPlanReviewService {
         status: EOperationalPlanReviewStatus.PENDING,
       });
 
-    await this.checkAndRecordDuplicateActivities(documentId);
+    await this.activityDuplicateService.findAllDuplicatesByDocument(documentId);
 
     return createdReviewEntity;
   }

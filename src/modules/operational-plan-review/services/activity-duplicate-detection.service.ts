@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
@@ -6,9 +10,14 @@ import { ActivityDuplicate } from '@common/database/models/activity-duplicate.mo
 import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
 import { ActivityDuplicateStatus } from '@common/enums/activity-duplicate-status.enum';
 import { Op } from 'sequelize';
+import {
+  CompleteDuplicateActivityInfo,
+  DuplicateCheckResponse,
+} from '@modules/operational-plan-review/types/activity-duplicate.types';
+import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 
 interface Step {
-  id: string;
+  id: number;
   description: string;
   activityName: string;
 }
@@ -23,10 +32,12 @@ export class ActivityDuplicateDetectionService {
     private readonly activityDuplicationGroupModel: typeof ActivityDuplicationGroup,
   ) {}
 
-  async findDuplicateActivities(documentId: string) {
+  async findDuplicateActivities(
+    documentId: string,
+  ): Promise<DuplicateCheckResponse> {
     const currentPlan = await this.operationPlanRepository.findOne(documentId);
     if (!currentPlan) {
-      return { duplicates: [], totalDuplicates: 0 };
+      return { rows: [], count: 0 };
     }
 
     const otherPlans =
@@ -35,7 +46,7 @@ export class ActivityDuplicateDetectionService {
       );
 
     const currentSteps = this.extractSteps(currentPlan);
-    const duplicates = [];
+    const duplicates: CompleteDuplicateActivityInfo[] = [];
 
     for (const otherPlan of otherPlans) {
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -75,29 +86,34 @@ export class ActivityDuplicateDetectionService {
               otherStep.id,
             );
 
-            duplicates.push({
-              activityDuplicateId: activityDuplicate.id,
-              keyActivityName: currentStep.description,
-              stepDescription: currentStep.description,
-              duplicateDocumentId: otherPlan._id.toString(),
-              duplicateStepId: otherStep.id,
-              status: ActivityDuplicateStatus.PENDING,
-            });
+            const stepInfo: CompleteDuplicateActivityInfo = {
+              id: otherStep.id,
+              description: currentStep.description,
+              keyActivityId: activityDuplicate.id,
+              keyActivityName: currentStep.activityName,
+              opPlan: {
+                id: otherPlan._id.toString(),
+                name: otherPlan.title,
+                entityType: otherPlan.entityType,
+              },
+            };
+
+            duplicates.push(stepInfo);
           }
         }
       }
     }
 
     return {
-      duplicates,
-      totalDuplicates: duplicates.length,
+      rows: duplicates || [],
+      count: duplicates.length || 0,
     };
   }
 
   private async upsertDuplicationGroup(
     activityDuplicateId: number,
     documentId: string,
-    stepId: string,
+    stepId: number,
   ) {
     await this.activityDuplicationGroupModel.findOrCreate({
       where: {
@@ -111,7 +127,41 @@ export class ActivityDuplicateDetectionService {
     });
   }
 
+  private handleEmptyResponses(group) {
+    if (!group) {
+      throw new NotFoundException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_FIND_DUPLICATE,
+      );
+    }
+    if (group.status !== ActivityDuplicateStatus.PENDING) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.DUPLICATE_WAS_HANDLED,
+      );
+    }
+    return group;
+  }
+
+  private async fetchOrFailStep(stepId): Promise<ActivityDuplicationGroup> {
+    return await this.activityDuplicationGroupModel
+      .findOne({
+        where: { stepId },
+      })
+      .then(this.handleEmptyResponses.bind(this));
+  }
+
+  private async fetchOrFailByOp(
+    documentId: string,
+  ): Promise<ActivityDuplicationGroup> {
+    return await this.activityDuplicationGroupModel
+      .findOne({
+        where: { documentId },
+      })
+      .then(this.handleEmptyResponses.bind(this));
+  }
+
   async markAsNonDuplicate(stepId: number): Promise<void> {
+    await this.fetchOrFailStep(stepId);
+
     await this.activityDuplicationGroupModel.update(
       { status: ActivityDuplicateStatus.RESOLVED },
       {
@@ -122,7 +172,12 @@ export class ActivityDuplicateDetectionService {
     );
   }
 
-  async markAsNonDuplicatesByOp(documentId: string): Promise<void> {
+  async markAsNonDuplicatesByOp(
+    documentId: string,
+    throwException = false,
+  ): Promise<void> {
+    if (throwException) await this.fetchOrFailByOp(documentId);
+
     await this.activityDuplicationGroupModel.update(
       { status: ActivityDuplicateStatus.RESOLVED },
       {
@@ -134,6 +189,8 @@ export class ActivityDuplicateDetectionService {
   }
 
   async rejectDuplicates(documentId: string): Promise<void> {
+    await this.fetchOrFailByOp(documentId);
+
     await this.activityDuplicationGroupModel.update(
       { status: ActivityDuplicateStatus.REJECTED },
       {
