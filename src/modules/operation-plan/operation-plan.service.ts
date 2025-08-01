@@ -1955,11 +1955,6 @@ export class OperationPlanService {
       ? await this.getOpCopyById(id, user.id)
       : await this.getOPById(id, true);
 
-    const duplicatedActivitiesCount =
-      await this.activityDuplicateService.countRelativeOpDuplicates(
-        operationPlan._id as string,
-      );
-
     const opPlanEntityIds = await this.getUserOPPermissions(
       user,
       EPermissionAction.VIEW_OP_PLAN,
@@ -2015,26 +2010,21 @@ export class OperationPlanService {
         previousVersions: opWithVersion.previousVersions,
         [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
       };
-
-      if (includeDuplicatedActivitiesCount) {
-        formatedOpResponse['duplicatedActivitiesCount'] =
-          duplicatedActivitiesCount;
-      }
-
-      return formatedOpResponse;
+    } else {
+      formatedOpResponse = {
+        id: operationPlan._id,
+        ...operationPlan,
+        changedByUser,
+        createdByUser,
+        [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
+      };
     }
-
-    formatedOpResponse = {
-      id: operationPlan._id,
-      ...operationPlan,
-      changedByUser,
-      createdByUser,
-      [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
-    };
 
     if (includeDuplicatedActivitiesCount) {
       formatedOpResponse['duplicatedActivitiesCount'] =
-        duplicatedActivitiesCount;
+        await this.activityDuplicateService.countRelativeOpDuplicates(
+          formatedOpResponse.id,
+        );
     }
 
     return formatedOpResponse;
@@ -2575,7 +2565,7 @@ export class OperationPlanService {
     const transaction = await this.sequelize.transaction();
     try {
       const { entityType, entityId } = data;
-      const opDocument = await this.findOne(id, user, true);
+      const opDocument = await this.findOne(id, user);
 
       await this.checkOPermissions(
         user,
