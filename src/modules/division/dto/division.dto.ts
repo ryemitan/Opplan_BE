@@ -80,6 +80,17 @@ export class CreateDivisionDto {
   @Type(() => Number)
   @IsInt({ each: true })
   officeManager: number[];
+
+  @ApiProperty({
+    example: [1, 2, 5],
+    description: 'Work-Program IDs linked to this division',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  workProgramIds?: number[];
 }
 
 export class GetAllDivisionsDto extends GetAllClustersDto {
@@ -191,4 +202,15 @@ export class UpdateDivisionDto {
   @Type(() => Number)
   @IsInt({ each: true })
   officeManager: number[];
+
+  @ApiProperty({
+    example: [1, 2, 5],
+    description: 'Work-Program IDs linked to this division',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  workProgramIds?: number[];
 }

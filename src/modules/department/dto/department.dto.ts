@@ -101,6 +101,17 @@ export class CreateDepartmentDto {
   @Type(() => Number)
   @IsInt({ each: true })
   officeManager: number[];
+
+  @ApiProperty({
+    example: [1, 2, 5],
+    description: 'Work-Program IDs linked to this department',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  workProgramIds?: number[];
 }
 
 export class GetAllDepartmentsDto extends GetAllClustersDto {
@@ -253,6 +264,17 @@ export class UpdateDepartmentDto {
   @ValidateNested({ each: true })
   @Type(() => ObjectiveParentMapDto)
   objectivesMap?: ObjectiveParentMapDto[];
+
+  @ApiProperty({
+    example: [1, 2, 5],
+    description: 'Work-Program IDs linked to this department',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  workProgramIds?: number[];
 }
 
 export class ObjectiveParentMapDto {
