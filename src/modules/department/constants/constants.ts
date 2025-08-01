@@ -6,6 +6,7 @@ import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { UserRole } from '@common/database/models/user-role.model';
 import { Unit } from '@common/database/models/unit.model';
 import { Objective } from '@common/database/models/objective.model';
+import { WorkProgram } from '@common/database/models/work-program.model';
 
 export const DEPARTMENT_RELATIONS = [
   {
@@ -52,5 +53,12 @@ export const EXTENDED_DEPARTMENT_RELATIONS = [
     model: Unit,
     as: 'units',
     required: false,
+  },
+  {
+    model: WorkProgram,
+    as: 'workPrograms',
+    required: false,
+    attributes: ['id', 'name'],
+    through: { attributes: [] },
   },
 ];

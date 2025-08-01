@@ -69,13 +69,14 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
   async update(
     values: Partial<T>,
     options: UpdateOptions<T>,
+    rawInstance?: boolean,
   ): Promise<T | null> {
     const result = await this.model.update(values, {
       ...options,
       returning: true,
     });
     if (result.length && result[0] > 0 && result[1].length) {
-      return result[1][0].toJSON();
+      return rawInstance ? result[1][0] : result[1][0].toJSON();
     }
     return null;
   }

@@ -20,6 +20,10 @@ import {
   ManpowerSchema,
 } from '@common/database/schemas/manpower.schema';
 import { IObjectiveActivityNode } from '@modules/operation-plan/interfaces/activity-entity.interface';
+import {
+  WorkProgramSection,
+  WorkProgramSectionSchema,
+} from './work-program-section.schema';
 
 @Schema({ _id: false })
 export class Section {
@@ -72,6 +76,9 @@ export class Section {
 
   @Prop({ type: TableSchema, required: false })
   keyProcessesTable?: Table;
+
+  @Prop({ type: [WorkProgramSectionSchema], required: false })
+  workPrograms?: Types.Array<WorkProgramSection>;
 }
 
 export const SectionSchema = SchemaFactory.createForClass(Section);

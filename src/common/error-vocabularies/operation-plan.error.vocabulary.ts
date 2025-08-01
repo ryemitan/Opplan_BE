@@ -61,4 +61,8 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     error_code: 104,
     message: 'Division not found',
   },
+  WORK_PROGRAMS_NOT_FOUND: {
+    error_code: 128,
+    message: 'Work programs not found',
+  },
 } as const satisfies IErrorVocabulary;
