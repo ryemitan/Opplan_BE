@@ -8,11 +8,13 @@ import {
 import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-review/activity-duplication-group.repository';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
 
 @Injectable()
 export class ActivityDuplicateService {
   constructor(
     private readonly activityDuplicationGroupRepository: ActivityDuplicationGroupRepository,
+    private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
     private readonly operationPlanRepository: OperationPlanRepository,
     private logger: AppLogger,
   ) {}
@@ -28,36 +30,38 @@ export class ActivityDuplicateService {
     return --duplicatesRecordCount;
   }
 
-  async checkDuplicates(documentId: string): Promise<DuplicateCheckResponse> {
-    const directDuplicatedActivityRecordsByDocument =
+  async findAllDuplicatesByDocument(
+    documentId: string,
+  ): Promise<DuplicateCheckResponse> {
+    const directDuplicatedActivityRecords =
       await this.activityDuplicationGroupRepository.findGroupsByDocument(
         documentId,
       );
 
     if (
-      !directDuplicatedActivityRecordsByDocument ||
-      directDuplicatedActivityRecordsByDocument.length === 0
+      !directDuplicatedActivityRecords ||
+      directDuplicatedActivityRecords?.length === 0
     ) {
-      return {
-        rows: [],
-        count: 0,
-      };
+      // If no pre-recorded duplicates found, we will check across all activities
+      return this.activityDuplicateDetectionService.findDuplicateActivities(
+        documentId,
+      );
     }
 
-    const groupIds = directDuplicatedActivityRecordsByDocument.map(
+    const commonGroupIds = directDuplicatedActivityRecords.map(
       (activityRecord) => activityRecord.activityDuplicateId,
     );
 
     const allRelatedDuplicates =
       await this.activityDuplicationGroupRepository.findAllRelatedDuplicates(
-        groupIds,
+        commonGroupIds,
       );
 
-    if (!allRelatedDuplicates || allRelatedDuplicates.length === 0) {
+    if (!allRelatedDuplicates || allRelatedDuplicates?.length === 0) {
       this.logger.error(
         'Failed to fetch activityDuplicationGroup by groupIds',
         {
-          groupIds,
+          commonGroupIds,
           documentId,
         },
       );
