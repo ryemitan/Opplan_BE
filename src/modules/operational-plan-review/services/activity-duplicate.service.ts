@@ -9,6 +9,8 @@ import { ActivityDuplicateRepository } from '@modules/operational-plan-review/ac
 import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-review/activity-duplication-group.repository';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
+import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
 
 @Injectable()
 export class ActivityDuplicateService {
@@ -16,6 +18,7 @@ export class ActivityDuplicateService {
     private readonly activityDuplicationGroupRepository: ActivityDuplicationGroupRepository,
     private readonly activityDuplicateRepository: ActivityDuplicateRepository,
     private readonly operationPlanRepository: OperationPlanRepository,
+    private readonly operationalPlanReviewService: OperationalPlanReviewService,
     private logger: AppLogger,
   ) {}
 

@@ -47,20 +47,21 @@ export class ActivityDuplicateDetectionService {
       for (const currentStep of currentSteps) {
         for (const otherStep of otherSteps) {
           if (
-            currentStep.activityName === otherStep.activityName &&
+            // currentStep.activityName === otherStep.activityName &&
             currentStep.description === otherStep.description
           ) {
             // Check if this duplicate combination already exists
             let activityDuplicate = await this.activityDuplicateModel.findOne({
               where: {
-                keyActivityName: currentStep.activityName,
+                // keyActivityName: currentStep.activityName,
                 stepDescription: currentStep.description,
               },
             });
 
             if (!activityDuplicate) {
               activityDuplicate = await this.activityDuplicateModel.create({
-                keyActivityName: currentStep.activityName,
+                // keyActivityName: currentStep.activityName,
+                keyActivityName: currentStep.description,
                 stepDescription: currentStep.description,
               });
             }
@@ -79,7 +80,7 @@ export class ActivityDuplicateDetectionService {
 
             duplicates.push({
               activityDuplicateId: activityDuplicate.id,
-              keyActivityName: currentStep.activityName,
+              keyActivityName: currentStep.description,
               stepDescription: currentStep.description,
               duplicateDocumentId: otherPlan._id.toString(),
               duplicateStepId: otherStep.id,
@@ -152,14 +153,14 @@ export class ActivityDuplicateDetectionService {
     const processEntity = (entity: any, parentActivityName?: string) => {
       if (entity?.type === 'STEP' && entity?.description) {
         steps.push({
-          id: entity.id,
+          id: entity?.item?.id,
           description: entity.description,
           activityName: parentActivityName,
         });
       }
 
-      if (entity.type === 'ACTIVITY' && entity.name) {
-        const activityName = entity.name;
+      if (entity.type === 'ACTIVITY' && entity?.item?.name) {
+        const activityName = entity?.item?.name;
         if (entity.children) {
           entity.children.forEach((child) =>
             processEntity(child, activityName),

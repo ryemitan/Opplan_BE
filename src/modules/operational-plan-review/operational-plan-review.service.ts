@@ -58,7 +58,7 @@ export class OperationalPlanReviewService {
     private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
   ) {}
 
-  private async checkForDuplicateActivities(documentId: string) {
+  async checkAndRecordDuplicateActivities(documentId: string) {
     const duplicateResult =
       await this.activityDuplicateDetectionService.findDuplicateActivities(
         documentId,
@@ -164,14 +164,17 @@ export class OperationalPlanReviewService {
       document.entityType === EOperationPlanEntityType.DEPARTMENT
         ? EOperationalPlanReviewStage.DEPARTMENT_REVIEW
         : EOperationalPlanReviewStage.DIVISION_REVIEW;
-    return this.operationalPlanReviewRepository.create({
-      documentId,
-      reviewStage,
-      requesterId: user.id,
-      status: EOperationalPlanReviewStatus.PENDING,
-    });
+    const createdReviewEntity =
+      await this.operationalPlanReviewRepository.create({
+        documentId,
+        reviewStage,
+        requesterId: user.id,
+        status: EOperationalPlanReviewStatus.PENDING,
+      });
 
-    //todo initiate duplicate search, create duplicate record if needed
+    await this.checkAndRecordDuplicateActivities(documentId);
+
+    return createdReviewEntity;
   }
 
   async approveOpReview(documentId: string, user: User) {
