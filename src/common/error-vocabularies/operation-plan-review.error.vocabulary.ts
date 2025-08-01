@@ -82,11 +82,11 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     message: 'Cannot request a review someone is still editing an OP',
   },
   DUPLICATE_WAS_HANDLED: {
-    error_code: 126,
+    error_code: 129,
     message: 'Duplicate has already been handled: resolved / rejected',
   },
   CANNOT_FIND_DUPLICATE: {
-    error_code: 127,
+    error_code: 130,
     message: 'Cannot find duplicate',
   },
 } as const satisfies IErrorVocabulary;
