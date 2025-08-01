@@ -1,13 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
-import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { ActivityDuplicate } from '@common/database/models/activity-duplicate.model';
 import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
 import { ActivityDuplicateStatus } from '@common/enums/activity-duplicate-status.enum';
 import { Op } from 'sequelize';
-import { ActivityStep } from '@common/database/models/activity-step.model';
 
 interface Step {
   id: string;
@@ -47,21 +45,20 @@ export class ActivityDuplicateDetectionService {
       for (const currentStep of currentSteps) {
         for (const otherStep of otherSteps) {
           if (
-            // currentStep.activityName === otherStep.activityName &&
+            currentStep.activityName === otherStep.activityName &&
             currentStep.description === otherStep.description
           ) {
             // Check if this duplicate combination already exists
             let activityDuplicate = await this.activityDuplicateModel.findOne({
               where: {
-                // keyActivityName: currentStep.activityName,
+                keyActivityName: currentStep.activityName,
                 stepDescription: currentStep.description,
               },
             });
 
             if (!activityDuplicate) {
               activityDuplicate = await this.activityDuplicateModel.create({
-                // keyActivityName: currentStep.activityName,
-                keyActivityName: currentStep.description,
+                keyActivityName: currentStep.activityName,
                 stepDescription: currentStep.description,
               });
             }
@@ -155,7 +152,10 @@ export class ActivityDuplicateDetectionService {
         steps.push({
           id: entity?.item?.id,
           description: entity.description,
-          activityName: parentActivityName,
+          activityName:
+            parentActivityName ||
+            entity?.item?.name ||
+            `Unknown Activity-of-step-${entity?.item?.id}`,
         });
       }
 

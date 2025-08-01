@@ -212,7 +212,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     return await this.operationPlanModel
       .find({
         _id: { $ne: planId },
-        status: EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW, //todo check index of that status
+        status: EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
       })
       .lean()
       .exec();
