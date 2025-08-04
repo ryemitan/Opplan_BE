@@ -189,8 +189,6 @@ export class ActivityDuplicateDetectionService {
   }
 
   async rejectDuplicates(documentId: string): Promise<void> {
-    await this.fetchOrFailByOp(documentId);
-
     await this.activityDuplicationGroupModel.update(
       { status: ActivityDuplicateStatus.REJECTED },
       {
