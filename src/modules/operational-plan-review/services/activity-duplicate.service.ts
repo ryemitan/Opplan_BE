@@ -58,11 +58,15 @@ export class ActivityDuplicateService {
     const commonGroupIds = directDuplicatedActivityRecords.map(
       (activityRecord) => activityRecord.activityDuplicateId,
     );
+    const mainOpStepIds = directDuplicatedActivityRecords.map(
+      (activityRecord) => activityRecord.stepId,
+    );
 
     const allRelatedDuplicates =
-      await this.activityDuplicationGroupRepository.findAllRelatedDuplicates(
+      await this.activityDuplicationGroupRepository.findAllRelatedDuplicates({
         commonGroupIds,
-      );
+        mainOpStepIds,
+      });
 
     if (!allRelatedDuplicates || allRelatedDuplicates?.length === 0) {
       this.logger.error(

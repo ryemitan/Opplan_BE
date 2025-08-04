@@ -36,13 +36,20 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
     });
   }
 
-  async findAllRelatedDuplicates(
-    groupIds: number[],
-  ): Promise<ActivityDuplicationGroup[]> {
+  async findAllRelatedDuplicates({
+    commonGroupIds,
+    mainOpStepIds,
+  }: {
+    commonGroupIds: number[];
+    mainOpStepIds: number[];
+  }): Promise<ActivityDuplicationGroup[]> {
     return await this.activityDuplicationGroupModel.findAll({
       where: {
         activityDuplicateId: {
-          [Op.in]: groupIds,
+          [Op.in]: commonGroupIds,
+        },
+        stepId: {
+          [Op.notIn]: mainOpStepIds,
         },
         status: ActivityDuplicateStatus.PENDING,
       },
