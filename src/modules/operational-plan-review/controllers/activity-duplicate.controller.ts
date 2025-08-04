@@ -15,7 +15,7 @@ import { OPActivityDuplicatePermissionEntity } from '@common/permissions/entitie
 
 @ApiTags('Activity Duplicates')
 @ApiBearerAuth()
-@Controller('operational-plan-review/duplicates')
+@Controller('operation-plan-review/duplicates')
 @UseGuards(OktaAuthGuard)
 export class ActivityDuplicateController {
   constructor(
