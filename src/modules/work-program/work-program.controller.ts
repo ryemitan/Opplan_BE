@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { WorkProgramService } from './work-program.service';
 import { User } from '@common/database/models/user.model';
@@ -7,7 +7,6 @@ import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { WorkProgramPermissionEntity } from '@common/permissions/entities';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { IFullDbWorkProgram } from './interfaces/full-db-work-program.interface';
-import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 
 @ApiTags('Work Program')
 @Controller('work-program')
