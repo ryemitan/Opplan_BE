@@ -122,7 +122,6 @@ import { ExTopInfoRepository } from './repositories/ex-top-info.repository';
 import { DashboardObjectiveDataRepository } from './repositories/dashboard-objective-data.repository';
 import { HdObjectiveRepository } from './repositories/hd-objective.repository';
 import { MdObjectiveRepository } from './repositories/md-objective.repository';
-import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-review/activity-duplication-group.repository';
 import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 import { WorkProgramService } from '@modules/work-program/work-program.service';
 
@@ -2025,7 +2024,13 @@ export class OperationPlanService {
       };
     }
 
-    if (includeDuplicatedActivitiesCount) {
+    if (
+      includeDuplicatedActivitiesCount &&
+      this.checkIfOpNeedsDuplicatesCounter({
+        user,
+        operationalPlanStatus: operationPlan.status,
+      })
+    ) {
       formatedOpResponse['duplicatedActivitiesCount'] =
         await this.activityDuplicateService.countRelativeOpDuplicates(
           formatedOpResponse.id,
@@ -2916,6 +2921,13 @@ export class OperationPlanService {
         );
       previouslyCreatedCopy =
         operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
+
+      // Mark activities with duplicate counts if we have section4 entities
+      previouslyCreatedCopy = await this.formatActivityDuplicatesBatch(
+        previouslyCreatedCopy,
+        id,
+      );
+
       return {
         id: previouslyCreatedCopy._id,
         ...previouslyCreatedCopy,
@@ -2961,11 +2973,46 @@ export class OperationPlanService {
       await this.fileService.processObjectAndDownloadImages(newCopy);
     newCopy = operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
+    // Mark activities with duplicate counts if we have section4 entities
+    newCopy = await this.formatActivityDuplicatesBatch(newCopy, id);
+
     return {
       id: newCopy._id,
       ...newCopy,
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
     } as TOperationPlanCopyWithEntity;
+  }
+
+  async formatActivityDuplicatesBatch(
+    operationPlan: OperationPlanCopy,
+    mainOpPlanId: string,
+  ) {
+    if (
+      operationPlan.sections &&
+      operationPlan.sections['section4'] &&
+      operationPlan.sections['section4']?.entities
+    ) {
+      try {
+        const entities = operationPlan.sections['section4'].entities;
+        const entitiesWithDuplicates =
+          await this.activityDuplicateService.markActivitiesWithDuplicateCounts(
+            entities,
+            mainOpPlanId,
+          );
+
+        // Update the section4 entities with the marked duplicates
+        const sections = operationPlan.sections;
+        sections['section4'].entities = entitiesWithDuplicates;
+        operationPlan.sections = sections;
+
+        return operationPlan;
+      } catch (error) {
+        this.logger.error('Failed to mark activities with duplicate counts', {
+          opId: operationPlan._id.toString(),
+          error,
+        });
+      }
+    }
   }
 
   async getChanges(
@@ -3737,5 +3784,22 @@ export class OperationPlanService {
     return [...nodes.values()].filter((n) =>
       objectives.every((o) => o.id !== n.id || o.parentId === null),
     );
+  }
+
+  private checkIfOpNeedsDuplicatesCounter({
+    user,
+    operationalPlanStatus,
+  }: {
+    user: User;
+    operationalPlanStatus: EOperationPlanStatus;
+  }) {
+    if (
+      operationalPlanStatus ===
+        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW &&
+      user.roles.find(({ role }) => role === ERole.PLATFORM_ADMINISTRATOR)
+    ) {
+      return true;
+    }
+    return false;
   }
 }

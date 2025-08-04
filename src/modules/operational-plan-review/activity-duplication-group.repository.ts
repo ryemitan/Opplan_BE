@@ -65,4 +65,25 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
       },
     });
   }
+
+  async findAllActivityDuplicateCounts(
+    documentId: string,
+  ): Promise<Record<number, number>> {
+    const result = await this.activityDuplicationGroupModel.findAll({
+      attributes: [
+        'stepId',
+        [literal('COUNT(DISTINCT "activityDuplicateId")'), 'duplicateCount'],
+      ],
+      where: {
+        documentId,
+        status: ActivityDuplicateStatus.PENDING,
+      },
+      group: ['stepId'],
+      raw: true,
+    });
+    return result.reduce((acc, item: any) => {
+      acc[item.stepId] = parseInt(item.duplicateCount);
+      return acc;
+    }, {});
+  }
 }
