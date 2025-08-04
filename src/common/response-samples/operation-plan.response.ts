@@ -47,6 +47,7 @@ export const createOperationPlanResponse: IBaseResponseSample = {
       createdAt: new Date(),
       updatedAt: new Date(),
       division: divisionWithoutJoins,
+      duplicatedActivitiesCount: 4,
     },
   },
 };

@@ -9,6 +9,13 @@ import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-re
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
+import { EOperationPlanSubsectionEntityType } from '@common/enums/operation-plan.enum';
+import { Types } from 'mongoose';
+import { Unit } from '@common/database/schemas/unit.schema';
+import { Activity } from '@common/database/schemas/activity.schema';
+import { Programme } from '@common/database/schemas/programme.schema';
+import { Initiative } from '@common/database/schemas/initiative.schema';
+import { Department } from '@common/database/schemas/department.schema';
 
 @Injectable()
 export class ActivityDuplicateService {
@@ -140,5 +147,68 @@ export class ActivityDuplicateService {
       rows: duplicates,
       count: duplicates.length,
     };
+  }
+
+  async getActivityDuplicateCounts(
+    documentId: string,
+  ): Promise<Record<number, number>> {
+    try {
+      return await this.activityDuplicationGroupRepository.findAllActivityDuplicateCounts(
+        documentId,
+      );
+    } catch (error) {
+      this.logger.error('Failed to fetch activity duplicate counts', {
+        documentId,
+        error,
+      });
+      return {};
+    }
+  }
+
+  async markActivitiesWithDuplicateCounts(
+    entities: Types.Array<
+      Unit | Activity | Programme | Initiative | Department
+    >,
+    documentId: string,
+  ): Promise<
+    Types.Array<Unit | Activity | Programme | Initiative | Department>
+  > {
+    try {
+      const duplicateCounts = await this.getActivityDuplicateCounts(documentId);
+
+      if (!duplicateCounts || Object.keys(duplicateCounts).length === 0) {
+        return entities;
+      }
+
+      const markEntity = (entity) => {
+        // Check specifically for STEP and ACTIVITY entities and match by their stepId
+        if (entity?.type === 'STEP' && entity?.item && entity?.item?.id) {
+          const stepId = entity?.item.id;
+          // Set duplicatedActivitiesCount to the number of duplicates (if any) or 0
+          entity.duplicatedActivitiesCount = duplicateCounts[stepId]
+            ? duplicateCounts[stepId]
+            : 0;
+        } else if (
+          entity?.type === EOperationPlanSubsectionEntityType.ACTIVITY &&
+          entity?.children &&
+          Array.isArray(entity?.children)
+        ) {
+          // Recursively process children
+          entity.children = entity.children.map((child) => markEntity(child));
+        }
+
+        return entity;
+      };
+
+      return entities.map((entity) => markEntity(entity)) as Types.Array<
+        Unit | Activity | Programme | Initiative | Department
+      >;
+    } catch (error) {
+      this.logger.error('Failed to mark steps with duplicate counts', {
+        documentId,
+        error,
+      });
+      return entities;
+    }
   }
 }
