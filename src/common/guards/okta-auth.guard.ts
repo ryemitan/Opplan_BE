@@ -29,6 +29,11 @@ export class OktaAuthGuard implements CanActivate {
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<TExtendedRequest>();
     const authHeader = request.headers['authorization'];
+
+    // temp check
+    console.log('[AUTH] url:', request.url);
+    console.log('Authorization present:', !!request.headers['authorization']);
+
     if (!authHeader) {
       throw new UnauthorizedException();
     }
