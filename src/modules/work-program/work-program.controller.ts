@@ -15,7 +15,6 @@ export class WorkProgramController {
   constructor(private readonly workProgramService: WorkProgramService) {}
 
   @Get()
-  @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.VIEW, WorkProgramPermissionEntity)
   async findMany(@GetUser() user: User): Promise<IFullDbWorkProgram[]> {
     return await this.workProgramService.findMany();
