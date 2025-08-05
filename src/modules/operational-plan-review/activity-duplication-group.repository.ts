@@ -81,15 +81,18 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
         'stepId',
         [
           literal(`
-        (SELECT COUNT(*) AS "count"
-        FROM "activity_duplication_group" AS "activity_duplication_group"
-        WHERE "activity_duplication_group"."activityDuplicateId" = (SELECT "activityDuplicateId"
-                                                                    FROM "activity_duplication_group"
-                                                                    WHERE "documentId" = '${documentId}'
-                                                                      AND "status" = '${ActivityDuplicateStatus.PENDING}'
-                                                                    LIMIT 1)
-          AND "activity_duplication_group"."status" = '${ActivityDuplicateStatus.PENDING}')
-        `),
+            (SELECT COUNT(*) AS "count"
+            FROM "activity_duplication_group" AS "activity_duplication_group"
+            WHERE "activity_duplication_group"."activityDuplicateId" = (SELECT "activityDuplicateId"
+                                                                        FROM "activity_duplication_group"
+                                                                        WHERE "documentId" = '${documentId}'
+                                                                          AND "status" = '${ActivityDuplicateStatus.PENDING}'
+              LIMIT 1)
+              AND "activity_duplication_group"."status" = '${ActivityDuplicateStatus.PENDING}'
+              AND activity_duplication_group."stepId" not in (
+                (select "stepId" from activity_duplication_group where activity_duplication_group."documentId" = '${documentId}')
+              )
+          )`),
           'duplicateCount',
         ],
       ],
