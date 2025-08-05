@@ -3159,7 +3159,7 @@ export class OperationPlanService {
       );
 
       const usedActivities = this.findEntityIds(copy);
-      let activitiesCahnged = false;
+      let activitiesChanged = false;
       // Check for duplicates in activities before assigning to the main op plan
       if (usedActivities.length) {
         await this.activityService.assignActivityToOP(
@@ -3167,7 +3167,7 @@ export class OperationPlanService {
           mainOperationPlanId,
           transaction,
         );
-        activitiesCahnged = true;
+        activitiesChanged = true;
       }
 
       await this.objectiveService.unAssignObjectiveFromOP(
@@ -3241,7 +3241,7 @@ export class OperationPlanService {
       await transaction.commit();
 
       if (
-        activitiesCahnged &&
+        activitiesChanged &&
         mainOp.status === EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
       ) {
         await this.activityDuplicateDetectionService.findDuplicateActivities(
