@@ -1,5 +1,8 @@
 module.exports = {
   async up(queryInterface, Sequelize) {
+    await queryInterface.sequelize.query(
+      `DROP VIEW IF EXISTS public.md_all_data_line_chart;`,
+    );
     await queryInterface.sequelize
       .query(`CREATE OR REPLACE VIEW public.md_all_data_line_chart as (
   with total_activities as (
