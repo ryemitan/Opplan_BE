@@ -9,13 +9,14 @@ import { OperationPlanRepository } from '@modules/operation-plan/repositories/op
 import { ActivityDuplicate } from '@common/database/models/activity-duplicate.model';
 import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
 import { ActivityDuplicateStatus } from '@common/enums/activity-duplicate-status.enum';
-import { Op } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import {
   CompleteDuplicateActivityInfo,
   DuplicateCheckResponse,
 } from '@modules/operational-plan-review/types/activity-duplicate.types';
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
+import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-review/activity-duplication-group.repository';
 
 interface Step {
   id: number;
@@ -27,6 +28,7 @@ interface Step {
 export class ActivityDuplicateDetectionService {
   constructor(
     private readonly operationPlanRepository: OperationPlanRepository,
+    private readonly activityDuplicationGroupRepository: ActivityDuplicationGroupRepository,
     @InjectModel(ActivityDuplicate)
     private readonly activityDuplicateModel: typeof ActivityDuplicate,
     @InjectModel(ActivityDuplicationGroup)
@@ -195,7 +197,7 @@ export class ActivityDuplicateDetectionService {
     );
   }
 
-  async rejectDuplicates(documentId: string): Promise<void> {
+  async rejectDuplicatesByOp(documentId: string): Promise<void> {
     await this.activityDuplicationGroupModel.update(
       { status: ActivityDuplicateStatus.REJECTED },
       {
@@ -203,6 +205,32 @@ export class ActivityDuplicateDetectionService {
           documentId,
         },
       },
+    );
+  }
+
+  async rejectDuplicatesByStepId(stepIds: string[]): Promise<void> {
+    await this.activityDuplicationGroupModel.update(
+      { status: ActivityDuplicateStatus.REJECTED },
+      {
+        where: {
+          stepId: { [Op.in]: stepIds },
+        },
+      },
+    );
+  }
+
+  async deleteDuplicatesByStepIds({
+    stepIds,
+    transaction,
+  }: {
+    stepIds: string[];
+    transaction: Transaction;
+  }): Promise<void> {
+    await this.activityDuplicationGroupRepository.delete(
+      {
+        where: { stepId: { [Op.in]: stepIds } },
+      },
+      transaction,
     );
   }
 

@@ -276,7 +276,7 @@ export class OperationalPlanReviewService {
         review.reviewStage ===
         EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
       ) {
-        await this.activityDuplicateDetectionService.rejectDuplicates(
+        await this.activityDuplicateDetectionService.rejectDuplicatesByOp(
           documentId,
         );
       }
