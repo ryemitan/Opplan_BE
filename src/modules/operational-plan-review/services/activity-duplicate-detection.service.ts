@@ -197,14 +197,33 @@ export class ActivityDuplicateDetectionService {
     );
   }
 
-  async rejectDuplicatesByOp(documentId: string): Promise<void> {
-    await this.activityDuplicationGroupModel.update(
-      { status: ActivityDuplicateStatus.REJECTED },
-      {
-        where: {
-          documentId,
-        },
+  async rejectDuplicatesByOp({
+    documentId,
+    transaction,
+  }: {
+    documentId: string;
+    transaction?: Transaction;
+  }): Promise<void> {
+    const updateOptions: {
+      where: {
+        documentId: string;
+      };
+      transaction?: Transaction;
+    } = {
+      where: {
+        documentId,
       },
+    };
+
+    if (transaction) {
+      updateOptions.transaction = transaction;
+    }
+
+    await this.activityDuplicationGroupModel.update(
+      {
+        status: ActivityDuplicateStatus.REJECTED,
+      },
+      updateOptions,
     );
   }
 
