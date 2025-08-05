@@ -124,6 +124,9 @@ import { HdObjectiveRepository } from './repositories/hd-objective.repository';
 import { MdObjectiveRepository } from './repositories/md-objective.repository';
 import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 import { WorkProgramService } from '@modules/work-program/work-program.service';
+import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
+import { EOperationalPlanReviewStage } from '@modules/operational-plan-review/enums/operational-plan-review-stage.enum';
+import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
 
 @Injectable()
 export class OperationPlanService {
@@ -179,6 +182,7 @@ export class OperationPlanService {
     private readonly hdObjectiveRepository: HdObjectiveRepository,
     private readonly mdObjectiveRepository: MdObjectiveRepository,
     private readonly workProgramService: WorkProgramService,
+    private readonly operationalPlanReviewService: OperationalPlanReviewService,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -426,7 +430,7 @@ export class OperationPlanService {
     else return true;
   }
 
-  async isRecallAvailible(opplanId: string) {
+  async isRecallAvailible(opplanId: string, user: User) {
     const callbackStatus = await this.operationalPlanReviewRepository.findAll(
       null,
       {
@@ -436,7 +440,12 @@ export class OperationPlanService {
       },
     );
     if (!callbackStatus.length) return false;
-    else return true;
+    const isAllowed =
+      await this.operationalPlanReviewService.checkIfUserCanRecallOp(
+        callbackStatus[0],
+        user,
+      );
+    return isAllowed;
   }
 
   async standardUserCreateOPLogic(role: UserRole) {
@@ -2181,9 +2190,11 @@ export class OperationPlanService {
                   return false;
                 },
               ),
-              this.isRecallAvailible(opPlan._id.toString()).catch((error) => {
-                return false;
-              }),
+              this.isRecallAvailible(opPlan._id.toString(), user).catch(
+                (error) => {
+                  return false;
+                },
+              ),
               await this.activityDuplicateService.countRelativeOpDuplicates(
                 opPlan._id,
               ),

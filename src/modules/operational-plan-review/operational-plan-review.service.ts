@@ -564,6 +564,53 @@ export class OperationalPlanReviewService {
     }
   }
 
+  async checkIfUserCanRecallOp(review: OperationalPlanReview, user: User) {
+    const document = await this.operationPlanRepository.findOne(
+      review.documentId,
+    );
+    const { divisionId, departmentId } = await this.getOrgStructure(document);
+
+    switch (review.reviewStage) {
+      case EOperationalPlanReviewStage.DEPARTMENT_REVIEW:
+        return user.roles.some(
+          (role) =>
+            role.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT &&
+            role.roleAssignments.some(
+              (assignment) =>
+                assignment.entityId === departmentId &&
+                assignment.entityType === EUserAssignment.DEPARTMENT,
+            ),
+        );
+
+      case EOperationalPlanReviewStage.DIVISION_REVIEW:
+        return user.roles.some(
+          (role) =>
+            role.role === ERole.MANAGING_DIRECTOR &&
+            role.roleAssignments.some(
+              (assignment) =>
+                assignment.entityId === divisionId &&
+                assignment.entityType === EUserAssignment.DIVISION,
+            ),
+        );
+
+      case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
+        return user.roles.some(
+          (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
+        );
+
+      case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
+        return user.roles.some(
+          (role) =>
+            role.role === ERole.EXECUTIVE ||
+            role.role === ERole.DELEGATED_AUTHORITY ||
+            role.role === ERole.PLATFORM_ADMINISTRATOR,
+        );
+
+      default:
+        return false;
+    }
+  }
+
   async checkIfUserCanRequestExecutiveReview(
     document: OperationPlan,
     user: User,
