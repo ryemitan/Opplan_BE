@@ -15,6 +15,7 @@ import {
   DuplicateCheckResponse,
 } from '@modules/operational-plan-review/types/activity-duplicate.types';
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
+import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 
 interface Step {
   id: number;
@@ -36,7 +37,13 @@ export class ActivityDuplicateDetectionService {
     documentId: string,
   ): Promise<DuplicateCheckResponse> {
     const currentPlan = await this.operationPlanRepository.findOne(documentId);
-    if (!currentPlan) {
+    if (
+      !currentPlan ||
+      !currentPlan.sections ||
+      !currentPlan.sections['section4'] ||
+      !currentPlan.sections['section4']?.entities ||
+      currentPlan.status !== EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+    ) {
       return { rows: [], count: 0 };
     }
 
