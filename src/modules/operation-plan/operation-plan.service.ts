@@ -110,7 +110,6 @@ import { MdTotalActivitiesRepository } from '@modules/operation-plan/repositorie
 import { MdItemsDataRepository } from '@modules/operation-plan/repositories/md-items-data.repository';
 import { MdTableInfoRepository } from '@modules/operation-plan/repositories/md-table-info.repository';
 import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top-info.repository';
-import { UserRepository } from '@modules/user/user.repository';
 import { Manpower } from '@common/database/schemas/manpower.schema';
 import { ManpowerStaff } from '@common/database/schemas/manpower-staff.schema';
 import { JobTitleService } from '@modules/job-title/job-title.service';
@@ -124,6 +123,7 @@ import { HdObjectiveRepository } from './repositories/hd-objective.repository';
 import { MdObjectiveRepository } from './repositories/md-objective.repository';
 import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 import { WorkProgramService } from '@modules/work-program/work-program.service';
+import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
 
 @Injectable()
 export class OperationPlanService {
@@ -151,9 +151,9 @@ export class OperationPlanService {
     private readonly operationPlanEventService: OperationPlanEventService,
     private readonly progressReportingService: ProgressReportingService,
     private readonly opAttachmentRepository: OpAttachmentRepository,
-    private readonly userRepository: UserRepository,
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
     private readonly activityDuplicateService: ActivityDuplicateService,
+    private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
     private readonly logger: AppLogger,
     private readonly stuUserActivitiesRepository: StuUserActivitiesRepository,
@@ -2693,6 +2693,12 @@ export class OperationPlanService {
         },
         transaction,
       );
+      if (stepsToDelete?.length) {
+        await this.activityDuplicateDetectionService.deleteDuplicatesByStepIds({
+          stepIds: stepsToDelete,
+          transaction,
+        });
+      }
     }
 
     const modifiedEntities = [];
@@ -3146,7 +3152,6 @@ export class OperationPlanService {
         user.id,
       );
 
-      //todo if op had duplicates and the ids of them are those which removed - reject specific duplicates
       await this.activityService.unAssignActivitiesFromOP(
         mainOperationPlanId,
         null,
@@ -3154,14 +3159,15 @@ export class OperationPlanService {
       );
 
       const usedActivities = this.findEntityIds(copy);
-
-      //todo: add check for duplicates
+      let activitiesChanged = false;
+      // Check for duplicates in activities before assigning to the main op plan
       if (usedActivities.length) {
         await this.activityService.assignActivityToOP(
           usedActivities,
           mainOperationPlanId,
           transaction,
         );
+        activitiesChanged = true;
       }
 
       await this.objectiveService.unAssignObjectiveFromOP(
@@ -3233,6 +3239,15 @@ export class OperationPlanService {
       );
       await this.operationPlanCopyRepository.delete(id);
       await transaction.commit();
+
+      if (
+        activitiesChanged &&
+        mainOp.status === EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        await this.activityDuplicateDetectionService.findDuplicateActivities(
+          mainOperationPlanId,
+        );
+      }
 
       const operationPlanWithImages =
         await this.fileService.processObjectAndDownloadImages(updatedOpPlan);
