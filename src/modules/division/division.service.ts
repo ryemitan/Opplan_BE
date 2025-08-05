@@ -221,17 +221,20 @@ export class DivisionService {
     if (!divisionWithDepartments) {
       throw new NotFoundException(DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND);
     }
-
     await this.userRoleService.checkIsAnyRolesAssignedToEntity(
       id,
       EUserAssignment.DIVISION,
     );
-
     if (
       divisionWithDepartments &&
       (divisionWithDepartments?.departments?.length ||
         divisionWithDepartments?.units?.length)
     ) {
+      throw new BadRequestException(
+        DIVISION_ERROR_VOCABULARY.DIVISION_CAN_NOT_BE_DELETED,
+      );
+    }
+    if (divisionWithDepartments?.hasAnOpPlan) {
       throw new BadRequestException(
         DIVISION_ERROR_VOCABULARY.DIVISION_CAN_NOT_BE_DELETED,
       );
