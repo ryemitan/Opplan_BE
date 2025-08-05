@@ -253,6 +253,21 @@ export class ActivityDuplicateDetectionService {
     );
   }
 
+  async deleteDuplicatesByOp({
+    documentId,
+    transaction,
+  }: {
+    documentId: string;
+    transaction: Transaction;
+  }): Promise<void> {
+    await this.activityDuplicationGroupRepository.delete(
+      {
+        where: { documentId },
+      },
+      transaction,
+    );
+  }
+
   private extractSteps(plan: OperationPlan): Step[] {
     const steps: Step[] = [];
 
