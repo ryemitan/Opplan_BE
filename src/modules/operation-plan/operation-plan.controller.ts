@@ -149,7 +149,12 @@ export class OperationPlanController {
     @Param() idDto: IdDtoMongo,
     @Query() query: GetOpQueryParamsDto,
   ) {
-    return this.operationPlanService.findOne(idDto.id, user, query.isCopy);
+    return this.operationPlanService.findOne({
+      id: idDto.id,
+      user,
+      copy: query.isCopy,
+      includeDuplicatedActivitiesCount: true,
+    });
   }
 
   @Get('/')

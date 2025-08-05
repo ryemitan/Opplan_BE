@@ -48,6 +48,7 @@ import { OPRecallModule } from './operation-plan-recall/operational-plan-recall.
 import { FAQModule } from './faq/faq.module';
 import { SystemModule } from '@modules/system/system.module';
 import { ObjectiveDataModule } from './objective/objective-data.module';
+import { WorkProgramModule } from './work-program/work-program.module';
 
 @Module({
   imports: [
@@ -165,6 +166,7 @@ import { ObjectiveDataModule } from './objective/objective-data.module';
     EventEmitterModule.forRoot(),
     SystemModule,
     ObjectiveDataModule,
+    WorkProgramModule,
   ],
 })
 export class AppModule {}

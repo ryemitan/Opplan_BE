@@ -13,6 +13,7 @@ export interface IManipulateDepartmentRequest {
   canHasAnOpPlan?: boolean;
   officeManager?: number[];
   objectivesMap?: ObjectiveParentMapDto[];
+  workProgramIds?: number[];
 }
 export interface IFindAndCountAllDepartmentsOptions {
   page?: number;

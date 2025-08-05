@@ -122,6 +122,8 @@ import { ExTopInfoRepository } from './repositories/ex-top-info.repository';
 import { DashboardObjectiveDataRepository } from './repositories/dashboard-objective-data.repository';
 import { HdObjectiveRepository } from './repositories/hd-objective.repository';
 import { MdObjectiveRepository } from './repositories/md-objective.repository';
+import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
+import { WorkProgramService } from '@modules/work-program/work-program.service';
 
 @Injectable()
 export class OperationPlanService {
@@ -151,6 +153,7 @@ export class OperationPlanService {
     private readonly opAttachmentRepository: OpAttachmentRepository,
     private readonly userRepository: UserRepository,
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
+    private readonly activityDuplicateService: ActivityDuplicateService,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
     private readonly logger: AppLogger,
     private readonly stuUserActivitiesRepository: StuUserActivitiesRepository,
@@ -175,6 +178,7 @@ export class OperationPlanService {
     private readonly dashboardObjectiveDataRepository: DashboardObjectiveDataRepository,
     private readonly hdObjectiveRepository: HdObjectiveRepository,
     private readonly mdObjectiveRepository: MdObjectiveRepository,
+    private readonly workProgramService: WorkProgramService,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -221,6 +225,7 @@ export class OperationPlanService {
       entityType,
     );
   }
+
   //list should match cleared, executive review, or approved statuses
   async getOPPlanListForEntity(
     entityType: EOperationPlanEntityType,
@@ -1265,6 +1270,7 @@ export class OperationPlanService {
       departmentIds,
     };
   }
+
   //may be here
   async getUserOPPermissions(
     user: User,
@@ -1436,14 +1442,14 @@ export class OperationPlanService {
     }
   }
 
-  getOpPlanPreFilledFields(
+  async getOpPlanPreFilledFields(
     opPlanEntity: TDepartmentResponse | TDivisionResponse,
     opPlanYear: number,
     entityType: EOperationPlanEntityType,
   ) {
     let title: string;
     let sectionOneTitle: string;
-    let sectionTwoTitle: string;
+    let sectionOneGoalSubsectionTitle: string;
     let sectionThreeTitle: string;
     const sectionThreeTable: Table = {
       columns: [
@@ -1512,7 +1518,7 @@ export class OperationPlanService {
             ? `Overview of the ${shortName} Unit`
             : `Overview of the ${shortName} Department`;
 
-        sectionTwoTitle =
+        sectionOneGoalSubsectionTitle =
           type === EDepartmentType.MANAGEMENT_UNIT
             ? 'Management Unit Goal'
             : 'Departmental Goal';
@@ -1526,7 +1532,7 @@ export class OperationPlanService {
         title = `${divisionFullName} Division (${divisionShortName}) ${opPlanYear} Operational Plan`;
 
         sectionOneTitle = `Overview of the ${divisionShortName} Division`;
-        sectionTwoTitle = 'Division Goal';
+        sectionOneGoalSubsectionTitle = 'Division Goal';
         sectionThreeTitle = `${divisionShortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${divisionShortName}'s Operational Plan for ${opPlanYear}`;
         sectionManPowerResourcesTitle = `Manpower Resources needed to support ${divisionShortName}'s ${opPlanYear} Operational Plan`;
@@ -1534,6 +1540,57 @@ export class OperationPlanService {
       default:
         break;
     }
+
+    const workPrograms = await this.workProgramService.findMany();
+    if (!workPrograms || workPrograms.length < 12) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.WORK_PROGRAMS_NOT_FOUND,
+      );
+    }
+    workPrograms.forEach((workProgram, index) => {
+      if (!workProgram.name || !workProgram.id) {
+        throw new BadRequestException(
+          OPERATION_PLAN_ERROR_VOCABULARY.WORK_PROGRAMS_NOT_FOUND,
+        );
+      }
+    });
+    const strategicTableTitleMain = 'Strategic Initiatives and Activities';
+    const strategicTableTitlePillar4 =
+      'Strategic Initiatives, Activities, Funding strategies, Equity mobilisation plan';
+    const workProgramStrategicTable: Table = {
+      columns: [],
+      data: [
+        {
+          activityToBeImplemented: '',
+          detailedDescription: '',
+          specificActivitiesInvolved: '',
+          measurableTargets: '',
+          timeline: '',
+        },
+      ],
+    };
+    const workProgramFundingStrategiesTable: Table = {
+      columns: [],
+      data: [
+        {
+          fundingStrategies: '',
+          detailedDescription: '',
+          specificActivitiesInvolved: '',
+          measurableTargets: '',
+          timeline: '',
+        },
+      ],
+    };
+    const workProgramNewProductsTable: Table = {
+      columns: [],
+      data: [
+        {
+          proposedProduct: '',
+          briefDescription: '',
+          implementationTimeline: '',
+        },
+      ],
+    };
 
     return {
       title,
@@ -1563,16 +1620,120 @@ export class OperationPlanService {
               type: ESectionContentType.DESCRIPTION,
               value: createDescriptionObject(),
             },
+            {
+              type: ESectionContentType.SUBSECTION,
+              value: createSubsectionObject({
+                ...includedChildrenStyles,
+                text: `${sectionOneGoalSubsectionTitle}`,
+              }),
+            },
+            {
+              type: ESectionContentType.DESCRIPTION,
+              value: createDescriptionObject(),
+            },
           ],
           entities: null,
           objectives: null,
           manpower: null,
+          objectviesActivitiesHierarchy: null,
+          workPrograms: null,
         },
         section2: {
-          title: sectionTwoTitle,
+          title: 'Work Programmes',
+          subtitle:
+            'KEY STRATEGIC INITIATIVES & ACTIVITIES (AT THE CORPORATE LEVEL) UNDER THE RELEVANT STRATEGIC PILLARS/OBJECTIVES : TIER 1',
+          workPrograms: [
+            {
+              id: workPrograms[0].id,
+              name: workPrograms[0].name,
+              strategicTableTitle: strategicTableTitleMain,
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[1].id,
+              name: workPrograms[1].name,
+              strategicTableTitle: strategicTableTitleMain,
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[2].id,
+              name: workPrograms[2].name,
+              strategicTableTitle: strategicTableTitleMain,
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[3].id,
+              name: workPrograms[3].name,
+              strategicTableTitle: strategicTableTitlePillar4,
+              strategicTable: workProgramStrategicTable,
+              fundingStrategiesTable: workProgramFundingStrategiesTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[4].id,
+              name: workPrograms[4].name,
+              strategicTableTitle: strategicTableTitleMain,
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[5].id,
+              name: workPrograms[5].name,
+              strategicTableTitle: strategicTableTitleMain,
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[6].id,
+              name: workPrograms[6].name,
+              strategicTableTitle: strategicTableTitleMain,
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[7].id,
+              name: workPrograms[7].name,
+              strategicTableTitle: strategicTableTitleMain,
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[8].id,
+              name: workPrograms[8].name,
+              strategicTableTitle: strategicTableTitleMain,
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[9].id,
+              name: workPrograms[9].name,
+              strategicTableTitle: strategicTableTitleMain,
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[10].id,
+              name: workPrograms[10].name,
+              strategicTableTitle: strategicTableTitleMain,
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+            {
+              id: workPrograms[11].id,
+              name: workPrograms[11].name,
+              strategicTableTitle: strategicTableTitleMain,
+              strategicTable: workProgramStrategicTable,
+              newProductsTable: workProgramNewProductsTable,
+            },
+          ],
+          content: null,
           entities: null,
           objectives: null,
           manpower: null,
+          objectviesActivitiesHierarchy: null,
         },
         section3: {
           title: sectionThreeTitle,
@@ -1580,12 +1741,16 @@ export class OperationPlanService {
           entities: null,
           objectives: null,
           manpower: null,
+          objectviesActivitiesHierarchy: null,
+          workPrograms: null,
         },
         section4: {
           title: sectionFourTitle,
           entities: [],
           objectives: null,
           manpower: null,
+          objectviesActivitiesHierarchy: null,
+          workPrograms: null,
         },
         section6: {
           title: sectionManPowerResourcesTitle,
@@ -1605,6 +1770,8 @@ export class OperationPlanService {
             },
           ],
           objectives: null,
+          objectviesActivitiesHierarchy: null,
+          workPrograms: null,
         },
         section7: {
           title: 'Budget',
@@ -1662,6 +1829,8 @@ export class OperationPlanService {
           entities: null,
           objectives: null,
           manpower: null,
+          objectviesActivitiesHierarchy: null,
+          workPrograms: null,
         },
         section8: {
           title: 'Risks and mitigants',
@@ -1669,6 +1838,8 @@ export class OperationPlanService {
           entities: null,
           objectives: null,
           manpower: null,
+          objectviesActivitiesHierarchy: null,
+          workPrograms: null,
         },
       },
     };
@@ -1733,7 +1904,7 @@ export class OperationPlanService {
     const currentYear = new Date().getFullYear();
     const nextYear = currentYear + 1;
 
-    const opPlanPreFieldData = this.getOpPlanPreFilledFields(
+    const opPlanPreFieldData = await this.getOpPlanPreFilledFields(
       opPlanEntity,
       nextYear,
       entityType,
@@ -1773,7 +1944,17 @@ export class OperationPlanService {
     return op;
   }
 
-  async findOne(id: string, user: User, copy = false) {
+  async findOne({
+    id,
+    user,
+    copy = false,
+    includeDuplicatedActivitiesCount = false,
+  }: {
+    id: string;
+    user: User;
+    copy?: boolean;
+    includeDuplicatedActivitiesCount?: boolean;
+  }) {
     let operationPlan = copy
       ? await this.getOpCopyById(id, user.id)
       : await this.getOPById(id, true);
@@ -1808,6 +1989,7 @@ export class OperationPlanService {
     );
 
     let changedByUser = null;
+    let formatedOpResponse = null;
 
     if (!copy) {
       const op = operationPlan as OperationPlan;
@@ -1824,7 +2006,7 @@ export class OperationPlanService {
         await this.fileService.processObjectAndDownloadImages(operationPlan);
       operationPlan = operationPlanWithImages.updatedOpPlan;
 
-      return {
+      formatedOpResponse = {
         id: operationPlan._id,
         ...operationPlan,
         changedByUser,
@@ -1832,15 +2014,30 @@ export class OperationPlanService {
         previousVersions: opWithVersion.previousVersions,
         [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
       };
+    } else {
+      formatedOpResponse = {
+        id: operationPlan._id,
+        ...operationPlan,
+        changedByUser,
+        createdByUser,
+        [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
+      };
     }
 
-    return {
-      id: operationPlan._id,
-      ...operationPlan,
-      changedByUser,
-      createdByUser,
-      [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
-    };
+    if (
+      includeDuplicatedActivitiesCount &&
+      this.checkIfOpNeedsDuplicatesCounter({
+        user,
+        operationalPlanStatus: operationPlan.status,
+      })
+    ) {
+      formatedOpResponse['duplicatedActivitiesCount'] =
+        await this.activityDuplicateService.countRelativeOpDuplicates(
+          formatedOpResponse.id,
+        );
+    }
+
+    return formatedOpResponse;
   }
 
   sortByPriority(
@@ -1947,6 +2144,7 @@ export class OperationPlanService {
               changedByUser,
               isAltered,
               isRecallAvailible,
+              duplicatedActivitiesCount,
             ] = await Promise.all([
               this.getOpPlanEntity(opPlan.entityType, opPlan.entityId).catch(
                 (error) => {
@@ -1986,6 +2184,9 @@ export class OperationPlanService {
               this.isRecallAvailible(opPlan._id.toString()).catch((error) => {
                 return false;
               }),
+              await this.activityDuplicateService.countRelativeOpDuplicates(
+                opPlan._id,
+              ),
             ]);
 
             return {
@@ -1998,6 +2199,7 @@ export class OperationPlanService {
               createdByUser,
               isAltered,
               isRecallAvailible,
+              duplicatedActivitiesCount,
               [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
             };
           } catch (error) {
@@ -2371,9 +2573,14 @@ export class OperationPlanService {
     isConflictsResolved = false,
   ) {
     const transaction = await this.sequelize.transaction();
+
     try {
       const { entityType, entityId } = data;
-      const opDocument = await this.findOne(id, user, true);
+      const opDocument = await this.findOne({
+        id,
+        user,
+        copy: true,
+      });
 
       await this.checkOPermissions(
         user,
@@ -2714,6 +2921,13 @@ export class OperationPlanService {
         );
       previouslyCreatedCopy =
         operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
+
+      // Mark activities with duplicate counts if we have section4 entities
+      previouslyCreatedCopy = await this.formatActivityDuplicatesBatch(
+        previouslyCreatedCopy,
+        id,
+      );
+
       return {
         id: previouslyCreatedCopy._id,
         ...previouslyCreatedCopy,
@@ -2759,11 +2973,46 @@ export class OperationPlanService {
       await this.fileService.processObjectAndDownloadImages(newCopy);
     newCopy = operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
+    // Mark activities with duplicate counts if we have section4 entities
+    newCopy = await this.formatActivityDuplicatesBatch(newCopy, id);
+
     return {
       id: newCopy._id,
       ...newCopy,
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
     } as TOperationPlanCopyWithEntity;
+  }
+
+  async formatActivityDuplicatesBatch(
+    operationPlan: OperationPlanCopy,
+    mainOpPlanId: string,
+  ) {
+    if (
+      operationPlan.sections &&
+      operationPlan.sections['section4'] &&
+      operationPlan.sections['section4']?.entities
+    ) {
+      try {
+        const entities = operationPlan.sections['section4'].entities;
+        const entitiesWithDuplicates =
+          await this.activityDuplicateService.markActivitiesWithDuplicateCounts(
+            entities,
+            mainOpPlanId,
+          );
+
+        // Update the section4 entities with the marked duplicates
+        const sections = operationPlan.sections;
+        sections['section4'].entities = entitiesWithDuplicates;
+        operationPlan.sections = sections;
+
+        return operationPlan;
+      } catch (error) {
+        this.logger.error('Failed to mark activities with duplicate counts', {
+          opId: operationPlan._id.toString(),
+          error,
+        });
+      }
+    }
   }
 
   async getChanges(
@@ -2897,6 +3146,7 @@ export class OperationPlanService {
         user.id,
       );
 
+      //todo if op had duplicates and the ids of them are those which removed - reject specific duplicates
       await this.activityService.unAssignActivitiesFromOP(
         mainOperationPlanId,
         null,
@@ -2905,6 +3155,7 @@ export class OperationPlanService {
 
       const usedActivities = this.findEntityIds(copy);
 
+      //todo: add check for duplicates
       if (usedActivities.length) {
         await this.activityService.assignActivityToOP(
           usedActivities,
@@ -3032,7 +3283,7 @@ export class OperationPlanService {
           entity_id: d.entity_id,
           division_id: divisionId,
           department_id: departmentId,
-          subactivity_id: d.subactivity_id,
+          activity_id: d.activity_id,
           step_name: d.step_name,
           step_budget: d.step_budget,
           step_status: d.step_status,
@@ -3075,7 +3326,10 @@ export class OperationPlanService {
           division_id: divisionId,
           department_id: departmentId,
           object_id: i.object_id,
+          object_name: i.object_name,
+          object_budget: i.object_budget,
           object_status: i.object_status,
+          step_count: i.step_count,
           type: i.type,
           tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
           tier_175: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_175),
@@ -3470,6 +3724,7 @@ export class OperationPlanService {
     entities: IActivityEntity[],
   ): IObjectiveActivityEntity[] {
     const result = [];
+
     function traverse(list: IActivityEntity[]) {
       for (const entity of list) {
         if (entity.type !== 'UNIT' && entity.item && entity.objective) {
@@ -3529,5 +3784,22 @@ export class OperationPlanService {
     return [...nodes.values()].filter((n) =>
       objectives.every((o) => o.id !== n.id || o.parentId === null),
     );
+  }
+
+  private checkIfOpNeedsDuplicatesCounter({
+    user,
+    operationalPlanStatus,
+  }: {
+    user: User;
+    operationalPlanStatus: EOperationPlanStatus;
+  }) {
+    if (
+      operationalPlanStatus ===
+        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW &&
+      user.roles.find(({ role }) => role === ERole.PLATFORM_ADMINISTRATOR)
+    ) {
+      return true;
+    }
+    return false;
   }
 }

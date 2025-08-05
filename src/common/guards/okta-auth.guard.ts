@@ -29,6 +29,7 @@ export class OktaAuthGuard implements CanActivate {
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<TExtendedRequest>();
     const authHeader = request.headers['authorization'];
+
     if (!authHeader) {
       throw new UnauthorizedException();
     }
@@ -60,7 +61,8 @@ export class OktaAuthGuard implements CanActivate {
     if (
       request.url.includes('v1/pdf/generate') ||
       request.url.includes('/v1/operation-plan') ||
-      request.url.includes('/v1/dashboard/image')
+      request.url.includes('/v1/dashboard/image') ||
+      request.url.includes('/v1/work-program')
     ) {
       request.user = { ...userData, token };
     } else {

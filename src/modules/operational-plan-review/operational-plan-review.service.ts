@@ -36,6 +36,9 @@ import { IAddFeedbackParams } from '@modules/review-feedback/interfaces/add-feed
 import { DivisionRepository } from '@modules/division/division.repository';
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
 import { INextStage } from '@modules/operational-plan-review/interfaces/next-stage.interface';
+import { OperationPlanValidationService } from '@modules/operation-plan/operation-plan-validation.service';
+import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
+import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -52,6 +55,9 @@ export class OperationalPlanReviewService {
     @Inject(forwardRef(() => OperationPlanService))
     private readonly operationPlanService: OperationPlanService,
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
+    private readonly operationPlanValidationService: OperationPlanValidationService,
+    private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
+    private readonly activityDuplicateService: ActivityDuplicateService,
   ) {}
 
   async createOpReviewRequest(documentId: string, user: User) {
@@ -97,6 +103,10 @@ export class OperationalPlanReviewService {
         throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
       }
 
+      await this.operationPlanValidationService.validateOperationPlanForReview(
+        document,
+      );
+
       await this.operationPlanRepository.update(document._id, {
         status: EOperationPlanStatus.DEPARTMENT_REVIEW,
       } as unknown as OperationPlan);
@@ -121,6 +131,10 @@ export class OperationalPlanReviewService {
         throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
       }
 
+      await this.operationPlanValidationService.validateOperationPlanForReview(
+        document,
+      );
+
       await this.operationPlanRepository.update(document._id, {
         status: EOperationPlanStatus.DIVISION_REVIEW,
       } as unknown as OperationPlan);
@@ -144,12 +158,17 @@ export class OperationalPlanReviewService {
       document.entityType === EOperationPlanEntityType.DEPARTMENT
         ? EOperationalPlanReviewStage.DEPARTMENT_REVIEW
         : EOperationalPlanReviewStage.DIVISION_REVIEW;
-    return this.operationalPlanReviewRepository.create({
-      documentId,
-      reviewStage,
-      requesterId: user.id,
-      status: EOperationalPlanReviewStatus.PENDING,
-    });
+    const createdReviewEntity =
+      await this.operationalPlanReviewRepository.create({
+        documentId,
+        reviewStage,
+        requesterId: user.id,
+        status: EOperationalPlanReviewStatus.PENDING,
+      });
+
+    await this.activityDuplicateService.findAllDuplicatesByDocument(documentId);
+
+    return createdReviewEntity;
   }
 
   async approveOpReview(documentId: string, user: User) {
@@ -178,6 +197,10 @@ export class OperationalPlanReviewService {
       });
 
       await this.checkIfUserCanApproveRejectOp(review, user, 'approve');
+
+      await this.operationPlanValidationService.validateOperationPlanForReview(
+        document,
+      );
 
       await review.update(
         {
@@ -247,6 +270,17 @@ export class OperationalPlanReviewService {
       });
 
       await this.checkIfUserCanApproveRejectOp(review, user, 'reject');
+
+      // If rejecting at platform admin review stage, mark all duplicates as rejected
+      if (
+        review.reviewStage ===
+        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        await this.activityDuplicateDetectionService.rejectDuplicates(
+          documentId,
+        );
+      }
+
       await review.update(
         {
           status: EOperationalPlanReviewStatus.REJECTED,
@@ -385,6 +419,11 @@ export class OperationalPlanReviewService {
         error?.status || 500,
       );
     }
+
+    //Resolving, accepting all duplicates per document as the whole document is accepted
+    await this.activityDuplicateDetectionService.markAsNonDuplicatesByOp(
+      documentId,
+    );
   }
 
   async reopenDocument(documentId: string, user: User) {

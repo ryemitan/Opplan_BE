@@ -49,6 +49,7 @@ export class DivisionService {
       shortName,
       fullName,
       officeManager,
+      workProgramIds,
     } = createClusterReq;
     await this.managementUnitService.checkIfShortNameAlreadyUsed(shortName);
     const transaction = await this.sequelize.transaction();
@@ -90,6 +91,15 @@ export class DivisionService {
         division.id,
         transaction,
       );
+
+      // upsert WPs
+      if (workProgramIds?.length) {
+        await division.$set('workPrograms', workProgramIds, {
+          transaction,
+        });
+      } else {
+        await division.$set('workPrograms', [], { transaction });
+      }
 
       await transaction.commit();
     } catch (error) {
@@ -263,6 +273,7 @@ export class DivisionService {
       canHasAnOpPlan,
       managingDirectorId,
       clusterId,
+      workProgramIds,
     } = changeDivisionReq;
     const division = await this.findById(id, true);
     const transaction = await this.sequelize.transaction();
@@ -289,7 +300,7 @@ export class DivisionService {
           await this.clusterService.findById(clusterId, true, transaction);
         }
 
-        await this.divisionRepository.update(
+        const divisionInstance = await this.divisionRepository.update(
           removeEmptyValuesFromObject({
             canHasAnOpPlan,
             shortName,
@@ -302,7 +313,17 @@ export class DivisionService {
             },
             transaction,
           },
+          true,
         );
+
+        // upsert WPs
+        if (workProgramIds?.length) {
+          await divisionInstance.$set('workPrograms', workProgramIds, {
+            transaction,
+          });
+        } else {
+          await divisionInstance.$set('workPrograms', [], { transaction });
+        }
       }
 
       await this.userService.changeRolesAssignment({
