@@ -53,6 +53,7 @@ export class DepartmentService {
       headOfDepartmentOrManagementUnitId,
       type,
       officeManager,
+      workProgramIds,
     } = createClusterReq;
     await this.managementUnitService.checkIfShortNameAlreadyUsed(shortName);
     const transaction = await this.sequelize.transaction();
@@ -104,6 +105,13 @@ export class DepartmentService {
         department.id,
         transaction,
       );
+
+      // upsert WPs
+      if (workProgramIds?.length) {
+        await department.$set('workPrograms', workProgramIds, {
+          transaction,
+        });
+      }
 
       await transaction.commit();
     } catch (error) {
@@ -344,7 +352,7 @@ export class DepartmentService {
           await this.divisionService.findById(divisionId, true, transaction);
         }
 
-        await this.departmentRepository.update(
+        const departmentInstance = await this.departmentRepository.update(
           {
             ...removeEmptyValuesFromObject(departmentRest),
             divisionId: divisionId ?? null,
@@ -355,7 +363,21 @@ export class DepartmentService {
             },
             transaction,
           },
+          true,
         );
+
+        // upsert WPs
+        if (changeDepartmentReq.workProgramIds?.length) {
+          await departmentInstance.$set(
+            'workPrograms',
+            changeDepartmentReq.workProgramIds,
+            {
+              transaction,
+            },
+          );
+        } else {
+          await departmentInstance.$set('workPrograms', [], { transaction });
+        }
 
         // reassign  objectives
         await this.reassignObjectives(id, changeDepartmentReq, transaction);

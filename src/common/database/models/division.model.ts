@@ -14,6 +14,8 @@ import { Department } from '@common/database/models/department.model';
 import { Unit } from '@common/database/models/unit.model';
 import { Objective } from '@common/database/models/objective.model';
 import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
+import { WorkProgram } from './work-program.model';
+import { WorkProgramToDivision } from './work-programs-to-divisions.model';
 
 @Table({ tableName: 'division' })
 export class Division extends Model {
@@ -53,4 +55,7 @@ export class Division extends Model {
 
   @BelongsToMany(() => Objective, () => ObjectiveToDivision)
   objectives: Objective[];
+
+  @BelongsToMany(() => WorkProgram, () => WorkProgramToDivision)
+  workPrograms: WorkProgram[];
 }

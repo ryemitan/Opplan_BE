@@ -50,7 +50,7 @@ export class DashboardDataModel extends Model {
   department_id?: number;
 
   @Column(DataType.INTEGER)
-  subactivity_id?: number;
+  activity_id?: number;
 
   @Column(DataType.INTEGER)
   total_expenses?: number;

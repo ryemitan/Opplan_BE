@@ -18,6 +18,8 @@ import {
   SystemSettingsPermissionEntity,
   UserGuidePermissionEntity,
   FAQPermissionEntity,
+  OPActivityDuplicatePermissionEntity,
+  WorkProgramPermissionEntity,
 } from '@common/permissions/entities';
 import { AbilityBuilder, createMongoAbility } from '@casl/ability';
 import { User } from '@common/database/models/user.model';
@@ -736,6 +738,11 @@ export class CaslAbilityFactory {
           can(EPermissionAction.DELETE_OP_PLAN, OperationPlanPermissionEntity);
         }
         break;
+      case OPActivityDuplicatePermissionEntity:
+        can(
+          EPermissionAction.CAN_RESOLVE_DUPLICATES,
+          OPActivityDuplicatePermissionEntity,
+        );
       case OperationPlanReviewPermissionEntity:
         if (
           user.roles.some((el) =>
@@ -781,6 +788,10 @@ export class CaslAbilityFactory {
         ) {
           can(
             EPermissionAction.CAN_REOPEN_DOCUMENT,
+            OperationPlanReviewPermissionEntity,
+          );
+          can(
+            EPermissionAction.CAN_RESOLVE_DUPLICATES,
             OperationPlanReviewPermissionEntity,
           );
         }
@@ -958,6 +969,23 @@ export class CaslAbilityFactory {
       case FAQPermissionEntity:
         if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
           can(EPermissionAction.VIEW_FAQ, FAQPermissionEntity);
+        }
+        break;
+      case WorkProgramPermissionEntity:
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.STANDARD_USER,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.MANAGING_DIRECTOR,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.PERSONAL_ASSISTANT,
+            ].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.VIEW, WorkProgramPermissionEntity);
         }
         break;
       default:

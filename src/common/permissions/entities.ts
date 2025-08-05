@@ -14,6 +14,7 @@ export class MeasurePermissionEntity extends Entity {}
 export class ObjectivePermissionEntity extends Entity {}
 export class OperationPlanPermissionEntity extends Entity {}
 export class OperationPlanReviewPermissionEntity extends Entity {}
+export class OPActivityDuplicatePermissionEntity extends Entity {}
 export class TargetTypePermissionEntity extends Entity {}
 export class UnitPermissionEntity extends Entity {}
 export class UserPermissionEntity extends Entity {}
@@ -21,6 +22,7 @@ export class ProgressReportingPermissionEntity extends Entity {}
 export class SystemSettingsPermissionEntity extends Entity {}
 export class UserGuidePermissionEntity extends Entity {}
 export class FAQPermissionEntity extends Entity {}
+export class WorkProgramPermissionEntity extends Entity {}
 
 export type PermissionEntity =
   | typeof ActivityPermissionEntity
@@ -39,4 +41,6 @@ export type PermissionEntity =
   | typeof ProgressReportingPermissionEntity
   | typeof SystemSettingsPermissionEntity
   | typeof UserGuidePermissionEntity
-  | typeof FAQPermissionEntity;
+  | typeof FAQPermissionEntity
+  | typeof OPActivityDuplicatePermissionEntity
+  | typeof WorkProgramPermissionEntity;

@@ -53,6 +53,11 @@ import { ExTopInfoModel } from './ex-top-info.model';
 import { DashboardObjectiveDataModel } from './dashboard-objective-data.model';
 import { HdObjectiveModel } from './hd-objectives.model';
 import { MdObjectiveModel } from './md-objectives.model';
+import { ActivityDuplicationGroup } from './activity-duplication-group.model';
+import { ActivityDuplicate } from './activity-duplicate.model';
+import { WorkProgram } from './work-program.model';
+import { WorkProgramToDepartment } from './work-programs-to-departments.model';
+import { WorkProgramToDivision } from './work-programs-to-divisions.model';
 
 export const databaseModels = [
   User,
@@ -110,4 +115,9 @@ export const databaseModels = [
   DashboardObjectiveDataModel,
   HdObjectiveModel,
   MdObjectiveModel,
+  ActivityDuplicationGroup,
+  ActivityDuplicate,
+  WorkProgram,
+  WorkProgramToDepartment,
+  WorkProgramToDivision,
 ];
