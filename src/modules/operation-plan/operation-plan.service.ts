@@ -3,7 +3,9 @@ import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-pl
 import {
   BadRequestException,
   ForbiddenException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -182,6 +184,7 @@ export class OperationPlanService {
     private readonly hdObjectiveRepository: HdObjectiveRepository,
     private readonly mdObjectiveRepository: MdObjectiveRepository,
     private readonly workProgramService: WorkProgramService,
+    @Inject(forwardRef(() => OperationalPlanReviewService))
     private readonly operationalPlanReviewService: OperationalPlanReviewService,
   ) {}
 

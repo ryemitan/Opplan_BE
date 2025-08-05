@@ -140,7 +140,6 @@ import { WorkProgramModule } from '@modules/work-program/work-program.module';
     ProgressReportingModule,
     JobTitleModule,
     WorkProgramModule,
-    OperationalPlanReviewModule,
   ],
   providers: [
     OperationPlanRepository,
