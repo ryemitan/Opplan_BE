@@ -275,8 +275,12 @@ export class DepartmentService {
       id,
       EUserAssignment.DEPARTMENT,
     );
-
     if (department?.units?.length) {
+      throw new BadRequestException(
+        DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_CAN_NOT_BE_DELETED,
+      );
+    }
+    if (department?.hasAnOpPlan) {
       throw new BadRequestException(
         DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_CAN_NOT_BE_DELETED,
       );
