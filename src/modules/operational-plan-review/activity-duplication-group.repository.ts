@@ -79,7 +79,19 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
     const result = await this.activityDuplicationGroupModel.findAll({
       attributes: [
         'stepId',
-        [literal('COUNT(DISTINCT "activityDuplicateId")'), 'duplicateCount'],
+        [
+          literal(`
+        (SELECT COUNT(*) AS "count"
+        FROM "activity_duplication_group" AS "activity_duplication_group"
+        WHERE "activity_duplication_group"."activityDuplicateId" = (SELECT "activityDuplicateId"
+                                                                    FROM "activity_duplication_group"
+                                                                    WHERE "documentId" = '${documentId}'
+                                                                      AND "status" = '${ActivityDuplicateStatus.PENDING}'
+                                                                    LIMIT 1)
+          AND "activity_duplication_group"."status" = '${ActivityDuplicateStatus.PENDING}')
+        `),
+          'duplicateCount',
+        ],
       ],
       where: {
         documentId,
