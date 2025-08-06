@@ -27,55 +27,29 @@ export class ActivityDuplicateService {
   ) {}
 
   async countRelativeOpDuplicates(documentId: string): Promise<number> {
-    let duplicatesRecordCount: number =
-      await this.activityDuplicationGroupRepository.findAndCountRelativeDuplicates(
+    try {
+      return await this.activityDuplicationGroupRepository.findAndCountRelativeOpDuplicates(
         documentId,
       );
-    if (duplicatesRecordCount <= 1) {
+    } catch (error) {
+      this.logger.warn(`Failed to count duplicates for ${documentId}:`, error);
       return 0;
     }
-    return --duplicatesRecordCount;
   }
 
-  async findAllDuplicatesByDocument(
-    documentId: string,
-  ): Promise<DuplicateCheckResponse> {
+  async findAllDuplicatesByStep(stepId) {
     const directDuplicatedActivityRecords =
-      await this.activityDuplicationGroupRepository.findGroupsByDocument(
-        documentId,
+      await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
+        stepId,
       );
 
     if (
       !directDuplicatedActivityRecords ||
       directDuplicatedActivityRecords?.length === 0
     ) {
-      // If no pre-recorded duplicates found, we will check across all activities
-      return this.activityDuplicateDetectionService.findDuplicateActivities(
-        documentId,
-      );
-    }
-
-    const commonGroupIds = directDuplicatedActivityRecords.map(
-      (activityRecord) => activityRecord.activityDuplicateId,
-    );
-    const mainOpStepIds = directDuplicatedActivityRecords.map(
-      (activityRecord) => activityRecord.stepId,
-    );
-
-    const allRelatedDuplicates =
-      await this.activityDuplicationGroupRepository.findAllRelatedDuplicates({
-        commonGroupIds,
-        mainOpStepIds,
+      this.logger.error('Failed to fetch activityDuplicationGroup by stepId', {
+        stepId,
       });
-
-    if (!allRelatedDuplicates || allRelatedDuplicates?.length === 0) {
-      this.logger.error(
-        'Failed to fetch activityDuplicationGroup by groupIds',
-        {
-          commonGroupIds,
-          documentId,
-        },
-      );
 
       return {
         rows: [],
@@ -83,7 +57,7 @@ export class ActivityDuplicateService {
       };
     }
 
-    const relatedDuplicatesIds = allRelatedDuplicates.map(
+    const relatedDuplicatesIds = directDuplicatedActivityRecords.map(
       (relatedDuplicate) => relatedDuplicate.stepId,
     );
 
