@@ -27,14 +27,9 @@ export class ActivityDuplicateService {
   ) {}
 
   async countRelativeOpDuplicates(documentId: string): Promise<number> {
-    let duplicatesRecordCount: number =
-      await this.activityDuplicationGroupRepository.findAndCountRelativeDuplicates(
-        documentId,
-      );
-    if (duplicatesRecordCount <= 1) {
-      return 0;
-    }
-    return --duplicatesRecordCount;
+    return await this.activityDuplicationGroupRepository.findAndCountRelativeOpDuplicates(
+      documentId,
+    );
   }
 
   async findAllDuplicatesByDocument(

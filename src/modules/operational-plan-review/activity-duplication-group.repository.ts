@@ -56,21 +56,23 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
     });
   }
 
-  async findAndCountRelativeDuplicates(documentId: string) {
-    return await this.activityDuplicationGroupModel.count({
-      where: {
-        activityDuplicateId: {
-          [Op.eq]: literal(`(
-          SELECT "activityDuplicateId"
-          FROM "activity_duplication_group"
-          WHERE "documentId" = '${documentId}'
-          AND "status" = '${ActivityDuplicateStatus.PENDING}'
-          LIMIT 1
-        )`),
-        },
-        status: ActivityDuplicateStatus.PENDING,
-      },
+  async findAndCountRelativeOpDuplicates(documentId: string): Promise<number> {
+    const allDuplicatesByDoc = await this.findGroupsByDocument(documentId);
+    if (!allDuplicatesByDoc || allDuplicatesByDoc.length === 0) {
+      return 0;
+    }
+
+    const mainOpStepIds =
+      allDuplicatesByDoc.map((record) => record.stepId) || [];
+
+    const opDuplicates = await this.findAllRelatedDuplicates({
+      commonGroupIds: allDuplicatesByDoc.map(
+        (record) => record.activityDuplicateId,
+      ),
+      mainOpStepIds,
     });
+
+    return opDuplicates?.length || 0;
   }
 
   async findAllActivityDuplicateCounts(

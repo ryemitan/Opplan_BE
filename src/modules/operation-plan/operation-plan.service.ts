@@ -2185,7 +2185,7 @@ export class OperationPlanService {
                 return false;
               }),
               await this.activityDuplicateService.countRelativeOpDuplicates(
-                opPlan._id,
+                opPlan._id.toString(),
               ),
             ]);
 
