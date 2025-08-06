@@ -3,7 +3,9 @@ import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-pl
 import {
   BadRequestException,
   ForbiddenException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -123,6 +125,7 @@ import { HdObjectiveRepository } from './repositories/hd-objective.repository';
 import { MdObjectiveRepository } from './repositories/md-objective.repository';
 import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 import { WorkProgramService } from '@modules/work-program/work-program.service';
+import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
 import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
 
 @Injectable()
@@ -179,6 +182,8 @@ export class OperationPlanService {
     private readonly hdObjectiveRepository: HdObjectiveRepository,
     private readonly mdObjectiveRepository: MdObjectiveRepository,
     private readonly workProgramService: WorkProgramService,
+    @Inject(forwardRef(() => OperationalPlanReviewService))
+    private readonly operationalPlanReviewService: OperationalPlanReviewService,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -426,7 +431,7 @@ export class OperationPlanService {
     else return true;
   }
 
-  async isRecallAvailible(opplanId: string) {
+  async isRecallAvailible(opplanId: string, user: User) {
     const callbackStatus = await this.operationalPlanReviewRepository.findAll(
       null,
       {
@@ -436,7 +441,12 @@ export class OperationPlanService {
       },
     );
     if (!callbackStatus.length) return false;
-    else return true;
+    const isAllowed =
+      await this.operationalPlanReviewService.checkIfUserCanRecallOp(
+        callbackStatus[0],
+        user,
+      );
+    return isAllowed;
   }
 
   async standardUserCreateOPLogic(role: UserRole) {
@@ -2180,9 +2190,11 @@ export class OperationPlanService {
                   return false;
                 },
               ),
-              this.isRecallAvailible(opPlan._id.toString()).catch((error) => {
-                return false;
-              }),
+              this.isRecallAvailible(opPlan._id.toString(), user).catch(
+                (error) => {
+                  return false;
+                },
+              ),
             ]);
 
             const formatedResponse = {
@@ -2205,9 +2217,15 @@ export class OperationPlanService {
               })
             ) {
               formatedResponse['duplicatedActivitiesCount'] =
-                await this.activityDuplicateService.countRelativeOpDuplicates(
-                  opPlan._id.toString(),
-                );
+                await this.activityDuplicateService
+                  .countRelativeOpDuplicates(opPlan._id)
+                  .catch((error) => {
+                    this.logger.warn(
+                      `Failed to count duplicates for ${opPlan._id}:`,
+                      error,
+                    );
+                    return 0;
+                  });
             }
 
             return formatedResponse;
