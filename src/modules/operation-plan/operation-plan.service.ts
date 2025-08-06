@@ -2007,7 +2007,7 @@ export class OperationPlanService {
       operationPlan = operationPlanWithImages.updatedOpPlan;
 
       formatedOpResponse = {
-        id: operationPlan._id,
+        id: operationPlan._id.toString(),
         ...operationPlan,
         changedByUser,
         createdByUser,
@@ -2016,7 +2016,7 @@ export class OperationPlanService {
       };
     } else {
       formatedOpResponse = {
-        id: operationPlan._id,
+        id: operationPlan._id.toString(),
         ...operationPlan,
         changedByUser,
         createdByUser,
