@@ -125,8 +125,6 @@ import { HdObjectiveRepository } from './repositories/hd-objective.repository';
 import { MdObjectiveRepository } from './repositories/md-objective.repository';
 import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 import { WorkProgramService } from '@modules/work-program/work-program.service';
-import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
-import { EOperationalPlanReviewStage } from '@modules/operational-plan-review/enums/operational-plan-review-stage.enum';
 import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
 import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
 
