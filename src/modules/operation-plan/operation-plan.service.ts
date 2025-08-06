@@ -2040,14 +2040,13 @@ export class OperationPlanService {
         operationalPlanStatus: operationPlan.status,
       })
     ) {
+      await this.activityDuplicateDetectionService.findDuplicateActivities(
+        formatedOpResponse.id,
+      );
       formatedOpResponse['duplicatedActivitiesCount'] =
         await this.activityDuplicateService.countRelativeOpDuplicates(
           formatedOpResponse.id,
         );
-
-      await this.activityDuplicateDetectionService.findDuplicateActivities(
-        formatedOpResponse.id,
-      );
     }
 
     return formatedOpResponse;
@@ -2752,6 +2751,15 @@ export class OperationPlanService {
           modifiedEntities,
         );
       operationPlan.sections.get('section4').entities = result as any;
+
+      if (
+        operationPlan.status ===
+        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        await this.activityDuplicateDetectionService.findDuplicateActivities(
+          operationPlan.id.toString(),
+        );
+      }
     }
 
     return operationPlan.sections;
@@ -3019,8 +3027,8 @@ export class OperationPlanService {
         operationalPlanStatus: newCopy.status,
       })
     ) {
-      newCopy = await this.formatActivityDuplicatesBatch(newCopy, id);
       await this.activityDuplicateDetectionService.findDuplicateActivities(id);
+      newCopy = await this.formatActivityDuplicatesBatch(newCopy, id);
     }
 
     return {
