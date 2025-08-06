@@ -238,6 +238,14 @@ export class OperationalPlanReviewService {
 
       await this.sendApproveNotification(review, document, user, transaction);
       await transaction.commit();
+
+      if (
+        documentStatus === EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        await this.activityDuplicateDetectionService.findDuplicateActivities(
+          documentId,
+        );
+      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(

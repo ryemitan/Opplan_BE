@@ -2035,7 +2035,6 @@ export class OperationPlanService {
     }
 
     if (
-      includeDuplicatedActivitiesCount &&
       this.checkIfOpNeedsDuplicatesCounter({
         user,
         operationalPlanStatus: operationPlan.status,
@@ -2045,6 +2044,10 @@ export class OperationPlanService {
         await this.activityDuplicateService.countRelativeOpDuplicates(
           formatedOpResponse.id,
         );
+
+      await this.activityDuplicateDetectionService.findDuplicateActivities(
+        formatedOpResponse.id,
+      );
     }
 
     return formatedOpResponse;
@@ -2654,6 +2657,15 @@ export class OperationPlanService {
 
       await transaction.commit();
 
+      if (
+        updatedOpPlan.status ===
+        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        await this.activityDuplicateDetectionService.findDuplicateActivities(
+          id,
+        );
+      }
+
       return {
         id,
         ...updatedOpPlan,
@@ -3008,6 +3020,7 @@ export class OperationPlanService {
       })
     ) {
       newCopy = await this.formatActivityDuplicatesBatch(newCopy, id);
+      await this.activityDuplicateDetectionService.findDuplicateActivities(id);
     }
 
     return {
