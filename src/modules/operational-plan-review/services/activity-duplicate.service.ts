@@ -167,7 +167,7 @@ export class ActivityDuplicateService {
             ? duplicateCounts[stepId]
             : 0;
         } else if (
-          entity?.type === EOperationPlanSubsectionEntityType.ACTIVITY &&
+          // entity?.type === EOperationPlanSubsectionEntityType.ACTIVITY &&
           entity?.children &&
           Array.isArray(entity?.children)
         ) {
