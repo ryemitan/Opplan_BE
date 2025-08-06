@@ -20,13 +20,13 @@ export class ActivityDuplicationGroup extends Model {
   @Column
   activityDuplicateId: number;
 
-  @Column
+  @Column({ allowNull: false })
   documentId: string;
 
-  @Column
+  @Column({ allowNull: false, unique: true })
   stepId: number;
 
-  @Column
+  @Column({ allowNull: false, defaultValue: ActivityDuplicateStatus.PENDING })
   status: ActivityDuplicateStatus;
 
   @BelongsTo(() => ActivityDuplicate)

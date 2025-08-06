@@ -166,8 +166,9 @@ export class OperationalPlanReviewService {
         status: EOperationalPlanReviewStatus.PENDING,
       });
 
-    await this.activityDuplicateService.findAllDuplicatesByDocument(documentId);
-
+    await this.activityDuplicateDetectionService.findDuplicateActivities(
+      documentId,
+    );
     return createdReviewEntity;
   }
 
@@ -276,9 +277,10 @@ export class OperationalPlanReviewService {
         review.reviewStage ===
         EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
       ) {
-        await this.activityDuplicateDetectionService.rejectDuplicates(
+        await this.activityDuplicateDetectionService.rejectDuplicatesByOp({
           documentId,
-        );
+          transaction,
+        });
       }
 
       await review.update(
@@ -411,6 +413,12 @@ export class OperationalPlanReviewService {
         },
       });
 
+      //Resolving, accepting all duplicates per document as the whole document is accepted
+      await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
+        documentId,
+        transaction,
+      });
+
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
@@ -419,11 +427,6 @@ export class OperationalPlanReviewService {
         error?.status || 500,
       );
     }
-
-    //Resolving, accepting all duplicates per document as the whole document is accepted
-    await this.activityDuplicateDetectionService.markAsNonDuplicatesByOp(
-      documentId,
-    );
   }
 
   async reopenDocument(documentId: string, user: User) {
@@ -561,6 +564,53 @@ export class OperationalPlanReviewService {
         }
 
         break;
+    }
+  }
+
+  async checkIfUserCanRecallOp(review: OperationalPlanReview, user: User) {
+    const document = await this.operationPlanRepository.findOne(
+      review.documentId,
+    );
+    const { divisionId, departmentId } = await this.getOrgStructure(document);
+
+    switch (review.reviewStage) {
+      case EOperationalPlanReviewStage.DEPARTMENT_REVIEW:
+        return user.roles.some(
+          (role) =>
+            role.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT &&
+            role.roleAssignments.some(
+              (assignment) =>
+                assignment.entityId === departmentId &&
+                assignment.entityType === EUserAssignment.DEPARTMENT,
+            ),
+        );
+
+      case EOperationalPlanReviewStage.DIVISION_REVIEW:
+        return user.roles.some(
+          (role) =>
+            role.role === ERole.MANAGING_DIRECTOR &&
+            role.roleAssignments.some(
+              (assignment) =>
+                assignment.entityId === divisionId &&
+                assignment.entityType === EUserAssignment.DIVISION,
+            ),
+        );
+
+      case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
+        return user.roles.some(
+          (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
+        );
+
+      case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
+        return user.roles.some(
+          (role) =>
+            role.role === ERole.EXECUTIVE ||
+            role.role === ERole.DELEGATED_AUTHORITY ||
+            role.role === ERole.PLATFORM_ADMINISTRATOR,
+        );
+
+      default:
+        return false;
     }
   }
 

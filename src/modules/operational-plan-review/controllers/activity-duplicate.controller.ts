@@ -23,18 +23,19 @@ export class ActivityDuplicateController {
     private readonly activityDuplicateService: ActivityDuplicateService,
   ) {}
 
-  @Get(':id')
+  @Get(':stepId')
   @CheckPermission(
     EPermissionAction.CAN_RESOLVE_DUPLICATES,
     OPActivityDuplicatePermissionEntity,
   )
-  @ApiOperation({ summary: 'Get duplicates for a document' })
+  @ApiOperation({ summary: 'Get duplicates per sub-activity / child' })
   @ApiResponse({
     status: 200,
-    description: 'Returns a list of duplicated activities in the document',
+    description:
+      'Returns a list of duplicated activities related to current activity',
   })
-  async findDuplicates(@Param() idDto: IdDtoMongo) {
-    return this.activityDuplicateService.findAllDuplicatesByDocument(idDto.id);
+  async findDuplicates(@Param('stepId') stepId: number) {
+    return this.activityDuplicateService.findAllDuplicatesByStep(stepId);
   }
 
   @Post(':stepId/resolve')
@@ -59,6 +60,8 @@ export class ActivityDuplicateController {
     description: 'All duplicates marked as rejected',
   })
   async rejectDuplicates(@Param('documentId') documentId: string) {
-    return this.activityDuplicateDetectionService.rejectDuplicates(documentId);
+    return this.activityDuplicateDetectionService.rejectDuplicatesByOp({
+      documentId,
+    });
   }
 }
