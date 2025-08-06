@@ -76,33 +76,26 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
   async findAllActivityDuplicateCounts(
     documentId: string,
   ): Promise<Record<number, number>> {
-    const result = await this.activityDuplicationGroupModel.findAll({
-      attributes: [
-        'stepId',
-        [
-          literal(`
-            (SELECT COUNT(*) AS "count"
-            FROM "activity_duplication_group" AS "activity_duplication_group"
-            WHERE "activity_duplication_group"."activityDuplicateId" = (SELECT "activityDuplicateId"
-                                                                        FROM "activity_duplication_group"
-                                                                        WHERE "documentId" = '${documentId}'
-                                                                          AND "status" = '${ActivityDuplicateStatus.PENDING}'
-              LIMIT 1)
-              AND "activity_duplication_group"."status" = '${ActivityDuplicateStatus.PENDING}'
-              AND activity_duplication_group."stepId" not in (
-                (select "stepId" from activity_duplication_group where activity_duplication_group."documentId" = '${documentId}')
-              )
-          )`),
-          'duplicateCount',
-        ],
-      ],
-      where: {
-        documentId,
-        status: ActivityDuplicateStatus.PENDING,
-      },
-      group: ['stepId'],
-      raw: true,
-    });
+    const allDuplicatesByDoc = await this.findGroupsByDocument(documentId);
+
+    const result = await Promise.all(
+      allDuplicatesByDoc.map(async (activityRecord) => {
+        const duplicateCount = await this.activityDuplicationGroupModel.count({
+          where: {
+            activityDuplicateId: activityRecord.activityDuplicateId,
+            status: ActivityDuplicateStatus.PENDING,
+            stepId: {
+              [Op.notIn]: allDuplicatesByDoc.map((record) => record.stepId),
+            },
+          },
+        });
+        return {
+          duplicateCount: duplicateCount,
+          stepId: activityRecord.stepId,
+        };
+      }),
+    );
+
     return result.reduce((acc, item: any) => {
       acc[item.stepId] = parseInt(item.duplicateCount);
       return acc;

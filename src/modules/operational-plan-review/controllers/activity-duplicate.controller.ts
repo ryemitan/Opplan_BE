@@ -23,7 +23,7 @@ export class ActivityDuplicateController {
     private readonly activityDuplicateService: ActivityDuplicateService,
   ) {}
 
-  @Get(':id')
+  @Get(':stepId')
   @CheckPermission(
     EPermissionAction.CAN_RESOLVE_DUPLICATES,
     OPActivityDuplicatePermissionEntity,
