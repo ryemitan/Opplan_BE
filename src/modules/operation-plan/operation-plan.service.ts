@@ -2154,7 +2154,6 @@ export class OperationPlanService {
               changedByUser,
               isAltered,
               isRecallAvailible,
-              duplicatedActivitiesCount,
             ] = await Promise.all([
               this.getOpPlanEntity(opPlan.entityType, opPlan.entityId).catch(
                 (error) => {
@@ -2196,18 +2195,9 @@ export class OperationPlanService {
                   return false;
                 },
               ),
-              await this.activityDuplicateService
-                .countRelativeOpDuplicates(opPlan._id)
-                .catch((error) => {
-                  this.logger.warn(
-                    `Failed to count duplicates for ${opPlan._id}:`,
-                    error,
-                  );
-                  return 0;
-                }),
             ]);
 
-            return {
+            const formatedResponse = {
               ...opPlan,
               copies: opPlan.copies
                 ? opPlan.copies.map((copy) => copy._id)
@@ -2217,9 +2207,22 @@ export class OperationPlanService {
               createdByUser,
               isAltered,
               isRecallAvailible,
-              duplicatedActivitiesCount,
               [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
             };
+
+            if (
+              this.checkIfOpNeedsDuplicatesCounter({
+                user,
+                operationalPlanStatus: opPlan.status,
+              })
+            ) {
+              formatedResponse['duplicatedActivitiesCount'] =
+                await this.activityDuplicateService.countRelativeOpDuplicates(
+                  opPlan._id.toString(),
+                );
+            }
+
+            return formatedResponse;
           } catch (error) {
             this.logger.error(
               `Error processing operation plan ${opPlan._id}:`,
@@ -2998,7 +3001,14 @@ export class OperationPlanService {
     newCopy = operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
     // Mark activities with duplicate counts if we have section4 entities
-    newCopy = await this.formatActivityDuplicatesBatch(newCopy, id);
+    if (
+      this.checkIfOpNeedsDuplicatesCounter({
+        user,
+        operationalPlanStatus: newCopy.status,
+      })
+    ) {
+      newCopy = await this.formatActivityDuplicatesBatch(newCopy, id);
+    }
 
     return {
       id: newCopy._id,

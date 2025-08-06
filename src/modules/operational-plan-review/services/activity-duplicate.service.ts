@@ -27,9 +27,14 @@ export class ActivityDuplicateService {
   ) {}
 
   async countRelativeOpDuplicates(documentId: string): Promise<number> {
-    return await this.activityDuplicationGroupRepository.findAndCountRelativeOpDuplicates(
-      documentId,
-    );
+    try {
+      return await this.activityDuplicationGroupRepository.findAndCountRelativeOpDuplicates(
+        documentId,
+      );
+    } catch (error) {
+      this.logger.warn(`Failed to count duplicates for ${documentId}:`, error);
+      return 0;
+    }
   }
 
   async findAllDuplicatesByStep(stepId) {

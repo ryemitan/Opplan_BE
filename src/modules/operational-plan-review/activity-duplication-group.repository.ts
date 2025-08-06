@@ -52,8 +52,7 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
           [Op.in]: literal(
             `(SELECT "activityDuplicateId"
                   FROM "activity_duplication_group"
-                  WHERE "documentId" = '66dae1aedc0aa08100da4290'
-                    AND "status" = '${ActivityDuplicateStatus.PENDING}'
+                    WHERE "status" = '${ActivityDuplicateStatus.PENDING}'
                     AND "stepId" = '${stepId}'
                   LIMIT 1)`,
           ),
@@ -101,7 +100,7 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
       mainOpStepIds,
     });
 
-    return opDuplicates?.length || 0;
+    return opDuplicates?.length > 0 ? opDuplicates?.length : 0;
   }
 
   async findAllActivityDuplicateCounts(
