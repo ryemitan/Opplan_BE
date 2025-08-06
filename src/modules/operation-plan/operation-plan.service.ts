@@ -2193,7 +2193,7 @@ export class OperationPlanService {
                   return false;
                 },
               ),
-               this.isRecallAvailible(opPlan._id.toString(), user).catch(
+              this.isRecallAvailible(opPlan._id.toString(), user).catch(
                 (error) => {
                   return false;
                 },
