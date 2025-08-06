@@ -36,6 +36,35 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
     });
   }
 
+  async findByStepId(stepId: number): Promise<ActivityDuplicationGroup> {
+    return await this.activityDuplicationGroupModel.findOne({
+      where: { status: ActivityDuplicateStatus.PENDING, stepId },
+    });
+  }
+
+  async findDuplicatesByStepId(
+    stepId: number,
+  ): Promise<ActivityDuplicationGroup[]> {
+    return await this.activityDuplicationGroupModel.findAll({
+      where: {
+        status: ActivityDuplicateStatus.PENDING,
+        activityDuplicateId: {
+          [Op.in]: literal(
+            `(SELECT "activityDuplicateId"
+                  FROM "activity_duplication_group"
+                  WHERE "documentId" = '66dae1aedc0aa08100da4290'
+                    AND "status" = '${ActivityDuplicateStatus.PENDING}'
+                    AND "stepId" = '${stepId}'
+                  LIMIT 1)`,
+          ),
+        },
+        stepId: {
+          [Op.ne]: stepId,
+        },
+      },
+    });
+  }
+
   async findAllRelatedDuplicates({
     commonGroupIds,
     mainOpStepIds,

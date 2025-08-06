@@ -166,8 +166,9 @@ export class OperationalPlanReviewService {
         status: EOperationalPlanReviewStatus.PENDING,
       });
 
-    await this.activityDuplicateService.findAllDuplicatesByDocument(documentId);
-
+    await this.activityDuplicateDetectionService.findDuplicateActivities(
+      documentId,
+    );
     return createdReviewEntity;
   }
 
