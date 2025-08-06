@@ -37,7 +37,7 @@ export class ActivityDuplicateService {
     }
   }
 
-  async findAllDuplicatesByStep(stepId) {
+  async findAllDuplicatesByStep(stepId: number) {
     const directDuplicatedActivityRecords =
       await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
         stepId,

@@ -272,17 +272,6 @@ export class OperationalPlanReviewService {
 
       await this.checkIfUserCanApproveRejectOp(review, user, 'reject');
 
-      // If rejecting at platform admin review stage, mark all duplicates as rejected
-      if (
-        review.reviewStage ===
-        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
-        await this.activityDuplicateDetectionService.rejectDuplicatesByOp({
-          documentId,
-          transaction,
-        });
-      }
-
       await review.update(
         {
           status: EOperationalPlanReviewStatus.REJECTED,
@@ -356,6 +345,17 @@ export class OperationalPlanReviewService {
         user,
         transaction,
       );
+
+      // If rejecting at platform admin review stage, mark all duplicates as rejected
+      if (
+        document.status ===
+        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
+          documentId,
+          transaction,
+        });
+      }
 
       await transaction.commit();
     } catch (error) {

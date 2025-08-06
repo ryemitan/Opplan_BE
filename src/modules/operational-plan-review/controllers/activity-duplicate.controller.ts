@@ -60,7 +60,7 @@ export class ActivityDuplicateController {
     description: 'All duplicates marked as rejected',
   })
   async rejectDuplicates(@Param('documentId') documentId: string) {
-    return this.activityDuplicateDetectionService.rejectDuplicatesByOp({
+    return await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
       documentId,
     });
   }

@@ -84,12 +84,12 @@ export class ActivityDuplicateDetectionService {
             }
 
             // Create or update group entries for both steps
-            await this.upsertDuplicationGroup(
+            await this.processDuplicationGroupMatch(
               activityDuplicate.id,
               documentId,
               currentStep.id,
             );
-            await this.upsertDuplicationGroup(
+            await this.processDuplicationGroupMatch(
               activityDuplicate.id,
               otherPlan._id.toString(),
               otherStep.id,
@@ -117,6 +117,51 @@ export class ActivityDuplicateDetectionService {
       rows: duplicates || [],
       count: duplicates.length || 0,
     };
+  }
+
+  private async processDuplicationGroupMatch(
+    activityDuplicateId: number,
+    documentId: string,
+    stepId: number,
+  ) {
+    const existedStepDuplicate =
+      await this.activityDuplicationGroupModel.findOne({
+        where: {
+          stepId,
+        },
+      });
+
+    if (!existedStepDuplicate) {
+      return this.activityDuplicationGroupModel.create({
+        activityDuplicateId,
+        documentId,
+        stepId,
+        status: ActivityDuplicateStatus.PENDING,
+      });
+    } else if (
+      existedStepDuplicate?.status === ActivityDuplicateStatus.REJECTED ||
+      (existedStepDuplicate?.status === ActivityDuplicateStatus.RESOLVED &&
+        existedStepDuplicate.activityDuplicateId !== activityDuplicateId)
+    ) {
+      return this.activityDuplicationGroupModel.update(
+        {
+          status: ActivityDuplicateStatus.PENDING,
+          activityDuplicateId,
+          documentId,
+        },
+        {
+          where: {
+            stepId,
+          },
+        },
+      );
+    } else if (
+      existedStepDuplicate?.status === ActivityDuplicateStatus.PENDING ||
+      (existedStepDuplicate?.status === ActivityDuplicateStatus.RESOLVED &&
+        existedStepDuplicate.activityDuplicateId === activityDuplicateId)
+    ) {
+      return existedStepDuplicate;
+    }
   }
 
   private async upsertDuplicationGroup(
@@ -171,6 +216,27 @@ export class ActivityDuplicateDetectionService {
   async markAsNonDuplicate(stepId: number): Promise<void> {
     await this.fetchOrFailStep(stepId);
 
+    const directDuplicatedActivityRecords =
+      await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
+        stepId,
+      );
+
+    const relatedDuplicatesIds = directDuplicatedActivityRecords.map(
+      (relatedDuplicate) => relatedDuplicate.stepId,
+    );
+
+    if (directDuplicatedActivityRecords?.length === 1) {
+      await this.activityDuplicationGroupModel.update(
+        { status: ActivityDuplicateStatus.RESOLVED },
+        {
+          where: {
+            stepId: { [Op.in]: [stepId, relatedDuplicatesIds[0]] },
+          },
+        },
+      );
+      return;
+    }
+
     await this.activityDuplicationGroupModel.update(
       { status: ActivityDuplicateStatus.RESOLVED },
       {
@@ -197,14 +263,37 @@ export class ActivityDuplicateDetectionService {
     );
   }
 
-  async rejectDuplicatesByOp({
+  async deleteDuplicatesByStepIds({
+    stepIds,
+    transaction,
+  }: {
+    stepIds: number[];
+    transaction?: Transaction;
+  }): Promise<void> {
+    const deleteOptions: {
+      where: {
+        stepId: { [Op.in]: number[] };
+      };
+      transaction?: Transaction;
+    } = {
+      where: { stepId: { [Op.in]: stepIds } },
+    };
+
+    if (transaction) {
+      deleteOptions.transaction = transaction;
+    }
+
+    await this.activityDuplicationGroupRepository.delete(deleteOptions);
+  }
+
+  async deleteDuplicatesByDocumentId({
     documentId,
     transaction,
   }: {
     documentId: string;
     transaction?: Transaction;
   }): Promise<void> {
-    const updateOptions: {
+    const deleteOptions: {
       where: {
         documentId: string;
       };
@@ -216,41 +305,10 @@ export class ActivityDuplicateDetectionService {
     };
 
     if (transaction) {
-      updateOptions.transaction = transaction;
+      deleteOptions.transaction = transaction;
     }
 
-    await this.activityDuplicationGroupModel.update(
-      {
-        status: ActivityDuplicateStatus.REJECTED,
-      },
-      updateOptions,
-    );
-  }
-
-  async rejectDuplicatesByStepId(stepIds: string[]): Promise<void> {
-    await this.activityDuplicationGroupModel.update(
-      { status: ActivityDuplicateStatus.REJECTED },
-      {
-        where: {
-          stepId: { [Op.in]: stepIds },
-        },
-      },
-    );
-  }
-
-  async deleteDuplicatesByStepIds({
-    stepIds,
-    transaction,
-  }: {
-    stepIds: string[];
-    transaction: Transaction;
-  }): Promise<void> {
-    await this.activityDuplicationGroupRepository.delete(
-      {
-        where: { stepId: { [Op.in]: stepIds } },
-      },
-      transaction,
-    );
+    await this.activityDuplicationGroupRepository.delete(deleteOptions);
   }
 
   async deleteDuplicatesByOp({
@@ -258,14 +316,82 @@ export class ActivityDuplicateDetectionService {
     transaction,
   }: {
     documentId: string;
-    transaction: Transaction;
+    transaction?: Transaction;
   }): Promise<void> {
-    await this.activityDuplicationGroupRepository.delete(
-      {
-        where: { documentId },
-      },
-      transaction,
+    let deleteOptions: {
+      where:
+        | {
+            documentId: string;
+          }
+        | {
+            stepId: { [Op.in]: number[] };
+          };
+      transaction?: Transaction;
+    };
+
+    const subActivityDuplicationGroup =
+      await this.activityDuplicationGroupRepository.findGroupsByDocument(
+        documentId,
+      );
+
+    const stepIdsToDelete = [];
+
+    //calculating one-to-one duplicates
+    await Promise.all(
+      subActivityDuplicationGroup.map(async (activityRecord) => {
+        const duplicatedActivities =
+          await this.activityDuplicationGroupModel.findAll({
+            where: {
+              activityDuplicateId: activityRecord.activityDuplicateId,
+              status: ActivityDuplicateStatus.PENDING,
+              stepId: {
+                [Op.notIn]: subActivityDuplicationGroup.map(
+                  (record) => record.stepId,
+                ),
+              },
+            },
+          });
+        if (
+          duplicatedActivities?.length > 1 ||
+          duplicatedActivities?.length === 0 ||
+          !duplicatedActivities
+        ) {
+          return;
+        }
+        duplicatedActivities.map((oneToOneDuplicate) => {
+          stepIdsToDelete.push(oneToOneDuplicate.stepId);
+        });
+      }),
     );
+
+    if (stepIdsToDelete?.length > 0) {
+      subActivityDuplicationGroup.map((record) =>
+        stepIdsToDelete.push(record.stepId),
+      );
+
+      deleteOptions = {
+        where: {
+          stepId: { [Op.in]: stepIdsToDelete },
+        },
+      };
+      if (transaction) {
+        deleteOptions.transaction = transaction;
+      }
+
+      await this.activityDuplicationGroupRepository.delete(deleteOptions);
+      return;
+    }
+
+    deleteOptions = {
+      where: {
+        documentId,
+      },
+    };
+    if (transaction) {
+      deleteOptions.transaction = transaction;
+    }
+
+    await this.activityDuplicationGroupRepository.delete(deleteOptions);
   }
 
   private extractSteps(plan: OperationPlan): Step[] {
