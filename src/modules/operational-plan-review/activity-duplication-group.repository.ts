@@ -100,7 +100,7 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
       mainOpStepIds,
     });
 
-    return opDuplicates?.length || 0;
+    return opDuplicates?.length > 0 ? opDuplicates?.length : 0;
   }
 
   async findAllActivityDuplicateCounts(

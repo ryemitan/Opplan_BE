@@ -3,10 +3,10 @@ import { ActivityDuplicationGroup } from './activity-duplication-group.model';
 
 @Table({ tableName: 'activity_duplicate' })
 export class ActivityDuplicate extends Model {
-  @Column
+  @Column({ allowNull: false })
   keyActivityName: string;
 
-  @Column
+  @Column({ allowNull: false })
   stepDescription: string;
 
   @HasMany(() => ActivityDuplicationGroup)
