@@ -2217,15 +2217,9 @@ export class OperationPlanService {
               })
             ) {
               formatedResponse['duplicatedActivitiesCount'] =
-                await this.activityDuplicateService
-                  .countRelativeOpDuplicates(opPlan._id)
-                  .catch((error) => {
-                    this.logger.warn(
-                      `Failed to count duplicates for ${opPlan._id}:`,
-                      error,
-                    );
-                    return 0;
-                  });
+                await this.activityDuplicateService.countRelativeOpDuplicates(
+                  opPlan._id.toString(),
+                );
             }
 
             return formatedResponse;
