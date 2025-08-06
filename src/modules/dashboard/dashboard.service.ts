@@ -61,12 +61,13 @@ export class DashboardService {
     resources: { id: string; type: string }[],
   ) {
     const myHeaders = new Headers();
+    const { url } = this.config.supersetConfig;
     myHeaders.append('X-CSRFToken', csrfToken);
     myHeaders.append('Cookie', cookie);
     myHeaders.append('Content-Type', 'application/json');
     myHeaders.append('Authorization', `Bearer ${accessToken}`);
+    myHeaders.append('Referer', url);
 
-    const { url } = this.config.supersetConfig;
     const username = email.split('@')[0];
     const response = await fetch(`${url}/api/v1/security/guest_token/`, {
       method: 'POST',

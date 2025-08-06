@@ -56,38 +56,48 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
     });
   }
 
-  async findAndCountRelativeDuplicates(documentId: string) {
-    return await this.activityDuplicationGroupModel.count({
-      where: {
-        activityDuplicateId: {
-          [Op.eq]: literal(`(
-          SELECT "activityDuplicateId"
-          FROM "activity_duplication_group"
-          WHERE "documentId" = '${documentId}'
-          AND "status" = '${ActivityDuplicateStatus.PENDING}'
-          LIMIT 1
-        )`),
-        },
-        status: ActivityDuplicateStatus.PENDING,
-      },
+  async findAndCountRelativeOpDuplicates(documentId: string): Promise<number> {
+    const allDuplicatesByDoc = await this.findGroupsByDocument(documentId);
+    if (!allDuplicatesByDoc || allDuplicatesByDoc.length === 0) {
+      return 0;
+    }
+
+    const mainOpStepIds =
+      allDuplicatesByDoc.map((record) => record.stepId) || [];
+
+    const opDuplicates = await this.findAllRelatedDuplicates({
+      commonGroupIds: allDuplicatesByDoc.map(
+        (record) => record.activityDuplicateId,
+      ),
+      mainOpStepIds,
     });
+
+    return opDuplicates?.length || 0;
   }
 
   async findAllActivityDuplicateCounts(
     documentId: string,
   ): Promise<Record<number, number>> {
-    const result = await this.activityDuplicationGroupModel.findAll({
-      attributes: [
-        'stepId',
-        [literal('COUNT(DISTINCT "activityDuplicateId")'), 'duplicateCount'],
-      ],
-      where: {
-        documentId,
-        status: ActivityDuplicateStatus.PENDING,
-      },
-      group: ['stepId'],
-      raw: true,
-    });
+    const allDuplicatesByDoc = await this.findGroupsByDocument(documentId);
+
+    const result = await Promise.all(
+      allDuplicatesByDoc.map(async (activityRecord) => {
+        const duplicateCount = await this.activityDuplicationGroupModel.count({
+          where: {
+            activityDuplicateId: activityRecord.activityDuplicateId,
+            status: ActivityDuplicateStatus.PENDING,
+            stepId: {
+              [Op.notIn]: allDuplicatesByDoc.map((record) => record.stepId),
+            },
+          },
+        });
+        return {
+          duplicateCount: duplicateCount,
+          stepId: activityRecord.stepId,
+        };
+      }),
+    );
+
     return result.reduce((acc, item: any) => {
       acc[item.stepId] = parseInt(item.duplicateCount);
       return acc;

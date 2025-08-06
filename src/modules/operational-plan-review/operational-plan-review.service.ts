@@ -276,9 +276,10 @@ export class OperationalPlanReviewService {
         review.reviewStage ===
         EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
       ) {
-        await this.activityDuplicateDetectionService.rejectDuplicates(
+        await this.activityDuplicateDetectionService.rejectDuplicatesByOp({
           documentId,
-        );
+          transaction,
+        });
       }
 
       await review.update(
@@ -411,6 +412,12 @@ export class OperationalPlanReviewService {
         },
       });
 
+      //Resolving, accepting all duplicates per document as the whole document is accepted
+      await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
+        documentId,
+        transaction,
+      });
+
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
@@ -419,11 +426,6 @@ export class OperationalPlanReviewService {
         error?.status || 500,
       );
     }
-
-    //Resolving, accepting all duplicates per document as the whole document is accepted
-    await this.activityDuplicateDetectionService.markAsNonDuplicatesByOp(
-      documentId,
-    );
   }
 
   async reopenDocument(documentId: string, user: User) {
