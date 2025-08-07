@@ -2040,9 +2040,6 @@ export class OperationPlanService {
         operationalPlanStatus: operationPlan.status,
       })
     ) {
-      await this.activityDuplicateDetectionService.findDuplicateActivities(
-        formatedOpResponse.id,
-      );
       formatedOpResponse['duplicatedActivitiesCount'] =
         await this.activityDuplicateService.countRelativeOpDuplicates(
           formatedOpResponse.id,

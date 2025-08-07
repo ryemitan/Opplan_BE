@@ -28,9 +28,42 @@ export class ActivityDuplicateService {
 
   async countRelativeOpDuplicates(documentId: string): Promise<number> {
     try {
-      return await this.activityDuplicationGroupRepository.findAndCountRelativeOpDuplicates(
-        documentId,
-      );
+      const allDuplicatesByDoc =
+        await this.activityDuplicationGroupRepository.findGroupsByDocument(
+          documentId,
+        );
+      if (!allDuplicatesByDoc || allDuplicatesByDoc.length === 0) {
+        return 0;
+      }
+
+      const mainOpStepIds =
+        allDuplicatesByDoc.map((record) => record.stepId) || [];
+
+      const processedDuplicates =
+        await this.activityDuplicationGroupRepository.findProcessedDuplicates({
+          commonGroupIds: allDuplicatesByDoc.map(
+            (record) => record.activityDuplicateId,
+          ),
+          mainOpStepIds,
+        });
+
+      if (processedDuplicates?.length > 0) {
+        const actualisedDuplicates =
+          await this.activityDuplicateDetectionService.findDuplicateActivities(
+            documentId,
+          );
+        return actualisedDuplicates.count;
+      }
+
+      const opDuplicates =
+        await this.activityDuplicationGroupRepository.findAllRelatedDuplicates({
+          commonGroupIds: allDuplicatesByDoc.map(
+            (record) => record.activityDuplicateId,
+          ),
+          mainOpStepIds,
+        });
+
+      return opDuplicates?.length > 0 ? opDuplicates?.length : 0;
     } catch (error) {
       this.logger.warn(`Failed to count duplicates for ${documentId}:`, error);
       return 0;
