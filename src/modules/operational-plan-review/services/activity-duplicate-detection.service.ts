@@ -17,6 +17,7 @@ import {
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-review/activity-duplication-group.repository';
+import { logger } from 'sequelize/lib/utils/logger';
 
 interface Step {
   id: number;
@@ -84,16 +85,16 @@ export class ActivityDuplicateDetectionService {
             }
 
             // Create or update group entries for both steps
-            await this.processDuplicationGroupMatch(
-              activityDuplicate.id,
-              documentId,
-              currentStep.id,
-            );
-            await this.processDuplicationGroupMatch(
-              activityDuplicate.id,
-              otherPlan._id.toString(),
-              otherStep.id,
-            );
+            await this.processDuplicationGroupMatch({
+              activityDuplicateId: activityDuplicate.id,
+              documentId: documentId,
+              stepId: currentStep.id,
+            });
+            await this.processDuplicationGroupMatch({
+              activityDuplicateId: activityDuplicate.id,
+              documentId: otherPlan._id.toString(),
+              stepId: otherStep.id,
+            });
 
             const stepInfo: CompleteDuplicateActivityInfo = {
               id: otherStep.id,
@@ -119,48 +120,64 @@ export class ActivityDuplicateDetectionService {
     };
   }
 
-  private async processDuplicationGroupMatch(
-    activityDuplicateId: number,
-    documentId: string,
-    stepId: number,
-  ) {
-    const existedStepDuplicate =
-      await this.activityDuplicationGroupModel.findOne({
-        where: {
-          stepId,
-        },
-      });
+  private async processDuplicationGroupMatch({
+    activityDuplicateId,
+    documentId,
+    stepId,
+  }: {
+    activityDuplicateId: number;
+    documentId: string;
+    stepId: number;
+  }) {
+    if (!activityDuplicateId || !documentId || !stepId) {
+      logger.error(
+        `Error - incomplete data for duplicate check: ${{ activityDuplicateId, documentId, stepId }}`,
+      );
+    }
 
-    if (!existedStepDuplicate) {
-      return this.activityDuplicationGroupModel.create({
-        activityDuplicateId,
-        documentId,
-        stepId,
-        status: ActivityDuplicateStatus.PENDING,
-      });
-    } else if (
-      existedStepDuplicate?.status === ActivityDuplicateStatus.REJECTED ||
-      (existedStepDuplicate?.status === ActivityDuplicateStatus.RESOLVED &&
-        existedStepDuplicate.activityDuplicateId !== activityDuplicateId)
-    ) {
-      return this.activityDuplicationGroupModel.update(
-        {
-          status: ActivityDuplicateStatus.PENDING,
-          activityDuplicateId,
-          documentId,
-        },
-        {
+    try {
+      const existedStepDuplicate =
+        await this.activityDuplicationGroupModel.findOne({
           where: {
             stepId,
           },
-        },
+        });
+
+      if (!existedStepDuplicate) {
+        return this.activityDuplicationGroupModel.create({
+          activityDuplicateId,
+          documentId,
+          stepId,
+          status: ActivityDuplicateStatus.PENDING,
+        });
+      } else if (
+        existedStepDuplicate?.status === ActivityDuplicateStatus.REJECTED ||
+        (existedStepDuplicate?.status === ActivityDuplicateStatus.RESOLVED &&
+          existedStepDuplicate.activityDuplicateId !== activityDuplicateId)
+      ) {
+        return this.activityDuplicationGroupModel.update(
+          {
+            status: ActivityDuplicateStatus.PENDING,
+            activityDuplicateId,
+            documentId,
+          },
+          {
+            where: {
+              stepId,
+            },
+          },
+        );
+      } else if (
+        existedStepDuplicate?.status === ActivityDuplicateStatus.PENDING ||
+        (existedStepDuplicate?.status === ActivityDuplicateStatus.RESOLVED &&
+          existedStepDuplicate.activityDuplicateId === activityDuplicateId)
+      ) {
+        return existedStepDuplicate;
+      }
+    } catch (error) {
+      logger.error(
+        `Error persisting activity duplicate for document ${documentId}: ${error.message}`,
       );
-    } else if (
-      existedStepDuplicate?.status === ActivityDuplicateStatus.PENDING ||
-      (existedStepDuplicate?.status === ActivityDuplicateStatus.RESOLVED &&
-        existedStepDuplicate.activityDuplicateId === activityDuplicateId)
-    ) {
-      return existedStepDuplicate;
     }
   }
 
@@ -398,7 +415,7 @@ export class ActivityDuplicateDetectionService {
     const steps: Step[] = [];
 
     const processEntity = (entity: any, parentActivityName?: string) => {
-      if (entity?.type === 'STEP' && entity?.description) {
+      if (entity?.type === 'STEP' && entity?.description && entity?.item?.id) {
         steps.push({
           id: entity?.item?.id,
           description: entity.description,

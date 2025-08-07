@@ -4,6 +4,7 @@ import { InjectModel } from '@nestjs/sequelize';
 import { Op, literal } from 'sequelize';
 import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
 import { ActivityDuplicateStatus } from '@common/enums/activity-duplicate-status.enum';
+import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 
 @Injectable()
 export class ActivityDuplicationGroupRepository extends PostgresAbstractRepository<ActivityDuplicationGroup> {
@@ -84,23 +85,26 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
     });
   }
 
-  async findAndCountRelativeOpDuplicates(documentId: string): Promise<number> {
-    const allDuplicatesByDoc = await this.findGroupsByDocument(documentId);
-    if (!allDuplicatesByDoc || allDuplicatesByDoc.length === 0) {
-      return 0;
-    }
-
-    const mainOpStepIds =
-      allDuplicatesByDoc.map((record) => record.stepId) || [];
-
-    const opDuplicates = await this.findAllRelatedDuplicates({
-      commonGroupIds: allDuplicatesByDoc.map(
-        (record) => record.activityDuplicateId,
-      ),
-      mainOpStepIds,
+  async findProcessedDuplicates({
+    commonGroupIds,
+    mainOpStepIds,
+  }: {
+    commonGroupIds: number[];
+    mainOpStepIds: number[];
+  }): Promise<ActivityDuplicationGroup[]> {
+    return await this.activityDuplicationGroupModel.findAll({
+      where: {
+        activityDuplicateId: {
+          [Op.in]: commonGroupIds,
+        },
+        stepId: {
+          [Op.notIn]: mainOpStepIds,
+        },
+        status: {
+          [Op.ne]: ActivityDuplicateStatus.PENDING,
+        },
+      },
     });
-
-    return opDuplicates?.length > 0 ? opDuplicates?.length : 0;
   }
 
   async findAllActivityDuplicateCounts(
