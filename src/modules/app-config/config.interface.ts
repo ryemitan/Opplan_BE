@@ -83,3 +83,10 @@ export interface RedisConfig {
   passwordTLS: string;
   tlsEnabled: boolean;
 }
+
+export interface GeneralSettingsConfig {
+  opYears: {
+    earliest: number;
+    window: number;
+  };
+}

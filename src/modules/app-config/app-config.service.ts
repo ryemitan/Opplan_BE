@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import {
+  GeneralSettingsConfig,
   RedisConfig,
   SESConfig,
   SMTPConfig,
@@ -130,5 +131,14 @@ export class AppConfigService {
 
   get sqsPdfGenerationQueue(): string {
     return this.configService.get('aws.sqs.pdfGenerationLambdaQueue');
+  }
+
+  get generalSettingsConfig(): GeneralSettingsConfig {
+    return {
+      opYears: {
+        earliest: this.configService.get<number>('general.opYears.earliest'),
+        window: this.configService.get<number>('general.opYears.window'),
+      },
+    };
   }
 }

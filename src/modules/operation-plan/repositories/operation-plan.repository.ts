@@ -149,11 +149,22 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
   async getThisYearOpByEntity(
     entityId: number,
     entityType: EOperationPlanEntityType,
+    year: number,
   ) {
     return this.operationPlanModel
-      .findOne({ entityId, entityType, year: dayjs().year() + 1 })
+      .findOne({ entityId, entityType, year })
       .lean()
       .exec();
+  }
+
+  async getOPYearsByEntity(
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+  ): Promise<number[]> {
+    return this.operationPlanModel.distinct('year', {
+      entityId,
+      entityType,
+    });
   }
 
   async getAllOPTitlesByIds(opPlanIds: string[]) {

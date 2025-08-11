@@ -31,6 +31,7 @@ import { IdDtoMongo, IdDtoPG } from '@common/validation/common.dto';
 import {
   cancelOpEditResponse,
   createOperationPlanResponse,
+  getAllowedYearsResponse,
   getCheckIfUpdatedInfo,
   getDiffBetweenTwoOPVersions,
   getEditingUsers,
@@ -45,7 +46,10 @@ import {
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
-import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
+import {
+  CreateOperationPlanDto,
+  CreateOperationPlanFromCopyDto,
+} from '@modules/operation-plan/dto/create-operation-plan.dto';
 import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
@@ -85,6 +89,10 @@ import { DeleteOperationPlanDto } from '@modules/operation-plan/dto/delete-opera
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { OPCopyDto } from './dto/op-copy.dto';
+import {
+  GetAllowedYearsParamsDto,
+  GetAllowedYearsQueryDto,
+} from './dto/get-allowed-years.dto';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -235,15 +243,21 @@ export class OperationPlanController {
     );
   }
 
-  @Get('/copy/:id')
+  @Post('/copy/:id')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
-    EPermissionAction.VIEW_OP_PLAN,
+    EPermissionAction.CREATE_OP_PLAN,
     OperationPlanPermissionEntity,
   )
   @ApiResponse(getOperationPlanResponse)
-  findOne(@Param() idDto: IdDtoMongo) {
-    return this.operationPlanService.getOpPlanCopyById(idDto.id);
+  async createOpPlanFromCopy(
+    @Param() idDto: IdDtoMongo,
+    @Body() createOperationPlanFromCopyDto: CreateOperationPlanFromCopyDto,
+  ) {
+    return this.operationPlanService.createOpPlanFromCopy(
+      idDto.id,
+      createOperationPlanFromCopyDto.year,
+    );
   }
 
   @Post(':id/edit/start')
@@ -460,6 +474,24 @@ export class OperationPlanController {
     @Query() paginationDto: GetAvailableMeasureDto,
   ): Promise<{ rows: Measure[]; count: number }> {
     return this.operationPlanService.getMeasuresList(paginationDto);
+  }
+
+  @Get('available/years/:entityId')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiResponse(getAllowedYearsResponse)
+  async getAllowedYears(
+    @GetUser() user: User,
+    @Param() getAllowedYearsParamsDto: GetAllowedYearsParamsDto,
+    @Query() getAllowedYearsQueryDto: GetAllowedYearsQueryDto,
+  ): Promise<number[]> {
+    return this.operationPlanService.getAllowedOpYearsByEntityIdAndType(
+      getAllowedYearsParamsDto,
+      getAllowedYearsQueryDto,
+    );
   }
 
   @Post('/attachment/:id')
