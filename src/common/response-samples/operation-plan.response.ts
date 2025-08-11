@@ -199,3 +199,11 @@ export const getOpAttachmentsResponse: IBaseResponseSample = {
     ],
   },
 };
+
+export const getAllowedYearsResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Get allowed OP years',
+  schema: {
+    example: [2023, 2024, 2025, 2026],
+  },
+};

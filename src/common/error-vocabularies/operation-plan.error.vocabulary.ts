@@ -65,4 +65,12 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     error_code: 128,
     message: 'Work programs not found',
   },
+  OPERATION_PLAN_YEAR_NOT_ALLOWED: {
+    error_code: 131,
+    message: 'Operation plan year is not allowed',
+  },
+  OPERATION_PLAN_CONFIG_NOT_FOUND: {
+    error_code: 132,
+    message: 'Operation plan config not found',
+  },
 } as const satisfies IErrorVocabulary;
