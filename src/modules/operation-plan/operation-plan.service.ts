@@ -2084,7 +2084,8 @@ export class OperationPlanService {
       this.checkIfOpNeedsDuplicatesCounter({
         user,
         operationalPlanStatus: operationPlan.status,
-      })
+      }) &&
+      includeDuplicatedActivitiesCount
     ) {
       formatedOpResponse['duplicatedActivitiesCount'] =
         await this.activityDuplicateService.countRelativeOpDuplicates(
