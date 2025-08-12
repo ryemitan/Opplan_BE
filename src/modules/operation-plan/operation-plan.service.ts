@@ -486,27 +486,28 @@ export class OperationPlanService {
             await this.departmentService.getHasAnOpPlanColumnValue(
               assignment.entityId,
             );
-          const hasThisYearOpPlan =
-            !!(await this.operationPlanRepository.getThisYearOpByEntity(
-              assignment.entityId,
-              EOperationPlanEntityType.DEPARTMENT,
-              year,
-            ));
+          const departmentAllowedYearsToCreateOP =
+            await this.getAllowedOpYearsByEntityIdAndType(
+              { entityId: assignment.entityId },
+              { entityType: EOperationPlanEntityType.DEPARTMENT },
+            );
 
-          if (!hasThisYearOpPlan && canHasAnOpPlan) {
+          if (departmentAllowedYearsToCreateOP.length > 0 && canHasAnOpPlan) {
             departmentIds.push(assignment.entityId);
           } else {
             const { canHasAnOpPlan: divisionCanHasAnOpPlan } =
               await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
 
-            const divisionHasThisYearOpPlan =
-              !!(await this.operationPlanRepository.getThisYearOpByEntity(
-                divisionId,
-                EOperationPlanEntityType.DIVISION,
-                year,
-              ));
+            const divisionAllowedYearsToCreateOP =
+              await this.getAllowedOpYearsByEntityIdAndType(
+                { entityId: assignment.entityId },
+                { entityType: EOperationPlanEntityType.DIVISION },
+              );
 
-            if (!divisionHasThisYearOpPlan && divisionCanHasAnOpPlan) {
+            if (
+              divisionAllowedYearsToCreateOP.length > 0 &&
+              divisionCanHasAnOpPlan
+            ) {
               divisionIds.push(divisionId);
             }
           }
@@ -520,15 +521,14 @@ export class OperationPlanService {
           } = await this.divisionService.getHasAnOpPlanColumnValue(
             assignment.entityId,
           );
-          const divisionHasThisYearOpPlan =
-            !!(await this.operationPlanRepository.getThisYearOpByEntity(
-              assignment.entityId,
-              EOperationPlanEntityType.DIVISION,
-              year,
-            ));
+          const divisionAllowedYearsToCreateOP =
+            await this.getAllowedOpYearsByEntityIdAndType(
+              { entityId: assignment.entityId },
+              { entityType: EOperationPlanEntityType.DIVISION },
+            );
 
           if (
-            (!divisionHasOP || !divisionHasThisYearOpPlan) &&
+            (!divisionHasOP || divisionAllowedYearsToCreateOP.length > 0) &&
             divisionCanHasOP
           ) {
             divisionIds.push(assignment.entityId);
@@ -1308,7 +1308,6 @@ export class OperationPlanService {
     };
   }
 
-  //may be here
   async getUserOPPermissions(
     user: User,
     action: EPermissionAction,
