@@ -8,7 +8,6 @@ import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { ActivityDuplicate } from '@common/database/models/activity-duplicate.model';
 import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
-import { ActivityDuplicateStatus } from '@common/enums/activity-duplicate-status.enum';
 import { Op, Transaction } from 'sequelize';
 import {
   CompleteDuplicateActivityInfo,
@@ -148,16 +147,14 @@ export class ActivityDuplicateDetectionService {
           activityDuplicateId,
           documentId,
           stepId,
-          status: ActivityDuplicateStatus.PENDING,
         });
       } else if (
-        existedStepDuplicate?.status === ActivityDuplicateStatus.REJECTED ||
-        (existedStepDuplicate?.status === ActivityDuplicateStatus.RESOLVED &&
-          existedStepDuplicate.activityDuplicateId !== activityDuplicateId)
+        !existedStepDuplicate?.isResolved ||
+        existedStepDuplicate.activityDuplicateId !== activityDuplicateId
       ) {
         return this.activityDuplicationGroupModel.update(
           {
-            status: ActivityDuplicateStatus.PENDING,
+            isResolved: false,
             activityDuplicateId,
             documentId,
           },
@@ -168,9 +165,8 @@ export class ActivityDuplicateDetectionService {
           },
         );
       } else if (
-        existedStepDuplicate?.status === ActivityDuplicateStatus.PENDING ||
-        (existedStepDuplicate?.status === ActivityDuplicateStatus.RESOLVED &&
-          existedStepDuplicate.activityDuplicateId === activityDuplicateId)
+        !existedStepDuplicate?.isResolved ||
+        existedStepDuplicate.activityDuplicateId === activityDuplicateId
       ) {
         return existedStepDuplicate;
       }
@@ -193,7 +189,7 @@ export class ActivityDuplicateDetectionService {
         stepId,
       },
       defaults: {
-        status: ActivityDuplicateStatus.PENDING,
+        isResolved: false,
       },
     });
   }
@@ -204,7 +200,7 @@ export class ActivityDuplicateDetectionService {
         OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_FIND_DUPLICATE,
       );
     }
-    if (group.status !== ActivityDuplicateStatus.PENDING) {
+    if (group.isResolved) {
       throw new BadRequestException(
         OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.DUPLICATE_WAS_HANDLED,
       );
@@ -244,7 +240,7 @@ export class ActivityDuplicateDetectionService {
 
     if (directDuplicatedActivityRecords?.length === 1) {
       await this.activityDuplicationGroupModel.update(
-        { status: ActivityDuplicateStatus.RESOLVED },
+        { isResolved: true },
         {
           where: {
             stepId: { [Op.in]: [stepId, relatedDuplicatesIds[0]] },
@@ -255,7 +251,7 @@ export class ActivityDuplicateDetectionService {
     }
 
     await this.activityDuplicationGroupModel.update(
-      { status: ActivityDuplicateStatus.RESOLVED },
+      { isResolved: true },
       {
         where: {
           stepId,
@@ -271,7 +267,7 @@ export class ActivityDuplicateDetectionService {
     if (throwException) await this.fetchOrFailByOp(documentId);
 
     await this.activityDuplicationGroupModel.update(
-      { status: ActivityDuplicateStatus.RESOLVED },
+      { isResolved: true },
       {
         where: {
           documentId,
@@ -360,7 +356,7 @@ export class ActivityDuplicateDetectionService {
           await this.activityDuplicationGroupModel.findAll({
             where: {
               activityDuplicateId: activityRecord.activityDuplicateId,
-              status: ActivityDuplicateStatus.PENDING,
+              isResolved: false,
               stepId: {
                 [Op.notIn]: subActivityDuplicationGroup.map(
                   (record) => record.stepId,
@@ -449,55 +445,55 @@ export class ActivityDuplicateDetectionService {
     return steps;
   }
 
-  async getDuplicatesForDocument(documentId: string) {
-    const groups = await this.activityDuplicationGroupModel.findAll({
-      where: {
-        documentId,
-        status: {
-          [Op.not]: ActivityDuplicateStatus.REJECTED,
-        },
-      },
-      include: [
-        {
-          model: ActivityDuplicate,
-          required: true,
-        },
-      ],
-    });
-
-    const result = [];
-    for (const group of groups) {
-      const relatedGroups = await this.activityDuplicationGroupModel.findAll({
-        where: {
-          activityDuplicateId: group.activityDuplicateId,
-          documentId: {
-            [Op.ne]: documentId,
-          },
-        },
-        include: [
-          {
-            model: ActivityDuplicate,
-            required: true,
-          },
-        ],
-      });
-
-      for (const relatedGroup of relatedGroups) {
-        result.push({
-          activityDuplicateId: group.activityDuplicateId,
-          keyActivityName: group.activityDuplicate.keyActivityName,
-          stepDescription: group.activityDuplicate.stepDescription,
-          stepId: group.stepId,
-          duplicateDocumentId: relatedGroup.documentId,
-          duplicateStepId: relatedGroup.stepId,
-          status: group.status,
-        });
-      }
-    }
-
-    return {
-      duplicates: result,
-      totalDuplicates: result.length,
-    };
-  }
+  // async getDuplicatesForDocument(documentId: string) {
+  //   const groups = await this.activityDuplicationGroupModel.findAll({
+  //     where: {
+  //       documentId,
+  //       status: {
+  //         [Op.not]: ActivityDuplicateStatus.REJECTED,
+  //       },
+  //     },
+  //     include: [
+  //       {
+  //         model: ActivityDuplicate,
+  //         required: true,
+  //       },
+  //     ],
+  //   });
+  //
+  //   const result = [];
+  //   for (const group of groups) {
+  //     const relatedGroups = await this.activityDuplicationGroupModel.findAll({
+  //       where: {
+  //         activityDuplicateId: group.activityDuplicateId,
+  //         documentId: {
+  //           [Op.ne]: documentId,
+  //         },
+  //       },
+  //       include: [
+  //         {
+  //           model: ActivityDuplicate,
+  //           required: true,
+  //         },
+  //       ],
+  //     });
+  //
+  //     for (const relatedGroup of relatedGroups) {
+  //       result.push({
+  //         activityDuplicateId: group.activityDuplicateId,
+  //         keyActivityName: group.activityDuplicate.keyActivityName,
+  //         stepDescription: group.activityDuplicate.stepDescription,
+  //         stepId: group.stepId,
+  //         duplicateDocumentId: relatedGroup.documentId,
+  //         duplicateStepId: relatedGroup.stepId,
+  //         status: group.status,
+  //       });
+  //     }
+  //   }
+  //
+  //   return {
+  //     duplicates: result,
+  //     totalDuplicates: result.length,
+  //   };
+  // }
 }
