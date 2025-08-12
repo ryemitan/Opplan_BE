@@ -3,8 +3,6 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Op, literal } from 'sequelize';
 import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
-import { ActivityDuplicateStatus } from '@common/enums/activity-duplicate-status.enum';
-import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 
 @Injectable()
 export class ActivityDuplicationGroupRepository extends PostgresAbstractRepository<ActivityDuplicationGroup> {
@@ -17,15 +15,7 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
 
   async deleteByDocumentId(documentId: string): Promise<void> {
     await this.activityDuplicationGroupModel.destroy({
-      where: {
-        documentId,
-        reviewStage: {
-          [Op.or]: [
-            { reviewStage: ActivityDuplicateStatus.PENDING },
-            { reviewStage: ActivityDuplicateStatus.RESOLVED },
-          ],
-        },
-      },
+      where: { documentId },
     });
   }
 
@@ -33,13 +23,13 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
     documentId: string,
   ): Promise<ActivityDuplicationGroup[]> {
     return await this.activityDuplicationGroupModel.findAll({
-      where: { status: ActivityDuplicateStatus.PENDING, documentId },
+      where: { isResolved: false, documentId },
     });
   }
 
   async findByStepId(stepId: number): Promise<ActivityDuplicationGroup> {
     return await this.activityDuplicationGroupModel.findOne({
-      where: { status: ActivityDuplicateStatus.PENDING, stepId },
+      where: { isResolved: false, stepId },
     });
   }
 
@@ -48,12 +38,12 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
   ): Promise<ActivityDuplicationGroup[]> {
     return await this.activityDuplicationGroupModel.findAll({
       where: {
-        status: ActivityDuplicateStatus.PENDING,
+        isResolved: false,
         activityDuplicateId: {
           [Op.in]: literal(
             `(SELECT "activityDuplicateId"
                   FROM "activity_duplication_group"
-                    WHERE "status" = '${ActivityDuplicateStatus.PENDING}'
+                    WHERE "isResolved" = 'false'
                     AND "stepId" = '${stepId}'
                   LIMIT 1)`,
           ),
@@ -80,7 +70,7 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
         stepId: {
           [Op.notIn]: mainOpStepIds,
         },
-        status: ActivityDuplicateStatus.PENDING,
+        isResolved: false,
       },
     });
   }
@@ -100,9 +90,7 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
         stepId: {
           [Op.notIn]: mainOpStepIds,
         },
-        status: {
-          [Op.ne]: ActivityDuplicateStatus.PENDING,
-        },
+        isResolved: false,
       },
     });
   }
@@ -117,7 +105,7 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
         const duplicateCount = await this.activityDuplicationGroupModel.count({
           where: {
             activityDuplicateId: activityRecord.activityDuplicateId,
-            status: ActivityDuplicateStatus.PENDING,
+            isResolved: false,
             stepId: {
               [Op.notIn]: allDuplicatesByDoc.map((record) => record.stepId),
             },
