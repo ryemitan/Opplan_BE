@@ -3014,10 +3014,20 @@ export class OperationPlanService {
         operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
       // Mark activities with duplicate counts if we have section4 entities
-      previouslyCreatedCopy = await this.formatActivityDuplicatesBatch(
-        previouslyCreatedCopy,
-        id,
-      );
+      if (
+        this.checkIfOpNeedsDuplicatesCounter({
+          user,
+          operationalPlanStatus: previouslyCreatedCopy.status,
+        })
+      ) {
+        await this.activityDuplicateDetectionService.findDuplicateActivities(
+          id,
+        );
+        previouslyCreatedCopy = await this.formatActivityDuplicatesBatch(
+          previouslyCreatedCopy,
+          id,
+        );
+      }
 
       return {
         id: previouslyCreatedCopy._id,
@@ -3112,6 +3122,7 @@ export class OperationPlanService {
         });
       }
     }
+    return operationPlan;
   }
 
   async getChanges(
@@ -3239,6 +3250,10 @@ export class OperationPlanService {
       );
 
       delete updatedOpPlan?._id;
+
+      // Save the current state of the plan before updating
+      const previousOpPlan = { ...mainOp };
+
       await this.updateOpAndRelatedEntity(
         mainOperationPlanId,
         updatedOpPlan,
@@ -3337,6 +3352,14 @@ export class OperationPlanService {
         activitiesChanged &&
         mainOp.status === EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
       ) {
+        // Handle activity name changes for duplicate detection
+        await this.activityDuplicateDetectionService.handleActivityNameChanges(
+          mainOperationPlanId,
+          previousOpPlan as OperationPlan,
+          updatedOpPlan as OperationPlan,
+        );
+
+        // Re-run the duplicate detection
         await this.activityDuplicateDetectionService.findDuplicateActivities(
           mainOperationPlanId,
         );
