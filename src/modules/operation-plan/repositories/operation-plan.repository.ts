@@ -2413,7 +2413,8 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
   // Add this method to your OperationPlanRepository
 
   async findStepsByDescriptions(stepIds: number[]): Promise<any[]> {
-    return this.operationPlanModel
+    // Layer 1: Find steps directly under entities.children
+    const layer1 = await this.operationPlanModel
       .aggregate([
         {
           $unwind: {
@@ -2473,5 +2474,251 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       ])
       .exec();
+
+    // Layer 2: Find steps under entities.children.children
+    const layer2 = await this.operationPlanModel
+      .aggregate([
+        {
+          $unwind: {
+            path: '$sections.section4.entities',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $unwind: {
+            path: '$sections.section4.entities.children',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $match: {
+            'sections.section4.entities.children.type': 'ACTIVITY',
+            'sections.section4.entities.children.children.type': 'STEP',
+            'sections.section4.entities.children.children.description': {
+              $exists: true,
+              $ne: null,
+            },
+            'sections.section4.entities.children.children.item.id': {
+              $exists: true,
+              $ne: null,
+            },
+          },
+        },
+        {
+          $addFields: {
+            itemIds: {
+              $map: {
+                input: {
+                  $ifNull: [
+                    '$sections.section4.entities.children.children',
+                    [],
+                  ],
+                },
+                as: 'child',
+                in: '$$child.item.id',
+              },
+            },
+          },
+        },
+        {
+          $unwind: {
+            path: '$itemIds',
+          },
+        },
+        {
+          $match: {
+            itemIds: { $in: stepIds },
+          },
+        },
+        {
+          $project: {
+            _id: '$itemIds',
+            keyActivityName: '$sections.section4.entities.children.item.name',
+            keyActivityId: '$sections.section4.entities.children.item.id',
+            opplanInfo: {
+              id: '$_id',
+              name: '$title',
+              entityType: '$entityType',
+            },
+            stepsToParse: '$sections.section4.entities.children.children',
+          },
+        },
+      ])
+      .exec();
+
+    // Layer 3: Find steps under entities.children.children.children
+    const layer3 = await this.operationPlanModel
+      .aggregate([
+        {
+          $unwind: {
+            path: '$sections.section4.entities',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $unwind: {
+            path: '$sections.section4.entities.children',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $unwind: {
+            path: '$sections.section4.entities.children.children',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $match: {
+            'sections.section4.entities.children.children.type': 'ACTIVITY',
+            'sections.section4.entities.children.children.children.type':
+              'STEP',
+            'sections.section4.entities.children.children.children.description':
+              {
+                $exists: true,
+                $ne: null,
+              },
+            'sections.section4.entities.children.children.children.item.id': {
+              $exists: true,
+              $ne: null,
+            },
+          },
+        },
+        {
+          $addFields: {
+            itemIds: {
+              $map: {
+                input: {
+                  $ifNull: [
+                    '$sections.section4.entities.children.children.children',
+                    [],
+                  ],
+                },
+                as: 'child',
+                in: '$$child.item.id',
+              },
+            },
+          },
+        },
+        {
+          $unwind: {
+            path: '$itemIds',
+          },
+        },
+        {
+          $match: {
+            itemIds: { $in: stepIds },
+          },
+        },
+        {
+          $project: {
+            _id: '$itemIds',
+            keyActivityName:
+              '$sections.section4.entities.children.children.item.name',
+            keyActivityId:
+              '$sections.section4.entities.children.children.item.id',
+            opplanInfo: {
+              id: '$_id',
+              name: '$title',
+              entityType: '$entityType',
+            },
+            stepsToParse:
+              '$sections.section4.entities.children.children.children',
+          },
+        },
+      ])
+      .exec();
+
+    // Layer 4: Find steps under entities.children.children.children.children
+    const layer4 = await this.operationPlanModel
+      .aggregate([
+        {
+          $unwind: {
+            path: '$sections.section4.entities',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $unwind: {
+            path: '$sections.section4.entities.children',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $unwind: {
+            path: '$sections.section4.entities.children.children',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $unwind: {
+            path: '$sections.section4.entities.children.children.children',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $match: {
+            'sections.section4.entities.children.children.children.type':
+              'ACTIVITY',
+            'sections.section4.entities.children.children.children.children.type':
+              'STEP',
+            'sections.section4.entities.children.children.children.children.description':
+              {
+                $exists: true,
+                $ne: null,
+              },
+            'sections.section4.entities.children.children.children.children.item.id':
+              {
+                $exists: true,
+                $ne: null,
+              },
+          },
+        },
+        {
+          $addFields: {
+            itemIds: {
+              $map: {
+                input: {
+                  $ifNull: [
+                    '$sections.section4.entities.children.children.children.children',
+                    [],
+                  ],
+                },
+                as: 'child',
+                in: '$$child.item.id',
+              },
+            },
+          },
+        },
+        {
+          $unwind: {
+            path: '$itemIds',
+          },
+        },
+        {
+          $match: {
+            itemIds: { $in: stepIds },
+          },
+        },
+        {
+          $project: {
+            _id: '$itemIds',
+            keyActivityName:
+              '$sections.section4.entities.children.children.children.item.name',
+            keyActivityId:
+              '$sections.section4.entities.children.children.children.item.id',
+            opplanInfo: {
+              id: '$_id',
+              name: '$title',
+              entityType: '$entityType',
+            },
+            stepsToParse:
+              '$sections.section4.entities.children.children.children.children',
+          },
+        },
+      ])
+      .exec();
+
+    // Combine all layers
+    return [...layer1, ...layer2, ...layer3, ...layer4];
   }
 }

@@ -445,55 +445,104 @@ export class ActivityDuplicateDetectionService {
     return steps;
   }
 
-  // async getDuplicatesForDocument(documentId: string) {
-  //   const groups = await this.activityDuplicationGroupModel.findAll({
-  //     where: {
-  //       documentId,
-  //       status: {
-  //         [Op.not]: ActivityDuplicateStatus.REJECTED,
-  //       },
-  //     },
-  //     include: [
-  //       {
-  //         model: ActivityDuplicate,
-  //         required: true,
-  //       },
-  //     ],
-  //   });
-  //
-  //   const result = [];
-  //   for (const group of groups) {
-  //     const relatedGroups = await this.activityDuplicationGroupModel.findAll({
-  //       where: {
-  //         activityDuplicateId: group.activityDuplicateId,
-  //         documentId: {
-  //           [Op.ne]: documentId,
-  //         },
-  //       },
-  //       include: [
-  //         {
-  //           model: ActivityDuplicate,
-  //           required: true,
-  //         },
-  //       ],
-  //     });
-  //
-  //     for (const relatedGroup of relatedGroups) {
-  //       result.push({
-  //         activityDuplicateId: group.activityDuplicateId,
-  //         keyActivityName: group.activityDuplicate.keyActivityName,
-  //         stepDescription: group.activityDuplicate.stepDescription,
-  //         stepId: group.stepId,
-  //         duplicateDocumentId: relatedGroup.documentId,
-  //         duplicateStepId: relatedGroup.stepId,
-  //         status: group.status,
-  //       });
-  //     }
-  //   }
-  //
-  //   return {
-  //     duplicates: result,
-  //     totalDuplicates: result.length,
-  //   };
-  // }
+  async handleActivityNameChanges(
+    documentId: string,
+    previousOperationPlan: OperationPlan | null,
+    currentOperationPlan: OperationPlan,
+  ): Promise<void> {
+    // Only process if we have a previous plan to compare with and the current plan is in PLATFORM_ADMINISTRATOR_REVIEW
+    if (
+      !previousOperationPlan ||
+      currentOperationPlan.status !==
+        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+    ) {
+      return;
+    }
+
+    const previousSteps = previousOperationPlan
+      ? this.extractSteps(previousOperationPlan)
+      : [];
+    const currentSteps = this.extractSteps(currentOperationPlan);
+
+    // Map previous step IDs to their activity names for easy lookup
+    const previousStepMap = new Map<
+      number,
+      { activityName: string; description: string }
+    >();
+    previousSteps.forEach((step) => {
+      previousStepMap.set(step.id, {
+        activityName: step.activityName,
+        description: step.description,
+      });
+    });
+
+    // Find steps where the activity name changed
+    const stepIdsWithChangedNames: number[] = [];
+    const transaction = await ActivityDuplicationGroup.sequelize.transaction();
+
+    try {
+      for (const currentStep of currentSteps) {
+        const previousStep = previousStepMap.get(currentStep.id);
+
+        // If this step exists in the previous plan but with a different activity name or description
+        if (
+          previousStep &&
+          (previousStep.activityName !== currentStep.activityName ||
+            previousStep.description !== currentStep.description)
+        ) {
+          stepIdsWithChangedNames.push(currentStep.id);
+
+          // Find and delete any duplicate records for this step
+          const duplicateGroups =
+            await this.activityDuplicationGroupModel.findAll({
+              where: { stepId: currentStep.id },
+              transaction,
+            });
+
+          if (duplicateGroups.length > 0) {
+            // Get all the activityDuplicateIds to check if we need to clean up the ActivityDuplicate records
+            const activityDuplicateIds = duplicateGroups.map(
+              (group) => group.activityDuplicateId,
+            );
+
+            // Delete the duplicate group records for this step
+            await this.activityDuplicationGroupModel.destroy({
+              where: { stepId: currentStep.id },
+              transaction,
+            });
+
+            // For each activityDuplicateId, check if there are no more references to it
+            for (const activityDuplicateId of activityDuplicateIds) {
+              const remainingGroupCount =
+                await this.activityDuplicationGroupModel.count({
+                  where: { activityDuplicateId },
+                  transaction,
+                });
+
+              // If there are no more references, delete the ActivityDuplicate record too
+              if (remainingGroupCount === 0) {
+                await this.activityDuplicateModel.destroy({
+                  where: { id: activityDuplicateId },
+                  transaction,
+                });
+              }
+            }
+          }
+        }
+      }
+
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      logger.error(
+        `Error handling activity name changes for document ${documentId}: ${error.message}`,
+      );
+      throw error;
+    }
+
+    // If we found and processed any changes, re-run the duplicate detection to identify any new matches
+    if (stepIdsWithChangedNames.length > 0) {
+      await this.findDuplicateActivities(documentId);
+    }
+  }
 }
