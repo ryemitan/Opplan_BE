@@ -36,6 +36,7 @@ import {
   getDiffBetweenTwoOPVersions,
   getEditingUsers,
   getOpAttachmentsResponse,
+  getOperationPlanPermisionsByIdsResponse,
   getOperationPlanResponse,
   getOpPlanListResponse,
   getOpPlanSettingResponse,
@@ -93,6 +94,7 @@ import {
   GetAllowedYearsParamsDto,
   GetAllowedYearsQueryDto,
 } from './dto/get-allowed-years.dto';
+import { GetOperationPlanPermissionsByIdsDto } from './dto/get-operation-plan-permissions-by-ids.dto';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -240,6 +242,21 @@ export class OperationPlanController {
     return this.operationPlanService.getOPPermissionsByActionsArray(
       user,
       actions,
+    );
+  }
+
+  @UseGuards(OktaAuthGuard)
+  @Post('permissions/ids')
+  @ApiResponse(getOperationPlanPermisionsByIdsResponse)
+  async getOperationPlanPermisionsByIds(
+    @GetUser() user: User,
+    @Body()
+    getOperationPlanPermissionsByIdsDto: GetOperationPlanPermissionsByIdsDto,
+  ) {
+    return this.operationPlanService.getOPPermissionsByOpIds(
+      user,
+      getOperationPlanPermissionsByIdsDto.ids,
+      getOperationPlanPermissionsByIdsDto.actions,
     );
   }
 
