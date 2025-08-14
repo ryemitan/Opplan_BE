@@ -2947,6 +2947,134 @@ export class OperationPlanService {
     return opPlanPermissions;
   }
 
+  async getOPPermissionsByOpIds(
+    user: User,
+    opIds: string[],
+    actions: EPermissionAction[] = [
+      EPermissionAction.VIEW_OP_PLAN,
+      EPermissionAction.UPDATE_OP_PLAN,
+      EPermissionAction.REQUEST_DOCUMENT_REVIEW,
+      EPermissionAction.REQUEST_EXECUTIVE_REVIEW,
+    ],
+  ) {
+    const documents = await this.operationPlanRepository.findAllByIdsArr(
+      opIds,
+      {
+        _id: 1,
+        entityId: 1,
+        entityType: 1,
+        status: 1,
+        year: 1,
+      },
+    );
+
+    const entityGrants = await this.getOPPermissionsByActionsArray(
+      user,
+      actions,
+    );
+
+    const allowedEntities = {
+      Division: Object.fromEntries(
+        actions.map((a) => [a, new Set(entityGrants.Division[a] || [])]),
+      ),
+      Department: Object.fromEntries(
+        actions.map((a) => [a, new Set(entityGrants.Department[a] || [])]),
+      ),
+    };
+
+    const result: Record<
+      string,
+      Partial<Record<EPermissionAction, boolean>>
+    > = {};
+
+    for (const doc of documents) {
+      const perOp: Partial<Record<EPermissionAction, boolean>> = {};
+      for (const action of actions) {
+        const entitySet = allowedEntities[doc.entityType]?.[action] as
+          | Set<number>
+          | undefined;
+        const entityAllowed = entitySet?.has(doc.entityId) ?? false;
+        perOp[action] = this.canActOnDoc(user, action, doc, entityAllowed);
+      }
+      result[String(doc._id)] = perOp;
+    }
+    return result;
+  }
+
+  private canActOnDoc(
+    user: User,
+    action: EPermissionAction,
+    doc: {
+      status: EOperationPlanStatus;
+      year: number;
+      entityType: EOperationPlanEntityType;
+    },
+    entityAllowed: boolean,
+  ): boolean {
+    if (!entityAllowed) return false;
+    if (action === EPermissionAction.VIEW_OP_PLAN) return true;
+
+    const allowedByStatus = this.allowedStatusesFor(user, action);
+    if (allowedByStatus.has(doc.status)) return true;
+    return false;
+  }
+
+  private allowedStatusesFor(
+    user: User,
+    action: EPermissionAction,
+  ): Set<EOperationPlanStatus> {
+    const policy = this.roleStatusPolicy[action] || {};
+    const union: Set<EOperationPlanStatus> = new Set();
+    for (const r of user.roles ?? []) {
+      const status = policy[r.role];
+      if (status) status.forEach((s) => union.add(s));
+    }
+    return union;
+  }
+
+  private readonly roleStatusPolicy: Partial<
+    Record<EPermissionAction, Partial<Record<ERole, Set<EOperationPlanStatus>>>>
+  > = {
+    [EPermissionAction.UPDATE_OP_PLAN]: {
+      [ERole.STANDARD_USER]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]: new Set([
+        EOperationPlanStatus.DRAFT,
+        EOperationPlanStatus.DEPARTMENT_REVIEW,
+      ]),
+      [ERole.DEPARTMENT_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.PERSONAL_ASSISTANT]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.MANAGING_DIRECTOR]: new Set([
+        EOperationPlanStatus.DRAFT,
+        EOperationPlanStatus.DIVISION_REVIEW,
+      ]),
+      [ERole.DIVISION_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.PLATFORM_ADMINISTRATOR]: new Set([
+        EOperationPlanStatus.DRAFT,
+        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
+      ]),
+    },
+    [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: {
+      [ERole.STANDARD_USER]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]: new Set([
+        EOperationPlanStatus.DRAFT,
+      ]),
+      [ERole.DEPARTMENT_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.PERSONAL_ASSISTANT]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.MANAGING_DIRECTOR]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.DIVISION_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+    },
+    [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: {
+      [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]: new Set([
+        EOperationPlanStatus.CLEARED,
+      ]),
+      [ERole.DEPARTMENT_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.PERSONAL_ASSISTANT]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.MANAGING_DIRECTOR]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.DIVISION_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.PLATFORM_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
+    },
+  };
+
   async getOPCopyByOPIdForEdit(
     mainOperationPlanId: string,
     userId: number,

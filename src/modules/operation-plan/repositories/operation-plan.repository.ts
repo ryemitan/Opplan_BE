@@ -229,13 +229,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec();
   }
 
-  async findAllByIdsArr(opIds: string[]) {
+  async findAllByIdsArr(opIds: string[], projection?: Record<string, number>) {
     return this.operationPlanModel
-      .find({
-        _id: {
-          $in: opIds,
+      .find(
+        {
+          _id: {
+            $in: opIds,
+          },
         },
-      })
+        projection,
+      )
       .lean()
       .exec();
   }
