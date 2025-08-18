@@ -300,7 +300,10 @@ export class OperationPlanService {
 
     opCopyData.sections.delete('section5');
 
-    const { result, sectionFourTitle } = await this.getTitleForOP(opOriginal);
+    const { result, sectionFourTitle } = await this.getTitleForOP(
+      opOriginal,
+      year,
+    );
 
     opCopyData._id = undefined;
     opCopyData.status = EOperationPlanStatus.DRAFT;
@@ -409,9 +412,8 @@ export class OperationPlanService {
     return true;
   }
 
-  async getTitleForOP(op: OperationPlan) {
+  async getTitleForOP(op: OperationPlan, year: number) {
     const entityType = op.entityType;
-    const nextYear = new Date().getFullYear() + 1;
     let shortName = '';
     let fullName = '';
     switch (entityType) {
@@ -439,8 +441,8 @@ export class OperationPlanService {
       }
     }
 
-    const result = `${fullName} ${entityType} (${shortName}) ${nextYear} Operational Plan`;
-    const sectionFourTitle = `${shortName}'s Operational Plan for ${nextYear}`;
+    const result = `${fullName} ${entityType} (${shortName}) ${year} Operational Plan`;
+    const sectionFourTitle = `${shortName}'s Operational Plan for ${year}`;
     return {
       result,
       sectionFourTitle,
