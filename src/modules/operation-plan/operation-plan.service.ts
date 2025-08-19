@@ -316,6 +316,8 @@ export class OperationPlanService {
       entities: [],
       objectives: null,
       manpower: null,
+      objectviesActivitiesHierarchy: null,
+      workPrograms: null,
     };
     opCopyData.sections.set('section4', section4);
 
