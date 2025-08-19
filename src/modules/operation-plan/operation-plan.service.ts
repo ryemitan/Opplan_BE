@@ -24,7 +24,10 @@ import { User } from '@common/database/models/user.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
-import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
+import {
+  CreateOperationPlanDto,
+  CreateOperationPlanFromCopyDto,
+} from '@modules/operation-plan/dto/create-operation-plan.dto';
 import { UserService } from '@modules/user/user.service';
 import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
 import { FileService } from '@modules/file/file.service';
@@ -127,6 +130,11 @@ import { ActivityDuplicateService } from '@modules/operational-plan-review/servi
 import { WorkProgramService } from '@modules/work-program/work-program.service';
 import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
 import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
+import { AppConfigService } from '@modules/app-config/app-config.service';
+import {
+  GetAllowedYearsParamsDto,
+  GetAllowedYearsQueryDto,
+} from './dto/get-allowed-years.dto';
 
 @Injectable()
 export class OperationPlanService {
@@ -184,6 +192,7 @@ export class OperationPlanService {
     private readonly workProgramService: WorkProgramService,
     @Inject(forwardRef(() => OperationalPlanReviewService))
     private readonly operationalPlanReviewService: OperationalPlanReviewService,
+    private readonly appConfigService: AppConfigService,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -256,11 +265,29 @@ export class OperationPlanService {
     };
   }
 
-  async getOpPlanCopyById(id: string) {
+  async createOpPlanFromCopy(id: string, year: number) {
     const opOriginal = await this.getOPById(id);
     if (!opOriginal) {
       throw new NotFoundException(
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+      );
+    }
+
+    const { entityId, entityType } = opOriginal;
+    const allowedYears = this.getAllowedOpYears();
+    if (!allowedYears.includes(year)) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_YEAR_NOT_ALLOWED,
+      );
+    }
+    const existingOPYears =
+      await this.operationPlanRepository.getOPYearsByEntity(
+        entityId,
+        entityType,
+      );
+    if (existingOPYears.includes(year)) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ALREADY_EXISTS,
       );
     }
 
@@ -273,12 +300,14 @@ export class OperationPlanService {
 
     opCopyData.sections.delete('section5');
 
-    const { result, sectionFourTitle } = await this.getTitleForOP(opOriginal);
+    const { result, sectionFourTitle } = await this.getTitleForOP(
+      opOriginal,
+      year,
+    );
 
     opCopyData._id = undefined;
     opCopyData.status = EOperationPlanStatus.DRAFT;
-    const nextYear = new Date().getFullYear() + 1;
-    opCopyData.year = nextYear;
+    opCopyData.year = year;
     opCopyData.createdAt = new Date();
     opCopyData.title = result;
 
@@ -287,6 +316,8 @@ export class OperationPlanService {
       entities: [],
       objectives: null,
       manpower: null,
+      objectviesActivitiesHierarchy: null,
+      workPrograms: null,
     };
     opCopyData.sections.set('section4', section4);
 
@@ -383,9 +414,8 @@ export class OperationPlanService {
     return true;
   }
 
-  async getTitleForOP(op: OperationPlan) {
+  async getTitleForOP(op: OperationPlan, year: number) {
     const entityType = op.entityType;
-    const nextYear = new Date().getFullYear() + 1;
     let shortName = '';
     let fullName = '';
     switch (entityType) {
@@ -413,8 +443,8 @@ export class OperationPlanService {
       }
     }
 
-    const result = `${fullName} ${entityType} (${shortName}) ${nextYear} Operational Plan`;
-    const sectionFourTitle = `${shortName}'s Operational Plan for ${nextYear}`;
+    const result = `${fullName} ${entityType} (${shortName}) ${year} Operational Plan`;
+    const sectionFourTitle = `${shortName}'s Operational Plan for ${year}`;
     return {
       result,
       sectionFourTitle,
@@ -449,40 +479,37 @@ export class OperationPlanService {
     return isAllowed;
   }
 
-  async standardUserCreateOPLogic(role: UserRole) {
+  async standardUserCreateOPLogic(role: UserRole, year: number) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
 
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
         case EUserAssignment.DEPARTMENT: {
-          const { hasAnOpPlan, divisionId, canHasAnOpPlan } =
+          const { divisionId, canHasAnOpPlan } =
             await this.departmentService.getHasAnOpPlanColumnValue(
               assignment.entityId,
             );
-          const hasThisYearOpPlan =
-            !!(await this.operationPlanRepository.getThisYearOpByEntity(
-              assignment.entityId,
-              EOperationPlanEntityType.DEPARTMENT,
-            ));
+          const departmentAllowedYearsToCreateOP =
+            await this.getAllowedOpYearsByEntityIdAndType(
+              { entityId: assignment.entityId },
+              { entityType: EOperationPlanEntityType.DEPARTMENT },
+            );
 
-          if ((!hasAnOpPlan || !hasThisYearOpPlan) && canHasAnOpPlan) {
+          if (departmentAllowedYearsToCreateOP.length > 0 && canHasAnOpPlan) {
             departmentIds.push(assignment.entityId);
           } else {
-            const {
-              hasAnOpPlan: divisionHasOP,
-              canHasAnOpPlan: divisionCanHasAnOpPlan,
-            } =
+            const { canHasAnOpPlan: divisionCanHasAnOpPlan } =
               await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
 
-            const divisionHasThisYearOpPlan =
-              !!(await this.operationPlanRepository.getThisYearOpByEntity(
-                divisionId,
-                EOperationPlanEntityType.DIVISION,
-              ));
+            const divisionAllowedYearsToCreateOP =
+              await this.getAllowedOpYearsByEntityIdAndType(
+                { entityId: assignment.entityId },
+                { entityType: EOperationPlanEntityType.DIVISION },
+              );
 
             if (
-              (!divisionHasOP || !divisionHasThisYearOpPlan) &&
+              divisionAllowedYearsToCreateOP.length > 0 &&
               divisionCanHasAnOpPlan
             ) {
               divisionIds.push(divisionId);
@@ -498,14 +525,14 @@ export class OperationPlanService {
           } = await this.divisionService.getHasAnOpPlanColumnValue(
             assignment.entityId,
           );
-          const divisionHasThisYearOpPlan =
-            !!(await this.operationPlanRepository.getThisYearOpByEntity(
-              assignment.entityId,
-              EOperationPlanEntityType.DIVISION,
-            ));
+          const divisionAllowedYearsToCreateOP =
+            await this.getAllowedOpYearsByEntityIdAndType(
+              { entityId: assignment.entityId },
+              { entityType: EOperationPlanEntityType.DIVISION },
+            );
 
           if (
-            (!divisionHasOP || !divisionHasThisYearOpPlan) &&
+            (!divisionHasOP || divisionAllowedYearsToCreateOP.length > 0) &&
             divisionCanHasOP
           ) {
             divisionIds.push(assignment.entityId);
@@ -766,6 +793,7 @@ export class OperationPlanService {
     action: EPermissionAction,
     role: UserRole,
     hasOpFlacCheckNeeded = true,
+    year?: number,
   ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
@@ -802,7 +830,7 @@ export class OperationPlanService {
 
       case EPermissionAction.CREATE_OP_PLAN:
         const { canManipulateDiv, canManipulateDep } =
-          await this.standardUserCreateOPLogic(role);
+          await this.standardUserCreateOPLogic(role, year);
 
         if (canManipulateDiv.length) {
           divisionIds.push(...canManipulateDiv);
@@ -977,6 +1005,7 @@ export class OperationPlanService {
     action: EPermissionAction,
     role: UserRole,
     hasOpFlacCheckNeeded = true,
+    year?: number,
   ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
@@ -999,7 +1028,7 @@ export class OperationPlanService {
         break;
       case EPermissionAction.CREATE_OP_PLAN:
         const { canManipulateDiv, canManipulateDep } =
-          await this.standardUserCreateOPLogic(role);
+          await this.standardUserCreateOPLogic(role, year);
 
         if (canManipulateDiv.length) {
           divisionIds.push(...canManipulateDiv);
@@ -1065,6 +1094,7 @@ export class OperationPlanService {
     action: EPermissionAction,
     role: UserRole,
     hasOpFlacCheckNeeded = true,
+    year?: number,
   ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
@@ -1125,7 +1155,7 @@ export class OperationPlanService {
         }
 
         const { canManipulateDiv, canManipulateDep } =
-          await this.standardUserCreateOPLogic(role);
+          await this.standardUserCreateOPLogic(role, year);
 
         if (canManipulateDiv.length) {
           divisionIds.push(...canManipulateDiv);
@@ -1169,6 +1199,7 @@ export class OperationPlanService {
     action: EPermissionAction,
     role: UserRole,
     hasOpFlacCheckNeeded = true,
+    year?: number,
   ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
@@ -1226,7 +1257,7 @@ export class OperationPlanService {
         break;
       case EPermissionAction.CREATE_OP_PLAN:
         const { canManipulateDiv, canManipulateDep } =
-          await this.standardUserCreateOPLogic(role);
+          await this.standardUserCreateOPLogic(role, year);
 
         if (canManipulateDiv.length) {
           divisionIds.push(...canManipulateDiv);
@@ -1281,10 +1312,10 @@ export class OperationPlanService {
     };
   }
 
-  //may be here
   async getUserOPPermissions(
     user: User,
     action: EPermissionAction,
+    year?: number,
   ): Promise<IOPEntityIds> {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
@@ -1296,7 +1327,12 @@ export class OperationPlanService {
           ERole.DELEGATED_AUTHORITY,
         ].includes(role.role)
       ) {
-        const result = await this.roleGroupThreePermissions(action, role);
+        const result = await this.roleGroupThreePermissions(
+          action,
+          role,
+          true,
+          year,
+        );
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
         // break;
@@ -1321,6 +1357,8 @@ export class OperationPlanService {
           const personalAssistantAccess = await this.roleGroupOnePermissions(
             action,
             role,
+            true,
+            year,
           );
 
           departmentIds.push(...personalAssistantAccess.departmentIds);
@@ -1335,6 +1373,8 @@ export class OperationPlanService {
           const personalAssistantAccess = await this.roleGroupTwoPermissions(
             action,
             role,
+            true,
+            year,
           );
 
           departmentIds.push(...personalAssistantAccess.departmentIds);
@@ -1344,7 +1384,13 @@ export class OperationPlanService {
 
       const getPermissions = groupPermissions[role.role];
       if (getPermissions) {
-        const result = await getPermissions.call(this, action, role);
+        const result = await getPermissions.call(
+          this,
+          action,
+          role,
+          true,
+          year,
+        );
 
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
@@ -1860,8 +1906,9 @@ export class OperationPlanService {
     entityId: number,
     entityType: EOperationPlanEntityType,
     action: EPermissionAction,
+    year?: number,
   ) {
-    const opPlanEntityIds = await this.getUserOPPermissions(user, action);
+    const opPlanEntityIds = await this.getUserOPPermissions(user, action, year);
 
     switch (entityType) {
       case EOperationPlanEntityType.DIVISION:
@@ -1884,20 +1931,25 @@ export class OperationPlanService {
   }
 
   async create(data: CreateOperationPlanDto, user: User) {
-    const { entityType, entityId } = data;
+    const { entityType, entityId, year } = data;
     const opPlanEntity = await this.getOpPlanEntity(entityType, entityId);
-    const hasThisYearOp =
-      !!(await this.operationPlanRepository.getThisYearOpByEntity(
+
+    const allowedYears = this.getAllowedOpYears();
+    if (!allowedYears.includes(year)) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_YEAR_NOT_ALLOWED,
+      );
+    }
+    const existingOPYears =
+      await this.operationPlanRepository.getOPYearsByEntity(
         entityId,
         entityType,
-      ));
-
-    if (opPlanEntity.hasAnOpPlan && hasThisYearOp) {
+      );
+    if (existingOPYears.includes(year)) {
       throw new BadRequestException(
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ALREADY_EXISTS,
       );
     }
-
     if (!opPlanEntity.canHasAnOpPlan) {
       throw new BadRequestException(
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_CAN_NOT_BE_CREATED,
@@ -1909,21 +1961,19 @@ export class OperationPlanService {
       entityId,
       entityType,
       EPermissionAction.CREATE_OP_PLAN,
+      year,
     );
-
-    const currentYear = new Date().getFullYear();
-    const nextYear = currentYear + 1;
 
     const opPlanPreFieldData = await this.getOpPlanPreFilledFields(
       opPlanEntity,
-      nextYear,
+      year,
       entityType,
     );
 
     const result = await this.operationPlanRepository.create({
       entityType,
       entityId,
-      year: nextYear,
+      year,
       status: EOperationPlanStatus.DRAFT,
       createdByUser: user.id,
       ...opPlanPreFieldData,
@@ -2035,11 +2085,11 @@ export class OperationPlanService {
     }
 
     if (
-      includeDuplicatedActivitiesCount &&
       this.checkIfOpNeedsDuplicatesCounter({
         user,
         operationalPlanStatus: operationPlan.status,
-      })
+      }) &&
+      includeDuplicatedActivitiesCount
     ) {
       formatedOpResponse['duplicatedActivitiesCount'] =
         await this.activityDuplicateService.countRelativeOpDuplicates(
@@ -2654,6 +2704,15 @@ export class OperationPlanService {
 
       await transaction.commit();
 
+      if (
+        updatedOpPlan.status ===
+        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        await this.activityDuplicateDetectionService.findDuplicateActivities(
+          id,
+        );
+      }
+
       return {
         id,
         ...updatedOpPlan,
@@ -2740,6 +2799,15 @@ export class OperationPlanService {
           modifiedEntities,
         );
       operationPlan.sections.get('section4').entities = result as any;
+
+      if (
+        operationPlan.status ===
+        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        await this.activityDuplicateDetectionService.findDuplicateActivities(
+          operationPlan.id.toString(),
+        );
+      }
     }
 
     return operationPlan.sections;
@@ -2883,6 +2951,134 @@ export class OperationPlanService {
     return opPlanPermissions;
   }
 
+  async getOPPermissionsByOpIds(
+    user: User,
+    opIds: string[],
+    actions: EPermissionAction[] = [
+      EPermissionAction.VIEW_OP_PLAN,
+      EPermissionAction.UPDATE_OP_PLAN,
+      EPermissionAction.REQUEST_DOCUMENT_REVIEW,
+      EPermissionAction.REQUEST_EXECUTIVE_REVIEW,
+    ],
+  ) {
+    const documents = await this.operationPlanRepository.findAllByIdsArr(
+      opIds,
+      {
+        _id: 1,
+        entityId: 1,
+        entityType: 1,
+        status: 1,
+        year: 1,
+      },
+    );
+
+    const entityGrants = await this.getOPPermissionsByActionsArray(
+      user,
+      actions,
+    );
+
+    const allowedEntities = {
+      Division: Object.fromEntries(
+        actions.map((a) => [a, new Set(entityGrants.Division[a] || [])]),
+      ),
+      Department: Object.fromEntries(
+        actions.map((a) => [a, new Set(entityGrants.Department[a] || [])]),
+      ),
+    };
+
+    const result: Record<
+      string,
+      Partial<Record<EPermissionAction, boolean>>
+    > = {};
+
+    for (const doc of documents) {
+      const perOp: Partial<Record<EPermissionAction, boolean>> = {};
+      for (const action of actions) {
+        const entitySet = allowedEntities[doc.entityType]?.[action] as
+          | Set<number>
+          | undefined;
+        const entityAllowed = entitySet?.has(doc.entityId) ?? false;
+        perOp[action] = this.canActOnDoc(user, action, doc, entityAllowed);
+      }
+      result[String(doc._id)] = perOp;
+    }
+    return result;
+  }
+
+  private canActOnDoc(
+    user: User,
+    action: EPermissionAction,
+    doc: {
+      status: EOperationPlanStatus;
+      year: number;
+      entityType: EOperationPlanEntityType;
+    },
+    entityAllowed: boolean,
+  ): boolean {
+    if (!entityAllowed) return false;
+    if (action === EPermissionAction.VIEW_OP_PLAN) return true;
+
+    const allowedByStatus = this.allowedStatusesFor(user, action);
+    if (allowedByStatus.has(doc.status)) return true;
+    return false;
+  }
+
+  private allowedStatusesFor(
+    user: User,
+    action: EPermissionAction,
+  ): Set<EOperationPlanStatus> {
+    const policy = this.roleStatusPolicy[action] || {};
+    const union: Set<EOperationPlanStatus> = new Set();
+    for (const r of user.roles ?? []) {
+      const status = policy[r.role];
+      if (status) status.forEach((s) => union.add(s));
+    }
+    return union;
+  }
+
+  private readonly roleStatusPolicy: Partial<
+    Record<EPermissionAction, Partial<Record<ERole, Set<EOperationPlanStatus>>>>
+  > = {
+    [EPermissionAction.UPDATE_OP_PLAN]: {
+      [ERole.STANDARD_USER]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]: new Set([
+        EOperationPlanStatus.DRAFT,
+        EOperationPlanStatus.DEPARTMENT_REVIEW,
+      ]),
+      [ERole.DEPARTMENT_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.PERSONAL_ASSISTANT]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.MANAGING_DIRECTOR]: new Set([
+        EOperationPlanStatus.DRAFT,
+        EOperationPlanStatus.DIVISION_REVIEW,
+      ]),
+      [ERole.DIVISION_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.PLATFORM_ADMINISTRATOR]: new Set([
+        EOperationPlanStatus.DRAFT,
+        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
+      ]),
+    },
+    [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: {
+      [ERole.STANDARD_USER]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]: new Set([
+        EOperationPlanStatus.DRAFT,
+      ]),
+      [ERole.DEPARTMENT_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.PERSONAL_ASSISTANT]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.MANAGING_DIRECTOR]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.DIVISION_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+    },
+    [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: {
+      [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]: new Set([
+        EOperationPlanStatus.CLEARED,
+      ]),
+      [ERole.DEPARTMENT_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.PERSONAL_ASSISTANT]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.MANAGING_DIRECTOR]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.DIVISION_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.PLATFORM_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
+    },
+  };
+
   async getOPCopyByOPIdForEdit(
     mainOperationPlanId: string,
     userId: number,
@@ -2950,10 +3146,20 @@ export class OperationPlanService {
         operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
       // Mark activities with duplicate counts if we have section4 entities
-      previouslyCreatedCopy = await this.formatActivityDuplicatesBatch(
-        previouslyCreatedCopy,
-        id,
-      );
+      if (
+        this.checkIfOpNeedsDuplicatesCounter({
+          user,
+          operationalPlanStatus: previouslyCreatedCopy.status,
+        })
+      ) {
+        await this.activityDuplicateDetectionService.findDuplicateActivities(
+          id,
+        );
+        previouslyCreatedCopy = await this.formatActivityDuplicatesBatch(
+          previouslyCreatedCopy,
+          id,
+        );
+      }
 
       return {
         id: previouslyCreatedCopy._id,
@@ -3007,6 +3213,7 @@ export class OperationPlanService {
         operationalPlanStatus: newCopy.status,
       })
     ) {
+      await this.activityDuplicateDetectionService.findDuplicateActivities(id);
       newCopy = await this.formatActivityDuplicatesBatch(newCopy, id);
     }
 
@@ -3047,6 +3254,7 @@ export class OperationPlanService {
         });
       }
     }
+    return operationPlan;
   }
 
   async getChanges(
@@ -3174,6 +3382,10 @@ export class OperationPlanService {
       );
 
       delete updatedOpPlan?._id;
+
+      // Save the current state of the plan before updating
+      const previousOpPlan = { ...mainOp };
+
       await this.updateOpAndRelatedEntity(
         mainOperationPlanId,
         updatedOpPlan,
@@ -3272,6 +3484,14 @@ export class OperationPlanService {
         activitiesChanged &&
         mainOp.status === EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
       ) {
+        // Handle activity name changes for duplicate detection
+        await this.activityDuplicateDetectionService.handleActivityNameChanges(
+          mainOperationPlanId,
+          previousOpPlan as OperationPlan,
+          updatedOpPlan as OperationPlan,
+        );
+
+        // Re-run the duplicate detection
         await this.activityDuplicateDetectionService.findDuplicateActivities(
           mainOperationPlanId,
         );
@@ -3719,7 +3939,13 @@ export class OperationPlanService {
     const { entityType, entityId } = data;
 
     await this.operationPlanRepository.delete(id);
-    await this.changeHasOpFlag(entityType, entityId, false);
+    const existing = await this.operationPlanRepository.getOPYearsByEntity(
+      entityId,
+      entityType,
+    );
+    if (existing.length === 0) {
+      await this.changeHasOpFlag(entityType, entityId, false);
+    }
 
     try {
       await this.updateDashBoardData();
@@ -3844,5 +4070,36 @@ export class OperationPlanService {
       return true;
     }
     return false;
+  }
+
+  private getAllowedOpYears(): number[] {
+    const { earliest, window } =
+      this.appConfigService.generalSettingsConfig?.opYears;
+    if (!earliest || !window) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_CONFIG_NOT_FOUND,
+      );
+    }
+
+    const end = dayjs().year() + 1;
+    const start = Math.max(earliest, end - (window - 1));
+    const length = Math.max(0, end - start + 1);
+    return Array.from({ length }, (_, i) => start + i);
+  }
+
+  async getAllowedOpYearsByEntityIdAndType(
+    getAllowedYearsParamsDto: GetAllowedYearsParamsDto,
+    getAllowedYearsDto: GetAllowedYearsQueryDto,
+  ): Promise<number[]> {
+    const { entityId } = getAllowedYearsParamsDto;
+    const { entityType } = getAllowedYearsDto;
+    const allowed = this.getAllowedOpYears();
+    const existing = await this.operationPlanRepository.getOPYearsByEntity(
+      entityId,
+      entityType,
+    );
+
+    const taken = new Set((existing ?? []).map(Number));
+    return allowed.filter((year) => !taken.has(year));
   }
 }

@@ -98,6 +98,14 @@ export class OperationalPlanReviewService {
         EPermissionAction.REQUEST_DOCUMENT_REVIEW,
       );
 
+    // simplified review flow
+    const currentYear = new Date().getFullYear();
+    let simplifiedReview: boolean = false;
+    if (document?.year < currentYear) {
+      simplifiedReview = true;
+    }
+    let status: EOperationPlanStatus;
+
     if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
       if (!Department.REQUEST_DOCUMENT_REVIEW.includes(document.entityId)) {
         throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
@@ -107,23 +115,29 @@ export class OperationalPlanReviewService {
         document,
       );
 
+      status = simplifiedReview
+        ? EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+        : EOperationPlanStatus.DEPARTMENT_REVIEW;
+
       await this.operationPlanRepository.update(document._id, {
-        status: EOperationPlanStatus.DEPARTMENT_REVIEW,
+        status,
       } as unknown as OperationPlan);
 
-      await this.notifyHeadOfDepartment(
-        document.entityId,
-        {
-          type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-          data: {
-            operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${
-              EOperationPlanStatus.DEPARTMENT_REVIEW
-            }`,
+      if (!simplifiedReview) {
+        await this.notifyHeadOfDepartment(
+          document.entityId,
+          {
+            type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
+            data: {
+              operationPlanName: document.title,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${
+                EOperationPlanStatus.DEPARTMENT_REVIEW
+              }`,
+            },
           },
-        },
-        null,
-      );
+          null,
+        );
+      }
     }
 
     if (document.entityType === EOperationPlanEntityType.DIVISION) {
@@ -135,29 +149,37 @@ export class OperationalPlanReviewService {
         document,
       );
 
+      status = simplifiedReview
+        ? EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+        : EOperationPlanStatus.DIVISION_REVIEW;
+
       await this.operationPlanRepository.update(document._id, {
-        status: EOperationPlanStatus.DIVISION_REVIEW,
+        status,
       } as unknown as OperationPlan);
 
-      await this.notifyManagingDirector(
-        document.entityId,
-        {
-          type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-          data: {
-            operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${
-              EOperationPlanStatus.DIVISION_REVIEW
-            }`,
+      if (!simplifiedReview) {
+        await this.notifyManagingDirector(
+          document.entityId,
+          {
+            type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
+            data: {
+              operationPlanName: document.title,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${
+                EOperationPlanStatus.DIVISION_REVIEW
+              }`,
+            },
           },
-        },
-        null,
-      );
+          null,
+        );
+      }
     }
 
     const reviewStage =
-      document.entityType === EOperationPlanEntityType.DEPARTMENT
-        ? EOperationalPlanReviewStage.DEPARTMENT_REVIEW
-        : EOperationalPlanReviewStage.DIVISION_REVIEW;
+      status === EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+        ? EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+        : document.entityType === EOperationPlanEntityType.DEPARTMENT
+          ? EOperationalPlanReviewStage.DEPARTMENT_REVIEW
+          : EOperationalPlanReviewStage.DIVISION_REVIEW;
     const createdReviewEntity =
       await this.operationalPlanReviewRepository.create({
         documentId,
@@ -238,6 +260,14 @@ export class OperationalPlanReviewService {
 
       await this.sendApproveNotification(review, document, user, transaction);
       await transaction.commit();
+
+      if (
+        documentStatus === EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        await this.activityDuplicateDetectionService.findDuplicateActivities(
+          documentId,
+        );
+      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(
@@ -271,17 +301,6 @@ export class OperationalPlanReviewService {
       });
 
       await this.checkIfUserCanApproveRejectOp(review, user, 'reject');
-
-      // If rejecting at platform admin review stage, mark all duplicates as rejected
-      if (
-        review.reviewStage ===
-        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
-        await this.activityDuplicateDetectionService.rejectDuplicatesByOp({
-          documentId,
-          transaction,
-        });
-      }
 
       await review.update(
         {
@@ -349,13 +368,33 @@ export class OperationalPlanReviewService {
         status: documentStatus,
       } as unknown as OperationPlan);
 
-      await this.sendRejectNotification(
-        review,
-        document,
-        feedback,
-        user,
-        transaction,
-      );
+      const skipNotification =
+        documentStatus === EOperationPlanStatus.DRAFT &&
+        review.reviewStage ===
+          EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+          ? true
+          : false;
+
+      if (!skipNotification) {
+        await this.sendRejectNotification(
+          review,
+          document,
+          feedback,
+          user,
+          transaction,
+        );
+      }
+
+      // If rejecting at platform admin review stage, mark all duplicates as rejected
+      if (
+        document.status ===
+        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
+          documentId,
+          transaction,
+        });
+      }
 
       await transaction.commit();
     } catch (error) {
@@ -764,6 +803,11 @@ export class OperationalPlanReviewService {
         }
         return EOperationPlanStatus.DEPARTMENT_REVIEW;
       case EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW:
+        const currentYear = new Date().getFullYear();
+        const simplifiedReview = document?.year < currentYear ? true : false;
+        if (simplifiedReview) {
+          return EOperationPlanStatus.DRAFT;
+        }
         if (divisionId) {
           return EOperationPlanStatus.DIVISION_REVIEW;
         }

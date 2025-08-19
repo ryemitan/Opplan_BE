@@ -7,7 +7,6 @@ import {
   Scopes,
 } from 'sequelize-typescript';
 import { ActivityDuplicate } from './activity-duplicate.model';
-import { ActivityDuplicateStatus } from '@common/enums/activity-duplicate-status.enum';
 
 @Scopes(() => ({
   withDuplicate: {
@@ -26,8 +25,8 @@ export class ActivityDuplicationGroup extends Model {
   @Column({ allowNull: false, unique: true })
   stepId: number;
 
-  @Column({ allowNull: false, defaultValue: ActivityDuplicateStatus.PENDING })
-  status: ActivityDuplicateStatus;
+  @Column({ allowNull: false, defaultValue: false })
+  isResolved: boolean;
 
   @BelongsTo(() => ActivityDuplicate)
   activityDuplicate: ActivityDuplicate;
