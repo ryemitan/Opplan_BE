@@ -1,5 +1,4 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ActivityDuplicateStatus } from '@common/enums/activity-duplicate-status.enum';
 
 export class DuplicateActivityResponseDto {
   @ApiProperty()
@@ -19,9 +18,6 @@ export class DuplicateActivityResponseDto {
 
   @ApiProperty()
   duplicateStepId: string;
-
-  @ApiProperty({ enum: ActivityDuplicateStatus })
-  status: ActivityDuplicateStatus;
 }
 
 export class DuplicateCheckResponseDto {

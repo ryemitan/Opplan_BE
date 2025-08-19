@@ -176,6 +176,21 @@ export const getOpPlanSettingResponse = {
   },
 };
 
+export const getOperationPlanPermisionsByIdsResponse = {
+  status: 200,
+  description: 'Get operation plan permissions by ids',
+  schema: {
+    example: {
+      '66a1e8c74d373f766447957c': {
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [9],
+        [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+        [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
+      },
+    },
+  },
+};
+
 export const getYearsFilterResponse: IBaseResponseSample = {
   status: 201,
   description: 'Get years for dashboard filter',
@@ -197,5 +212,13 @@ export const getOpAttachmentsResponse: IBaseResponseSample = {
         updatedAt: new Date(),
       },
     ],
+  },
+};
+
+export const getAllowedYearsResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Get allowed OP years',
+  schema: {
+    example: [2023, 2024, 2025, 2026],
   },
 };

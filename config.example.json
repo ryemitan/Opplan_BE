@@ -63,5 +63,11 @@
     "host": "127.0.0.1",
     "port": 6379,
     "passwordTLS": "passwordTLS"
+  },
+  "general": {
+    "opYears": {
+      "earliest": 2023,
+      "window": 4
+    } 
   }
 }
