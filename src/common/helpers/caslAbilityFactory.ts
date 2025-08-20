@@ -20,6 +20,7 @@ import {
   FAQPermissionEntity,
   OPActivityDuplicatePermissionEntity,
   WorkProgramPermissionEntity,
+  WorkEntityPermissionEntity,
 } from '@common/permissions/entities';
 import { AbilityBuilder, createMongoAbility } from '@casl/ability';
 import { User } from '@common/database/models/user.model';
@@ -986,6 +987,23 @@ export class CaslAbilityFactory {
           )
         ) {
           can(EPermissionAction.VIEW, WorkProgramPermissionEntity);
+        }
+        break;
+      case WorkEntityPermissionEntity:
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.STANDARD_USER,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.MANAGING_DIRECTOR,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.PERSONAL_ASSISTANT,
+            ].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.VIEW, WorkEntityPermissionEntity);
         }
         break;
       default:
