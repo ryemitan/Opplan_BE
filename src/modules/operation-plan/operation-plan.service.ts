@@ -486,10 +486,13 @@ export class OperationPlanService {
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
         case EUserAssignment.DEPARTMENT: {
-          const { divisionId, canHasAnOpPlan } =
-            await this.departmentService.getHasAnOpPlanColumnValue(
-              assignment.entityId,
-            );
+          const {
+            hasAnOpPlan: departmentHasAnOp,
+            divisionId,
+            canHasAnOpPlan,
+          } = await this.departmentService.getHasAnOpPlanColumnValue(
+            assignment.entityId,
+          );
           const departmentAllowedYearsToCreateOP =
             await this.getAllowedOpYearsByEntityIdAndType(
               { entityId: assignment.entityId },
@@ -510,7 +513,8 @@ export class OperationPlanService {
 
             if (
               divisionAllowedYearsToCreateOP.length > 0 &&
-              divisionCanHasAnOpPlan
+              divisionCanHasAnOpPlan &&
+              !departmentHasAnOp
             ) {
               divisionIds.push(divisionId);
             }
