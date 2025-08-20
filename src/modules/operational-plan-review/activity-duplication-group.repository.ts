@@ -1,7 +1,7 @@
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op, literal } from 'sequelize';
+import { Op, literal, Transaction } from 'sequelize';
 import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
 
 @Injectable()
@@ -27,23 +27,33 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
     });
   }
 
-  async findByStepId(stepId: number): Promise<ActivityDuplicationGroup> {
+  async findByStepId({
+    stepId,
+    showNotResolved = false,
+  }: {
+    stepId: number;
+    showNotResolved?: boolean;
+  }): Promise<ActivityDuplicationGroup> {
     return await this.activityDuplicationGroupModel.findOne({
-      where: { isResolved: false, stepId },
+      where: {
+        isResolved: showNotResolved,
+        stepId,
+      },
     });
   }
 
   async findDuplicatesByStepId(
     stepId: number,
+    showResolved = false,
   ): Promise<ActivityDuplicationGroup[]> {
     return await this.activityDuplicationGroupModel.findAll({
       where: {
-        isResolved: false,
+        isResolved: showResolved,
         activityDuplicateId: {
           [Op.in]: literal(
             `(SELECT "activityDuplicateId"
                   FROM "activity_duplication_group"
-                    WHERE "isResolved" = 'false'
+                    WHERE "isResolved" = '${showResolved}'
                     AND "stepId" = '${stepId}'
                   LIMIT 1)`,
           ),
