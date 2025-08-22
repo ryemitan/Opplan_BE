@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Transaction } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { CreateWorkEntityDto } from './dto/create-work-entity.dto';
+import { IFullDbWorkEntity } from './interfaces/full-db-work-entity.interface';
 
 @Injectable()
 export class WorkEntityRepository {
@@ -15,15 +16,17 @@ export class WorkEntityRepository {
   ): Promise<any> {
     if (parentId === null) {
       const [rows] = await this.sequelize.query(
-        `WITH new_id AS (SELECT nextval('work_entity_id_seq') AS id)
-        INSERT INTO work_entity (id, "typeId", path, name)
-        SELECT
-          id,
-          :typeId,
-          text2ltree(id::text),
-          :name
-        FROM new_id
-        RETURNING id, "typeId", path, name;`,
+        `WITH
+          new_id AS (SELECT nextval('work_entity_id_seq') AS id)
+          INSERT INTO work_entity (id, "typeId", path, name)
+          SELECT
+            id,
+            :typeId,
+            text2ltree(id::text),
+            :name
+          FROM new_id
+          RETURNING id, "typeId", path, name;
+        `,
         {
           replacements: { typeId, name },
           transaction: tx,
@@ -31,8 +34,8 @@ export class WorkEntityRepository {
       );
       return (rows as any[])[0];
     } else {
-      const [rows] = await this.sequelize.query(`
-        WITH
+      const [rows] = await this.sequelize.query(
+        `WITH
           parent AS (SELECT path FROM work_entity WHERE id = :parentId),
           new_id AS (SELECT nextval('work_entity_id_seq') AS id)
           INSERT INTO work_entity (id, "typeId", path, name)
@@ -43,7 +46,8 @@ export class WorkEntityRepository {
             :name
           FROM new_id
           JOIN parent ON TRUE
-          RETURNING id, "typeId", path, name;`,
+          RETURNING id, "typeId", path, name;
+        `,
         {
           replacements: { typeId, parentId, name },
           transaction: tx,
@@ -56,26 +60,98 @@ export class WorkEntityRepository {
     }
   }
 
-  // async findMany(): Promise<IFullDbWorkProgram[]> {
-  //   return await WorkProgram.findAll({
-  //     attributes: ['id', 'name'],
-  //     include: [
-  //       {
-  //         model: Department,
-  //         as: 'departments',
-  //         required: false,
-  //         attributes: ['id', 'shortName'],
-  //         through: { attributes: [] },
-  //       },
-  //       {
-  //         model: Division,
-  //         as: 'divisions',
-  //         required: false,
-  //         attributes: ['id', 'shortName'],
-  //         through: { attributes: [] },
-  //       },
-  //     ],
-  //     order: [['id', 'ASC']],
-  //   });
-  // }
+  async getMeta(
+    id: number,
+    tx?: Transaction,
+  ): Promise<{
+    id: number;
+    typeId: number;
+    depth: number;
+  } | null> {
+    const [rows] = await this.sequelize.query(
+      `
+        SELECT id, "typeId", nlevel(path) AS depth
+        FROM work_entity
+        WHERE id = :id
+      `,
+      { replacements: { id }, transaction: tx },
+    );
+    // @TODO: Add work-entity interface
+    return (rows as any[])[0] || null;
+  }
+
+  async hasChildren(id: number, tx: Transaction): Promise<boolean> {
+    const [rows] = await this.sequelize.query(
+      `WITH
+        root AS (SELECT path FROM work_entity WHERE id = :id)
+        SELECT 1
+        FROM work_entity w, root
+        WHERE w.path <@ root.path AND w.id <> :id
+        LIMIT 1
+      `,
+      { replacements: { id }, transaction: tx },
+    );
+    return Boolean((rows as any[]).length);
+  }
+
+  async attachChild(
+    childId: number,
+    parentId: number,
+    tx: Transaction,
+  ): Promise<void> {
+    await this.sequelize.query(
+      `WITH
+        root AS (SELECT path AS old_path FROM work_entity WHERE id = :childId),
+        parent AS (SELECT path AS parent_path FROM work_entity WHERE id = :parentId)
+        UPDATE work_entity w
+        SET path = (SELECT parent_path FROM parent) || subpath(w.path, 0)
+        FROM root
+        WHERE w.path <@ root.old_path
+      `,
+      { replacements: { childId, parentId }, transaction: tx },
+    );
+  }
+
+  async findAllFlat(
+    rootId?: number,
+    tx?: Transaction,
+  ): Promise<Array<IFullDbWorkEntity>> {
+    if (rootId == null) {
+      const [rows] = await this.sequelize.query(
+        `
+          SELECT
+            w.id,
+            w."typeId",
+            w.name,
+            nlevel(w.path) AS depth,
+            w.path::text AS path,
+            p.id AS "parentId"
+          FROM work_entity w
+          LEFT JOIN work_entity p ON p.path = subpath(w.path, 0, nlevel(w.path) - 1)
+          ORDER BY w.path;
+        `,
+        { transaction: tx },
+      );
+      return rows as IFullDbWorkEntity[];
+    } else {
+      const [rows] = await this.sequelize.query(
+        `WITH
+          root AS (SELECT path AS root_path FROM work_entity WHERE id = :rootId)
+          SELECT
+            w.id,
+            w."typeId",
+            w.name,
+            nlevel(w.path) AS depth,
+            w.path::text AS path,
+            p.id AS "parentId"
+          FROM work_entity w
+          JOIN root ON w.path <@ root.root_path
+          LEFT JOIN work_entity p ON p.path = subpath(w.path, 0, nlevel(w.path) - 1)
+          ORDER BY w.path;
+        `,
+        { replacements: { rootId }, transaction: tx },
+      );
+      return rows as IFullDbWorkEntity[];
+    }
+  }
 }

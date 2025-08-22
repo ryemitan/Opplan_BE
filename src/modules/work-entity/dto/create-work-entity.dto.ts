@@ -12,12 +12,14 @@ import {
 
 export class CreateWorkEntityDto {
   @IsString()
+  @IsOptional()
   @Transform(({ value }) => value.trim())
   @IsNotEmpty()
-  name: string;
+  name?: string;
 
   @IsInt()
-  typeId: 1 | 2 | 3 | 4;
+  @IsOptional()
+  typeId?: 1 | 2 | 3 | 4;
 
   @IsOptional()
   @ValidateNested({ each: true })
@@ -28,6 +30,12 @@ export class CreateWorkEntityDto {
   @IsOptional()
   parentId?: number | null;
 
+  @IsInt()
+  @IsOptional()
+  existingId?: number;
+}
+
+
   //
   // old stuff
   // @IsNumber()
@@ -37,4 +45,3 @@ export class CreateWorkEntityDto {
   // @IsNumber()
   // @IsOptional()
   // responsibleDepartmentId: number;
-}
