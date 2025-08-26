@@ -1,14 +1,14 @@
 import { EWorkEntityType } from '@common/enums/work-entity.enum';
 import { Transform, Type } from 'class-transformer';
 import {
-  IsEnum,
   IsNotEmpty,
-  IsNumber,
   IsOptional,
   IsString,
   IsInt,
   ValidateNested,
+  IsArray,
 } from 'class-validator';
+import { CreateWorkEntityDto } from './create-work-entity.dto';
 
 export class UpdateWorkEntityDto {
   @IsString()
@@ -19,18 +19,15 @@ export class UpdateWorkEntityDto {
 
   @IsInt()
   @IsOptional()
-  typeId?: 1 | 2 | 3 | 4;
-
-  // @IsOptional()
-  // @ValidateNested({ each: true })
-  // @Type(() => CreateWorkEntityDto)
-  // children?: CreateWorkEntityDto[];
-
-  @IsInt()
-  @IsOptional()
   parentId?: number | null;
 
-  // @IsInt()
-  // @IsOptional()
-  // existingId?: number;
+  @IsOptional()
+  @IsArray()
+  @IsInt({ each: true })
+  removeChildrenIds?: number[];
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => CreateWorkEntityDto)
+  addChildren?: CreateWorkEntityDto[];
 }

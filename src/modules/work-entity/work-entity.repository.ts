@@ -65,15 +65,14 @@ export class WorkEntityRepository {
     tx?: Transaction,
   ): Promise<{
     id: number;
-    typeId: number;
-    depth: number;
+    typeId: 1 | 2 | 3 | 4;
+    name: string;
+    depth: number | null;
   } | null> {
     const [rows] = await this.sequelize.query(
-      `
-        SELECT id, "typeId", nlevel(path) AS depth
-        FROM work_entity
-        WHERE id = :id
-      `,
+      `SELECT id, "typeId", name, nlevel(path) AS depth
+      FROM work_entity
+      WHERE id = :id`,
       { replacements: { id }, transaction: tx },
     );
     // @TODO: Add work-entity interface
@@ -153,5 +152,94 @@ export class WorkEntityRepository {
       );
       return rows as IFullDbWorkEntity[];
     }
+  }
+
+  async lockNode(id: number, tx: Transaction) {
+    await this.sequelize.query(
+      `SELECT id FROM work_entity WHERE id = :id FOR UPDATE`,
+      { replacements: { id }, transaction: tx },
+    );
+  }
+
+  async lockSubtree(id: number, tx: Transaction) {
+    await this.sequelize.query(
+      `WITH
+        root AS (SELECT path FROM work_entity WHERE id = :id)
+        SELECT w.id
+        FROM work_entity w, root
+        WHERE w.path <@ root.path
+        FOR UPDATE
+      `,
+      { replacements: { id }, transaction: tx },
+    );
+  }
+
+  async updateName(id: number, name: string, tx: Transaction) {
+    await this.sequelize.query(
+      `UPDATE work_entity SET name = :name WHERE id = :id`,
+      { replacements: { id, name }, transaction: tx },
+    );
+  }
+
+  async moveNode(id: number, parentId: number | null, tx: Transaction) {
+    if (parentId === null) {
+      await this.sequelize.query(
+        `WITH
+          root AS (
+            SELECT path AS old_path, nlevel(path) AS d
+            FROM work_entity WHERE id = :id
+          )
+          UPDATE work_entity w
+          SET path = subpath(w.path, (SELECT d - 1 FROM root))
+          FROM root
+          WHERE w.path <@ root.old_path
+        `,
+        { replacements: { id, parentId }, transaction: tx },
+      );
+    } else {
+      await this.sequelize.query(
+        `WITH
+          root AS (
+            SELECT path AS old_path, nlevel(path) AS d
+            FROM work_entity WHERE id = :id
+          ),
+          parent AS (
+            SELECT path AS parent_path
+            FROM work_entity WHERE id = :parentId
+          )
+          UPDATE work_entity w
+          SET path = (SELECT parent_path FROM parent) || subpath(w.path, (SELECT d - 1 FROM root))
+          FROM root, parent
+          WHERE w.path <@ root.old_path
+        `,
+        { replacements: { id, parentId }, transaction: tx },
+      );
+    }
+  }
+
+  async getDirectChildren(id: number, tx?: Transaction): Promise<any> {
+    const [rows] = await this.sequelize.query(
+      `
+        SELECT c.id, c."typeId"
+        FROM work_entity p
+        JOIN work_entity c ON subpath(c.path, 0, nlevel(c.path) - 1) = p.path
+        WHERE p.id = :parentId
+        ORDER BY c.path
+      `,
+      { replacements: { parentId: id }, transaction: tx },
+    );
+    return rows as any[];
+  }
+
+  async deleteNodes(ids: number[], tx?: Transaction) {
+    if (!ids.length) return;
+
+    await this.sequelize.query(
+      `DELETE FROM work_entity w
+      USING work_entity r
+      WHERE r.id = ANY($ids) AND w.path <@ r.path
+      `,
+      { bind: { ids }, transaction: tx },
+    );
   }
 }

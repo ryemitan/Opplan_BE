@@ -12,6 +12,7 @@ import { Transaction } from 'sequelize';
 import { WORK_ENTITY_ERROR_VOCABULARY } from '@common/error-vocabularies/work-entity.error.vocabulary';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { WorkEntityEntity } from './entities/work-entity.entity';
+import { UpdateWorkEntityDto } from './dto/update-work-entity.dto';
 
 @Injectable()
 export class WorkEntityService {
@@ -20,7 +21,7 @@ export class WorkEntityService {
     private workEntityRepository: WorkEntityRepository,
   ) {}
 
-  async add(dto: CreateWorkEntityDto, user: User): Promise<any> {
+  async create(dto: CreateWorkEntityDto, user: User): Promise<any> {
     // @TODO: validate user - workentities rules
     // Insert into repo in one transaction
     return await this.sequelize.transaction(async (tx) => {
@@ -135,7 +136,10 @@ export class WorkEntityService {
     return createdNode;
   }
 
-  private validateParentChild(parentTypeId: number, childTypeId: number) {
+  private validateParentChild(
+    parentTypeId: number | null,
+    childTypeId: number,
+  ) {
     // Validation Rules:
     // PROGRAMME must have INITIATIVE as parent.
     // PROJECT must have INITIATIVE or PROGRAMME as parent.
@@ -173,5 +177,127 @@ export class WorkEntityService {
     }
 
     return { count: roots.length, rows: roots };
+  }
+
+  async update(id: number, dto: UpdateWorkEntityDto, user: User): Promise<any> {
+    return this.sequelize.transaction(async (tx) => {
+      // @TODO:
+      // validate if entities exist in any OPs -> throw if true
+
+      // 1. Lock and load
+      await this.workEntityRepository.lockNode(id, tx);
+      const meta = await this.workEntityRepository.getMeta(id, tx);
+      if (!meta) {
+        throw new NotFoundException(
+          WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
+        );
+      }
+      const entityType = meta.typeId;
+
+      if (dto.name) {
+        await this.workEntityRepository.updateName(id, dto.name, tx);
+      }
+
+      if (dto.parentId !== undefined) {
+        if (dto.parentId !== null) {
+          const newParent = await this.workEntityRepository.getMeta(
+            dto.parentId,
+            tx,
+          );
+          if (!newParent) {
+            throw new NotFoundException(
+              WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
+            );
+          }
+          const newParentTypeId = newParent.typeId;
+          this.validateParentChild(newParentTypeId, entityType);
+        } else {
+          this.validateParentChild(null, entityType);
+        }
+
+        await this.workEntityRepository.moveNode(id, dto.parentId ?? null, tx);
+      }
+
+      if (dto.removeChildrenIds?.length) {
+        const direct = await this.workEntityRepository.getDirectChildren(
+          id,
+          tx,
+        );
+        const directIds = new Set(direct.map((d) => d.id));
+        const invalid = dto.removeChildrenIds.filter(
+          (id) => !directIds.has(id),
+        );
+        if (invalid.length) {
+          throw new BadRequestException(
+            WORK_ENTITY_ERROR_VOCABULARY.INVALID_HIERARCHY,
+          );
+        }
+        // @TODO: Check if used in OP?
+        //
+
+        await this.workEntityRepository.deleteNodes(dto.removeChildrenIds, tx);
+      }
+
+      if (dto.addChildren?.length) {
+        for (const child of dto.addChildren) {
+          if (child.parentId !== undefined) {
+            throw new BadRequestException(
+              WORK_ENTITY_ERROR_VOCABULARY.INVALID_HIERARCHY,
+            );
+          }
+          if (child.existingId != null) {
+            const childMeta = await this.workEntityRepository.getMeta(
+              child.existingId,
+              tx,
+            );
+            if (!childMeta) {
+              throw new NotFoundException(
+                WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
+              );
+            }
+            if (
+              childMeta.typeId !== 4 ||
+              childMeta.depth !== 1 ||
+              (await this.workEntityRepository.hasChildren(
+                child.existingId,
+                tx,
+              ))
+            ) {
+              throw new BadRequestException(
+                WORK_ENTITY_ERROR_VOCABULARY.INVALID_HIERARCHY,
+              );
+            }
+            this.validateParentChild(entityType, childMeta.typeId);
+            await this.workEntityRepository.attachChild(
+              child.existingId,
+              id,
+              tx,
+            );
+          } else {
+            this.validateParentChild(entityType, child.typeId);
+            await this.createNodeRecursive(child, id, tx);
+          }
+        }
+      }
+
+      const updated = await this.workEntityRepository.getMeta(id, tx);
+      return updated;
+    });
+  }
+
+  async delete(id: number, user: User): Promise<void> {
+    await this.sequelize.transaction(async (tx) => {
+      const meta = await this.workEntityRepository.getMeta(id, tx);
+      if (!meta) {
+        throw new NotFoundException(
+          WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
+        );
+      }
+      // @TODO: Validate if entity or its children are in OPs
+      // If true -> throw
+
+      await this.workEntityRepository.lockSubtree(id, tx);
+      await this.workEntityRepository.deleteNodes([id], tx);
+    });
   }
 }
