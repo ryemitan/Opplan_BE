@@ -21,7 +21,8 @@ import { WorkEntityEntity } from './entities/work-entity.entity';
 import { UpdateWorkEntityDto } from './dto/update-work-entity.dto';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { getEntitiesForWorkEntities } from '@common/response-samples/work-entity.response';
-import { ICreateWorkEntity } from './interfaces/create-work-entity.interface';
+import { TWorkEntityNode } from './interfaces/work-entity-service.interface';
+import { TWorkEntityMinimalRow } from './interfaces/work-entity-repository.interface';
 
 @ApiTags('Work Program')
 @Controller('work-entity')
@@ -44,6 +45,16 @@ export class WorkEntityController {
   )
   async getEntities() {
     return await this.workEntityService.getAllEntities();
+  }
+
+  @Get('/by-type/:typeId')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.VIEW, WorkEntityPermissionEntity)
+  async getByType(
+    @Param('typeId') typeId: number,
+    @GetUser() user: User,
+  ): Promise<IPaginationOutput<TWorkEntityMinimalRow>> {
+    return await this.workEntityService.getByType(typeId, user);
   }
 
   @Get()
@@ -72,7 +83,7 @@ export class WorkEntityController {
     @Param('id') id: number,
     @Body() dto: UpdateWorkEntityDto,
     @GetUser() user: User,
-  ): Promise<ICreateWorkEntity> {
+  ): Promise<TWorkEntityNode> {
     return this.workEntityService.update(id, dto, user);
   }
 

@@ -1,4 +1,4 @@
-import { EWorkEntityType } from '@common/enums/work-entity.enum';
+import { EWorkEntityTypeId } from '@common/enums/work-entity.enum';
 import { Transform, Type } from 'class-transformer';
 import {
   IsEnum,
@@ -19,7 +19,7 @@ export class CreateWorkEntityDto {
 
   @IsInt()
   @IsOptional()
-  typeId?: EWorkEntityType;
+  typeId?: EWorkEntityTypeId;
 
   @IsOptional()
   @ValidateNested({ each: true })

@@ -1,11 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { col, fn, Op, Transaction, where } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
-import { IFullDbWorkEntity } from './interfaces/full-db-work-entity.interface';
 import { WorkEntity } from '@common/database/models/work-entity.model';
 import { UpdateWorkEntityDto } from './dto/update-work-entity.dto';
-import { IWorkEntityMeta } from './interfaces/work-entity-meta.interface';
-import { IDbRowWorkEntity } from './interfaces/create-work-entity.interface';
+import {
+  IWorkEntityRowBase,
+  TWorkEntityFullRow,
+  TWorkEntityMetaRow,
+  TWorkEntityMinimalRow,
+} from './interfaces/work-entity-repository.interface';
+import { TWithParentId } from '@common/types/work-entity.types';
 
 @Injectable()
 export class WorkEntityRepository {
@@ -18,7 +22,7 @@ export class WorkEntityRepository {
     responsibleDivisionId: number | null,
     responsibleDepartmentId: number | null,
     tx: Transaction,
-  ): Promise<IDbRowWorkEntity> {
+  ): Promise<IWorkEntityRowBase> {
     if (parentId === null) {
       const [rows] = await this.sequelize.query(
         `WITH
@@ -44,7 +48,7 @@ export class WorkEntityRepository {
           transaction: tx,
         },
       );
-      return (rows as IDbRowWorkEntity[])[0];
+      return (rows as IWorkEntityRowBase[])[0];
     } else {
       const [rows] = await this.sequelize.query(
         `WITH
@@ -73,21 +77,24 @@ export class WorkEntityRepository {
           transaction: tx,
         },
       );
-      if (!(rows as IDbRowWorkEntity[]).length) {
+      if (!(rows as IWorkEntityRowBase[]).length) {
         throw new Error('Parent not found');
       }
-      return (rows as IDbRowWorkEntity[])[0];
+      return (rows as IWorkEntityRowBase[])[0];
     }
   }
 
-  async getMeta(id: number, tx?: Transaction): Promise<IWorkEntityMeta | null> {
+  async getMeta(
+    id: number,
+    tx?: Transaction,
+  ): Promise<TWorkEntityMetaRow | null> {
     const [rows] = await this.sequelize.query(
       `SELECT id, "typeId", name, nlevel(path) AS depth
       FROM work_entity
       WHERE id = :id`,
       { replacements: { id }, transaction: tx },
     );
-    return (rows as IWorkEntityMeta[])[0] || null;
+    return (rows as TWorkEntityMetaRow[])[0] || null;
   }
 
   async hasChildren(id: number, tx: Transaction): Promise<boolean> {
@@ -108,7 +115,7 @@ export class WorkEntityRepository {
     childId: number,
     parentId: number,
     tx: Transaction,
-  ): Promise<IDbRowWorkEntity> {
+  ): Promise<IWorkEntityRowBase> {
     const [rows] = await this.sequelize.query(
       `WITH
         root AS (SELECT path AS old_path FROM work_entity WHERE id = :childId),
@@ -126,13 +133,13 @@ export class WorkEntityRepository {
       `,
       { replacements: { childId, parentId }, transaction: tx },
     );
-    return (rows as IDbRowWorkEntity[])[0];
+    return (rows as IWorkEntityRowBase[])[0];
   }
 
   async findAllFlat(
     rootId?: number,
     tx?: Transaction,
-  ): Promise<Array<IFullDbWorkEntity>> {
+  ): Promise<Array<TWorkEntityFullRow>> {
     if (rootId == null) {
       const [rows] = await this.sequelize.query(
         `
@@ -169,7 +176,7 @@ export class WorkEntityRepository {
         `,
         { transaction: tx },
       );
-      return rows as IFullDbWorkEntity[];
+      return rows as TWorkEntityFullRow[];
     } else {
       const [rows] = await this.sequelize.query(
         `WITH
@@ -208,7 +215,7 @@ export class WorkEntityRepository {
         `,
         { replacements: { rootId }, transaction: tx },
       );
-      return rows as IFullDbWorkEntity[];
+      return rows as TWorkEntityFullRow[];
     }
   }
 
@@ -279,7 +286,7 @@ export class WorkEntityRepository {
   async getDirectChildren(
     id: number,
     tx?: Transaction,
-  ): Promise<IDbRowWorkEntity[]> {
+  ): Promise<IWorkEntityRowBase[]> {
     const [rows] = await this.sequelize.query(
       `
         SELECT
@@ -296,13 +303,13 @@ export class WorkEntityRepository {
       `,
       { replacements: { parentId: id }, transaction: tx },
     );
-    return rows as IDbRowWorkEntity[];
+    return rows as IWorkEntityRowBase[];
   }
 
   async getRowWithParent(
     id: number,
     tx?: Transaction,
-  ): Promise<(IDbRowWorkEntity & { parentId: number | null }) | null> {
+  ): Promise<TWithParentId<IWorkEntityRowBase> | null> {
     const [rows] = await this.sequelize.query(
       `
         SELECT
@@ -347,5 +354,19 @@ export class WorkEntityRepository {
     });
 
     return !!exists;
+  }
+
+  async findByTypeMinimal(
+    typeId: number,
+    tx?: Transaction,
+  ): Promise<TWorkEntityMinimalRow[]> {
+    const rows = await WorkEntity.findAll({
+      attributes: ['id', 'typeId', 'name'],
+      where: { typeId },
+      order: [['name', 'ASC']],
+      raw: true,
+      transaction: tx,
+    });
+    return rows as TWorkEntityMinimalRow[];
   }
 }

@@ -15,9 +15,11 @@ import { UpdateWorkEntityDto } from './dto/update-work-entity.dto';
 import { DepartmentRepository } from '@modules/department/department.repository';
 import { DivisionRepository } from '@modules/division/division.repository';
 import {
-  ICreateWorkEntity,
-  mapWorkEntityDbRow,
-} from './interfaces/create-work-entity.interface';
+  toWorkEntityNode,
+  TWorkEntityNode,
+} from './interfaces/work-entity-service.interface';
+import { TWorkEntityMinimalRow } from './interfaces/work-entity-repository.interface';
+import { EWorkEntityTypeId } from '@common/enums/work-entity.enum';
 
 @Injectable()
 export class WorkEntityService {
@@ -41,7 +43,7 @@ export class WorkEntityService {
     parentId: number | null,
     user: User,
     tx: Transaction,
-  ): Promise<ICreateWorkEntity> {
+  ): Promise<TWorkEntityNode> {
     // @TODO:
     // validate if entities exist in any OPs -> throw if true
 
@@ -93,7 +95,7 @@ export class WorkEntityService {
         parentId,
         tx,
       );
-      const createdNode = mapWorkEntityDbRow(row, parentId);
+      const createdNode = toWorkEntityNode({ ...row, parentId });
       return createdNode;
 
       // return {
@@ -143,7 +145,7 @@ export class WorkEntityService {
       dto.responsibleDepartmentId || null,
       tx,
     );
-    const createdNode = mapWorkEntityDbRow(row, parentId);
+    const createdNode = toWorkEntityNode({ ...row, parentId });
 
     // Recurse for children
     if (dto.children?.length) {
@@ -158,7 +160,7 @@ export class WorkEntityService {
         createdNode.children.push(childNode);
       }
     }
-    return createdNode as ICreateWorkEntity;
+    return createdNode as TWorkEntityNode;
   }
 
   private validateParentChild(
@@ -243,7 +245,7 @@ export class WorkEntityService {
     id: number,
     dto: UpdateWorkEntityDto,
     user: User,
-  ): Promise<ICreateWorkEntity> {
+  ): Promise<TWorkEntityNode> {
     return this.sequelize.transaction(async (tx) => {
       // @TODO:
       // validate if entities exist in any OPs -> throw if true
@@ -360,11 +362,7 @@ export class WorkEntityService {
         this.workEntityRepository.getRowWithParent(id, tx),
         this.workEntityRepository.getDirectChildren(id, tx),
       ]);
-      return mapWorkEntityDbRow(
-        row,
-        row.parentId,
-        children,
-      ) as ICreateWorkEntity;
+      return toWorkEntityNode({ ...row }, children) as TWorkEntityNode;
     });
   }
 
@@ -418,5 +416,21 @@ export class WorkEntityService {
         WORK_ENTITY_ERROR_VOCABULARY.INVALID_PAYLOAD,
       );
     }
+  }
+
+  async getByType(
+    typeId: number,
+    user: User,
+  ): Promise<IPaginationOutput<TWorkEntityMinimalRow>> {
+    if (EWorkEntityTypeId[typeId] === undefined) {
+      throw new BadRequestException(
+        WORK_ENTITY_ERROR_VOCABULARY.INVALID_PAYLOAD,
+      );
+    }
+
+    const rows = await this.workEntityRepository.findByTypeMinimal(typeId);
+    // @TODO: Validate entities by user permissions
+    //
+    return { count: rows.length, rows };
   }
 }
