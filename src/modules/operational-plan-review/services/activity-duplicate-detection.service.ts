@@ -494,12 +494,12 @@ export class ActivityDuplicateDetectionService {
 
           // Find and delete any duplicate records for this step
           const duplicateGroups =
-            await this.activityDuplicationGroupModel.findAll({
-              where: { stepId: currentStep.id },
-              transaction,
-            });
+            await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
+              currentStep.id,
+              true,
+            );
 
-          if (duplicateGroups.length > 0) {
+          if (duplicateGroups?.length > 0) {
             // Get all the activityDuplicateIds to check if we need to clean up the ActivityDuplicate records
             const activityDuplicateIds = duplicateGroups.map(
               (group) => group.activityDuplicateId,
