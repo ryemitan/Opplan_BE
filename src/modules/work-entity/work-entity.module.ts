@@ -6,13 +6,27 @@ import { WorkEntity } from '@common/database/models/work-entity.model';
 import { WorkEntityRepository } from './work-entity.repository';
 import { WorkEntityController } from './work-entity.controller';
 import { WorkEntityService } from './work-entity.service';
+import { DivisionRepository } from '@modules/division/division.repository';
+import { DepartmentRepository } from '@modules/department/department.repository';
+import { Department } from '@common/database/models/department.model';
+import { Division } from '@common/database/models/division.model';
 
 @Module({
   imports: [
-    SequelizeModule.forFeature([WorkEntityType, WorkEntity]),
+    SequelizeModule.forFeature([
+      WorkEntityType,
+      WorkEntity,
+      Department,
+      Division,
+    ]),
     UserModule,
   ],
-  providers: [WorkEntityService, WorkEntityRepository],
+  providers: [
+    WorkEntityService,
+    WorkEntityRepository,
+    DivisionRepository,
+    DepartmentRepository,
+  ],
   controllers: [WorkEntityController],
   exports: [WorkEntityService, WorkEntityRepository],
 })

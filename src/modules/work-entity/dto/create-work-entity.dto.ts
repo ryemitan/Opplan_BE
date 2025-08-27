@@ -19,7 +19,7 @@ export class CreateWorkEntityDto {
 
   @IsInt()
   @IsOptional()
-  typeId?: 1 | 2 | 3 | 4;
+  typeId?: EWorkEntityType;
 
   @IsOptional()
   @ValidateNested({ each: true })

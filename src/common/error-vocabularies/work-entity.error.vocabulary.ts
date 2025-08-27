@@ -13,4 +13,9 @@ export const WORK_ENTITY_ERROR_VOCABULARY = {
     error_code: 135,
     message: 'Invalid payload',
   },
+  WRONG_RESPONSIBLE: {
+    error_code: 136,
+    message:
+      'Responsible can be either only the division or only the department',
+  },
 } as const satisfies IErrorVocabulary;

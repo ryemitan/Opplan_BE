@@ -6,12 +6,12 @@ import {
   Param,
   Post,
   Put,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { User } from '@common/database/models/user.model';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { WorkEntityService } from './work-entity.service';
-import { WorkEntity } from '@common/database/models/work-entity.model';
 import { CreateWorkEntityDto } from './dto/create-work-entity.dto';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { WorkEntityPermissionEntity } from '@common/permissions/entities';
@@ -19,6 +19,9 @@ import { CheckPermission } from '@common/decorators/permission.decorator';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { WorkEntityEntity } from './entities/work-entity.entity';
 import { UpdateWorkEntityDto } from './dto/update-work-entity.dto';
+import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
+import { getEntitiesForWorkEntities } from '@common/response-samples/work-entity.response';
+import { ICreateWorkEntity } from './interfaces/create-work-entity.interface';
 
 @ApiTags('Work Program')
 @Controller('work-entity')
@@ -26,13 +29,25 @@ export class WorkEntityController {
   constructor(private readonly workEntityService: WorkEntityService) {}
 
   @Post()
-  // @TODO: change to CREATE
-  @CheckPermission(EPermissionAction.VIEW, WorkEntityPermissionEntity)
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.CREATE, WorkEntityPermissionEntity)
   async create(@GetUser() user: User, @Body() dto: CreateWorkEntityDto) {
     return this.workEntityService.create(dto, user);
   }
 
-  @Get('/')
+  @Get('/entities')
+  @UseGuards(OktaAuthGuard)
+  @ApiResponse(getEntitiesForWorkEntities)
+  @CheckPermission(
+    EPermissionAction.CAN_GET_ENTITIES_FOR_ACTIVITIES,
+    WorkEntityPermissionEntity,
+  )
+  async getEntities() {
+    return await this.workEntityService.getAllEntities();
+  }
+
+  @Get()
+  @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.VIEW, WorkEntityPermissionEntity)
   async getFullTree(
     @GetUser() user: User,
@@ -40,29 +55,30 @@ export class WorkEntityController {
     return await this.workEntityService.getTree();
   }
 
-  @Get('/:id')
+  @Get(':id')
+  @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.VIEW, WorkEntityPermissionEntity)
   async getSubTree(
-    @Param('id') rootId: number,
+    @Param('id') id: number,
     @GetUser() user: User,
   ): Promise<IPaginationOutput<WorkEntityEntity>> {
-    return await this.workEntityService.getTree(rootId);
+    return await this.workEntityService.getTree(id);
   }
 
   @Put(':id')
-  // @TODO: change to UPDATE
-  @CheckPermission(EPermissionAction.VIEW, WorkEntityPermissionEntity)
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.UPDATE, WorkEntityPermissionEntity)
   async update(
     @Param('id') id: number,
     @Body() dto: UpdateWorkEntityDto,
     @GetUser() user: User,
-  ) {
+  ): Promise<ICreateWorkEntity> {
     return this.workEntityService.update(id, dto, user);
   }
 
   @Delete(':id')
-  // @TODO: change to DELETE
-  @CheckPermission(EPermissionAction.VIEW, WorkEntityPermissionEntity)
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.DELETE, WorkEntityPermissionEntity)
   async delete(@Param('id') id: number, @GetUser() user: User): Promise<void> {
     return this.workEntityService.delete(id, user);
   }

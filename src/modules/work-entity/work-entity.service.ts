@@ -4,7 +4,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { WorkEntityRepository } from './work-entity.repository';
-import { WorkEntity } from '@common/database/models/work-entity.model';
 import { CreateWorkEntityDto } from './dto/create-work-entity.dto';
 import { User } from '@common/database/models/user.model';
 import { Sequelize } from 'sequelize-typescript';
@@ -13,28 +12,36 @@ import { WORK_ENTITY_ERROR_VOCABULARY } from '@common/error-vocabularies/work-en
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { WorkEntityEntity } from './entities/work-entity.entity';
 import { UpdateWorkEntityDto } from './dto/update-work-entity.dto';
+import { DepartmentRepository } from '@modules/department/department.repository';
+import { DivisionRepository } from '@modules/division/division.repository';
+import {
+  ICreateWorkEntity,
+  mapWorkEntityDbRow,
+} from './interfaces/create-work-entity.interface';
 
 @Injectable()
 export class WorkEntityService {
   constructor(
     private readonly sequelize: Sequelize,
     private workEntityRepository: WorkEntityRepository,
+    private readonly departmentRepository: DepartmentRepository,
+    private readonly divisionRepository: DivisionRepository,
   ) {}
 
   async create(dto: CreateWorkEntityDto, user: User): Promise<any> {
     // @TODO: validate user - workentities rules
-    // Insert into repo in one transaction
     return await this.sequelize.transaction(async (tx) => {
       const parentId = dto.parentId || null;
-      return await this.createNodeRecursive(dto, parentId, tx);
+      return await this.createNodeRecursive(dto, parentId, user, tx);
     });
   }
 
   private async createNodeRecursive(
     dto: CreateWorkEntityDto,
     parentId: number | null,
+    user: User,
     tx: Transaction,
-  ): Promise<any> {
+  ): Promise<ICreateWorkEntity> {
     // @TODO:
     // validate if entities exist in any OPs -> throw if true
 
@@ -81,14 +88,20 @@ export class WorkEntityService {
       }
       this.validateParentChild(parentMeta.typeId, meta.typeId);
 
-      await this.workEntityRepository.attachChild(dto.existingId, parentId, tx);
-
-      return {
-        id: dto.existingId,
-        typeId: 4,
+      const row = await this.workEntityRepository.attachChild(
+        dto.existingId,
         parentId,
-        children: [],
-      };
+        tx,
+      );
+      const createdNode = mapWorkEntityDbRow(row, parentId);
+      return createdNode;
+
+      // return {
+      //   id: dto.existingId,
+      //   typeId: 4,
+      //   parentId,
+      //   children: [],
+      // };
     }
 
     if (!dto.typeId || !dto.name) {
@@ -96,7 +109,14 @@ export class WorkEntityService {
         WORK_ENTITY_ERROR_VOCABULARY.INVALID_PAYLOAD,
       );
     }
-    this.validateResponsible(dto);
+    await this.validateUniqueNameForTypes12(dto.typeId!, dto.name!, tx);
+    await this.validateResponsible(
+      user,
+      dto.typeId,
+      dto.responsibleDivisionId,
+      dto.responsibleDepartmentId,
+      tx,
+    );
 
     if (parentId == null) {
       // Validation Rule: Only INITIATIVE or KEY-ACTIVITY can be created as root.
@@ -115,12 +135,15 @@ export class WorkEntityService {
       this.validateParentChild(parentMeta.typeId, dto.typeId);
     }
 
-    const createdNode = await this.workEntityRepository.insertNode(
+    const row = await this.workEntityRepository.insertNode(
       dto.typeId,
       dto.name,
       parentId,
+      dto.responsibleDivisionId || null,
+      dto.responsibleDepartmentId || null,
       tx,
     );
+    const createdNode = mapWorkEntityDbRow(row, parentId);
 
     // Recurse for children
     if (dto.children?.length) {
@@ -129,12 +152,13 @@ export class WorkEntityService {
         const childNode = await this.createNodeRecursive(
           child,
           createdNode.id,
+          user,
           tx,
         );
         createdNode.children.push(childNode);
       }
     }
-    return createdNode;
+    return createdNode as ICreateWorkEntity;
   }
 
   private validateParentChild(
@@ -160,32 +184,46 @@ export class WorkEntityService {
     }
   }
 
-  private validateResponsible(dto: CreateWorkEntityDto) {
-    // @TODO: Also validate the existence of responsible entities. Make async.
-    //
-    const hasDiv = !!dto.responsibleDivisionId;
-    const hasDep = !!dto.responsibleDepartmentId;
+  private async validateResponsible(
+    user: User,
+    typeId: number,
+    responsibleDivisionId: number | null,
+    responsibleDepartmentId: number | null,
+    tx: Transaction,
+  ) {
+    const hasDiv = !!responsibleDivisionId;
+    const hasDep = !!responsibleDepartmentId;
 
-    if (dto.typeId === 4) {
+    if (typeId === 4) {
       if (hasDiv === hasDep) {
         throw new BadRequestException(
-          WORK_ENTITY_ERROR_VOCABULARY.INVALID_PAYLOAD,
+          WORK_ENTITY_ERROR_VOCABULARY.WRONG_RESPONSIBLE,
         );
       }
     } else {
       if (hasDiv || hasDep) {
         throw new BadRequestException(
-          WORK_ENTITY_ERROR_VOCABULARY.INVALID_PAYLOAD,
+          WORK_ENTITY_ERROR_VOCABULARY.WRONG_RESPONSIBLE,
         );
       }
     }
+    // @TODO: Validate the permissions to add dep/div to responsible + existence of responsible entities. Make async.
+    // const { validDivisions, validDepartments } = await this.getPermissions(user, tx);
   }
 
   async getTree(rootId?: number): Promise<IPaginationOutput<WorkEntityEntity>> {
     const rows = await this.workEntityRepository.findAllFlat(rootId);
     const map = new Map<number, WorkEntityEntity>();
     for (const r of rows) {
-      map.set(r.id, { id: r.id, name: r.name, typeId: r.typeId, children: [] });
+      map.set(r.id, {
+        id: r.id,
+        name: r.name,
+        typeId: r.typeId,
+        type: r.type,
+        responsibleDepartment: r.responsibleDepartment,
+        responsibleDivision: r.responsibleDivision,
+        children: [],
+      });
     }
 
     const roots: WorkEntityEntity[] = [];
@@ -201,12 +239,15 @@ export class WorkEntityService {
     return { count: roots.length, rows: roots };
   }
 
-  async update(id: number, dto: UpdateWorkEntityDto, user: User): Promise<any> {
+  async update(
+    id: number,
+    dto: UpdateWorkEntityDto,
+    user: User,
+  ): Promise<ICreateWorkEntity> {
     return this.sequelize.transaction(async (tx) => {
       // @TODO:
       // validate if entities exist in any OPs -> throw if true
 
-      // 1. Lock and load
       await this.workEntityRepository.lockNode(id, tx);
       const meta = await this.workEntityRepository.getMeta(id, tx);
       if (!meta) {
@@ -216,8 +257,21 @@ export class WorkEntityService {
       }
       const entityType = meta.typeId;
 
-      if (dto.name) {
-        await this.workEntityRepository.updateName(id, dto.name, tx);
+      if (
+        dto.name ||
+        dto.responsibleDivisionId ||
+        dto.responsibleDepartmentId
+      ) {
+        if (dto.responsibleDivisionId || dto.responsibleDepartmentId) {
+          await this.validateResponsible(
+            user,
+            entityType,
+            dto.responsibleDivisionId ?? null,
+            dto.responsibleDepartmentId ?? null,
+            tx,
+          );
+        }
+        await this.workEntityRepository.update({ id, ...dto }, tx);
       }
 
       if (dto.parentId !== undefined) {
@@ -297,13 +351,20 @@ export class WorkEntityService {
             );
           } else {
             this.validateParentChild(entityType, child.typeId);
-            await this.createNodeRecursive(child, id, tx);
+            await this.createNodeRecursive(child, id, user, tx);
           }
         }
       }
 
-      const updated = await this.workEntityRepository.getMeta(id, tx);
-      return updated;
+      const [row, children] = await Promise.all([
+        this.workEntityRepository.getRowWithParent(id, tx),
+        this.workEntityRepository.getDirectChildren(id, tx),
+      ]);
+      return mapWorkEntityDbRow(
+        row,
+        row.parentId,
+        children,
+      ) as ICreateWorkEntity;
     });
   }
 
@@ -321,5 +382,41 @@ export class WorkEntityService {
       await this.workEntityRepository.lockSubtree(id, tx);
       await this.workEntityRepository.deleteNodes([id], tx);
     });
+  }
+
+  async getAllEntities() {
+    const allDepartmentsIds = await this.departmentRepository.findAll();
+    const allDivisionsIds = await this.divisionRepository.findAll();
+    return {
+      divisionsIds: allDivisionsIds.map((item) => ({
+        id: item.id,
+        shortName: item.shortName,
+        fullName: item.fullName,
+      })),
+      departmentsIds: allDepartmentsIds.map((item) => ({
+        id: item.id,
+        shortName: item.shortName,
+        fullName: item.fullName,
+      })),
+    };
+  }
+
+  private async validateUniqueNameForTypes12(
+    typeId: number,
+    name: string,
+    tx: Transaction,
+  ) {
+    if (![1, 2].includes(typeId)) {
+      return;
+    }
+    const exists = await this.workEntityRepository.existsByTypeAndName(
+      name,
+      tx,
+    );
+    if (exists) {
+      throw new BadRequestException(
+        WORK_ENTITY_ERROR_VOCABULARY.INVALID_PAYLOAD,
+      );
+    }
   }
 }

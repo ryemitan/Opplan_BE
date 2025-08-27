@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { Transaction } from 'sequelize';
+import { col, fn, Op, Transaction, where } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
-import { CreateWorkEntityDto } from './dto/create-work-entity.dto';
 import { IFullDbWorkEntity } from './interfaces/full-db-work-entity.interface';
+import { WorkEntity } from '@common/database/models/work-entity.model';
+import { UpdateWorkEntityDto } from './dto/update-work-entity.dto';
+import { IWorkEntityMeta } from './interfaces/work-entity-meta.interface';
+import { IDbRowWorkEntity } from './interfaces/create-work-entity.interface';
 
 @Injectable()
 export class WorkEntityRepository {
@@ -12,71 +15,79 @@ export class WorkEntityRepository {
     typeId: number,
     name: string,
     parentId: number | null,
+    responsibleDivisionId: number | null,
+    responsibleDepartmentId: number | null,
     tx: Transaction,
-  ): Promise<any> {
+  ): Promise<IDbRowWorkEntity> {
     if (parentId === null) {
       const [rows] = await this.sequelize.query(
         `WITH
           new_id AS (SELECT nextval('work_entity_id_seq') AS id)
-          INSERT INTO work_entity (id, "typeId", path, name)
+          INSERT INTO work_entity (id, "typeId", path, name, "responsibleDivisionId", "responsibleDepartmentId")
           SELECT
             id,
             :typeId,
             text2ltree(id::text),
-            :name
+            :name,
+            :responsibleDivisionId,
+            :responsibleDepartmentId
           FROM new_id
-          RETURNING id, "typeId", path, name;
+          RETURNING id, "typeId", path, name, "responsibleDivisionId", "responsibleDepartmentId";
         `,
         {
-          replacements: { typeId, name },
+          replacements: {
+            typeId,
+            name,
+            responsibleDivisionId,
+            responsibleDepartmentId,
+          },
           transaction: tx,
         },
       );
-      return (rows as any[])[0];
+      return (rows as IDbRowWorkEntity[])[0];
     } else {
       const [rows] = await this.sequelize.query(
         `WITH
           parent AS (SELECT path FROM work_entity WHERE id = :parentId),
           new_id AS (SELECT nextval('work_entity_id_seq') AS id)
-          INSERT INTO work_entity (id, "typeId", path, name)
+          INSERT INTO work_entity (id, "typeId", path, name, "responsibleDivisionId", "responsibleDepartmentId")
           SELECT
             new_id.id,
             :typeId,
             parent.path || text2ltree(new_id.id::text),
-            :name
+            :name,
+            :responsibleDivisionId,
+            :responsibleDepartmentId
           FROM new_id
           JOIN parent ON TRUE
-          RETURNING id, "typeId", path, name;
+          RETURNING id, "typeId", path, name, "responsibleDivisionId", "responsibleDepartmentId";
         `,
         {
-          replacements: { typeId, parentId, name },
+          replacements: {
+            typeId,
+            parentId,
+            name,
+            responsibleDivisionId,
+            responsibleDepartmentId,
+          },
           transaction: tx,
         },
       );
-      if (!(rows as any[]).length) {
+      if (!(rows as IDbRowWorkEntity[]).length) {
         throw new Error('Parent not found');
       }
-      return (rows as any[])[0];
+      return (rows as IDbRowWorkEntity[])[0];
     }
   }
 
-  async getMeta(
-    id: number,
-    tx?: Transaction,
-  ): Promise<{
-    id: number;
-    typeId: 1 | 2 | 3 | 4;
-    name: string;
-    depth: number | null;
-  } | null> {
+  async getMeta(id: number, tx?: Transaction): Promise<IWorkEntityMeta | null> {
     const [rows] = await this.sequelize.query(
       `SELECT id, "typeId", name, nlevel(path) AS depth
       FROM work_entity
       WHERE id = :id`,
       { replacements: { id }, transaction: tx },
     );
-    // @TODO: Add work-entity interface
-    return (rows as any[])[0] || null;
+    return (rows as IWorkEntityMeta[])[0] || null;
   }
 
   async hasChildren(id: number, tx: Transaction): Promise<boolean> {
@@ -97,18 +108,25 @@ export class WorkEntityRepository {
     childId: number,
     parentId: number,
     tx: Transaction,
-  ): Promise<void> {
-    await this.sequelize.query(
+  ): Promise<IDbRowWorkEntity> {
+    const [rows] = await this.sequelize.query(
       `WITH
         root AS (SELECT path AS old_path FROM work_entity WHERE id = :childId),
-        parent AS (SELECT path AS parent_path FROM work_entity WHERE id = :parentId)
-        UPDATE work_entity w
-        SET path = (SELECT parent_path FROM parent) || subpath(w.path, 0)
-        FROM root
-        WHERE w.path <@ root.old_path
+        parent AS (SELECT path AS parent_path FROM work_entity WHERE id = :parentId),
+        upd AS (
+          UPDATE work_entity w
+          SET path = (SELECT parent_path FROM parent) || subpath(w.path, 0)
+          FROM root
+          WHERE w.path <@ root.old_path
+          RETURNING w.id
+        )
+        SELECT id, "typeId", path::text AS path, name, "responsibleDivisionId", "responsibleDepartmentId"
+        FROM work_entity
+        WHERE id = :childId
       `,
       { replacements: { childId, parentId }, transaction: tx },
     );
+    return (rows as IDbRowWorkEntity[])[0];
   }
 
   async findAllFlat(
@@ -121,12 +139,32 @@ export class WorkEntityRepository {
           SELECT
             w.id,
             w."typeId",
+            wet.name AS "type",
             w.name,
             nlevel(w.path) AS depth,
             w.path::text AS path,
-            p.id AS "parentId"
+            p.id AS "parentId",
+            CASE
+              WHEN w."responsibleDivisionId" IS NULL THEN NULL
+              ELSE json_build_object(
+                'id', w."responsibleDivisionId",
+                'shortName', div."shortName",
+                'hasAnOpPlan', div."hasAnOpPlan"
+              )
+            END AS "responsibleDivision",
+            CASE
+              WHEN w."responsibleDepartmentId" IS NULL THEN NULL
+              ELSE json_build_object(
+                'id', w."responsibleDepartmentId",
+                'shortName', dep."shortName",
+                'hasAnOpPlan', dep."hasAnOpPlan"
+              )
+            END AS "responsibleDepartment"
           FROM work_entity w
           LEFT JOIN work_entity p ON p.path = subpath(w.path, 0, nlevel(w.path) - 1)
+          LEFT JOIN division div ON div.id = w."responsibleDivisionId"
+          LEFT JOIN department dep ON dep.id = w."responsibleDepartmentId"
+          JOIN work_entity_type wet ON wet.id = w."typeId"
           ORDER BY w.path;
         `,
         { transaction: tx },
@@ -139,13 +177,33 @@ export class WorkEntityRepository {
           SELECT
             w.id,
             w."typeId",
+            wet.name AS "type",
             w.name,
             nlevel(w.path) AS depth,
             w.path::text AS path,
-            p.id AS "parentId"
+            p.id AS "parentId",
+            CASE
+              WHEN w."responsibleDivisionId" IS NULL THEN NULL
+              ELSE json_build_object(
+                'id', w."responsibleDivisionId",
+                'shortName', div."shortName",
+                'hasAnOpPlan', div."hasAnOpPlan"
+              )
+            END AS "responsibleDivision",
+            CASE
+              WHEN w."responsibleDepartmentId" IS NULL THEN NULL
+              ELSE json_build_object(
+                'id', w."responsibleDepartmentId",
+                'shortName', dep."shortName",
+                'hasAnOpPlan', dep."hasAnOpPlan"
+              )
+            END AS "responsibleDepartment"
           FROM work_entity w
           JOIN root ON w.path <@ root.root_path
           LEFT JOIN work_entity p ON p.path = subpath(w.path, 0, nlevel(w.path) - 1)
+          LEFT JOIN division div ON div.id = w."responsibleDivisionId"
+          LEFT JOIN department dep ON dep.id = w."responsibleDepartmentId"
+          JOIN work_entity_type wet ON wet.id = w."typeId"
           ORDER BY w.path;
         `,
         { replacements: { rootId }, transaction: tx },
@@ -174,10 +232,11 @@ export class WorkEntityRepository {
     );
   }
 
-  async updateName(id: number, name: string, tx: Transaction) {
-    await this.sequelize.query(
-      `UPDATE work_entity SET name = :name WHERE id = :id`,
-      { replacements: { id, name }, transaction: tx },
+  async update(dto: UpdateWorkEntityDto & { id: number }, tx: Transaction) {
+    const { id, name, responsibleDivisionId, responsibleDepartmentId } = dto;
+    await WorkEntity.update(
+      { name, responsibleDivisionId, responsibleDepartmentId },
+      { where: { id }, transaction: tx },
     );
   }
 
@@ -217,10 +276,19 @@ export class WorkEntityRepository {
     }
   }
 
-  async getDirectChildren(id: number, tx?: Transaction): Promise<any> {
+  async getDirectChildren(
+    id: number,
+    tx?: Transaction,
+  ): Promise<IDbRowWorkEntity[]> {
     const [rows] = await this.sequelize.query(
       `
-        SELECT c.id, c."typeId"
+        SELECT
+          c.id,
+          c."typeId",
+          c.name,
+          c.path::text AS path,
+          c."responsibleDivisionId",
+          c."responsibleDepartmentId"
         FROM work_entity p
         JOIN work_entity c ON subpath(c.path, 0, nlevel(c.path) - 1) = p.path
         WHERE p.id = :parentId
@@ -228,7 +296,30 @@ export class WorkEntityRepository {
       `,
       { replacements: { parentId: id }, transaction: tx },
     );
-    return rows as any[];
+    return rows as IDbRowWorkEntity[];
+  }
+
+  async getRowWithParent(
+    id: number,
+    tx?: Transaction,
+  ): Promise<(IDbRowWorkEntity & { parentId: number | null }) | null> {
+    const [rows] = await this.sequelize.query(
+      `
+        SELECT
+          w.id,
+          w."typeId",
+          w.name,
+          w.path::text AS path,
+          w."responsibleDivisionId",
+          w."responsibleDepartmentId",
+          p.id AS "parentId"
+        FROM work_entity w
+        LEFT JOIN work_entity p ON p.path = subpath(w.path, 0, nlevel(w.path) - 1)
+        WHERE w.id = :id
+      `,
+      { replacements: { id }, transaction: tx },
+    );
+    return (rows as any[])[0] ?? null;
   }
 
   async deleteNodes(ids: number[], tx?: Transaction) {
@@ -241,5 +332,20 @@ export class WorkEntityRepository {
       `,
       { bind: { ids }, transaction: tx },
     );
+  }
+
+  async existsByTypeAndName(name: string, tx?: Transaction): Promise<boolean> {
+    const trimmedName = name.trim().toLowerCase();
+    const exists = await WorkEntity.findOne({
+      attributes: ['id'],
+      where: {
+        typeId: { [Op.in]: [1, 2] },
+        [Op.and]: where(fn('lower', col('name')), trimmedName),
+      },
+      transaction: tx,
+      limit: 1,
+    });
+
+    return !!exists;
   }
 }

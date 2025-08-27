@@ -84,7 +84,7 @@ module.exports = {
     `);
     // unique index for name when typeId is 1 or 2 (INITIATIVE, PROGRAMME)
     await queryInterface.sequelize.query(`
-      CREATE UNIQUE INDEX work_entity_name_unique ON work_entity (name) WHERE "typeId" IN (1, 2)
+      CREATE UNIQUE INDEX work_entity_name_unique ON work_entity (lower(name)) WHERE "typeId" IN (1, 2)
     `);
     // check constraint for responsible columns
     await queryInterface.sequelize.query(`

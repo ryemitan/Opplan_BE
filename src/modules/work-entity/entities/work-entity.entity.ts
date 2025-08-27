@@ -3,21 +3,20 @@ import { IFullDbActivity } from '@modules/activity/interfaces/full-db-activity.i
 import { plainToInstance } from 'class-transformer';
 import { Department } from '@common/database/models/department.model';
 import { Division } from '@common/database/models/division.model';
+import { EWorkEntityType } from '@common/enums/work-entity.enum';
 
 export class WorkEntityEntity {
   id: number;
   name: string;
-  typeId: 1 | 2 | 3 | 4;
+  typeId: EWorkEntityType;
+  type: EWorkEntityType;
   children: WorkEntityEntity[];
+  responsibleDivision?: Pick<Division, 'id' | 'shortName' | 'hasAnOpPlan'>;
+  responsibleDepartment?: Pick<Department, 'id' | 'shortName' | 'hasAnOpPlan'>;
 
   // old stuff
-  // id: number;
-  // name: string;
-  // type: EActivityType;
-  // hasAnOpPlan: boolean;
+  // hasAnOpPlan: boolean
   // opTitles?: string[];
-  // responsibleDivision?: Pick<Division, 'id' | 'shortName' | 'hasAnOpPlan'>;
-  // responsibleDepartment?: Pick<Department, 'id' | 'shortName' | 'hasAnOpPlan'>;
 
   // static fromFullDbActivity(fullDbActivity: IFullDbActivity): ActivityEntity {
   //   const { activitiesToOperationPlans } = fullDbActivity;
