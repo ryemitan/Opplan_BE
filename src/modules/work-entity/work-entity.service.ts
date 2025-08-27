@@ -96,6 +96,7 @@ export class WorkEntityService {
         WORK_ENTITY_ERROR_VOCABULARY.INVALID_PAYLOAD,
       );
     }
+    this.validateResponsible(dto);
 
     if (parentId == null) {
       // Validation Rule: Only INITIATIVE or KEY-ACTIVITY can be created as root.
@@ -156,6 +157,27 @@ export class WorkEntityService {
       throw new BadRequestException(
         WORK_ENTITY_ERROR_VOCABULARY.INVALID_HIERARCHY,
       );
+    }
+  }
+
+  private validateResponsible(dto: CreateWorkEntityDto) {
+    // @TODO: Also validate the existence of responsible entities. Make async.
+    //
+    const hasDiv = !!dto.responsibleDivisionId;
+    const hasDep = !!dto.responsibleDepartmentId;
+
+    if (dto.typeId === 4) {
+      if (hasDiv === hasDep) {
+        throw new BadRequestException(
+          WORK_ENTITY_ERROR_VOCABULARY.INVALID_PAYLOAD,
+        );
+      }
+    } else {
+      if (hasDiv || hasDep) {
+        throw new BadRequestException(
+          WORK_ENTITY_ERROR_VOCABULARY.INVALID_PAYLOAD,
+        );
+      }
     }
   }
 

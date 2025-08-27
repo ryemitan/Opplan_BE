@@ -50,7 +50,25 @@ export class WorkEntity extends Model<
   @BelongsTo(() => WorkEntityType, 'typeId')
   type!: WorkEntityType;
 
+  @ForeignKey(() => Division)
+  @Column({ allowNull: true })
+  responsibleDivisionId?: number | null;
 
+  @ForeignKey(() => Department)
+  @Column({ allowNull: true })
+  responsibleDepartmentId?: number | null;
+
+  @BelongsTo(() => Division, 'responsibleDivisionId')
+  responsibleDivision?: Division;
+
+  @BelongsTo(() => Department, 'responsibleDepartmentId')
+  responsibleDepartment?: Department;
+
+  // @TODO: Add relation to OPs
+  // @HasMany(() => ActivitiesToOperationPlans)
+  // activitiesToOperationPlans: ActivitiesToOperationPlans[];
+
+  // Remove if not needed
   // static subtreeOf(id: number) {
   //   // all descendants + the node itself
   //   return {
@@ -69,30 +87,4 @@ export class WorkEntity extends Model<
   //     order: [Sequelize.literal('nlevel(path) ASC')],
   //   };
   // }
-
-
-  // @ TODO: Handle relations with deps/divs
-
-  // @ForeignKey(() => Division)
-  // @Column({ allowNull: true })
-  // responsibleDivisionId?: number;
-
-  // @ForeignKey(() => Department)
-  // @Column({ allowNull: true })
-  // responsibleDepartmentId?: number;
-
-  // @BelongsTo(() => Division)
-  // responsibleDivision: Division;
-
-  // @BelongsTo(() => Department)
-  // responsibleDepartment: Department;
-
-  // @BelongsToMany(() => Department, () => ActivityToDepartment)
-  // responsibleDepartments: Department[];
-
-  // @BelongsToMany(() => Division, () => ActivityToDivision)
-  // responsibleDivisions: Division[];
-
-  // @HasMany(() => ActivitiesToOperationPlans)
-  // activitiesToOperationPlans: ActivitiesToOperationPlans[];
 }

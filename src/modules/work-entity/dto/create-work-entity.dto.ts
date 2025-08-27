@@ -33,15 +33,12 @@ export class CreateWorkEntityDto {
   @IsInt()
   @IsOptional()
   existingId?: number;
+
+  @IsNumber()
+  @IsOptional()
+  responsibleDivisionId?: number;
+
+  @IsNumber()
+  @IsOptional()
+  responsibleDepartmentId?: number;
 }
-
-
-  //
-  // old stuff
-  // @IsNumber()
-  // @IsOptional()
-  // responsibleDivisionId: number;
-
-  // @IsNumber()
-  // @IsOptional()
-  // responsibleDepartmentId: number;

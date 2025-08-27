@@ -48,6 +48,22 @@ module.exports = {
         type: Sequelize.TEXT,
         allowNull: false,
       },
+      responsibleDivisionId: {
+        type: Sequelize.INTEGER,
+        references: {
+          model: 'division',
+          key: 'id',
+        },
+        allowNull: true,
+      },
+      responsibleDepartmentId: {
+        type: Sequelize.INTEGER,
+        references: {
+          model: 'department',
+          key: 'id',
+        },
+        allowNull: true,
+      },
       createdAt: {
         type: Sequelize.DATE,
         allowNull: false,
@@ -69,6 +85,19 @@ module.exports = {
     // unique index for name when typeId is 1 or 2 (INITIATIVE, PROGRAMME)
     await queryInterface.sequelize.query(`
       CREATE UNIQUE INDEX work_entity_name_unique ON work_entity (name) WHERE "typeId" IN (1, 2)
+    `);
+    // check constraint for responsible columns
+    await queryInterface.sequelize.query(`
+      ALTER TABLE work_entity ADD CONSTRAINT work_entity_responsible_xor_chk
+      CHECK (
+        ("typeId" = 4 AND
+        (
+          ("responsibleDivisionId" IS NOT NULL AND "responsibleDepartmentId" IS NULL) OR
+          ("responsibleDivisionId" IS NULL AND "responsibleDepartmentId" IS NOT NULL)
+        ))
+        OR
+        ("typeId" <> 4 AND "responsibleDivisionId" IS NULL AND "responsibleDepartmentId" IS NULL) 
+      );
     `);
   },
 

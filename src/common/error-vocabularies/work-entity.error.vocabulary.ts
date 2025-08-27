@@ -11,6 +11,6 @@ export const WORK_ENTITY_ERROR_VOCABULARY = {
   },
   INVALID_PAYLOAD: {
     error_code: 135,
-    message: 'typeId and name are required for new entities',
+    message: 'Invalid payload',
   },
 } as const satisfies IErrorVocabulary;

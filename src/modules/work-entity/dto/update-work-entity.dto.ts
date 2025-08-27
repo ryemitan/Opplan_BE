@@ -7,6 +7,7 @@ import {
   IsInt,
   ValidateNested,
   IsArray,
+  IsNumber,
 } from 'class-validator';
 import { CreateWorkEntityDto } from './create-work-entity.dto';
 
@@ -30,4 +31,12 @@ export class UpdateWorkEntityDto {
   @ValidateNested({ each: true })
   @Type(() => CreateWorkEntityDto)
   addChildren?: CreateWorkEntityDto[];
+
+  @IsNumber()
+  @IsOptional()
+  responsibleDivisionId?: number;
+
+  @IsNumber()
+  @IsOptional()
+  responsibleDepartmentId?: number;
 }
