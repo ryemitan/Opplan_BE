@@ -58,6 +58,8 @@ import { ActivityDuplicate } from './activity-duplicate.model';
 import { WorkProgram } from './work-program.model';
 import { WorkProgramToDepartment } from './work-programs-to-departments.model';
 import { WorkProgramToDivision } from './work-programs-to-divisions.model';
+import { WorkEntity } from './work-entity.model';
+import { WorkEntityType } from './work-entity-type.model';
 
 export const databaseModels = [
   User,
@@ -120,4 +122,6 @@ export const databaseModels = [
   WorkProgram,
   WorkProgramToDepartment,
   WorkProgramToDivision,
+  WorkEntity,
+  WorkEntityType,
 ];

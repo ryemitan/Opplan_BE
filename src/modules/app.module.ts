@@ -49,6 +49,7 @@ import { FAQModule } from './faq/faq.module';
 import { SystemModule } from '@modules/system/system.module';
 import { ObjectiveDataModule } from './objective/objective-data.module';
 import { WorkProgramModule } from './work-program/work-program.module';
+import { WorkEntityModule } from './work-entity/work-entity.module';
 
 @Module({
   imports: [
@@ -167,6 +168,7 @@ import { WorkProgramModule } from './work-program/work-program.module';
     SystemModule,
     ObjectiveDataModule,
     WorkProgramModule,
+    WorkEntityModule,
   ],
 })
 export class AppModule {}
