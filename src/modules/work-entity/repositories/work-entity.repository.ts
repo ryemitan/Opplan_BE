@@ -2,13 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { col, fn, Op, Transaction, where } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { WorkEntity } from '@common/database/models/work-entity.model';
-import { UpdateWorkEntityDto } from './dto/update-work-entity.dto';
+import { UpdateWorkEntityDto } from '../dto/update-work-entity.dto';
 import {
   IWorkEntityRowBase,
   TWorkEntityFullRow,
   TWorkEntityMetaRow,
   TWorkEntityMinimalRow,
-} from './interfaces/work-entity-repository.interface';
+} from '../interfaces/work-entity-repository.interface';
 import { TWithParentId } from '@common/types/work-entity.types';
 
 @Injectable()
@@ -363,6 +363,20 @@ export class WorkEntityRepository {
     const rows = await WorkEntity.findAll({
       attributes: ['id', 'typeId', 'name'],
       where: { typeId },
+      order: [['name', 'ASC']],
+      raw: true,
+      transaction: tx,
+    });
+    return rows as TWorkEntityMinimalRow[];
+  }
+
+  async findByIdsMinimal(
+    ids: number[],
+    tx?: Transaction,
+  ): Promise<TWorkEntityMinimalRow[]> {
+    const rows = await WorkEntity.findAll({
+      attributes: ['id', 'typeId', 'name'],
+      where: { id: { [Op.in]: ids } },
       order: [['name', 'ASC']],
       raw: true,
       transaction: tx,

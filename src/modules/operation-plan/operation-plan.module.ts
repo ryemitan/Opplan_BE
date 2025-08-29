@@ -88,6 +88,7 @@ import { HdObjectiveModel } from '@common/database/models/hd-objectives.model';
 import { MdObjectiveModel } from '@common/database/models/md-objectives.model';
 import { OperationPlanValidationService } from './operation-plan-validation.service';
 import { WorkProgramModule } from '@modules/work-program/work-program.module';
+import { WorkEntityModule } from '@modules/work-entity/work-entity.module';
 
 @Module({
   imports: [
@@ -140,6 +141,7 @@ import { WorkProgramModule } from '@modules/work-program/work-program.module';
     ProgressReportingModule,
     JobTitleModule,
     WorkProgramModule,
+    WorkEntityModule,
   ],
   providers: [
     OperationPlanRepository,

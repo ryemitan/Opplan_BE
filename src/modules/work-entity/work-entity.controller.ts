@@ -6,6 +6,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -52,9 +53,11 @@ export class WorkEntityController {
   @CheckPermission(EPermissionAction.VIEW, WorkEntityPermissionEntity)
   async getByType(
     @Param('typeId') typeId: number,
+    //@TODO: implemenet filter
+    @Query() filter: any,
     @GetUser() user: User,
   ): Promise<IPaginationOutput<TWorkEntityMinimalRow>> {
-    return await this.workEntityService.getByType(typeId, user);
+    return await this.workEntityService.getByType(typeId, filter, user);
   }
 
   @Get()

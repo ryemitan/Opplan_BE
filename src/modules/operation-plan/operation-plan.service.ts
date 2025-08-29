@@ -24,10 +24,7 @@ import { User } from '@common/database/models/user.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
-import {
-  CreateOperationPlanDto,
-  CreateOperationPlanFromCopyDto,
-} from '@modules/operation-plan/dto/create-operation-plan.dto';
+import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
 import { UserService } from '@modules/user/user.service';
 import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
 import { FileService } from '@modules/file/file.service';
@@ -135,6 +132,7 @@ import {
   GetAllowedYearsParamsDto,
   GetAllowedYearsQueryDto,
 } from './dto/get-allowed-years.dto';
+import { WorkEntityService } from '@modules/work-entity/work-entity.service';
 
 @Injectable()
 export class OperationPlanService {
@@ -193,6 +191,7 @@ export class OperationPlanService {
     @Inject(forwardRef(() => OperationalPlanReviewService))
     private readonly operationalPlanReviewService: OperationalPlanReviewService,
     private readonly appConfigService: AppConfigService,
+    private readonly workEntityService: WorkEntityService,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -2535,7 +2534,29 @@ export class OperationPlanService {
     }
   }
 
+  // @TODO: Remove when deprecated
   findEntityIds(data: OperationPlan | OperationPlanCopy): number[] {
+    const activityIds = [];
+
+    function recurse(obj) {
+      if (Array.isArray(obj)) {
+        obj.forEach((item) => recurse(item));
+      } else if (typeof obj === 'object' && obj !== null) {
+        if (obj.item && obj.item.id) {
+          activityIds.push(obj.item.id);
+        }
+
+        Object.keys(obj).forEach((key) => {
+          recurse(obj[key]);
+        });
+      }
+    }
+
+    recurse(data);
+    return activityIds;
+  }
+
+  private findWorkEntityIds(data: OperationPlan | OperationPlanCopy): number[] {
     const activityIds = [];
 
     function recurse(obj) {
@@ -3396,12 +3417,13 @@ export class OperationPlanService {
         user.id,
       );
 
+      // @TODO: Remove when deprecated
+      // *deprecated*
       await this.activityService.unAssignActivitiesFromOP(
         mainOperationPlanId,
         null,
         transaction,
       );
-
       const usedActivities = this.findEntityIds(copy);
       let activitiesChanged = false;
       // Check for duplicates in activities before assigning to the main op plan
@@ -3412,6 +3434,23 @@ export class OperationPlanService {
           transaction,
         );
         activitiesChanged = true;
+      }
+      //^^^
+
+      // @TODO: Update duplicate activities flow
+      // let workEntitiesChanged = false;
+      await this.workEntityService.unAssignWorkEntitiesFromOP(
+        mainOperationPlanId,
+        transaction,
+      );
+      const usedWorkEntities = this.findWorkEntityIds(copy);
+      if (usedWorkEntities.length) {
+        await this.workEntityService.assignWorkEntityToOP(
+          usedWorkEntities,
+          mainOperationPlanId,
+          transaction,
+        );
+        // workEntitiesChanged = true;
       }
 
       await this.objectiveService.unAssignObjectiveFromOP(
