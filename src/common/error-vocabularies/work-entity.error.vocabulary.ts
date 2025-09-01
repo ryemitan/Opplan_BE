@@ -18,4 +18,8 @@ export const WORK_ENTITY_ERROR_VOCABULARY = {
     message:
       'Responsible can be either only the division or only the department',
   },
+  WORK_ENTITY_ATTACHED_TO_OP: {
+    error_code: 137,
+    message: 'Cannot modify work entity because it is attached to OP',
+  },
 } as const satisfies IErrorVocabulary;

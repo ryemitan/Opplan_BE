@@ -3,6 +3,7 @@ import {
   Column,
   DataType,
   ForeignKey,
+  HasMany,
   Model,
   Table,
 } from 'sequelize-typescript';
@@ -10,6 +11,7 @@ import { Department } from '@common/database/models/department.model';
 import { Division } from '@common/database/models/division.model';
 import { InferAttributes, InferCreationAttributes } from 'sequelize';
 import { WorkEntityType } from './work-entity-type.model';
+import { WorkEntitiesToOperationPlans } from './work-entities-to-operation-plans.model';
 
 @Table({ tableName: 'work_entity' })
 export class WorkEntity extends Model<
@@ -51,7 +53,6 @@ export class WorkEntity extends Model<
   @BelongsTo(() => Department, 'responsibleDepartmentId')
   responsibleDepartment?: Department;
 
-  // @TODO: Add relation to OPs
-  // @HasMany(() => ActivitiesToOperationPlans)
-  // activitiesToOperationPlans: ActivitiesToOperationPlans[];
+  @HasMany(() => WorkEntitiesToOperationPlans)
+  workEntitiesToOperationPlans: WorkEntitiesToOperationPlans[];
 }

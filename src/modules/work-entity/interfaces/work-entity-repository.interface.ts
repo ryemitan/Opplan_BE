@@ -1,5 +1,6 @@
 import { Department } from '@common/database/models/department.model';
 import { Division } from '@common/database/models/division.model';
+import { WorkEntitiesToOperationPlans } from '@common/database/models/work-entities-to-operation-plans.model';
 import { EWorkEntityTypeId } from '@common/enums/work-entity.enum';
 import {
   TWithDepth,
@@ -39,4 +40,5 @@ export type TWorkEntityFullRow = TWithParentId<IWorkEntityRowBase> &
     type: TWorkEntityTypeName;
     responsibleDivision?: TResponsibleDivisionLite | null;
     responsibleDepartment?: TResponsibleDepartmentLite | null;
+    workEntitiesToOperationPlans?: WorkEntitiesToOperationPlans | null;
   }>;

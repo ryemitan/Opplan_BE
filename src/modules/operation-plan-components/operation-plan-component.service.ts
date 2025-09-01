@@ -1,13 +1,13 @@
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
-import { EActivityType } from '@common/enums/activity-type.enum';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { Activity } from '@common/database/models/activity.model';
 import { Section } from '@common/database/schemas/section.schema';
 import { Objective } from '@common/database/models/objective.model';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
+import { TWorkEntityNode } from '@modules/work-entity/interfaces/work-entity-service.interface';
 
 @Injectable()
 export class OperationPlanComponentService {
@@ -97,6 +97,7 @@ export class OperationPlanComponentService {
     return recurse(data.sections);
   }
 
+  // @TODO: Refactor to WorkEntities and deprecate
   async updateOPActivity(
     activityInOP: ActivitiesToOperationPlans[],
     updatedActivity: Activity,
@@ -163,5 +164,66 @@ export class OperationPlanComponentService {
 
   async getOPTitlesByIds(ids: string[]) {
     return this.operationPlanService.getOPTitlesArr(ids);
+  }
+
+  async updateOPWorkEntities(
+    operationPlansIds: string[],
+    updatedWorkEntity: TWorkEntityNode,
+  ) {
+    const OPArr = (await this.operationPlanService.findAllByIds(
+      operationPlansIds,
+    )) as unknown as OperationPlan[];
+
+    for (const OP of OPArr) {
+      const updatedOP = this.updateWorkEntityNamesWithCycleCheck(
+        OP,
+        updatedWorkEntity,
+      );
+
+      await this.operationPlanService.updateOpAndRelatedEntity(
+        OP._id as string,
+        {
+          ...OP,
+          sections: updatedOP,
+        },
+        OP.changedByUser,
+      );
+    }
+  }
+
+  // @TODO: Test this
+  private updateWorkEntityNamesWithCycleCheck(
+    document: OperationPlan,
+    workEntity: TWorkEntityNode,
+  ): Map<string, Section> {
+    function recurse(entity: IActivityEntity) {
+      if (entity.item && entity.item.id === workEntity.id) {
+        entity.item.name = workEntity.name;
+      }
+
+      if (entity.children.length) {
+        const modifiedChildren = [];
+        for (const child of entity.children) {
+          const modifiedChild = recurse(child);
+          modifiedChildren.push(modifiedChild);
+        }
+        entity.children = modifiedChildren;
+      }
+
+      return entity;
+    }
+
+    const sectionsKeys = Object.keys(document.sections);
+    for (const sectionKey of sectionsKeys) {
+      if (document.sections[sectionKey].entities) {
+        document.sections[sectionKey].entities = document.sections[
+          sectionKey
+        ].entities
+          .map((entity) => recurse(entity))
+          .flat();
+      }
+    }
+
+    return document.sections;
   }
 }

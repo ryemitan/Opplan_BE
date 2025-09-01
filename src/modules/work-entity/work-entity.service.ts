@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { WorkEntityRepository } from './work-entity.repository';
+import { WorkEntityRepository } from './repositories/work-entity.repository';
 import { CreateWorkEntityDto } from './dto/create-work-entity.dto';
 import { User } from '@common/database/models/user.model';
 import { Sequelize } from 'sequelize-typescript';
@@ -15,11 +15,17 @@ import { UpdateWorkEntityDto } from './dto/update-work-entity.dto';
 import { DepartmentRepository } from '@modules/department/department.repository';
 import { DivisionRepository } from '@modules/division/division.repository';
 import {
+  TOpRef,
   toWorkEntityNode,
   TWorkEntityNode,
 } from './interfaces/work-entity-service.interface';
 import { TWorkEntityMinimalRow } from './interfaces/work-entity-repository.interface';
 import { EWorkEntityTypeId } from '@common/enums/work-entity.enum';
+import { WorkEntityToOperationPlansRepository } from './repositories/work-entity-to-operation-plans-repository';
+import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { GetByTypeFilterDto } from './dto/get-by-type.dto';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 
 @Injectable()
 export class WorkEntityService {
@@ -28,6 +34,10 @@ export class WorkEntityService {
     private workEntityRepository: WorkEntityRepository,
     private readonly departmentRepository: DepartmentRepository,
     private readonly divisionRepository: DivisionRepository,
+    private readonly workEntityToOperationPlansRepository: WorkEntityToOperationPlansRepository,
+    private readonly operationPlanComponentService: OperationPlanComponentService,
+    private readonly operationPlanRepository: OperationPlanRepository,
+    private logger: AppLogger,
   ) {}
 
   async create(dto: CreateWorkEntityDto, user: User): Promise<any> {
@@ -246,25 +256,36 @@ export class WorkEntityService {
     dto: UpdateWorkEntityDto,
     user: User,
   ): Promise<TWorkEntityNode> {
-    return this.sequelize.transaction(async (tx) => {
-      // @TODO:
-      // validate if entities exist in any OPs -> throw if true
+    const { node, opIdsForRename } = await this.sequelize.transaction(
+      async (tx) => {
+        await this.workEntityRepository.lockNode(id, tx);
 
-      await this.workEntityRepository.lockNode(id, tx);
-      const meta = await this.workEntityRepository.getMeta(id, tx);
-      if (!meta) {
-        throw new NotFoundException(
-          WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
+        const current = await this.workEntityRepository.getRowWithParent(
+          id,
+          tx,
         );
-      }
-      const entityType = meta.typeId;
+        if (!current) {
+          throw new NotFoundException(
+            WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
+          );
+        }
+        const entityType = current.typeId;
+        const isAssignedToOP = await this.checkIsWorkEntityAssignedToOP(id, tx);
 
-      if (
-        dto.name ||
-        dto.responsibleDivisionId ||
-        dto.responsibleDepartmentId
-      ) {
-        if (dto.responsibleDivisionId || dto.responsibleDepartmentId) {
+        const nameChanged = dto.name != null && dto.name !== current.name;
+        if (nameChanged) {
+          await this.validateUniqueNameForTypes12(entityType, dto.name, tx);
+        }
+
+        const respChanged =
+          dto.responsibleDivisionId !== current.responsibleDivisionId ||
+          dto.responsibleDepartmentId !== current.responsibleDepartmentId;
+        if (respChanged && isAssignedToOP) {
+          throw new BadRequestException({
+            message: WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
+          });
+        }
+        if (respChanged) {
           await this.validateResponsible(
             user,
             entityType,
@@ -273,97 +294,181 @@ export class WorkEntityService {
             tx,
           );
         }
-        await this.workEntityRepository.update({ id, ...dto }, tx);
-      }
-
-      if (dto.parentId !== undefined) {
-        if (dto.parentId !== null) {
-          const newParent = await this.workEntityRepository.getMeta(
-            dto.parentId,
+        if (nameChanged || respChanged) {
+          await this.workEntityRepository.update(
+            {
+              id,
+              name: nameChanged ? dto.name : undefined,
+              responsibleDivisionId: respChanged
+                ? dto.responsibleDivisionId
+                : undefined,
+              responsibleDepartmentId: respChanged
+                ? dto.responsibleDepartmentId
+                : undefined,
+            },
             tx,
           );
-          if (!newParent) {
-            throw new NotFoundException(
-              WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
-            );
-          }
-          const newParentTypeId = newParent.typeId;
-          this.validateParentChild(newParentTypeId, entityType);
-        } else {
-          this.validateParentChild(null, entityType);
         }
 
-        await this.workEntityRepository.moveNode(id, dto.parentId ?? null, tx);
-      }
-
-      if (dto.removeChildrenIds?.length) {
-        const direct = await this.workEntityRepository.getDirectChildren(
-          id,
-          tx,
-        );
-        const directIds = new Set(direct.map((d) => d.id));
-        const invalid = dto.removeChildrenIds.filter(
-          (id) => !directIds.has(id),
-        );
-        if (invalid.length) {
-          throw new BadRequestException(
-            WORK_ENTITY_ERROR_VOCABULARY.INVALID_HIERARCHY,
-          );
-        }
-        // @TODO: Check if used in OP?
-        //
-
-        await this.workEntityRepository.deleteNodes(dto.removeChildrenIds, tx);
-      }
-
-      if (dto.addChildren?.length) {
-        for (const child of dto.addChildren) {
-          if (child.parentId !== undefined) {
-            throw new BadRequestException(
-              WORK_ENTITY_ERROR_VOCABULARY.INVALID_HIERARCHY,
-            );
-          }
-          if (child.existingId != null) {
-            const childMeta = await this.workEntityRepository.getMeta(
-              child.existingId,
+        if (dto.parentId !== undefined && dto.parentId !== current.parentId) {
+          if (dto.parentId !== null) {
+            const newParent = await this.workEntityRepository.getMeta(
+              dto.parentId,
               tx,
             );
-            if (!childMeta) {
+            if (!newParent) {
               throw new NotFoundException(
                 WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
               );
             }
-            if (
-              childMeta.typeId !== 4 ||
-              childMeta.depth !== 1 ||
-              (await this.workEntityRepository.hasChildren(
-                child.existingId,
-                tx,
-              ))
-            ) {
+            const newParentTypeId = newParent.typeId;
+            this.validateParentChild(newParentTypeId, entityType);
+          } else {
+            this.validateParentChild(null, entityType);
+          }
+          if (isAssignedToOP) {
+            throw new BadRequestException({
+              message: WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
+            });
+          }
+
+          await this.workEntityRepository.moveNode(
+            id,
+            dto.parentId ?? null,
+            tx,
+          );
+        }
+
+        if (dto.removeChildrenIds?.length) {
+          const direct = await this.workEntityRepository.getDirectChildren(
+            id,
+            tx,
+          );
+          const directIds = new Set(direct.map((d) => d.id));
+          const invalid = dto.removeChildrenIds.filter(
+            (id) => !directIds.has(id),
+          );
+          if (invalid.length) {
+            throw new BadRequestException(
+              WORK_ENTITY_ERROR_VOCABULARY.INVALID_HIERARCHY,
+            );
+          }
+          const childrenAreAssignedToOP =
+            await this.checkAreWorkEntitiesAssignedToOP(
+              dto.removeChildrenIds,
+              tx,
+            );
+          if (childrenAreAssignedToOP) {
+            throw new BadRequestException(
+              WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
+            );
+          }
+
+          // prevent same ids in deleted and added children
+          const addExistingIds = new Set(
+            (dto.addChildren ?? [])
+              .filter((c) => c.existingId != null)
+              .map((c) => c.existingId!),
+          );
+          const overlap = dto.removeChildrenIds.filter((x) =>
+            addExistingIds.has(x),
+          );
+          if (overlap.length) {
+            throw new BadRequestException(
+              WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
+            );
+          }
+
+          await this.workEntityRepository.deleteNodes(
+            dto.removeChildrenIds,
+            tx,
+          );
+        }
+
+        if (dto.addChildren?.length) {
+          for (const child of dto.addChildren) {
+            if (child.parentId !== undefined) {
               throw new BadRequestException(
                 WORK_ENTITY_ERROR_VOCABULARY.INVALID_HIERARCHY,
               );
             }
-            this.validateParentChild(entityType, childMeta.typeId);
-            await this.workEntityRepository.attachChild(
-              child.existingId,
+            if (child.existingId != null) {
+              const childMeta = await this.workEntityRepository.getMeta(
+                child.existingId,
+                tx,
+              );
+              if (!childMeta) {
+                throw new NotFoundException(
+                  WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
+                );
+              }
+              if (
+                childMeta.typeId !== 4 ||
+                childMeta.depth !== 1 ||
+                (await this.workEntityRepository.hasChildren(
+                  child.existingId,
+                  tx,
+                ))
+              ) {
+                throw new BadRequestException(
+                  WORK_ENTITY_ERROR_VOCABULARY.INVALID_HIERARCHY,
+                );
+              }
+              this.validateParentChild(entityType, childMeta.typeId);
+              const childIsAssignedToOP =
+                await this.checkIsWorkEntityAssignedToOP(child.existingId, tx);
+              if (childIsAssignedToOP) {
+                throw new BadRequestException(
+                  WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
+                );
+              }
+              await this.workEntityRepository.attachChild(
+                child.existingId,
+                id,
+                tx,
+              );
+            } else {
+              this.validateParentChild(entityType, child.typeId);
+              await this.createNodeRecursive(child, id, user, tx);
+            }
+          }
+        }
+
+        // get opIdsForRename for mongo transaction
+        let opIdsForRename: string[] = [];
+        if (nameChanged && isAssignedToOP) {
+          const workEntitiesOPs =
+            await this.workEntityToOperationPlansRepository.findAllByWorkEntityId(
               id,
               tx,
             );
-          } else {
-            this.validateParentChild(entityType, child.typeId);
-            await this.createNodeRecursive(child, id, user, tx);
-          }
+          opIdsForRename = workEntitiesOPs.map((we) => we.operationPlanId);
         }
-      }
 
-      const [row, children] = await Promise.all([
-        this.workEntityRepository.getRowWithParent(id, tx),
-        this.workEntityRepository.getDirectChildren(id, tx),
-      ]);
-      return toWorkEntityNode({ ...row }, children) as TWorkEntityNode;
-    });
+        const [row, children] = await Promise.all([
+          this.workEntityRepository.getRowWithParent(id, tx),
+          this.workEntityRepository.getDirectChildren(id, tx),
+        ]);
+
+        return { node: toWorkEntityNode({ ...row }, children), opIdsForRename };
+      },
+    );
+
+    if (opIdsForRename.length) {
+      try {
+        await this.operationPlanComponentService.updateOPWorkEntities(
+          opIdsForRename,
+          node,
+        );
+      } catch (err) {
+        this.logger.error(
+          'Error updating work entities in operation plans:',
+          err,
+        );
+      }
+    }
+
+    return node;
   }
 
   async delete(id: number, user: User): Promise<void> {
@@ -374,8 +479,13 @@ export class WorkEntityService {
           WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
         );
       }
-      // @TODO: Validate if entity or its children are in OPs
-      // If true -> throw
+
+      const isAssignedToOP = await this.checkIsWorkEntityAssignedToOP(id, tx);
+      if (isAssignedToOP) {
+        throw new BadRequestException({
+          message: WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
+        });
+      }
 
       await this.workEntityRepository.lockSubtree(id, tx);
       await this.workEntityRepository.deleteNodes([id], tx);
@@ -420,6 +530,7 @@ export class WorkEntityService {
 
   async getByType(
     typeId: number,
+    filter: GetByTypeFilterDto,
     user: User,
   ): Promise<IPaginationOutput<TWorkEntityMinimalRow>> {
     if (EWorkEntityTypeId[typeId] === undefined) {
@@ -428,9 +539,96 @@ export class WorkEntityService {
       );
     }
 
-    const rows = await this.workEntityRepository.findByTypeMinimal(typeId);
+    const rows = await this.workEntityRepository.findByTypeMinimal(
+      typeId,
+      filter,
+    );
     // @TODO: Validate entities by user permissions
     //
+    return { count: rows.length, rows };
+  }
+
+  // Operation plan block
+  async assignWorkEntityToOP(
+    workEntityIds: number[],
+    operationPlanId: string,
+    tx?: Transaction,
+  ) {
+    const uniqueIds = [...new Set(workEntityIds)];
+    const workEntitiesIds = (
+      await this.workEntityRepository.findByIdsMinimal(uniqueIds, tx)
+    ).map((we) => we.id);
+
+    const data = uniqueIds
+      .map((id) => {
+        return {
+          workEntityId: id,
+          operationPlanId,
+        };
+      })
+      .filter((i) => workEntitiesIds.includes(i.workEntityId));
+    await this.workEntityToOperationPlansRepository.bulkCreate(data, tx);
+  }
+
+  async unAssignWorkEntitiesFromOP(operationPlanId: string, tx?: Transaction) {
+    await this.workEntityToOperationPlansRepository.unAssignWorkEntitiesFromOP(
+      operationPlanId,
+      tx,
+    );
+  }
+
+  async checkIsWorkEntityAssignedToOP(
+    workEntityId: number,
+    tx?: Transaction,
+  ): Promise<boolean> {
+    return await this.workEntityToOperationPlansRepository.anyAssignedForIds(
+      [workEntityId],
+      tx,
+    );
+  }
+  async checkAreWorkEntitiesAssignedToOP(
+    workEntityIds: number[],
+    tx?: Transaction,
+  ): Promise<boolean> {
+    return await this.workEntityToOperationPlansRepository.anyAssignedForIds(
+      workEntityIds,
+      tx,
+    );
+  }
+
+  async getOPsByWorkEntityId(
+    id: number,
+    user: User,
+  ): Promise<IPaginationOutput<TOpRef>> {
+    const exists = await this.workEntityRepository.getMeta(id);
+    if (!exists) {
+      throw new NotFoundException(
+        WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
+      );
+    }
+
+    const operationPlanIds =
+      await this.workEntityToOperationPlansRepository.findOPsByWWorkEntityId(
+        id,
+      );
+    if (operationPlanIds.length === 0) {
+      return { count: 0, rows: [] };
+    }
+
+    const documents = await this.operationPlanRepository.findAllByIdsArr(
+      operationPlanIds,
+      { _id: 1, title: 1 },
+    );
+    const titleById = new Map(documents.map((d) => [String(d._id), d.title]));
+
+    const rows: TOpRef[] = operationPlanIds.map((opId) => ({
+      id: opId,
+      title: titleById.get(opId) ?? null,
+    }));
+
+    // @TODO: Validate entities by user permissions
+    //
+
     return { count: rows.length, rows };
   }
 }

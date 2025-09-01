@@ -2,14 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { col, fn, Op, Transaction, where } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { WorkEntity } from '@common/database/models/work-entity.model';
-import { UpdateWorkEntityDto } from './dto/update-work-entity.dto';
+import { UpdateWorkEntityDto } from '../dto/update-work-entity.dto';
 import {
   IWorkEntityRowBase,
   TWorkEntityFullRow,
   TWorkEntityMetaRow,
   TWorkEntityMinimalRow,
-} from './interfaces/work-entity-repository.interface';
+} from '../interfaces/work-entity-repository.interface';
 import { TWithParentId } from '@common/types/work-entity.types';
+import { GetByTypeFilterDto } from '../dto/get-by-type.dto';
 
 @Injectable()
 export class WorkEntityRepository {
@@ -358,11 +359,32 @@ export class WorkEntityRepository {
 
   async findByTypeMinimal(
     typeId: number,
+    filter: GetByTypeFilterDto,
+    tx?: Transaction,
+  ): Promise<TWorkEntityMinimalRow[]> {
+    const whereOptions: any = { typeId };
+
+    if (filter?.noParent) {
+      whereOptions[Op.and] = [where(fn('nlevel', col('path')), 1)];
+    }
+
+    const rows = await WorkEntity.findAll({
+      attributes: ['id', 'typeId', 'name'],
+      where: whereOptions,
+      order: [['name', 'ASC']],
+      raw: true,
+      transaction: tx,
+    });
+    return rows as TWorkEntityMinimalRow[];
+  }
+
+  async findByIdsMinimal(
+    ids: number[],
     tx?: Transaction,
   ): Promise<TWorkEntityMinimalRow[]> {
     const rows = await WorkEntity.findAll({
       attributes: ['id', 'typeId', 'name'],
-      where: { typeId },
+      where: { id: { [Op.in]: ids } },
       order: [['name', 'ASC']],
       raw: true,
       transaction: tx,
