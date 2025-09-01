@@ -71,7 +71,6 @@ import { DashboardDataRepository } from '@modules/operation-plan/repositories/da
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
 import { PdfService } from '@modules/pdf/pdf.service';
 import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
-import { ActivityStepRepository } from '@modules/activity/repositories/activity-step.repository';
 import {
   IActivityEntity,
   IObjectiveActivityEntity,
@@ -133,6 +132,7 @@ import {
   GetAllowedYearsQueryDto,
 } from './dto/get-allowed-years.dto';
 import { WorkEntityService } from '@modules/work-entity/work-entity.service';
+import { WorkEntityStepRepository } from '@modules/work-entity/repositories/work-entity-step.repository';
 
 @Injectable()
 export class OperationPlanService {
@@ -141,7 +141,6 @@ export class OperationPlanService {
     private readonly operationPlanImageRepository: OperationPlanImageRepository,
     private readonly dashboardDataRepository: DashboardDataRepository,
     private readonly dashboardItemsDataRepository: DashboardItemsDataRepository,
-    private readonly activityStepRepository: ActivityStepRepository,
     private readonly operationPlanCopyRepository: OperationPlanCopyRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
@@ -192,6 +191,7 @@ export class OperationPlanService {
     private readonly operationalPlanReviewService: OperationalPlanReviewService,
     private readonly appConfigService: AppConfigService,
     private readonly workEntityService: WorkEntityService,
+    private readonly workEntityStepRepository: WorkEntityStepRepository,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -2774,7 +2774,7 @@ export class OperationPlanService {
     transaction?: Transaction,
   ) {
     const existedStepsIds = (
-      await this.activityStepRepository.findAll(transaction, {
+      await this.workEntityStepRepository.findAll(transaction, {
         documentId: operationPlan._id.toString(),
       })
     ).map((step) => step.id);
@@ -2788,7 +2788,7 @@ export class OperationPlanService {
         (stepId) => !stepsFromOp.includes(stepId),
       );
 
-      await this.activityStepRepository.delete(
+      await this.workEntityStepRepository.delete(
         {
           where: {
             id: {
@@ -2847,7 +2847,7 @@ export class OperationPlanService {
   ) {
     if (entity.type === 'STEP' && !entity.item) {
       if (this.PREVIOUS_ACTIVITY.item) {
-        const step = await this.activityStepRepository.create(
+        const step = await this.workEntityStepRepository.create(
           {
             documentId,
             activityId: this.PREVIOUS_ACTIVITY.item.id,

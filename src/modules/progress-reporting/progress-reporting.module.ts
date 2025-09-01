@@ -11,9 +11,7 @@ import { UserModule } from '@modules/user/user.module';
 import { DivisionModule } from '@modules/division/division.module';
 import { DepartmentModule } from '@modules/department/department.module';
 import { ActivityModule } from '@modules/activity/activity.module';
-import { StepInfoRepository } from '@modules/progress-reporting/step-info.repository';
 import { SequelizeModule } from '@nestjs/sequelize';
-import { StepInfo } from '@common/database/models/step-info.model';
 import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
 import { DashboardDataModel } from '@common/database/models/dashboard-data.model';
@@ -56,6 +54,8 @@ import { ExTopInfoRepository } from '@modules/operation-plan/repositories/ex-top
 import { ExItemsDataModel } from '@common/database/models/ex-items-data.model';
 import { ExGeneralMetricsModel } from '@common/database/models/ex-general-metrics.model';
 import { ExTopInfoModel } from '@common/database/models/ex-top-info.model';
+import { WorkEntityStepRepository } from '@modules/work-entity/repositories/work-entity-step.repository';
+import { WorkEntityStepInfo } from '@common/database/models/work-entity-step-info.model';
 
 @Module({
   imports: [
@@ -63,7 +63,7 @@ import { ExTopInfoModel } from '@common/database/models/ex-top-info.model';
       { name: OperationPlan.name, schema: OperationPlanSchema },
     ]),
     SequelizeModule.forFeature([
-      StepInfo,
+      WorkEntityStepInfo,
       DashboardDataModel,
       DashboardItemsDataModel,
       StuUserActivitiesModel,
@@ -94,7 +94,6 @@ import { ExTopInfoModel } from '@common/database/models/ex-top-info.model';
   providers: [
     ProgressReportingService,
     OperationPlanRepository,
-    StepInfoRepository,
     DashboardDataRepository,
     DashboardItemsDataRepository,
     StuUserActivitiesRepository,
@@ -116,6 +115,7 @@ import { ExTopInfoModel } from '@common/database/models/ex-top-info.model';
     ExItemsDataRepository,
     ExGeneralMetricsRepository,
     ExTopInfoRepository,
+    WorkEntityStepRepository,
   ],
   controllers: [ProgressReportingController],
   exports: [ProgressReportingService],

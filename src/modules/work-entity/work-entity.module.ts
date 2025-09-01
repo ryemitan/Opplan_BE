@@ -19,6 +19,8 @@ import {
   OperationPlan,
   OperationPlanSchema,
 } from '@common/database/schemas/operation-plan.schema';
+import { WorkEntityStep } from '@common/database/models/work-entity-step.model';
+import { WorkEntityStepRepository } from './repositories/work-entity-step.repository';
 
 @Module({
   imports: [
@@ -26,6 +28,7 @@ import {
       WorkEntityType,
       WorkEntity,
       WorkEntitiesToOperationPlans,
+      WorkEntityStep,
       Department,
       Division,
     ]),
@@ -39,11 +42,12 @@ import {
     WorkEntityService,
     WorkEntityRepository,
     WorkEntityToOperationPlansRepository,
+    WorkEntityStepRepository,
     DivisionRepository,
     DepartmentRepository,
     OperationPlanRepository,
   ],
   controllers: [WorkEntityController],
-  exports: [WorkEntityService, WorkEntityRepository],
+  exports: [WorkEntityService, WorkEntityRepository, WorkEntityStepRepository],
 })
 export class WorkEntityModule {}

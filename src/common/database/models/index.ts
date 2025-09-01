@@ -61,6 +61,8 @@ import { WorkProgramToDivision } from './work-programs-to-divisions.model';
 import { WorkEntity } from './work-entity.model';
 import { WorkEntityType } from './work-entity-type.model';
 import { WorkEntitiesToOperationPlans } from './work-entities-to-operation-plans.model';
+import { WorkEntityStep } from './work-entity-step.model';
+import { WorkEntityStepInfo } from './work-entity-step-info.model';
 
 export const databaseModels = [
   User,
@@ -126,4 +128,6 @@ export const databaseModels = [
   WorkEntity,
   WorkEntityType,
   WorkEntitiesToOperationPlans,
+  WorkEntityStep,
+  WorkEntityStepInfo,
 ];
