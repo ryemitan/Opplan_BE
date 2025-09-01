@@ -24,8 +24,9 @@ import { EWorkEntityTypeId } from '@common/enums/work-entity.enum';
 import { WorkEntityToOperationPlansRepository } from './repositories/work-entity-to-operation-plans-repository';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
-import { GetByTypeFilterDto } from './dto/get-by-type.dto';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
+import { GetByTypeDto } from './dto/get-work-entities.dto';
+import { PaginationDto } from '@common/validation/common.dto';
 
 @Injectable()
 export class WorkEntityService {
@@ -223,8 +224,12 @@ export class WorkEntityService {
     // const { validDivisions, validDepartments } = await this.getPermissions(user, tx);
   }
 
-  async getTree(rootId?: number): Promise<IPaginationOutput<WorkEntityEntity>> {
+  async getTree(
+    dto: PaginationDto,
+    rootId?: number,
+  ): Promise<IPaginationOutput<WorkEntityEntity>> {
     const rows = await this.workEntityRepository.findAllFlat(rootId);
+
     const map = new Map<number, WorkEntityEntity>();
     for (const r of rows) {
       map.set(r.id, {
@@ -248,7 +253,26 @@ export class WorkEntityService {
       }
     }
 
-    return { count: roots.length, rows: roots };
+    // pagination
+    const { page, limit } = dto;
+    const offset = (page - 1) * limit;
+    if (rootId == null) {
+      const pageSlice = roots.slice(offset, offset + limit);
+      return { count: roots.length, rows: pageSlice };
+    }
+
+    if (!roots.length) {
+      return { count: 0, rows: [] };
+    }
+
+    const rootNode = roots[0];
+    const totalChildren = rootNode.children.length;
+    const pagedChildren = rootNode.children.slice(offset, offset + limit);
+    const resultRoot: WorkEntityEntity = {
+      ...rootNode,
+      children: pagedChildren,
+    };
+    return { count: totalChildren, rows: [resultRoot] };
   }
 
   async update(
@@ -530,7 +554,7 @@ export class WorkEntityService {
 
   async getByType(
     typeId: number,
-    filter: GetByTypeFilterDto,
+    dto: GetByTypeDto,
     user: User,
   ): Promise<IPaginationOutput<TWorkEntityMinimalRow>> {
     if (EWorkEntityTypeId[typeId] === undefined) {
@@ -539,10 +563,7 @@ export class WorkEntityService {
       );
     }
 
-    const rows = await this.workEntityRepository.findByTypeMinimal(
-      typeId,
-      filter,
-    );
+    const rows = await this.workEntityRepository.findByTypeMinimal(typeId, dto);
     // @TODO: Validate entities by user permissions
     //
     return { count: rows.length, rows };
@@ -598,6 +619,7 @@ export class WorkEntityService {
 
   async getOPsByWorkEntityId(
     id: number,
+    dto: PaginationDto,
     user: User,
   ): Promise<IPaginationOutput<TOpRef>> {
     const exists = await this.workEntityRepository.getMeta(id);
@@ -615,13 +637,19 @@ export class WorkEntityService {
       return { count: 0, rows: [] };
     }
 
+    //pagination
+    const { page, limit } = dto;
+    const offset = (page - 1) * limit;
+    const pageIds = operationPlanIds.slice(offset, offset + limit);
+    const uniquePageIds = Array.from(new Set(pageIds));
+
     const documents = await this.operationPlanRepository.findAllByIdsArr(
-      operationPlanIds,
+      uniquePageIds,
       { _id: 1, title: 1 },
     );
     const titleById = new Map(documents.map((d) => [String(d._id), d.title]));
 
-    const rows: TOpRef[] = operationPlanIds.map((opId) => ({
+    const rows: TOpRef[] = pageIds.map((opId) => ({
       id: opId,
       title: titleById.get(opId) ?? null,
     }));
