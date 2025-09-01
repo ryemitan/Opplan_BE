@@ -1,7 +1,8 @@
+import { PaginationDto } from '@common/validation/common.dto';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsOptional } from 'class-validator';
+import { IsBoolean, IsOptional, IsString } from 'class-validator';
 
-export class GetByTypeFilterDto {
+export class GetByTypeDto extends PaginationDto {
   @IsOptional()
   @IsBoolean()
   @Transform(({ value }) => {

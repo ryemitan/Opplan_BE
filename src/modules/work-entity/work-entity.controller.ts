@@ -27,7 +27,8 @@ import {
   TWorkEntityNode,
 } from './interfaces/work-entity-service.interface';
 import { TWorkEntityMinimalRow } from './interfaces/work-entity-repository.interface';
-import { GetByTypeFilterDto } from './dto/get-by-type.dto';
+import { GetByTypeDto } from './dto/get-work-entities.dto';
+import { PaginationDto } from '@common/validation/common.dto';
 
 @ApiTags('Work Program')
 @Controller('work-entity')
@@ -60,9 +61,10 @@ export class WorkEntityController {
   )
   async getOPs(
     @Param('id') id: number,
+    @Query() dto: PaginationDto,
     @GetUser() user: User,
   ): Promise<IPaginationOutput<TOpRef>> {
-    return await this.workEntityService.getOPsByWorkEntityId(id, user);
+    return await this.workEntityService.getOPsByWorkEntityId(id, dto, user);
   }
 
   @Get('/by-type/:typeId')
@@ -70,10 +72,10 @@ export class WorkEntityController {
   @CheckPermission(EPermissionAction.VIEW, WorkEntityPermissionEntity)
   async getByType(
     @Param('typeId') typeId: number,
-    @Query() filter: GetByTypeFilterDto,
+    @Query() dto: GetByTypeDto,
     @GetUser() user: User,
   ): Promise<IPaginationOutput<TWorkEntityMinimalRow>> {
-    return await this.workEntityService.getByType(typeId, filter, user);
+    return await this.workEntityService.getByType(typeId, dto, user);
   }
 
   @Get()
@@ -81,8 +83,9 @@ export class WorkEntityController {
   @CheckPermission(EPermissionAction.VIEW, WorkEntityPermissionEntity)
   async getFullTree(
     @GetUser() user: User,
+    @Query() dto: PaginationDto,
   ): Promise<IPaginationOutput<WorkEntityEntity>> {
-    return await this.workEntityService.getTree();
+    return await this.workEntityService.getTree(dto);
   }
 
   @Get(':id')
@@ -90,9 +93,10 @@ export class WorkEntityController {
   @CheckPermission(EPermissionAction.VIEW, WorkEntityPermissionEntity)
   async getSubTree(
     @Param('id') id: number,
+    @Query() query: PaginationDto,
     @GetUser() user: User,
   ): Promise<IPaginationOutput<WorkEntityEntity>> {
-    return await this.workEntityService.getTree(id);
+    return await this.workEntityService.getTree(query, id);
   }
 
   @Put(':id')
