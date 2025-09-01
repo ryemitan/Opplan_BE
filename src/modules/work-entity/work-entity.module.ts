@@ -13,6 +13,12 @@ import { Division } from '@common/database/models/division.model';
 import { WorkEntitiesToOperationPlans } from '@common/database/models/work-entities-to-operation-plans.model';
 import { WorkEntityToOperationPlansRepository } from './repositories/work-entity-to-operation-plans-repository';
 import { OperationPlanComponentModule } from '@modules/operation-plan-components/operation-plan-component.module';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
+import { MongooseModule } from '@nestjs/mongoose';
+import {
+  OperationPlan,
+  OperationPlanSchema,
+} from '@common/database/schemas/operation-plan.schema';
 
 @Module({
   imports: [
@@ -23,6 +29,9 @@ import { OperationPlanComponentModule } from '@modules/operation-plan-components
       Department,
       Division,
     ]),
+    MongooseModule.forFeature([
+      { name: OperationPlan.name, schema: OperationPlanSchema },
+    ]),
     UserModule,
     OperationPlanComponentModule,
   ],
@@ -32,6 +41,7 @@ import { OperationPlanComponentModule } from '@modules/operation-plan-components
     WorkEntityToOperationPlansRepository,
     DivisionRepository,
     DepartmentRepository,
+    OperationPlanRepository,
   ],
   controllers: [WorkEntityController],
   exports: [WorkEntityService, WorkEntityRepository],

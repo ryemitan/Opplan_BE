@@ -1008,7 +1008,11 @@ export class CaslAbilityFactory {
           can(EPermissionAction.UPDATE, WorkEntityPermissionEntity);
           can(EPermissionAction.DELETE, WorkEntityPermissionEntity);
           can(
-            EPermissionAction.CAN_GET_ENTITIES_FOR_ACTIVITIES,
+            EPermissionAction.CAN_GET_ENTITIES_FOR_WORK_ENTITIES,
+            WorkEntityPermissionEntity,
+          );
+          can(
+            EPermissionAction.CAN_GET_OPS_FOR_WORK_ENTITIES,
             WorkEntityPermissionEntity,
           );
         }

@@ -15,6 +15,7 @@ import { UpdateWorkEntityDto } from './dto/update-work-entity.dto';
 import { DepartmentRepository } from '@modules/department/department.repository';
 import { DivisionRepository } from '@modules/division/division.repository';
 import {
+  TOpRef,
   toWorkEntityNode,
   TWorkEntityNode,
 } from './interfaces/work-entity-service.interface';
@@ -23,6 +24,8 @@ import { EWorkEntityTypeId } from '@common/enums/work-entity.enum';
 import { WorkEntityToOperationPlansRepository } from './repositories/work-entity-to-operation-plans-repository';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { GetByTypeFilterDto } from './dto/get-by-type.dto';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 
 @Injectable()
 export class WorkEntityService {
@@ -33,6 +36,7 @@ export class WorkEntityService {
     private readonly divisionRepository: DivisionRepository,
     private readonly workEntityToOperationPlansRepository: WorkEntityToOperationPlansRepository,
     private readonly operationPlanComponentService: OperationPlanComponentService,
+    private readonly operationPlanRepository: OperationPlanRepository,
     private logger: AppLogger,
   ) {}
 
@@ -451,14 +455,12 @@ export class WorkEntityService {
     );
 
     if (opIdsForRename.length) {
-      // @TODO: Update work entity name in all OPs
       try {
         await this.operationPlanComponentService.updateOPWorkEntities(
           opIdsForRename,
           node,
         );
       } catch (err) {
-        // add logger when ready -> this.logger.error('....')
         this.logger.error(
           'Error updating work entities in operation plans:',
           err,
@@ -528,7 +530,7 @@ export class WorkEntityService {
 
   async getByType(
     typeId: number,
-    filter: any,
+    filter: GetByTypeFilterDto,
     user: User,
   ): Promise<IPaginationOutput<TWorkEntityMinimalRow>> {
     if (EWorkEntityTypeId[typeId] === undefined) {
@@ -537,7 +539,10 @@ export class WorkEntityService {
       );
     }
 
-    const rows = await this.workEntityRepository.findByTypeMinimal(typeId);
+    const rows = await this.workEntityRepository.findByTypeMinimal(
+      typeId,
+      filter,
+    );
     // @TODO: Validate entities by user permissions
     //
     return { count: rows.length, rows };
@@ -549,10 +554,7 @@ export class WorkEntityService {
     operationPlanId: string,
     tx?: Transaction,
   ) {
-    // const uniqueIds = [...new Set(workEntityIds)];
-    // temp for testing
-    const uniqueIds = [...new Set([1, 2, 5])];
-    //
+    const uniqueIds = [...new Set(workEntityIds)];
     const workEntitiesIds = (
       await this.workEntityRepository.findByIdsMinimal(uniqueIds, tx)
     ).map((we) => we.id);
@@ -592,5 +594,41 @@ export class WorkEntityService {
       workEntityIds,
       tx,
     );
+  }
+
+  async getOPsByWorkEntityId(
+    id: number,
+    user: User,
+  ): Promise<IPaginationOutput<TOpRef>> {
+    const exists = await this.workEntityRepository.getMeta(id);
+    if (!exists) {
+      throw new NotFoundException(
+        WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
+      );
+    }
+
+    const operationPlanIds =
+      await this.workEntityToOperationPlansRepository.findOPsByWWorkEntityId(
+        id,
+      );
+    if (operationPlanIds.length === 0) {
+      return { count: 0, rows: [] };
+    }
+
+    const documents = await this.operationPlanRepository.findAllByIdsArr(
+      operationPlanIds,
+      { _id: 1, title: 1 },
+    );
+    const titleById = new Map(documents.map((d) => [String(d._id), d.title]));
+
+    const rows: TOpRef[] = operationPlanIds.map((opId) => ({
+      id: opId,
+      title: titleById.get(opId) ?? null,
+    }));
+
+    // @TODO: Validate entities by user permissions
+    //
+
+    return { count: rows.length, rows };
   }
 }

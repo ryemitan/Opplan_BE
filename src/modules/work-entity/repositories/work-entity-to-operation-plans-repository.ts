@@ -1,4 +1,4 @@
-import { Op } from 'sequelize';
+import { col, Op } from 'sequelize';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
@@ -39,5 +39,16 @@ export class WorkEntityToOperationPlansRepository extends PostgresAbstractReposi
       },
       transaction: tx,
     });
+  }
+
+  async findOPsByWWorkEntityId(workEntityId: number, tx?: Transaction) {
+    const rows = await this.workEntitiesToOperationPlansModel.findAll({
+      attributes: ['operationPlanId'],
+      where: { workEntityId },
+      raw: true,
+      transaction: tx,
+    });
+    const ids = rows.map((r) => r.operationPlanId);
+    return Array.from(new Set(ids));
   }
 }

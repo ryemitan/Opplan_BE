@@ -22,8 +22,12 @@ import { WorkEntityEntity } from './entities/work-entity.entity';
 import { UpdateWorkEntityDto } from './dto/update-work-entity.dto';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { getEntitiesForWorkEntities } from '@common/response-samples/work-entity.response';
-import { TWorkEntityNode } from './interfaces/work-entity-service.interface';
+import {
+  TOpRef,
+  TWorkEntityNode,
+} from './interfaces/work-entity-service.interface';
 import { TWorkEntityMinimalRow } from './interfaces/work-entity-repository.interface';
+import { GetByTypeFilterDto } from './dto/get-by-type.dto';
 
 @ApiTags('Work Program')
 @Controller('work-entity')
@@ -41,11 +45,24 @@ export class WorkEntityController {
   @UseGuards(OktaAuthGuard)
   @ApiResponse(getEntitiesForWorkEntities)
   @CheckPermission(
-    EPermissionAction.CAN_GET_ENTITIES_FOR_ACTIVITIES,
+    EPermissionAction.CAN_GET_ENTITIES_FOR_WORK_ENTITIES,
     WorkEntityPermissionEntity,
   )
   async getEntities() {
     return await this.workEntityService.getAllEntities();
+  }
+
+  @Get('/ops/:id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.CAN_GET_OPS_FOR_WORK_ENTITIES,
+    WorkEntityPermissionEntity,
+  )
+  async getOPs(
+    @Param('id') id: number,
+    @GetUser() user: User,
+  ): Promise<IPaginationOutput<TOpRef>> {
+    return await this.workEntityService.getOPsByWorkEntityId(id, user);
   }
 
   @Get('/by-type/:typeId')
@@ -53,8 +70,7 @@ export class WorkEntityController {
   @CheckPermission(EPermissionAction.VIEW, WorkEntityPermissionEntity)
   async getByType(
     @Param('typeId') typeId: number,
-    //@TODO: implemenet filter
-    @Query() filter: any,
+    @Query() filter: GetByTypeFilterDto,
     @GetUser() user: User,
   ): Promise<IPaginationOutput<TWorkEntityMinimalRow>> {
     return await this.workEntityService.getByType(typeId, filter, user);

@@ -10,6 +10,7 @@ import {
   TWorkEntityMinimalRow,
 } from '../interfaces/work-entity-repository.interface';
 import { TWithParentId } from '@common/types/work-entity.types';
+import { GetByTypeFilterDto } from '../dto/get-by-type.dto';
 
 @Injectable()
 export class WorkEntityRepository {
@@ -358,11 +359,18 @@ export class WorkEntityRepository {
 
   async findByTypeMinimal(
     typeId: number,
+    filter: GetByTypeFilterDto,
     tx?: Transaction,
   ): Promise<TWorkEntityMinimalRow[]> {
+    const whereOptions: any = { typeId };
+
+    if (filter?.noParent) {
+      whereOptions[Op.and] = [where(fn('nlevel', col('path')), 1)];
+    }
+
     const rows = await WorkEntity.findAll({
       attributes: ['id', 'typeId', 'name'],
-      where: { typeId },
+      where: whereOptions,
       order: [['name', 'ASC']],
       raw: true,
       transaction: tx,

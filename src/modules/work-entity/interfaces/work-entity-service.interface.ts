@@ -14,3 +14,5 @@ export function toWorkEntityNode(
     children,
   };
 }
+
+export type TOpRef = { id: string; title: string | null };
