@@ -54,8 +54,9 @@ import { ExTopInfoRepository } from '@modules/operation-plan/repositories/ex-top
 import { ExItemsDataModel } from '@common/database/models/ex-items-data.model';
 import { ExGeneralMetricsModel } from '@common/database/models/ex-general-metrics.model';
 import { ExTopInfoModel } from '@common/database/models/ex-top-info.model';
-import { WorkEntityStepRepository } from '@modules/work-entity/repositories/work-entity-step.repository';
 import { WorkEntityStepInfo } from '@common/database/models/work-entity-step-info.model';
+import { WorkEntityModule } from '@modules/work-entity/work-entity.module';
+import { WorkEntityStepInfoRepository } from './work-entity-step-info.repository';
 
 @Module({
   imports: [
@@ -90,6 +91,7 @@ import { WorkEntityStepInfo } from '@common/database/models/work-entity-step-inf
     DivisionModule,
     DepartmentModule,
     ActivityModule,
+    WorkEntityModule,
   ],
   providers: [
     ProgressReportingService,
@@ -115,7 +117,7 @@ import { WorkEntityStepInfo } from '@common/database/models/work-entity-step-inf
     ExItemsDataRepository,
     ExGeneralMetricsRepository,
     ExTopInfoRepository,
-    WorkEntityStepRepository,
+    WorkEntityStepInfoRepository,
   ],
   controllers: [ProgressReportingController],
   exports: [ProgressReportingService],
