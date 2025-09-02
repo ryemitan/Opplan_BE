@@ -380,11 +380,19 @@ export class WorkEntityRepository {
       );
     }
 
+    const responsibleOr: any[] = [];
     if (dto?.responsibleDivisionId != null) {
-      and.push({ responsibleDivisionId: dto.responsibleDivisionId });
+      responsibleOr.push({ responsibleDivisionId: dto.responsibleDivisionId });
     }
     if (dto?.responsibleDepartmentId != null) {
-      and.push({ responsibleDepartmentId: dto.responsibleDepartmentId });
+      responsibleOr.push({
+        responsibleDepartmentId: dto.responsibleDepartmentId,
+      });
+    }
+    if (responsibleOr.length) {
+      and.push({
+        [Op.or]: responsibleOr,
+      });
     }
 
     if (dto?.search) {
