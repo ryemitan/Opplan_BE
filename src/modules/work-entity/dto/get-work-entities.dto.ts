@@ -1,6 +1,10 @@
 import { PaginationDto } from '@common/validation/common.dto';
+import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsOptional, IsInt, IsString } from 'class-validator';
+
+const toOptionalNumber = ({ value }: { value: any }) =>
+  value === undefined || value === '' ? undefined : Number(value);
 
 export class GetByTypeDto extends PaginationDto {
   @IsOptional()
@@ -11,4 +15,28 @@ export class GetByTypeDto extends PaginationDto {
     return v === 'true';
   })
   noParent?: boolean;
+
+  @IsOptional()
+  @Transform(toOptionalNumber)
+  @IsInt()
+  parentId?: number;
+
+  @IsOptional()
+  @Transform(toOptionalNumber)
+  @IsInt()
+  responsibleDivisionId?: number;
+
+  @IsOptional()
+  @Transform(toOptionalNumber)
+  @IsInt()
+  responsibleDepartmentId?: number;
+
+  @ApiProperty({
+    example: 'test',
+    description: 'search text',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  search?: string;
 }

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { col, fn, Op, Transaction, where } from 'sequelize';
+import { col, fn, literal, Op, Transaction, where } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { WorkEntity } from '@common/database/models/work-entity.model';
 import { UpdateWorkEntityDto } from '../dto/update-work-entity.dto';
@@ -362,13 +362,39 @@ export class WorkEntityRepository {
     dto: GetByTypeDto,
     tx?: Transaction,
   ): Promise<TWorkEntityMinimalRow[]> {
-    const whereOptions: any = { typeId };
-
     const { page = 1, limit = 10 } = dto;
     const offset = (page - 1) * limit;
 
-    if (dto?.noParent) {
-      whereOptions[Op.and] = [where(fn('nlevel', col('path')), 1)];
+    const and: any[] = [];
+
+    if (dto?.noParent === true) {
+      and.push(literal('nlevel(path) = 1'));
+    }
+
+    if (!dto?.noParent && dto?.parentId != null) {
+      const escParentId = this.sequelize.escape(dto.parentId);
+      and.push(
+        literal(`
+          subpath(path, 0, nlevel(path) - 1) = (SELECT path FROM work_entity WHERE id = ${escParentId})
+        `),
+      );
+    }
+
+    if (dto?.responsibleDivisionId != null) {
+      and.push({ responsibleDivisionId: dto.responsibleDivisionId });
+    }
+    if (dto?.responsibleDepartmentId != null) {
+      and.push({ responsibleDepartmentId: dto.responsibleDepartmentId });
+    }
+
+    if (dto?.search) {
+      const s = dto.search.trim().toLowerCase();
+      and.push(where(fn('lower', col('name')), { [Op.like]: `%${s}%` }));
+    }
+
+    const whereOptions: any = { typeId };
+    if (and.length) {
+      whereOptions[Op.and] = and;
     }
 
     const rows = await WorkEntity.findAll({
