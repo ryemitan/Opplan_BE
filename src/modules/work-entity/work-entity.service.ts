@@ -108,13 +108,6 @@ export class WorkEntityService {
       );
       const createdNode = toWorkEntityNode({ ...row, parentId });
       return createdNode;
-
-      // return {
-      //   id: dto.existingId,
-      //   typeId: 4,
-      //   parentId,
-      //   children: [],
-      // };
     }
 
     if (!dto.typeId || !dto.name) {
