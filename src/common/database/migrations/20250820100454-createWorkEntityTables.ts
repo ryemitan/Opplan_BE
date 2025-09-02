@@ -90,13 +90,13 @@ module.exports = {
     await queryInterface.sequelize.query(`
       ALTER TABLE work_entity ADD CONSTRAINT work_entity_responsible_xor_chk
       CHECK (
-        ("typeId" = 4 AND
+        ("typeId" IN (3, 4) AND
         (
           ("responsibleDivisionId" IS NOT NULL AND "responsibleDepartmentId" IS NULL) OR
           ("responsibleDivisionId" IS NULL AND "responsibleDepartmentId" IS NOT NULL)
         ))
         OR
-        ("typeId" <> 4 AND "responsibleDivisionId" IS NULL AND "responsibleDepartmentId" IS NULL) 
+        ("typeId" NOT IN (3, 4) AND "responsibleDivisionId" IS NULL AND "responsibleDepartmentId" IS NULL) 
       );
     `);
   },

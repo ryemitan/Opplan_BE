@@ -207,7 +207,7 @@ export class WorkEntityService {
     const hasDiv = !!responsibleDivisionId;
     const hasDep = !!responsibleDepartmentId;
 
-    if (typeId === 4) {
+    if (typeId === 4 || typeId === 3) {
       if (hasDiv === hasDep) {
         throw new BadRequestException(
           WORK_ENTITY_ERROR_VOCABULARY.WRONG_RESPONSIBLE,
