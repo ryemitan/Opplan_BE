@@ -300,8 +300,8 @@ export class WorkEntityService {
 
         const nameChanged = dto.name != null && dto.name !== current.name;
         const respChanged =
-          dto.responsibleDivisionId !== current.responsibleDivisionId ||
-          dto.responsibleDepartmentId !== current.responsibleDepartmentId;
+          dto.responsibleDivisionId != current.responsibleDivisionId ||
+          dto.responsibleDepartmentId != current.responsibleDepartmentId;
         if (respChanged && isAssignedToOP) {
           throw new BadRequestException({
             message: WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
