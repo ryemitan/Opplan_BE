@@ -215,16 +215,21 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
     };
   }
 
-  async getAllIds(): Promise<number[]> {
+  async getAllIds(divisionId?: number, tx?: Transaction): Promise<number[]> {
     return (
       await this.departmentModel.findAll({
         attributes: ['id'],
+        where: {
+          divisionId,
+        },
+        transaction: tx,
       })
     ).map((department) => department.id);
   }
 
   async findAllDivisionIdsForDepartments(
     departmentIds: number[],
+    tx?: Transaction,
   ): Promise<number[]> {
     const result = await this.departmentModel.findAll({
       attributes: ['divisionId'],
@@ -233,6 +238,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
           [Op.in]: departmentIds,
         },
       },
+      transaction: tx,
     });
     return result.map((item) => item.divisionId);
   }

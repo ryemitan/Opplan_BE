@@ -11,10 +11,14 @@ import {
 } from '../interfaces/work-entity-repository.interface';
 import { TWithParentId } from '@common/types/work-entity.types';
 import { GetByTypeDto } from '../dto/get-work-entities.dto';
+import { DepartmentRepository } from '@modules/department/department.repository';
 
 @Injectable()
 export class WorkEntityRepository {
-  constructor(private readonly sequelize: Sequelize) {}
+  constructor(
+    private readonly sequelize: Sequelize,
+    private readonly departmentRepository: DepartmentRepository,
+  ) {}
 
   async insertNode(
     typeId: number,
@@ -429,5 +433,64 @@ export class WorkEntityRepository {
       transaction: tx,
     });
     return rows as TWorkEntityMinimalRow[];
+  }
+
+  async getResponsibleScope(
+    responsibleDivisionId: number | null,
+    responsibleDepartmentId: number | null,
+    tx?: Transaction,
+  ): Promise<{ divisionId: number | null; departmentIds: number[] }> {
+    if (responsibleDivisionId != null) {
+      const deps = await this.departmentRepository.getAllIds(
+        responsibleDivisionId,
+        tx,
+      );
+      return {
+        divisionId: responsibleDivisionId,
+        departmentIds: deps,
+      };
+    }
+    if (responsibleDepartmentId != null) {
+      const divs =
+        await this.departmentRepository.findAllDivisionIdsForDepartments(
+          [responsibleDepartmentId],
+          tx,
+        );
+      const divisionId = divs[0] ?? null;
+
+      return {
+        divisionId,
+        departmentIds: [responsibleDepartmentId],
+      };
+    }
+    return { divisionId: -1, departmentIds: [] };
+  }
+
+  async existsByNameInResponsibleScope(
+    name: string,
+    divisionId: number,
+    departmentIds: number[],
+    tx?: Transaction,
+  ) {
+    const lowered = name.trim().toLowerCase();
+    const orScope: any[] = [];
+    if (divisionId != null) orScope.push({ responsibleDivisionId: divisionId });
+    if (departmentIds.length) {
+      orScope.push({ responsibleDepartmentId: { [Op.in]: departmentIds } });
+    }
+    if (!orScope.length) return false;
+
+    const whereAnd: any[] = [
+      where(fn('lower', col('name')), lowered),
+      { [Op.or]: orScope },
+    ];
+
+    const row = await WorkEntity.findOne({
+      attributes: ['id'],
+      where: { [Op.and]: whereAnd },
+      raw: true,
+      transaction: tx,
+    });
+    return !!row;
   }
 }

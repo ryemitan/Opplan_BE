@@ -100,6 +100,7 @@ export class WorkEntityService {
         );
       }
       this.validateParentChild(parentMeta.typeId, meta.typeId);
+      this.compareNames(meta.name, parentMeta.name);
 
       const row = await this.workEntityRepository.attachChild(
         dto.existingId,
@@ -115,12 +116,19 @@ export class WorkEntityService {
         WORK_ENTITY_ERROR_VOCABULARY.INVALID_PAYLOAD,
       );
     }
-    await this.validateUniqueNameForTypes12(dto.typeId!, dto.name!, tx);
+
     await this.validateResponsible(
       user,
       dto.typeId,
       dto.responsibleDivisionId,
       dto.responsibleDepartmentId,
+      tx,
+    );
+    await this.validateUniqueName(
+      dto.typeId,
+      dto.name,
+      dto.responsibleDivisionId ?? null,
+      dto.responsibleDepartmentId ?? null,
       tx,
     );
 
@@ -139,6 +147,7 @@ export class WorkEntityService {
         );
       }
       this.validateParentChild(parentMeta.typeId, dto.typeId);
+      this.compareNames(dto.name, parentMeta.name);
     }
 
     const row = await this.workEntityRepository.insertNode(
@@ -290,10 +299,6 @@ export class WorkEntityService {
         const isAssignedToOP = await this.checkIsWorkEntityAssignedToOP(id, tx);
 
         const nameChanged = dto.name != null && dto.name !== current.name;
-        if (nameChanged) {
-          await this.validateUniqueNameForTypes12(entityType, dto.name, tx);
-        }
-
         const respChanged =
           dto.responsibleDivisionId !== current.responsibleDivisionId ||
           dto.responsibleDepartmentId !== current.responsibleDepartmentId;
@@ -311,7 +316,15 @@ export class WorkEntityService {
             tx,
           );
         }
+
         if (nameChanged || respChanged) {
+          await this.validateUniqueName(
+            entityType,
+            dto.name,
+            dto.responsibleDivisionId ?? null,
+            dto.responsibleDepartmentId ?? null,
+            tx,
+          );
           await this.workEntityRepository.update(
             {
               id,
@@ -340,8 +353,14 @@ export class WorkEntityService {
             }
             const newParentTypeId = newParent.typeId;
             this.validateParentChild(newParentTypeId, entityType);
+            this.compareNames(dto.name || current.name, newParent.name);
           } else {
+            const oldParent = await this.workEntityRepository.getMeta(
+              current.parentId,
+              tx,
+            );
             this.validateParentChild(null, entityType);
+            this.compareNames(dto.name || current.name, oldParent.name);
           }
           if (isAssignedToOP) {
             throw new BadRequestException({
@@ -526,22 +545,43 @@ export class WorkEntityService {
     };
   }
 
-  private async validateUniqueNameForTypes12(
+  private async validateUniqueName(
     typeId: number,
     name: string,
+    responsibleDivisionId: number | null,
+    responsibleDepartmentId: number | null,
     tx: Transaction,
   ) {
-    if (![1, 2].includes(typeId)) {
-      return;
-    }
-    const exists = await this.workEntityRepository.existsByTypeAndName(
-      name,
-      tx,
-    );
-    if (exists) {
-      throw new BadRequestException(
-        WORK_ENTITY_ERROR_VOCABULARY.INVALID_PAYLOAD,
+    // Validation: for types 1 and 2 - unique name across application
+    if ([1, 2].includes(typeId)) {
+      const exists = await this.workEntityRepository.existsByTypeAndName(
+        name,
+        tx,
       );
+      if (exists) {
+        throw new BadRequestException(
+          WORK_ENTITY_ERROR_VOCABULARY.INVALID_NAME,
+        );
+      }
+    }
+
+    // Validation: for types 3 and 4 - unique name across responsible divisions/departments
+    const { divisionId, departmentIds } =
+      await this.workEntityRepository.getResponsibleScope(
+        responsibleDivisionId ?? null,
+        responsibleDepartmentId ?? null,
+        tx,
+      );
+
+    const exists =
+      await this.workEntityRepository.existsByNameInResponsibleScope(
+        name,
+        divisionId,
+        departmentIds,
+        tx,
+      );
+    if (exists) {
+      throw new BadRequestException(WORK_ENTITY_ERROR_VOCABULARY.INVALID_NAME);
     }
   }
 
@@ -651,5 +691,11 @@ export class WorkEntityService {
     //
 
     return { count: rows.length, rows };
+  }
+
+  private compareNames(name1: string, name2: string) {
+    if (name1.toLowerCase().trim() === name2.toLowerCase().trim()) {
+      throw new BadRequestException(WORK_ENTITY_ERROR_VOCABULARY.INVALID_NAME);
+    }
   }
 }

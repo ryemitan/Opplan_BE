@@ -22,4 +22,8 @@ export const WORK_ENTITY_ERROR_VOCABULARY = {
     error_code: 137,
     message: 'Cannot modify work entity because it is attached to OP',
   },
+  INVALID_NAME: {
+    error_code: 138,
+    message: 'Name uniqueness violation',
+  },
 } as const satisfies IErrorVocabulary;
