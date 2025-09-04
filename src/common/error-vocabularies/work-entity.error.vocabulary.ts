@@ -26,4 +26,8 @@ export const WORK_ENTITY_ERROR_VOCABULARY = {
     error_code: 138,
     message: 'Name uniqueness violation',
   },
+  WORK_ENTITY_WITH_CHILDREN_CANNOT_BE_DELETED: {
+    error_code: 139,
+    message: 'Work entity with children cannot be deleted',
+  },
 } as const satisfies IErrorVocabulary;

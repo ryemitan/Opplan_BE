@@ -415,10 +415,20 @@ export class WorkEntityService {
             );
           }
 
-          await this.workEntityRepository.deleteNodes(
-            dto.removeChildrenIds,
-            tx,
-          );
+          // validate that nodes don't have children
+          for (const removeId of dto.removeChildrenIds) {
+            const hasChildren = await this.workEntityRepository.hasChildren(
+              removeId,
+              tx,
+            );
+            if (hasChildren) {
+              throw new BadRequestException(
+                WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_WITH_CHILDREN_CANNOT_BE_DELETED,
+              );
+            }
+          }
+
+          await this.workEntityRepository.deleteMany(dto.removeChildrenIds, tx);
         }
 
         if (dto.addChildren?.length) {
@@ -522,9 +532,15 @@ export class WorkEntityService {
           message: WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
         });
       }
+      const hasChildren = await this.workEntityRepository.hasChildren(id, tx);
+      if (hasChildren) {
+        throw new BadRequestException({
+          message:
+            WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_WITH_CHILDREN_CANNOT_BE_DELETED,
+        });
+      }
 
-      await this.workEntityRepository.lockSubtree(id, tx);
-      await this.workEntityRepository.deleteNodes([id], tx);
+      await this.workEntityRepository.deleteMany([id], tx);
     });
   }
 
