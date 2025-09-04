@@ -733,37 +733,44 @@ export class ObjectiveRepository {
       if (!objectiveIds.length) {
         return [];
       }
+      const seedIds = [...new Set(objectiveIds)];
       let result = [];
       if (direction === 'up') {
         result = await this.sequelize.query(
           `
           WITH RECURSIVE obj_hierarchy AS (
             SELECT
-              e."childId" AS id,
+              e."childId"   AS id,
               c.name,
               c."tierId",
-              e."parentId"
+              e."parentId",
+              ARRAY[e."childId"]::int[] AS path,
+              0 AS depth
             FROM objectives_edges e
             JOIN objective c ON c.id = e."childId"
-            WHERE e."childId" = ANY (ARRAY[:seedIds])
-
-          UNION ALL
-
+            WHERE e."childId" = ANY(ARRAY[:seedIds])
+          UNION
             SELECT
-              e."parentId" AS id,
+              e."parentId"       AS id,
               p.name,
               p."tierId",
-              e2."parentId"
+              e2."parentId"      AS "parentId",
+              h.path || e."parentId",
+              h.depth + 1
             FROM obj_hierarchy h
-            JOIN objectives_edges e ON e."childId" = h.id
-            JOIN objective p ON p.id = e."parentId"
+            JOIN objectives_edges e  ON e."childId" = h.id
+            JOIN objective        p  ON p.id = e."parentId"
             LEFT JOIN objectives_edges e2 ON e2."childId" = p.id
+            WHERE NOT (e."parentId" = ANY(h.path))
+              AND h.depth < 128
           )
-          SELECT DISTINCT id, name, "tierId", "parentId"
+          SELECT DISTINCT ON (id)
+            id, name, "tierId", "parentId"
           FROM obj_hierarchy
-        `,
+          ORDER BY id, depth ASC;
+          `,
           {
-            replacements: { seedIds: objectiveIds },
+            replacements: { seedIds },
             type: QueryTypes.SELECT,
             transaction,
           },
