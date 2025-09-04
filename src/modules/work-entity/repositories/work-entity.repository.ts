@@ -231,19 +231,6 @@ export class WorkEntityRepository {
     );
   }
 
-  async lockSubtree(id: number, tx: Transaction) {
-    await this.sequelize.query(
-      `WITH
-        root AS (SELECT path FROM work_entity WHERE id = :id)
-        SELECT w.id
-        FROM work_entity w, root
-        WHERE w.path <@ root.path
-        FOR UPDATE
-      `,
-      { replacements: { id }, transaction: tx },
-    );
-  }
-
   async update(dto: UpdateWorkEntityDto & { id: number }, tx: Transaction) {
     const { id, name, responsibleDivisionId, responsibleDepartmentId } = dto;
     await WorkEntity.update(
@@ -334,16 +321,13 @@ export class WorkEntityRepository {
     return (rows as any[])[0] ?? null;
   }
 
-  async deleteNodes(ids: number[], tx?: Transaction) {
+  async deleteMany(ids: number[], tx?: Transaction) {
     if (!ids.length) return;
 
-    await this.sequelize.query(
-      `DELETE FROM work_entity w
-      USING work_entity r
-      WHERE r.id = ANY($ids) AND w.path <@ r.path
-      `,
-      { bind: { ids }, transaction: tx },
-    );
+    await WorkEntity.destroy({
+      where: { id: { [Op.in]: ids } },
+      transaction: tx,
+    });
   }
 
   async existsByTypeAndName(name: string, tx?: Transaction): Promise<boolean> {
