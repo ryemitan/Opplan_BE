@@ -2534,7 +2534,7 @@ export class OperationPlanService {
     }
   }
 
-  // @TODO: Remove when deprecated
+  // *deprecated*
   findEntityIds(data: OperationPlan | OperationPlanCopy): number[] {
     const activityIds = [];
 
@@ -2850,7 +2850,7 @@ export class OperationPlanService {
         const step = await this.workEntityStepRepository.create(
           {
             documentId,
-            activityId: this.PREVIOUS_ACTIVITY.item.id,
+            workEntityId: this.PREVIOUS_ACTIVITY.item.id,
           },
           transaction,
         );
@@ -2858,7 +2858,8 @@ export class OperationPlanService {
       }
     }
 
-    if (entity.type === EActivityType.ACTIVITY) {
+    // @TODO: remove EActivityType.ACTIVITY when ready
+    if (entity.type === EActivityType.ACTIVITY || entity.type === 4) {
       this.PREVIOUS_ACTIVITY = entity;
     }
 
@@ -3417,28 +3418,7 @@ export class OperationPlanService {
         user.id,
       );
 
-      // @TODO: Remove when deprecated
-      // *deprecated*
-      await this.activityService.unAssignActivitiesFromOP(
-        mainOperationPlanId,
-        null,
-        transaction,
-      );
-      const usedActivities = this.findEntityIds(copy);
       let activitiesChanged = false;
-      // Check for duplicates in activities before assigning to the main op plan
-      if (usedActivities.length) {
-        await this.activityService.assignActivityToOP(
-          usedActivities,
-          mainOperationPlanId,
-          transaction,
-        );
-        activitiesChanged = true;
-      }
-      //^^^
-
-      // @TODO: Update duplicate activities flow
-      // let workEntitiesChanged = false;
       await this.workEntityService.unAssignWorkEntitiesFromOP(
         mainOperationPlanId,
         transaction,
@@ -3450,7 +3430,7 @@ export class OperationPlanService {
           mainOperationPlanId,
           transaction,
         );
-        // workEntitiesChanged = true;
+        activitiesChanged = true;
       }
 
       await this.objectiveService.unAssignObjectiveFromOP(
