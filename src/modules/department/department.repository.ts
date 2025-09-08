@@ -36,7 +36,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
     })) as IDepartmentByShortName[];
   }
 
-  async findAllByDivisionIdsArr(divisionIds: number[]) {
+  async findAllByDivisionIdsArr(divisionIds: number[], tx?: Transaction) {
     return this.departmentModel.findAll({
       where: {
         divisionId: {
@@ -44,6 +44,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
         },
       },
       attributes: ['id'],
+      transaction: tx,
     });
   }
 

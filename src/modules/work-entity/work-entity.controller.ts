@@ -85,7 +85,7 @@ export class WorkEntityController {
     @GetUser() user: User,
     @Query() dto: PaginationDto,
   ): Promise<IPaginationOutput<WorkEntityEntity>> {
-    return await this.workEntityService.getTree(dto);
+    return await this.workEntityService.getTree(dto, user);
   }
 
   @Get(':id')
@@ -93,10 +93,10 @@ export class WorkEntityController {
   @CheckPermission(EPermissionAction.VIEW, WorkEntityPermissionEntity)
   async getSubTree(
     @Param('id') id: number,
-    @Query() query: PaginationDto,
+    @Query() dto: PaginationDto,
     @GetUser() user: User,
   ): Promise<IPaginationOutput<WorkEntityEntity>> {
-    return await this.workEntityService.getTree(query, id);
+    return await this.workEntityService.getTree(dto, user, id);
   }
 
   @Put(':id')

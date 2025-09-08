@@ -30,4 +30,8 @@ export const WORK_ENTITY_ERROR_VOCABULARY = {
     error_code: 139,
     message: 'Work entity with children cannot be deleted',
   },
+  WORK_ENTITY_ACCESS_FORBIDDEN: {
+    error_code: 140,
+    message: 'Forbidden to access work entity',
+  },
 } as const satisfies IErrorVocabulary;

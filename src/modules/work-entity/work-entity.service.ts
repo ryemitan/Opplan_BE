@@ -17,9 +17,14 @@ import { DivisionRepository } from '@modules/division/division.repository';
 import {
   TOpRef,
   toWorkEntityNode,
+  TPermissionScope,
   TWorkEntityNode,
 } from './interfaces/work-entity-service.interface';
-import { TWorkEntityMinimalRow } from './interfaces/work-entity-repository.interface';
+import {
+  IWorkEntityRowBase,
+  TWorkEntityFullRow,
+  TWorkEntityMinimalRow,
+} from './interfaces/work-entity-repository.interface';
 import { EWorkEntityTypeId } from '@common/enums/work-entity.enum';
 import { WorkEntityToOperationPlansRepository } from './repositories/work-entity-to-operation-plans-repository';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
@@ -27,6 +32,9 @@ import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { GetByTypeDto } from './dto/get-work-entities.dto';
 import { PaginationDto } from '@common/validation/common.dto';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { TWithParentId } from '@common/types/work-entity.types';
 
 @Injectable()
 export class WorkEntityService {
@@ -64,6 +72,7 @@ export class WorkEntityService {
         WORK_ENTITY_ERROR_VOCABULARY.INVALID_HIERARCHY,
       );
     }
+    const permissions = await this.getPermissions(user, false, tx);
 
     // Attach existing child validation
     if (dto.existingId != null) {
@@ -79,6 +88,13 @@ export class WorkEntityService {
           WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
         );
       }
+      // Validate user permissions
+      const childEntity = await this.workEntityRepository.getRowWithParent(
+        dto.existingId,
+        tx,
+      );
+      this.validatePermissions(permissions, childEntity);
+
       // Validation Rules:
       // Only existing KEY-ACTIVITY can be attached.
       // Existing KEY-ACTIVITY must be a standalone root.
@@ -132,6 +148,9 @@ export class WorkEntityService {
       tx,
     );
 
+    /// validate user permissions
+    this.validatePermissions(permissions, { ...dto } as any);
+
     if (parentId == null) {
       // Validation Rule: Only INITIATIVE or KEY-ACTIVITY can be created as root.
       if (![1, 4].includes(dto.typeId)) {
@@ -140,14 +159,19 @@ export class WorkEntityService {
         );
       }
     } else {
-      const parentMeta = await this.workEntityRepository.getMeta(parentId, tx);
-      if (!parentMeta) {
+      const parentEntity = await this.workEntityRepository.getRowWithParent(
+        parentId,
+        tx,
+      );
+      if (!parentEntity) {
         throw new NotFoundException(
           WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
         );
       }
-      this.validateParentChild(parentMeta.typeId, dto.typeId);
-      this.compareNames(dto.name, parentMeta.name);
+
+      this.validateParentChild(parentEntity.typeId, dto.typeId);
+      this.compareNames(dto.name, parentEntity.name);
+      this.validatePermissions(permissions, parentEntity);
     }
 
     const row = await this.workEntityRepository.insertNode(
@@ -228,34 +252,18 @@ export class WorkEntityService {
 
   async getTree(
     dto: PaginationDto,
+    user: User,
     rootId?: number,
   ): Promise<IPaginationOutput<WorkEntityEntity>> {
     const rows = await this.workEntityRepository.findAllFlat(rootId);
+    // console.log('rows', rows);
+    const permissions = await this.getPermissions(user, true);
 
-    const map = new Map<number, WorkEntityEntity>();
-    for (const r of rows) {
-      map.set(r.id, {
-        id: r.id,
-        name: r.name,
-        typeId: r.typeId,
-        type: r.type,
-        responsibleDepartment: r.responsibleDepartment,
-        responsibleDivision: r.responsibleDivision,
-        children: [],
-      });
-    }
+    const { roots, byId, effVisible } = this.buildPermittedTree(
+      rows,
+      permissions,
+    );
 
-    const roots: WorkEntityEntity[] = [];
-    for (const r of rows) {
-      const node = map.get(r.id)!;
-      if (r.parentId == null || !map.has(r.parentId)) {
-        roots.push(node);
-      } else {
-        map.get(r.parentId)!.children.push(node);
-      }
-    }
-
-    // pagination
     const { page, limit } = dto;
     const offset = (page - 1) * limit;
     if (rootId == null) {
@@ -263,18 +271,100 @@ export class WorkEntityService {
       return { count: roots.length, rows: pageSlice };
     }
 
-    if (!roots.length) {
-      return { count: 0, rows: [] };
+    if (!effVisible.get(rootId)) {
+      throw new NotFoundException(
+        WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
+      );
     }
 
-    const rootNode = roots[0];
+    const rootNode = byId.get(rootId);
     const totalChildren = rootNode.children.length;
     const pagedChildren = rootNode.children.slice(offset, offset + limit);
-    const resultRoot: WorkEntityEntity = {
-      ...rootNode,
-      children: pagedChildren,
+    return {
+      count: totalChildren,
+      rows: [{ ...rootNode, children: pagedChildren }],
     };
-    return { count: totalChildren, rows: [resultRoot] };
+  }
+
+  private buildPermittedTree(
+    rows: TWorkEntityFullRow[],
+    permissions: TPermissionScope,
+  ): {
+    roots: WorkEntityEntity[];
+    byId: Map<number, WorkEntityEntity>;
+    effVisible: Map<number, boolean>;
+  } {
+    const byIdRow = new Map<number, TWorkEntityFullRow>();
+    const selfVisible = new Map<number, boolean>();
+    for (const r of rows) {
+      byIdRow.set(r.id, r);
+      selfVisible.set(r.id, this.canSeeRow(r, permissions));
+    }
+
+    // Effective (ancestor-gated) visibility with memoization
+    const effVisible = new Map<number, boolean>();
+    const compute = (id: number): boolean => {
+      if (effVisible.has(id)) return effVisible.get(id)!;
+      const r = byIdRow.get(id)!;
+      if (!selfVisible.get(id)) {
+        effVisible.set(id, false);
+        return false;
+      }
+      if (r.parentId == null) {
+        effVisible.set(id, true);
+        return true;
+      }
+      const ok = compute(r.parentId);
+      effVisible.set(id, ok);
+      return ok;
+    };
+    for (const r of rows) compute(r.id);
+
+    // Create nodes only for effectively visible rows
+    const byId = new Map<number, WorkEntityEntity>();
+    for (const r of rows) {
+      if (!effVisible.get(r.id)) continue;
+      byId.set(r.id, {
+        id: r.id,
+        name: r.name,
+        typeId: r.typeId,
+        type: r.type,
+        responsibleDepartment: r.responsibleDepartment ?? null,
+        responsibleDivision: r.responsibleDivision ?? null,
+        children: [],
+      });
+    }
+
+    const roots: WorkEntityEntity[] = [];
+    for (const r of rows) {
+      if (!effVisible.get(r.id)) continue;
+      const node = byId.get(r.id)!;
+      const p = r.parentId ?? null;
+
+      if (p === null) {
+        roots.push(node);
+      } else {
+        const parentNode = byId.get(p);
+        if (parentNode) parentNode.children.push(node);
+        else roots.push(node); // fallback
+      }
+    }
+
+    return { roots, byId, effVisible };
+  }
+
+  private canSeeRow(
+    row: TWorkEntityFullRow,
+    permissions: TPermissionScope,
+  ): boolean {
+    if (permissions.all) return true;
+    if (row.typeId === 1 || row.typeId === 2) return true;
+    const divId = row.responsibleDivision?.id ?? null;
+    const depId = row.responsibleDepartment?.id ?? null;
+    return (
+      (divId != null && permissions.divisions.has(divId)) ||
+      (depId != null && permissions.departments.has(depId))
+    );
   }
 
   async update(
@@ -284,8 +374,6 @@ export class WorkEntityService {
   ): Promise<TWorkEntityNode> {
     const { node, opIdsForRename } = await this.sequelize.transaction(
       async (tx) => {
-        await this.workEntityRepository.lockNode(id, tx);
-
         const current = await this.workEntityRepository.getRowWithParent(
           id,
           tx,
@@ -295,6 +383,11 @@ export class WorkEntityService {
             WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
           );
         }
+        await this.workEntityRepository.lockNode(id, tx);
+        /// validate user permissions
+        const permissions = await this.getPermissions(user, false, tx);
+        this.validatePermissions(permissions, current);
+
         const entityType = current.typeId;
         const isAssignedToOP = await this.checkIsWorkEntityAssignedToOP(id, tx);
 
@@ -315,6 +408,10 @@ export class WorkEntityService {
             dto.responsibleDepartmentId ?? null,
             tx,
           );
+          this.validatePermissions(permissions, {
+            ...dto,
+            typeId: entityType,
+          } as any);
         }
 
         if (nameChanged || respChanged) {
@@ -342,7 +439,7 @@ export class WorkEntityService {
 
         if (dto.parentId !== undefined && dto.parentId !== current.parentId) {
           if (dto.parentId !== null) {
-            const newParent = await this.workEntityRepository.getMeta(
+            const newParent = await this.workEntityRepository.getRowWithParent(
               dto.parentId,
               tx,
             );
@@ -354,6 +451,7 @@ export class WorkEntityService {
             const newParentTypeId = newParent.typeId;
             this.validateParentChild(newParentTypeId, entityType);
             this.compareNames(dto.name || current.name, newParent.name);
+            this.validatePermissions(permissions, newParent);
           } else {
             const oldParent = await this.workEntityRepository.getMeta(
               current.parentId,
@@ -426,6 +524,10 @@ export class WorkEntityService {
                 WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_WITH_CHILDREN_CANNOT_BE_DELETED,
               );
             }
+
+            const childEntity =
+              await this.workEntityRepository.getRowWithParent(removeId, tx);
+            this.validatePermissions(permissions, childEntity);
           }
 
           await this.workEntityRepository.deleteMany(dto.removeChildrenIds, tx);
@@ -468,6 +570,14 @@ export class WorkEntityService {
                   WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
                 );
               }
+
+              const childEntity =
+                await this.workEntityRepository.getRowWithParent(
+                  child.existingId,
+                  tx,
+                );
+              this.validatePermissions(permissions, childEntity);
+
               await this.workEntityRepository.attachChild(
                 child.existingId,
                 id,
@@ -475,6 +585,7 @@ export class WorkEntityService {
               );
             } else {
               this.validateParentChild(entityType, child.typeId);
+              this.validatePermissions(permissions, { ...child } as any);
               await this.createNodeRecursive(child, id, user, tx);
             }
           }
@@ -519,12 +630,18 @@ export class WorkEntityService {
 
   async delete(id: number, user: User): Promise<void> {
     await this.sequelize.transaction(async (tx) => {
-      const meta = await this.workEntityRepository.getMeta(id, tx);
-      if (!meta) {
+      const workEntity = await this.workEntityRepository.getRowWithParent(
+        id,
+        tx,
+      );
+      if (!workEntity) {
         throw new NotFoundException(
           WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
         );
       }
+
+      const permissions = await this.getPermissions(user, false, tx);
+      this.validatePermissions(permissions, workEntity);
 
       const isAssignedToOP = await this.checkIsWorkEntityAssignedToOP(id, tx);
       if (isAssignedToOP) {
@@ -612,10 +729,14 @@ export class WorkEntityService {
       );
     }
 
-    const rows = await this.workEntityRepository.findByTypeMinimal(typeId, dto);
-    // @TODO: Validate entities by user permissions
-    //
-    return { count: rows.length, rows };
+    const permissions = await this.getPermissions(user, true);
+    const { count, rows } = await this.workEntityRepository.findByTypeMinimal(
+      typeId,
+      dto,
+      permissions,
+    );
+
+    return { count, rows };
   }
 
   // Operation plan block
@@ -671,12 +792,14 @@ export class WorkEntityService {
     dto: PaginationDto,
     user: User,
   ): Promise<IPaginationOutput<TOpRef>> {
-    const exists = await this.workEntityRepository.getMeta(id);
-    if (!exists) {
+    const workEntity = await this.workEntityRepository.getRowWithParent(id);
+    if (!workEntity) {
       throw new NotFoundException(
         WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
       );
     }
+    const permissions = await this.getPermissions(user, true);
+    this.validatePermissions(permissions, workEntity);
 
     const operationPlanIds =
       await this.workEntityToOperationPlansRepository.findOPsByWWorkEntityId(
@@ -703,15 +826,103 @@ export class WorkEntityService {
       title: titleById.get(opId) ?? null,
     }));
 
-    // @TODO: Validate entities by user permissions
-    //
-
     return { count: rows.length, rows };
   }
 
   private compareNames(name1: string, name2: string) {
     if (name1.toLowerCase().trim() === name2.toLowerCase().trim()) {
       throw new BadRequestException(WORK_ENTITY_ERROR_VOCABULARY.INVALID_NAME);
+    }
+  }
+
+  async getPermissions(
+    user: User,
+    viewOnly = true,
+    tx?: Transaction,
+  ): Promise<TPermissionScope> {
+    if (
+      user.roles.some((userRole) =>
+        [
+          ERole.EXECUTIVE,
+          ERole.DELEGATED_AUTHORITY,
+          ERole.PLATFORM_ADMINISTRATOR,
+        ].includes(userRole.role),
+      )
+    ) {
+      return { all: true, divisions: new Set(), departments: new Set() };
+    }
+
+    const divisionsIds: number[] = [];
+    const departmentsIds: number[] = [];
+
+    for (const userRole of user.roles) {
+      if (
+        [
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ERole.DEPARTMENT_ADMINISTRATOR,
+          ERole.MANAGING_DIRECTOR,
+          ERole.DIVISION_ADMINISTRATOR,
+          ERole.PERSONAL_ASSISTANT,
+        ].includes(userRole.role)
+      ) {
+        for (const ra of userRole.roleAssignments) {
+          if (ra.entityType === EUserAssignment.DIVISION) {
+            divisionsIds.push(ra.entityId);
+          } else if (ra.entityType === EUserAssignment.DEPARTMENT) {
+            departmentsIds.push(ra.entityId);
+          }
+        }
+      }
+    }
+
+    const uniqueDivs = Array.from(new Set(divisionsIds));
+    if (uniqueDivs.length) {
+      const children = await this.departmentRepository.findAllByDivisionIdsArr(
+        uniqueDivs,
+        tx,
+      );
+      departmentsIds.push(...children.map((c) => c.id));
+    }
+
+    if (viewOnly && departmentsIds.length) {
+      const departmentIds =
+        await this.departmentRepository.findAllDivisionIdsForDepartments(
+          Array.from(new Set(departmentsIds)),
+          tx,
+        );
+      for (const id of departmentIds) if (id) divisionsIds.push(id);
+    }
+
+    return {
+      all: false,
+      divisions: new Set(divisionsIds),
+      departments: new Set(departmentsIds),
+    };
+  }
+
+  private validatePermissions(
+    permissions: TPermissionScope,
+    workEntity: IWorkEntityRowBase,
+  ) {
+    if (permissions.all || [1, 2].includes(workEntity.typeId)) {
+      return;
+    }
+
+    if (
+      workEntity.responsibleDivisionId &&
+      !permissions.divisions.has(workEntity.responsibleDivisionId)
+    ) {
+      throw new NotFoundException(
+        WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ACCESS_FORBIDDEN,
+      );
+    }
+    if (
+      workEntity.responsibleDepartmentId &&
+      !permissions.departments.has(workEntity.responsibleDepartmentId)
+    ) {
+      throw new NotFoundException(
+        WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ACCESS_FORBIDDEN,
+      );
     }
   }
 }
