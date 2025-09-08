@@ -12,6 +12,7 @@ import {
 import { TWithParentId } from '@common/types/work-entity.types';
 import { GetByTypeDto } from '../dto/get-work-entities.dto';
 import { DepartmentRepository } from '@modules/department/department.repository';
+import { TPermissionScope } from '../interfaces/work-entity-service.interface';
 
 @Injectable()
 export class WorkEntityRepository {
@@ -348,8 +349,9 @@ export class WorkEntityRepository {
   async findByTypeMinimal(
     typeId: number,
     dto: GetByTypeDto,
+    permissions: TPermissionScope,
     tx?: Transaction,
-  ): Promise<TWorkEntityMinimalRow[]> {
+  ): Promise<{ count: number; rows: TWorkEntityMinimalRow[] }> {
     const { page = 1, limit = 10 } = dto;
     const offset = (page - 1) * limit;
 
@@ -388,12 +390,28 @@ export class WorkEntityRepository {
       and.push(where(fn('lower', col('name')), { [Op.like]: `%${s}%` }));
     }
 
+    if (!permissions.all && (typeId === 3 || typeId === 4)) {
+      const divs = Array.from(permissions.divisions);
+      const deps = Array.from(permissions.departments);
+      if (divs.length === 0 || deps.length === 0) {
+        return { count: 0, rows: [] };
+      }
+      const permissionsOr: any[] = [];
+      if (divs.length) {
+        permissionsOr.push({ responsibleDivisionId: { [Op.in]: divs } });
+      }
+      if (deps.length) {
+        permissionsOr.push({ responsibleDepartmentId: { [Op.in]: deps } });
+      }
+      and.push({ [Op.or]: permissionsOr });
+    }
+
     const whereOptions: any = { typeId };
     if (and.length) {
       whereOptions[Op.and] = and;
     }
 
-    const rows = await WorkEntity.findAll({
+    const { count, rows } = await WorkEntity.findAndCountAll({
       attributes: ['id', 'typeId', 'name'],
       where: whereOptions,
       order: [['name', 'ASC']],
@@ -402,7 +420,8 @@ export class WorkEntityRepository {
       raw: true,
       transaction: tx,
     });
-    return rows as TWorkEntityMinimalRow[];
+
+    return { count, rows: rows as TWorkEntityMinimalRow[] };
   }
 
   async findByIdsMinimal(

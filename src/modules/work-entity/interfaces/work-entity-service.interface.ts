@@ -16,3 +16,9 @@ export function toWorkEntityNode(
 }
 
 export type TOpRef = { id: string; title: string | null };
+
+export type TPermissionScope = {
+  all: boolean;
+  divisions: Set<number>;
+  departments: Set<number>;
+};
