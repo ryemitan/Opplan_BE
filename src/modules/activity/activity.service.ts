@@ -286,6 +286,7 @@ export class ActivityService {
     }
   }
 
+  // *deprecated*
   async assignActivityToOP(
     activityIds: number[],
     operationPlanId: string,
@@ -307,6 +308,7 @@ export class ActivityService {
     await this.activityToOperationPlansRepository.bulkCreate(data, transaction);
   }
 
+  // *deprecated*
   async unAssignActivitiesFromOP(
     operationPlanId: string,
     activitiesIdArr?: number[],
