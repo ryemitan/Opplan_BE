@@ -275,6 +275,22 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec()) as unknown as { _id: string; status: EOperationPlanStatus };
   }
 
+  async getOPEntityIdAndType(opId: string) {
+    return (await this.operationPlanModel
+      .findOne(
+        {
+          _id: opId,
+        },
+        { entityId: 1, entityType: 1 },
+      )
+      .lean()
+      .exec()) as unknown as {
+      entityId: number;
+      entityType: EOperationPlanEntityType;
+      year: number;
+    };
+  }
+
   // https://github.com/africanexportimportbank/operation-plan-superset/blob/staging/backup/queries/mongo_db_pipelines/pipelines.txt
   async collectDashboardData() {
     const layer1 = await this.operationPlanModel.aggregate([

@@ -1043,6 +1043,13 @@ export class CaslAbilityFactory {
           );
         }
 
+        const hasStandardUser = user.roles.some(
+          (r) => r.role === ERole.STANDARD_USER,
+        );
+        if (hasStandardUser) {
+          can(EPermissionAction.CREATE, WorkEntityPermissionEntity);
+        }
+
         const adminRolesWorkEntities = this.getUserRolesWithAccessToEntity(
           user,
           [

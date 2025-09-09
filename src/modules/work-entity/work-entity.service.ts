@@ -34,7 +34,6 @@ import { GetByTypeDto } from './dto/get-work-entities.dto';
 import { PaginationDto } from '@common/validation/common.dto';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
-import { TWithParentId } from '@common/types/work-entity.types';
 
 @Injectable()
 export class WorkEntityService {
@@ -50,10 +49,42 @@ export class WorkEntityService {
   ) {}
 
   async create(dto: CreateWorkEntityDto, user: User): Promise<any> {
-    // @TODO: validate user - workentities rules
+    if (this.isStandardUserOnly(user)) {
+      if (!dto.operationPlanId) {
+        throw new BadRequestException(
+          WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ACCESS_FORBIDDEN,
+        );
+      }
+      const { entityId, entityType } =
+        await this.operationPlanRepository.getOPEntityIdAndType(
+          dto.operationPlanId,
+        );
+      if (!entityId || !entityType) {
+        throw new NotFoundException(
+          WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ACCESS_FORBIDDEN,
+        );
+      }
+      // @TODO: Check user permission (update OP) here to enhance security
+      // maybe fetch sse session token and validate against it
+    }
+
     return await this.sequelize.transaction(async (tx) => {
       const parentId = dto.parentId || null;
-      return await this.createNodeRecursive(dto, parentId, user, tx);
+      const permissions = await this.getPermissions(
+        user,
+        false,
+        tx,
+        this.isStandardUserOnly(user) && dto.operationPlanId
+          ? { operationPlanId: dto.operationPlanId }
+          : undefined,
+      );
+      return await this.createNodeRecursive(
+        dto,
+        parentId,
+        user,
+        tx,
+        permissions,
+      );
     });
   }
 
@@ -62,17 +93,14 @@ export class WorkEntityService {
     parentId: number | null,
     user: User,
     tx: Transaction,
+    permissions: TPermissionScope,
   ): Promise<TWorkEntityNode> {
-    // @TODO:
-    // validate if entities exist in any OPs -> throw if true
-
     // Children must not carry parentId
     if (dto.children?.some((c) => c.parentId !== undefined)) {
       throw new BadRequestException(
         WORK_ENTITY_ERROR_VOCABULARY.INVALID_HIERARCHY,
       );
     }
-    const permissions = await this.getPermissions(user, false, tx);
 
     // Attach existing child validation
     if (dto.existingId != null) {
@@ -193,11 +221,30 @@ export class WorkEntityService {
           createdNode.id,
           user,
           tx,
+          permissions,
         );
         createdNode.children.push(childNode);
       }
     }
     return createdNode as TWorkEntityNode;
+  }
+
+  private isStandardUserOnly(user: User): boolean {
+    const elevated: ERole[] = [
+      ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+      ERole.DEPARTMENT_ADMINISTRATOR,
+      ERole.MANAGING_DIRECTOR,
+      ERole.DIVISION_ADMINISTRATOR,
+      ERole.EXECUTIVE,
+      ERole.DELEGATED_AUTHORITY,
+      ERole.PERSONAL_ASSISTANT,
+      ERole.PLATFORM_ADMINISTRATOR,
+    ];
+    const roles = user.roles.map((r) => r.role);
+    return (
+      roles.includes(ERole.STANDARD_USER) &&
+      !roles.some((r) => elevated.includes(r))
+    );
   }
 
   private validateParentChild(
@@ -256,7 +303,6 @@ export class WorkEntityService {
     rootId?: number,
   ): Promise<IPaginationOutput<WorkEntityEntity>> {
     const rows = await this.workEntityRepository.findAllFlat(rootId);
-    // console.log('rows', rows);
     const permissions = await this.getPermissions(user, true);
 
     const { roots, byId, effVisible } = this.buildPermittedTree(
@@ -586,7 +632,7 @@ export class WorkEntityService {
             } else {
               this.validateParentChild(entityType, child.typeId);
               this.validatePermissions(permissions, { ...child } as any);
-              await this.createNodeRecursive(child, id, user, tx);
+              await this.createNodeRecursive(child, id, user, tx, permissions);
             }
           }
         }
@@ -839,6 +885,7 @@ export class WorkEntityService {
     user: User,
     viewOnly = true,
     tx?: Transaction,
+    opts?: { operationPlanId?: string },
   ): Promise<TPermissionScope> {
     if (
       user.roles.some((userRole) =>
@@ -852,6 +899,40 @@ export class WorkEntityService {
       return { all: true, divisions: new Set(), departments: new Set() };
     }
 
+    // Standard user flow
+    if (this.isStandardUserOnly(user) && opts?.operationPlanId) {
+      const { entityId, entityType } =
+        await this.operationPlanRepository.getOPEntityIdAndType(
+          opts.operationPlanId,
+        );
+      if (!entityId || !entityType) {
+        return { all: false, divisions: new Set(), departments: new Set() };
+      }
+
+      // get user role assignments
+      const divisionsIds: number[] = [];
+      const departmentsIds: number[] = [];
+      const userRole = user.roles.find((ur) => ur.role === ERole.STANDARD_USER);
+      if (userRole) {
+        for (const ra of userRole.roleAssignments) {
+          if (ra.entityType === EUserAssignment.DIVISION) {
+            divisionsIds.push(ra.entityId);
+          } else if (ra.entityType === EUserAssignment.DEPARTMENT) {
+            departmentsIds.push(ra.entityId);
+          }
+        }
+      } else {
+        return { all: false, divisions: new Set(), departments: new Set() };
+      }
+
+      return {
+        all: false,
+        divisions: new Set(divisionsIds),
+        departments: new Set(departmentsIds),
+      };
+    }
+
+    // Elevated user flow
     const divisionsIds: number[] = [];
     const departmentsIds: number[] = [];
 
