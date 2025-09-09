@@ -53,8 +53,8 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
           [Op.in]: literal(
             `(SELECT "activityDuplicateId"
                   FROM "activity_duplication_group"
-                    WHERE "isResolved" = '${showResolved}'
-                    AND "stepId" = '${stepId}'
+                    WHERE "isResolved" = false
+                    AND "stepId" = ${stepId}
                   LIMIT 1)`,
           ),
         },
