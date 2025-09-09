@@ -6,6 +6,7 @@ import { Programme } from '@common/database/schemas/programme.schema';
 import { Initiative } from '@common/database/schemas/initiative.schema';
 import { Department } from '@common/database/schemas/department.schema';
 import { StrategicObjective } from '@common/database/schemas/strategic.objective.schema';
+import { Project } from '@common/database/schemas/project.schema';
 
 export class SectionDto {
   title: string;
@@ -16,6 +17,7 @@ export class SectionDto {
     | []
     | Unit[]
     | Activity[]
+    | Project[]
     | Programme[]
     | Initiative[]
     | Department[];

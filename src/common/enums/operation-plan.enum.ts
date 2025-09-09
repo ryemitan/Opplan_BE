@@ -9,9 +9,10 @@ export enum EOperationPlanFilter {
 }
 
 export enum EOperationPlanSubsectionEntityType {
-  ACTIVITY = 'ACTIVITY',
-  INITIATIVE = 'INITIATIVE',
-  PROGRAMME = 'PROGRAMME',
+  INITIATIVE = 1, //'INITIATIVE',
+  PROGRAMME = 2, //'PROGRAMME',
+  PROJECT = 3, //'PROJECT',
+  ACTIVITY = 4, //'ACTIVITY' || 'KEY_ACTIVITY',
   UNIT = 'UNIT',
   DEPARTMENT = 'DEPARTMENT',
   STEP = 'STEP',
