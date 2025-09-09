@@ -24,6 +24,7 @@ import {
   WorkProgramSection,
   WorkProgramSectionSchema,
 } from './work-program-section.schema';
+import { Project } from './project.schema';
 
 @Schema({ _id: false })
 export class Section {
@@ -40,7 +41,9 @@ export class Section {
     type: [Object],
     required: false,
   })
-  entities?: Types.Array<Unit | Activity | Programme | Initiative | Department>;
+  entities?: Types.Array<
+    Unit | Activity | Project | Programme | Initiative | Department
+  >;
 
   @Prop({
     type: [ManpowerSchema],
