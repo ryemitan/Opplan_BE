@@ -18,7 +18,6 @@ import {
 import { OperationPlanImageRepository } from '@modules/operation-plan/repositories/operation-plan-image.repository';
 import { ObjectiveModule } from '@modules/objective/objective.module';
 import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
-import { ActivityModule } from '@modules/activity/activity.module';
 import { UnitModule } from '@modules/unit/unit.module';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { Measure } from '@common/database/models/measure.model';
@@ -132,7 +131,6 @@ import { WorkEntityModule } from '@modules/work-entity/work-entity.module';
     FileModule,
     ObjectiveModule,
     AssessmentLevelModule,
-    ActivityModule,
     UnitModule,
     OperationPlanToMeasureModule,
     OperationalPlanVersionModule,

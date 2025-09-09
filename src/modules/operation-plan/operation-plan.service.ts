@@ -51,9 +51,6 @@ import {
   EAssessmentLevelOP,
   EAssessmentLevelType,
 } from '@common/enums/assessment-level.enum';
-import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities-by-op.dto';
-import { ActivityService } from '@modules/activity/activity.service';
-import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { EActivityType } from '@common/enums/activity-type.enum';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
@@ -149,7 +146,6 @@ export class OperationPlanService {
     private readonly jobTitleService: JobTitleService,
     private readonly objectiveService: ObjectiveService,
     private readonly assessmentLevelService: AssessmentLevelService,
-    private readonly activityService: ActivityService,
     private readonly unitService: UnitService,
     private readonly pdfService: PdfService,
     private readonly sequelize: Sequelize,
@@ -2347,54 +2343,6 @@ export class OperationPlanService {
         return this.objectiveService.findAllWithoutRestrictions({
           divisionIds,
           ...filters,
-        });
-      default:
-        break;
-    }
-  }
-
-  async getAvailableActivitiesByOP(
-    data: GetActivitiesByOpDto,
-    user: User,
-  ): Promise<{ rows: ActivityEntity[]; count: number }> {
-    const { divisionIds, departmentIds } =
-      (await this.getUserOPUpdatePermissions(user)) as IOPEntityIds;
-    const { entityId, entityType, onlyEntityActivities, ...pagination } = data;
-
-    switch (entityType) {
-      case EOperationPlanEntityType.DEPARTMENT:
-        if (!departmentIds.length || !departmentIds.includes(entityId)) {
-          return {
-            count: 0,
-            rows: [],
-          };
-        }
-
-        const department = await this.departmentService.findById(entityId);
-        return this.activityService.findManyByOP({
-          departmentsIds: [department.id],
-          divisionsIds:
-            department.divisionId && !onlyEntityActivities
-              ? [department.divisionId]
-              : [],
-          ...pagination,
-        });
-      case EOperationPlanEntityType.DIVISION:
-        if (!divisionIds.length || !divisionIds.includes(entityId)) {
-          return {
-            count: 0,
-            rows: [],
-          };
-        }
-
-        const departmentsIds =
-          await this.departmentService.getDepartmentIdsByDivisionIdsArr([
-            entityId,
-          ]);
-        return this.activityService.findManyByOP({
-          departmentsIds: onlyEntityActivities ? [] : departmentsIds,
-          divisionsIds: [entityId],
-          ...pagination,
         });
       default:
         break;
