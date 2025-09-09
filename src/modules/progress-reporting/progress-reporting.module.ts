@@ -10,7 +10,6 @@ import { OperationPlanRepository } from '@modules/operation-plan/repositories/op
 import { UserModule } from '@modules/user/user.module';
 import { DivisionModule } from '@modules/division/division.module';
 import { DepartmentModule } from '@modules/department/department.module';
-import { ActivityModule } from '@modules/activity/activity.module';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { DashboardDataRepository } from '@modules/operation-plan/repositories/dashboard-data.repository';
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
@@ -90,7 +89,6 @@ import { WorkEntityStepInfoRepository } from './work-entity-step-info.repository
     UserModule,
     DivisionModule,
     DepartmentModule,
-    ActivityModule,
     WorkEntityModule,
   ],
   providers: [

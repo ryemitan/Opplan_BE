@@ -1,8 +1,6 @@
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
-import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
-import { Activity } from '@common/database/models/activity.model';
 import { Section } from '@common/database/schemas/section.schema';
 import { Objective } from '@common/database/models/objective.model';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
@@ -15,39 +13,6 @@ export class OperationPlanComponentService {
     @Inject(forwardRef(() => OperationPlanService))
     private readonly operationPlanService: OperationPlanService,
   ) {}
-
-  updateActivityNamesWithCycleCheck(
-    data: OperationPlan,
-    activityToUpdate: Activity,
-  ): Map<string, Section> {
-    function recurse(entity: IActivityEntity) {
-      if (entity.item && entity.item.id === activityToUpdate.id) {
-        entity.item.name = activityToUpdate.name;
-      }
-
-      if (entity.children.length) {
-        const modifiedChildren = [];
-        for (const child of entity.children) {
-          const modifiedChild = recurse(child);
-          modifiedChildren.push(modifiedChild);
-        }
-        entity.children = modifiedChildren;
-      }
-
-      return entity;
-    }
-
-    const sectionsKeys = Object.keys(data.sections);
-    for (const sectionKey of sectionsKeys) {
-      if (data.sections[sectionKey].entities) {
-        data.sections[sectionKey].entities = data.sections[sectionKey].entities
-          .map((entity) => recurse(entity))
-          .flat();
-      }
-    }
-
-    return data.sections;
-  }
 
   updateObjectiveNamesWithCycleCheck(
     data: OperationPlan,
@@ -95,39 +60,6 @@ export class OperationPlanComponentService {
     }
 
     return recurse(data.sections);
-  }
-
-  // @TODO: Refactor to WorkEntities and deprecate
-  async updateOPActivity(
-    activityInOP: ActivitiesToOperationPlans[],
-    updatedActivity: Activity,
-  ) {
-    const opPlanIds = activityInOP.map(
-      (activityToOP) => activityToOP.operationPlanId,
-    );
-
-    if (!opPlanIds.length) {
-      return;
-    }
-
-    const OPArr = (await this.operationPlanService.findAllByIds(
-      opPlanIds,
-    )) as unknown as OperationPlan[];
-    for (const OP of OPArr) {
-      const updatedOP = this.updateActivityNamesWithCycleCheck(
-        OP,
-        updatedActivity,
-      );
-
-      await this.operationPlanService.updateOpAndRelatedEntity(
-        OP._id as string,
-        {
-          ...OP,
-          sections: updatedOP,
-        },
-        OP.changedByUser,
-      );
-    }
   }
 
   async updateOPObjective(

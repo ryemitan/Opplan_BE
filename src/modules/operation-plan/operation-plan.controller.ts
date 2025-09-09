@@ -58,8 +58,6 @@ import { GetOperationPlanPermissionsDto } from '@modules/operation-plan/dto/get-
 import { GetObjectivesByOpDto } from '@modules/operation-plan/dto/get-objectives-by-op.dto';
 import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
 import { ApiPagePaginatedRes } from '@common/open-api/decorators/api-page-pagineted-res.decorator';
-import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities-by-op.dto';
-import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { TDepartmentResponse } from '@common/types/department.types';
 import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
@@ -413,23 +411,6 @@ export class OperationPlanController {
     return this.operationPlanService.getAvailableObjectivesByOP(
       idDto.id,
       getObjectivesByOpDto,
-      user,
-    );
-  }
-
-  @Get('/available/activities')
-  @UseGuards(OktaAuthGuard)
-  @CheckPermission(
-    EPermissionAction.UPDATE_OP_PLAN,
-    OperationPlanPermissionEntity,
-  )
-  @ApiPagePaginatedRes(ActivityEntity)
-  findAvailableActivities(
-    @GetUser() user: User,
-    @Query() getActivitiesByOpDto: GetActivitiesByOpDto,
-  ): Promise<{ rows: ActivityEntity[]; count: number }> {
-    return this.operationPlanService.getAvailableActivitiesByOP(
-      getActivitiesByOpDto,
       user,
     );
   }
