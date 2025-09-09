@@ -10,7 +10,6 @@ import {
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
-import * as dayjs from 'dayjs';
 
 @Injectable()
 export class OperationPlanRepository extends MongoAbstractRepository<OperationPlan> {
@@ -860,13 +859,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         $match: {
           $or: [
             {
-              'sections.section4.entities.type': 'ACTIVITY',
+              'sections.section4.entities.type': 4,
             },
             {
-              'sections.section4.entities.type': 'PROGRAMME',
+              'sections.section4.entities.type': 2,
             },
             {
-              'sections.section4.entities.type': 'INITIATIVE',
+              'sections.section4.entities.type': 1,
+            },
+            {
+              'sections.section4.entities.type': 3,
             },
           ],
         },
@@ -884,7 +886,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           },
           step_count: {
             $cond: {
-              if: { $eq: ['$sections.section4.entities.type', 'ACTIVITY'] },
+              if: { $eq: ['$sections.section4.entities.type', 4] },
               then: {
                 $size: {
                   $filter: {
@@ -897,6 +899,29 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
                 },
               },
               else: null,
+            },
+          },
+          type: {
+            $switch: {
+              branches: [
+                {
+                  case: { $eq: ['$sections.section4.entities.type', 1] },
+                  then: 'INITIATIVE',
+                },
+                {
+                  case: { $eq: ['$sections.section4.entities.type', 2] },
+                  then: 'PROGRAMME',
+                },
+                {
+                  case: { $eq: ['$sections.section4.entities.type', 3] },
+                  then: 'PROJECT',
+                },
+                {
+                  case: { $eq: ['$sections.section4.entities.type', 4] },
+                  then: 'ACTIVITY',
+                },
+              ],
+              default: null,
             },
           },
         },
@@ -927,9 +952,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           object_budget: {
             $ifNull: ['$sections.section4.entities.budget', null],
           },
-          type: {
-            $ifNull: ['$sections.section4.entities.type', null],
-          },
+          type: '$type',
           step_count: {
             $ifNull: ['$step_count', null],
           },
@@ -997,13 +1020,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         $match: {
           $or: [
             {
-              'sections.section4.entities.children.type': 'ACTIVITY',
+              'sections.section4.entities.children.type': 4,
             },
             {
-              'sections.section4.entities.children.type': 'PROGRAMME',
+              'sections.section4.entities.children.type': 2,
             },
             {
-              'sections.section4.entities.children.type': 'INITIATIVE',
+              'sections.section4.entities.children.type': 1,
+            },
+            {
+              'sections.section4.entities.children.type': 3,
             },
           ],
         },
@@ -1021,9 +1047,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           },
           step_count: {
             $cond: {
-              if: {
-                $eq: ['$sections.section4.entities.children.type', 'ACTIVITY'],
-              },
+              if: { $eq: ['$sections.section4.entities.children.type', 4] },
               then: {
                 $size: {
                   $filter: {
@@ -1039,6 +1063,37 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
                 },
               },
               else: null,
+            },
+          },
+          type: {
+            $switch: {
+              branches: [
+                {
+                  case: {
+                    $eq: ['$sections.section4.entities.children.type', 1],
+                  },
+                  then: 'INITIATIVE',
+                },
+                {
+                  case: {
+                    $eq: ['$sections.section4.entities.children.type', 2],
+                  },
+                  then: 'PROGRAMME',
+                },
+                {
+                  case: {
+                    $eq: ['$sections.section4.entities.children.type', 3],
+                  },
+                  then: 'PROJECT',
+                },
+                {
+                  case: {
+                    $eq: ['$sections.section4.entities.children.type', 4],
+                  },
+                  then: 'ACTIVITY',
+                },
+              ],
+              default: null,
             },
           },
         },
@@ -1075,9 +1130,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           object_budget: {
             $ifNull: ['$sections.section4.entities.children.budget', null],
           },
-          type: {
-            $ifNull: ['$sections.section4.entities.children.type', null],
-          },
+          type: '$type',
           step_count: {
             $ifNull: ['$step_count', null],
           },
@@ -1151,13 +1204,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         $match: {
           $or: [
             {
-              'sections.section4.entities.children.children.type': 'ACTIVITY',
+              'sections.section4.entities.children.children.type': 4,
             },
             {
-              'sections.section4.entities.children.children.type': 'PROGRAMME',
+              'sections.section4.entities.children.children.type': 2,
             },
             {
-              'sections.section4.entities.children.children.type': 'INITIATIVE',
+              'sections.section4.entities.children.children.type': 1,
+            },
+            {
+              'sections.section4.entities.children.children.type': 3,
             },
           ],
         },
@@ -1176,10 +1232,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           step_count: {
             $cond: {
               if: {
-                $eq: [
-                  '$sections.section4.entities.children.children.type',
-                  'ACTIVITY',
-                ],
+                $eq: ['$sections.section4.entities.children.children.type', 4],
               },
               then: {
                 $size: {
@@ -1196,6 +1249,49 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
                 },
               },
               else: null,
+            },
+          },
+          type: {
+            $switch: {
+              branches: [
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.type',
+                      1,
+                    ],
+                  },
+                  then: 'INITIATIVE',
+                },
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.type',
+                      2,
+                    ],
+                  },
+                  then: 'PROGRAMME',
+                },
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.type',
+                      3,
+                    ],
+                  },
+                  then: 'PROJECT',
+                },
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.type',
+                      4,
+                    ],
+                  },
+                  then: 'ACTIVITY',
+                },
+              ],
+              default: null,
             },
           },
         },
@@ -1326,16 +1422,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         $match: {
           $or: [
             {
-              'sections.section4.entities.children.children.children.type':
-                'ACTIVITY',
+              'sections.section4.entities.children.children.children.type': 4,
             },
             {
-              'sections.section4.entities.children.children.children.type':
-                'PROGRAMME',
+              'sections.section4.entities.children.children.children.type': 2,
             },
             {
-              'sections.section4.entities.children.children.children.type':
-                'INITIATIVE',
+              'sections.section4.entities.children.children.children.type': 1,
+            },
+            {
+              'sections.section4.entities.children.children.children.type': 3,
             },
           ],
         },
@@ -1356,7 +1452,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               if: {
                 $eq: [
                   '$sections.section4.entities.children.children.children.type',
-                  'ACTIVITY',
+                  4,
                 ],
               },
               then: {
@@ -1374,6 +1470,49 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
                 },
               },
               else: null,
+            },
+          },
+          type: {
+            $switch: {
+              branches: [
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.children.type',
+                      1,
+                    ],
+                  },
+                  then: 'INITIATIVE',
+                },
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.children.type',
+                      2,
+                    ],
+                  },
+                  then: 'PROGRAMME',
+                },
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.children.type',
+                      3,
+                    ],
+                  },
+                  then: 'PROJECT',
+                },
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.children.type',
+                      4,
+                    ],
+                  },
+                  then: 'ACTIVITY',
+                },
+              ],
+              default: null,
             },
           },
         },
@@ -1419,12 +1558,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               null,
             ],
           },
-          type: {
-            $ifNull: [
-              '$sections.section4.entities.children.children.children.type',
-              null,
-            ],
-          },
+          type: '$type',
           step_count: {
             $ifNull: ['$step_count', null],
           },
@@ -1508,7 +1642,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               input:
                 '$sections.section4.objectviesActivitiesHierarchy.children.activities',
               as: 'act',
-              cond: { $eq: ['$$act.type', 'ACTIVITY'] },
+              cond: { $eq: ['$$act.type', 4] },
             },
           },
           child_objective_initiatives: {
@@ -1516,7 +1650,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               input:
                 '$sections.section4.objectviesActivitiesHierarchy.children.activities',
               as: 'act',
-              cond: { $eq: ['$$act.type', 'INITIATIVE'] },
+              cond: { $eq: ['$$act.type', 1] },
             },
           },
           child_objective_programmes: {
@@ -1524,7 +1658,15 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               input:
                 '$sections.section4.objectviesActivitiesHierarchy.children.activities',
               as: 'act',
-              cond: { $eq: ['$$act.type', 'PROGRAMME'] },
+              cond: { $eq: ['$$act.type', 2] },
+            },
+          },
+          child_objective_projects: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 3] },
             },
           },
           child_objective_activities: {
@@ -1602,6 +1744,13 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             $cond: {
               if: { $isArray: '$child_objective_programmes' },
               then: { $size: '$child_objective_programmes' },
+              else: 0,
+            },
+          },
+          child_objective_projects: {
+            $cond: {
+              if: { $isArray: '$child_objective_projects' },
+              then: { $size: '$child_objective_projects' },
               else: 0,
             },
           },
