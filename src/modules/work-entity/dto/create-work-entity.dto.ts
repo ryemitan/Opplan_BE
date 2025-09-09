@@ -7,6 +7,7 @@ import {
   IsString,
   IsInt,
   ValidateNested,
+  IsMongoId,
 } from 'class-validator';
 
 export class CreateWorkEntityDto {
@@ -40,4 +41,9 @@ export class CreateWorkEntityDto {
   @IsNumber()
   @IsOptional()
   responsibleDepartmentId?: number;
+
+  @IsOptional()
+  @IsNotEmpty()
+  @IsMongoId()
+  operationPlanId?: string;
 }
