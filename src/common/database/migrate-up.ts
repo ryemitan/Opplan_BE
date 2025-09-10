@@ -9,6 +9,16 @@ async function spawnCommand(command: string, args: string[]) {
       cwd: __dirname,
       shell: true,
       stdio: 'inherit',
+      env: {
+        ...process.env,
+        NODE_OPTIONS: [
+          process.env.NODE_OPTIONS ?? '',
+          '--require ts-node/register',
+          '--require tsconfig-paths/register',
+        ]
+          .join(' ')
+          .trim(),
+      },
     });
 
     cmdProcess.on('error', reject);
