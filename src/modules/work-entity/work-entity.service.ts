@@ -309,6 +309,7 @@ export class WorkEntityService {
       rows,
       permissions,
     );
+    roots.sort(this.sortByName);
 
     const { page, limit } = dto;
     const offset = (page - 1) * limit;
@@ -412,6 +413,13 @@ export class WorkEntityService {
       (depId != null && permissions.departments.has(depId))
     );
   }
+
+  private nameCollator = new Intl.Collator('en', {
+    sensitivity: 'base',
+    numeric: true,
+  });
+  private sortByName = (a: WorkEntityEntity, b: WorkEntityEntity) =>
+    this.nameCollator.compare(a.name, b.name);
 
   async update(
     id: number,
