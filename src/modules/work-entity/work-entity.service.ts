@@ -442,9 +442,9 @@ export class WorkEntityService {
           dto.responsibleDivisionId != current.responsibleDivisionId ||
           dto.responsibleDepartmentId != current.responsibleDepartmentId;
         if (respChanged && isAssignedToOP) {
-          throw new BadRequestException({
-            message: WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
-          });
+          throw new BadRequestException(
+            WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
+          );
         }
         if (respChanged) {
           await this.validateResponsible(
@@ -507,9 +507,9 @@ export class WorkEntityService {
             this.compareNames(dto.name || current.name, oldParent.name);
           }
           if (isAssignedToOP) {
-            throw new BadRequestException({
-              message: WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
-            });
+            throw new BadRequestException(
+              WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
+            );
           }
 
           await this.workEntityRepository.moveNode(
@@ -691,16 +691,15 @@ export class WorkEntityService {
 
       const isAssignedToOP = await this.checkIsWorkEntityAssignedToOP(id, tx);
       if (isAssignedToOP) {
-        throw new BadRequestException({
-          message: WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
-        });
+        throw new BadRequestException(
+          WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ATTACHED_TO_OP,
+        );
       }
       const hasChildren = await this.workEntityRepository.hasChildren(id, tx);
       if (hasChildren) {
-        throw new BadRequestException({
-          message:
-            WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_WITH_CHILDREN_CANNOT_BE_DELETED,
-        });
+        throw new BadRequestException(
+          WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_WITH_CHILDREN_CANNOT_BE_DELETED,
+        );
       }
 
       await this.workEntityRepository.deleteMany([id], tx);
