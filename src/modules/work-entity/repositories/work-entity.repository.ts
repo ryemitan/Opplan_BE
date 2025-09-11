@@ -416,7 +416,7 @@ export class WorkEntityRepository {
     if (!permissions.all && (typeId === 3 || typeId === 4)) {
       const divs = Array.from(permissions.divisions);
       const deps = Array.from(permissions.departments);
-      if (divs.length === 0 || deps.length === 0) {
+      if (divs.length === 0 && deps.length === 0) {
         return { count: 0, rows: [] };
       }
       const permissionsOr: any[] = [];
@@ -433,7 +433,6 @@ export class WorkEntityRepository {
     if (and.length) {
       whereOptions[Op.and] = and;
     }
-
     const { count, rows } = await WorkEntity.findAndCountAll({
       attributes: ['id', 'typeId', 'name'],
       where: whereOptions,
