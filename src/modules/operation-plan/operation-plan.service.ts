@@ -130,6 +130,7 @@ import {
 } from './dto/get-allowed-years.dto';
 import { WorkEntityService } from '@modules/work-entity/work-entity.service';
 import { WorkEntityStepRepository } from '@modules/work-entity/repositories/work-entity-step.repository';
+import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto';
 
 @Injectable()
 export class OperationPlanService {
@@ -3678,11 +3679,16 @@ export class OperationPlanService {
     await this.mdObjectiveRepository.fillData();
   }
 
-  async getYearsForFilter() {
-    const opPlans = await this.operationPlanRepository.findAll();
-    const years = opPlans.map((op) => op.year);
+  async getYearsForFilter(dto: GetYearsForFilterQueryDto): Promise<number[]> {
+    if (!dto.all) {
+      const opPlans = await this.operationPlanRepository.findAll();
+      const years = opPlans.map((op) => op.year);
 
-    return [...new Set(years)].sort();
+      return [...new Set(years)].sort();
+    } else {
+      const years = this.getAllowedOpYears();
+      return [...new Set(years)].sort();
+    }
   }
 
   async getEditingUsers(
