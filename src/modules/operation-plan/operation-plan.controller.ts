@@ -93,6 +93,7 @@ import {
   GetAllowedYearsQueryDto,
 } from './dto/get-allowed-years.dto';
 import { GetOperationPlanPermissionsByIdsDto } from './dto/get-operation-plan-permissions-by-ids.dto';
+import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -126,8 +127,8 @@ export class OperationPlanController {
     OperationPlanPermissionEntity,
   )
   @ApiResponse(getYearsFilterResponse)
-  async getYearsForFilter() {
-    return this.operationPlanService.getYearsForFilter();
+  async getYearsForFilter(@Query() dto: GetYearsForFilterQueryDto) {
+    return this.operationPlanService.getYearsForFilter(dto);
   }
 
   @Get('/copy')
