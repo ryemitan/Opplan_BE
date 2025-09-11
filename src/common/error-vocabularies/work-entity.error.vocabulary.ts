@@ -22,16 +22,20 @@ export const WORK_ENTITY_ERROR_VOCABULARY = {
     error_code: 137,
     message: 'Cannot modify work entity because it is attached to OP',
   },
-  INVALID_NAME: {
+  INVALID_NAME_FOR_INITIATIVE_OR_PROGRAMME: {
     error_code: 138,
-    message: 'Name uniqueness violation',
+    message: 'This already exists as an Initiative or Programme.',
+  },
+  INVALID_NAME_FOR_PROJECT_OR_KEY_ACTIVITY: {
+    error_code: 139,
+    message: 'This already exists. It can be used in the OP plan builder.',
   },
   WORK_ENTITY_WITH_CHILDREN_CANNOT_BE_DELETED: {
-    error_code: 139,
+    error_code: 140,
     message: 'Work entity with children cannot be deleted',
   },
   WORK_ENTITY_ACCESS_FORBIDDEN: {
-    error_code: 140,
+    error_code: 141,
     message: 'Forbidden to access work entity',
   },
 } as const satisfies IErrorVocabulary;
