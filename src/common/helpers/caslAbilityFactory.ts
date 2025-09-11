@@ -20,6 +20,7 @@ import {
   FAQPermissionEntity,
   OPActivityDuplicatePermissionEntity,
   WorkProgramPermissionEntity,
+  WorkEntityPermissionEntity,
 } from '@common/permissions/entities';
 import { AbilityBuilder, createMongoAbility } from '@casl/ability';
 import { User } from '@common/database/models/user.model';
@@ -987,6 +988,83 @@ export class CaslAbilityFactory {
         ) {
           can(EPermissionAction.VIEW, WorkProgramPermissionEntity);
         }
+        break;
+      case WorkEntityPermissionEntity:
+        const rolesWithAccessToWorkEntity = [
+          ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ERole.DEPARTMENT_ADMINISTRATOR,
+          ERole.MANAGING_DIRECTOR,
+          ERole.DIVISION_ADMINISTRATOR,
+          ERole.EXECUTIVE,
+          ERole.DELEGATED_AUTHORITY,
+          ERole.PERSONAL_ASSISTANT,
+          ERole.PLATFORM_ADMINISTRATOR,
+        ];
+
+        const usersRolesWithAccessToWorkEntity =
+          this.getUserRolesWithAccessToEntity(
+            user,
+            rolesWithAccessToWorkEntity,
+          );
+
+        const personalAssistantRoleWorkEntity = this.findPersonalAssistantRole(
+          usersRolesWithAccessToWorkEntity,
+        );
+
+        if (
+          usersRolesWithAccessToWorkEntity.length === 1 &&
+          personalAssistantRoleWorkEntity
+        ) {
+          const personalAssistantInDivision =
+            personalAssistantRoleWorkEntity.roleAssignments.find(
+              (roleAssignment) =>
+                roleAssignment.entityType === EUserAssignment.DIVISION,
+            );
+
+          const personalAssistantInDepartment =
+            personalAssistantRoleWorkEntity.roleAssignments.find(
+              (roleAssignment) =>
+                roleAssignment.entityType === EUserAssignment.DEPARTMENT,
+            );
+
+          if (!personalAssistantInDivision && !personalAssistantInDepartment) {
+            throw new ForbiddenException();
+          }
+        }
+
+        if (usersRolesWithAccessToWorkEntity.length) {
+          can(EPermissionAction.VIEW, WorkEntityPermissionEntity);
+          can(EPermissionAction.CREATE, WorkEntityPermissionEntity);
+          can(EPermissionAction.UPDATE, WorkEntityPermissionEntity);
+          can(EPermissionAction.DELETE, WorkEntityPermissionEntity);
+          can(
+            EPermissionAction.CAN_GET_OPS_FOR_WORK_ENTITIES,
+            WorkEntityPermissionEntity,
+          );
+        }
+
+        const hasStandardUser = user.roles.some(
+          (r) => r.role === ERole.STANDARD_USER,
+        );
+        if (hasStandardUser) {
+          can(EPermissionAction.CREATE, WorkEntityPermissionEntity);
+        }
+
+        const adminRolesWorkEntities = this.getUserRolesWithAccessToEntity(
+          user,
+          [
+            ERole.EXECUTIVE,
+            ERole.PLATFORM_ADMINISTRATOR,
+            ERole.DELEGATED_AUTHORITY,
+          ],
+        );
+        if (adminRolesWorkEntities.length) {
+          can(
+            EPermissionAction.CAN_GET_ENTITIES_FOR_WORK_ENTITIES,
+            WorkEntityPermissionEntity,
+          );
+        }
+
         break;
       default:
         // Documents

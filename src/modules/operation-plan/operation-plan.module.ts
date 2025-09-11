@@ -18,7 +18,6 @@ import {
 import { OperationPlanImageRepository } from '@modules/operation-plan/repositories/operation-plan-image.repository';
 import { ObjectiveModule } from '@modules/objective/objective.module';
 import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
-import { ActivityModule } from '@modules/activity/activity.module';
 import { UnitModule } from '@modules/unit/unit.module';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { Measure } from '@common/database/models/measure.model';
@@ -88,6 +87,7 @@ import { HdObjectiveModel } from '@common/database/models/hd-objectives.model';
 import { MdObjectiveModel } from '@common/database/models/md-objectives.model';
 import { OperationPlanValidationService } from './operation-plan-validation.service';
 import { WorkProgramModule } from '@modules/work-program/work-program.module';
+import { WorkEntityModule } from '@modules/work-entity/work-entity.module';
 
 @Module({
   imports: [
@@ -131,7 +131,6 @@ import { WorkProgramModule } from '@modules/work-program/work-program.module';
     FileModule,
     ObjectiveModule,
     AssessmentLevelModule,
-    ActivityModule,
     UnitModule,
     OperationPlanToMeasureModule,
     OperationalPlanVersionModule,
@@ -140,6 +139,7 @@ import { WorkProgramModule } from '@modules/work-program/work-program.module';
     ProgressReportingModule,
     JobTitleModule,
     WorkProgramModule,
+    WorkEntityModule,
   ],
   providers: [
     OperationPlanRepository,

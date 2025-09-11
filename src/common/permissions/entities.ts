@@ -23,6 +23,7 @@ export class SystemSettingsPermissionEntity extends Entity {}
 export class UserGuidePermissionEntity extends Entity {}
 export class FAQPermissionEntity extends Entity {}
 export class WorkProgramPermissionEntity extends Entity {}
+export class WorkEntityPermissionEntity extends Entity {}
 
 export type PermissionEntity =
   | typeof ActivityPermissionEntity
@@ -43,4 +44,5 @@ export type PermissionEntity =
   | typeof UserGuidePermissionEntity
   | typeof FAQPermissionEntity
   | typeof OPActivityDuplicatePermissionEntity
-  | typeof WorkProgramPermissionEntity;
+  | typeof WorkProgramPermissionEntity
+  | typeof WorkEntityPermissionEntity;
