@@ -18,7 +18,6 @@ import { EProgressReportingType } from '@modules/progress-reporting/enums/progre
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
 import { MarkAsCompleteDto } from '@modules/progress-reporting/dto/mark-as-complete.dto';
 import { PROGRESS_REPORTING_ERROR_VOCABULARY } from '@common/error-vocabularies/progress-reporting.error';
-import { StepInfoRepository } from '@modules/progress-reporting/step-info.repository';
 import { Sequelize } from 'sequelize-typescript';
 import { EStepStatus } from '@modules/progress-reporting/enums/step-status.enum';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
@@ -48,6 +47,7 @@ import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { ExItemsDataRepository } from '@modules/operation-plan/repositories/ex-items-data.repository';
 import { ExGeneralMetricsRepository } from '@modules/operation-plan/repositories/ex-general-metrics.repository';
 import { ExTopInfoRepository } from '@modules/operation-plan/repositories/ex-top-info.repository';
+import { WorkEntityStepInfoRepository } from './work-entity-step-info.repository';
 // stub
 @Injectable()
 export class ProgressReportingService {
@@ -56,7 +56,6 @@ export class ProgressReportingService {
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
-    private readonly stepInfoRepository: StepInfoRepository,
     private readonly userRepository: UserRepository,
     private readonly sequelize: Sequelize,
     private readonly dashboardDataRepository: DashboardDataRepository,
@@ -80,6 +79,7 @@ export class ProgressReportingService {
     private readonly exItemsDataRepository: ExItemsDataRepository,
     private readonly exGeneralMetricsRepository: ExGeneralMetricsRepository,
     private readonly exTopInfoRepository: ExTopInfoRepository,
+    private readonly workEntityStepInfoRepository: WorkEntityStepInfoRepository,
   ) {}
 
   async getList(user: User, data: ProgressReportingListDto) {
@@ -236,7 +236,7 @@ export class ProgressReportingService {
 
     const transaction = await this.sequelize.transaction();
     try {
-      await this.stepInfoRepository.create(
+      await this.workEntityStepInfoRepository.create(
         {
           stepId,
           status: EStepStatus.COMPLETE,

@@ -24,10 +24,7 @@ import { User } from '@common/database/models/user.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
-import {
-  CreateOperationPlanDto,
-  CreateOperationPlanFromCopyDto,
-} from '@modules/operation-plan/dto/create-operation-plan.dto';
+import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
 import { UserService } from '@modules/user/user.service';
 import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
 import { FileService } from '@modules/file/file.service';
@@ -54,9 +51,6 @@ import {
   EAssessmentLevelOP,
   EAssessmentLevelType,
 } from '@common/enums/assessment-level.enum';
-import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities-by-op.dto';
-import { ActivityService } from '@modules/activity/activity.service';
-import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { EActivityType } from '@common/enums/activity-type.enum';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
@@ -74,7 +68,6 @@ import { DashboardDataRepository } from '@modules/operation-plan/repositories/da
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
 import { PdfService } from '@modules/pdf/pdf.service';
 import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
-import { ActivityStepRepository } from '@modules/activity/repositories/activity-step.repository';
 import {
   IActivityEntity,
   IObjectiveActivityEntity,
@@ -135,6 +128,9 @@ import {
   GetAllowedYearsParamsDto,
   GetAllowedYearsQueryDto,
 } from './dto/get-allowed-years.dto';
+import { WorkEntityService } from '@modules/work-entity/work-entity.service';
+import { WorkEntityStepRepository } from '@modules/work-entity/repositories/work-entity-step.repository';
+import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto';
 
 @Injectable()
 export class OperationPlanService {
@@ -143,7 +139,6 @@ export class OperationPlanService {
     private readonly operationPlanImageRepository: OperationPlanImageRepository,
     private readonly dashboardDataRepository: DashboardDataRepository,
     private readonly dashboardItemsDataRepository: DashboardItemsDataRepository,
-    private readonly activityStepRepository: ActivityStepRepository,
     private readonly operationPlanCopyRepository: OperationPlanCopyRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
@@ -152,7 +147,6 @@ export class OperationPlanService {
     private readonly jobTitleService: JobTitleService,
     private readonly objectiveService: ObjectiveService,
     private readonly assessmentLevelService: AssessmentLevelService,
-    private readonly activityService: ActivityService,
     private readonly unitService: UnitService,
     private readonly pdfService: PdfService,
     private readonly sequelize: Sequelize,
@@ -193,6 +187,8 @@ export class OperationPlanService {
     @Inject(forwardRef(() => OperationalPlanReviewService))
     private readonly operationalPlanReviewService: OperationalPlanReviewService,
     private readonly appConfigService: AppConfigService,
+    private readonly workEntityService: WorkEntityService,
+    private readonly workEntityStepRepository: WorkEntityStepRepository,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -2354,54 +2350,6 @@ export class OperationPlanService {
     }
   }
 
-  async getAvailableActivitiesByOP(
-    data: GetActivitiesByOpDto,
-    user: User,
-  ): Promise<{ rows: ActivityEntity[]; count: number }> {
-    const { divisionIds, departmentIds } =
-      (await this.getUserOPUpdatePermissions(user)) as IOPEntityIds;
-    const { entityId, entityType, onlyEntityActivities, ...pagination } = data;
-
-    switch (entityType) {
-      case EOperationPlanEntityType.DEPARTMENT:
-        if (!departmentIds.length || !departmentIds.includes(entityId)) {
-          return {
-            count: 0,
-            rows: [],
-          };
-        }
-
-        const department = await this.departmentService.findById(entityId);
-        return this.activityService.findManyByOP({
-          departmentsIds: [department.id],
-          divisionsIds:
-            department.divisionId && !onlyEntityActivities
-              ? [department.divisionId]
-              : [],
-          ...pagination,
-        });
-      case EOperationPlanEntityType.DIVISION:
-        if (!divisionIds.length || !divisionIds.includes(entityId)) {
-          return {
-            count: 0,
-            rows: [],
-          };
-        }
-
-        const departmentsIds =
-          await this.departmentService.getDepartmentIdsByDivisionIdsArr([
-            entityId,
-          ]);
-        return this.activityService.findManyByOP({
-          departmentsIds: onlyEntityActivities ? [] : departmentsIds,
-          divisionsIds: [entityId],
-          ...pagination,
-        });
-      default:
-        break;
-    }
-  }
-
   async getAvailableDepartmentsByOP(
     opId: string,
     paginationDto: GetAllDepartmentsDto,
@@ -2535,7 +2483,29 @@ export class OperationPlanService {
     }
   }
 
+  // *deprecated*
   findEntityIds(data: OperationPlan | OperationPlanCopy): number[] {
+    const activityIds = [];
+
+    function recurse(obj) {
+      if (Array.isArray(obj)) {
+        obj.forEach((item) => recurse(item));
+      } else if (typeof obj === 'object' && obj !== null) {
+        if (obj.item && obj.item.id) {
+          activityIds.push(obj.item.id);
+        }
+
+        Object.keys(obj).forEach((key) => {
+          recurse(obj[key]);
+        });
+      }
+    }
+
+    recurse(data);
+    return activityIds;
+  }
+
+  private findWorkEntityIds(data: OperationPlan | OperationPlanCopy): number[] {
     const activityIds = [];
 
     function recurse(obj) {
@@ -2753,7 +2723,7 @@ export class OperationPlanService {
     transaction?: Transaction,
   ) {
     const existedStepsIds = (
-      await this.activityStepRepository.findAll(transaction, {
+      await this.workEntityStepRepository.findAll(transaction, {
         documentId: operationPlan._id.toString(),
       })
     ).map((step) => step.id);
@@ -2767,7 +2737,7 @@ export class OperationPlanService {
         (stepId) => !stepsFromOp.includes(stepId),
       );
 
-      await this.activityStepRepository.delete(
+      await this.workEntityStepRepository.delete(
         {
           where: {
             id: {
@@ -2826,10 +2796,10 @@ export class OperationPlanService {
   ) {
     if (entity.type === 'STEP' && !entity.item) {
       if (this.PREVIOUS_ACTIVITY.item) {
-        const step = await this.activityStepRepository.create(
+        const step = await this.workEntityStepRepository.create(
           {
             documentId,
-            activityId: this.PREVIOUS_ACTIVITY.item.id,
+            workEntityId: this.PREVIOUS_ACTIVITY.item.id,
           },
           transaction,
         );
@@ -2837,7 +2807,8 @@ export class OperationPlanService {
       }
     }
 
-    if (entity.type === EActivityType.ACTIVITY) {
+    // @TODO: remove EActivityType.ACTIVITY when ready
+    if (entity.type === EActivityType.ACTIVITY || entity.type === 4) {
       this.PREVIOUS_ACTIVITY = entity;
     }
 
@@ -3396,18 +3367,15 @@ export class OperationPlanService {
         user.id,
       );
 
-      await this.activityService.unAssignActivitiesFromOP(
+      let activitiesChanged = false;
+      await this.workEntityService.unAssignWorkEntitiesFromOP(
         mainOperationPlanId,
-        null,
         transaction,
       );
-
-      const usedActivities = this.findEntityIds(copy);
-      let activitiesChanged = false;
-      // Check for duplicates in activities before assigning to the main op plan
-      if (usedActivities.length) {
-        await this.activityService.assignActivityToOP(
-          usedActivities,
+      const usedWorkEntities = this.findWorkEntityIds(copy);
+      if (usedWorkEntities.length) {
+        await this.workEntityService.assignWorkEntityToOP(
+          usedWorkEntities,
           mainOperationPlanId,
           transaction,
         );
@@ -3711,11 +3679,16 @@ export class OperationPlanService {
     await this.mdObjectiveRepository.fillData();
   }
 
-  async getYearsForFilter() {
-    const opPlans = await this.operationPlanRepository.findAll();
-    const years = opPlans.map((op) => op.year);
+  async getYearsForFilter(dto: GetYearsForFilterQueryDto): Promise<number[]> {
+    if (!dto.all) {
+      const opPlans = await this.operationPlanRepository.findAll();
+      const years = opPlans.map((op) => op.year);
 
-    return [...new Set(years)].sort();
+      return [...new Set(years)].sort();
+    } else {
+      const years = this.getAllowedOpYears();
+      return [...new Set(years)].sort();
+    }
   }
 
   async getEditingUsers(

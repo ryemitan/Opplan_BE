@@ -20,7 +20,6 @@ import * as fs from 'fs';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { VersionModule } from '@modules/version/version.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
-import { ActivityModule } from './activity/activity.module';
 import { EmailModule } from '@common/email/email.module';
 import {
   EmailServiceToUse,
@@ -49,6 +48,7 @@ import { FAQModule } from './faq/faq.module';
 import { SystemModule } from '@modules/system/system.module';
 import { ObjectiveDataModule } from './objective/objective-data.module';
 import { WorkProgramModule } from './work-program/work-program.module';
+import { WorkEntityModule } from './work-entity/work-entity.module';
 
 @Module({
   imports: [
@@ -144,7 +144,6 @@ import { WorkProgramModule } from './work-program/work-program.module';
     OperationPlanModule,
     VersionModule,
     UserRoleModule,
-    ActivityModule,
     OperationalPlanReviewModule,
     RoleAssignmentModule,
     FAQModule,
@@ -167,6 +166,7 @@ import { WorkProgramModule } from './work-program/work-program.module';
     SystemModule,
     ObjectiveDataModule,
     WorkProgramModule,
+    WorkEntityModule,
   ],
 })
 export class AppModule {}

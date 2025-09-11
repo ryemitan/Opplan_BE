@@ -1,6 +1,36 @@
 module.exports = {
   async up(queryInterface, Sequelize) {
     await queryInterface.sequelize.query(`
+      DROP VIEW IF EXISTS public.cr_hd_activities;
+    `);
+    await queryInterface.sequelize.query(`
+      DROP VIEW IF EXISTS public.cr_hd_items_data;
+    `);
+    await queryInterface.sequelize.query(`
+      DROP VIEW IF EXISTS public.cr_hd_opplan_data;
+    `);
+    await queryInterface.sequelize.query(`
+      DROP VIEW IF EXISTS public.cr_md_activities;
+    `);
+    await queryInterface.sequelize.query(`
+      DROP VIEW IF EXISTS public.cr_md_items_data;
+    `);
+    await queryInterface.sequelize.query(`
+      DROP VIEW IF EXISTS public.cr_md_opplan_data;
+    `);
+    await queryInterface.sequelize.query(`
+      DROP VIEW IF EXISTS public.cr_measures;
+    `);
+    await queryInterface.sequelize.query(`
+      DROP VIEW IF EXISTS public.cr_objectives;
+    `);
+    await queryInterface.sequelize.query(`
+      DROP VIEW IF EXISTS public.cr_org_hierarchy;
+    `);
+    await queryInterface.sequelize.query(`
+      DROP VIEW IF EXISTS public.cr_user_details;
+    `);
+    await queryInterface.sequelize.query(`
       CREATE OR REPLACE VIEW public.cr_user_details AS
         WITH user_info AS (
           SELECT u.id AS user_id,

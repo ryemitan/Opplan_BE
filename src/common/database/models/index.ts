@@ -7,22 +7,16 @@ import { User } from './user.model';
 import { Cluster } from './cluster.model';
 import { Division } from '@common/database/models/division.model';
 import { Department } from '@common/database/models/department.model';
-import { Activity } from '@common/database/models/activity.model';
-import { ActivityToDepartment } from '@common/database/models/activities-to-departments.model';
-import { ActivityToDivision } from '@common/database/models/activities-to-divisions.model';
 import { Unit } from '@common/database/models/unit.model';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 import { UniqueShortNames } from '@common/database/models/unique-short-names.model';
 import { Objective } from '@common/database/models/objective.model';
 import { ObjectiveToDepartment } from '@common/database/models/objectives-to-departments.model';
 import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
-import { ActivitiesToOperationPlans } from '@common/database/models/activities-to-operation-plans.model';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 import { TargetType } from '@common/database/models/target-type.model';
 import { Measure } from '@common/database/models/measure.model';
 import { MeasureToOperationPlan } from '@common/database/models/measure-to-operation-plan.model';
-import { ActivityStep } from '@common/database/models/activity-step.model';
-import { StepInfo } from '@common/database/models/step-info.model';
 import { OpAttachment } from '@common/database/models/op-attachment.model';
 import { ReviewFeedbackResponse } from '@common/database/models/review-feedback-response.model';
 import { FAQ } from './help-support-faq.model';
@@ -58,6 +52,11 @@ import { ActivityDuplicate } from './activity-duplicate.model';
 import { WorkProgram } from './work-program.model';
 import { WorkProgramToDepartment } from './work-programs-to-departments.model';
 import { WorkProgramToDivision } from './work-programs-to-divisions.model';
+import { WorkEntity } from './work-entity.model';
+import { WorkEntityType } from './work-entity-type.model';
+import { WorkEntitiesToOperationPlans } from './work-entities-to-operation-plans.model';
+import { WorkEntityStep } from './work-entity-step.model';
+import { WorkEntityStepInfo } from './work-entity-step-info.model';
 
 export const databaseModels = [
   User,
@@ -67,9 +66,6 @@ export const databaseModels = [
   Department,
   UserRole,
   RoleAssignment,
-  Activity,
-  ActivityToDepartment,
-  ActivityToDivision,
   OperationalPlanReview,
   Unit,
   ReviewFeedback,
@@ -78,13 +74,10 @@ export const databaseModels = [
   Objective,
   ObjectiveToDepartment,
   ObjectiveToDivision,
-  ActivitiesToOperationPlans,
   ObjectivesToOperationPlans,
   TargetType,
   Measure,
   MeasureToOperationPlan,
-  ActivityStep,
-  StepInfo,
   OpAttachment,
   ReviewFeedbackResponse,
   FAQ,
@@ -120,4 +113,9 @@ export const databaseModels = [
   WorkProgram,
   WorkProgramToDepartment,
   WorkProgramToDivision,
+  WorkEntity,
+  WorkEntityType,
+  WorkEntitiesToOperationPlans,
+  WorkEntityStep,
+  WorkEntityStepInfo,
 ];
