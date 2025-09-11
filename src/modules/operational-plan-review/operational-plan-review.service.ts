@@ -940,11 +940,13 @@ export class OperationalPlanReviewService {
                 id: user.id,
                 firstName: user.firstName,
                 lastName: user.lastName,
-                approvedFor: {
-                  id: executive ? executive.id : null,
-                  firstName: executive ? executive.firstName : null,
-                  lastName: executive ? executive.lastName : null,
-                },
+                approvedFor: executive
+                  ? {
+                      id: executive.id ?? null,
+                      firstName: executive.firstName ?? null,
+                      lastName: executive.lastName ?? null,
+                    }
+                  : null,
               },
             } as unknown as OperationPlan,
           );
