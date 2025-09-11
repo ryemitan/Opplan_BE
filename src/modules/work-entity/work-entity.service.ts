@@ -144,7 +144,20 @@ export class WorkEntityService {
         );
       }
       this.validateParentChild(parentMeta.typeId, meta.typeId);
-      this.compareNames(meta.name, parentMeta.name);
+      this.compareNames(
+        meta.name,
+        meta.typeId,
+        parentMeta.name,
+        parentMeta.typeId,
+      );
+      await this.validateUniqueName(
+        childEntity.typeId,
+        childEntity.name,
+        childEntity.responsibleDivisionId ?? null,
+        childEntity.responsibleDepartmentId ?? null,
+        tx,
+        parentMeta.id,
+      );
 
       const row = await this.workEntityRepository.attachChild(
         dto.existingId,
@@ -174,6 +187,7 @@ export class WorkEntityService {
       dto.responsibleDivisionId ?? null,
       dto.responsibleDepartmentId ?? null,
       tx,
+      parentId ?? null,
     );
 
     /// validate user permissions
@@ -198,7 +212,12 @@ export class WorkEntityService {
       }
 
       this.validateParentChild(parentEntity.typeId, dto.typeId);
-      this.compareNames(dto.name, parentEntity.name);
+      this.compareNames(
+        dto.name,
+        dto.typeId,
+        parentEntity.name,
+        parentEntity.typeId,
+      );
       this.validatePermissions(permissions, parentEntity);
     }
 
@@ -475,6 +494,7 @@ export class WorkEntityService {
             dto.responsibleDivisionId ?? null,
             dto.responsibleDepartmentId ?? null,
             tx,
+            dto.parentId || current.parentId || null,
           );
           await this.workEntityRepository.update(
             {
@@ -504,7 +524,26 @@ export class WorkEntityService {
             }
             const newParentTypeId = newParent.typeId;
             this.validateParentChild(newParentTypeId, entityType);
-            this.compareNames(dto.name || current.name, newParent.name);
+            this.compareNames(
+              dto.name || current.name,
+              current.typeId,
+              newParent.name,
+              newParentTypeId,
+            );
+            // validate unique name here too
+            await this.validateUniqueName(
+              current.typeId,
+              dto.name || current.name,
+              dto.responsibleDivisionId ??
+                current.responsibleDivisionId ??
+                null,
+              dto.responsibleDepartmentId ??
+                current.responsibleDepartmentId ??
+                null,
+              tx,
+              dto.parentId || null,
+            );
+
             this.validatePermissions(permissions, newParent);
           } else {
             const oldParent = await this.workEntityRepository.getMeta(
@@ -512,7 +551,12 @@ export class WorkEntityService {
               tx,
             );
             this.validateParentChild(null, entityType);
-            this.compareNames(dto.name || current.name, oldParent.name);
+            this.compareNames(
+              dto.name || current.name,
+              current.typeId,
+              oldParent.name,
+              oldParent.typeId,
+            );
           }
           if (isAssignedToOP) {
             throw new BadRequestException(
@@ -632,6 +676,22 @@ export class WorkEntityService {
                 );
               this.validatePermissions(permissions, childEntity);
 
+              // validate existing child name against parent name
+              this.compareNames(
+                childEntity.name,
+                childEntity.typeId,
+                current.name,
+                current.typeId,
+              );
+              await this.validateUniqueName(
+                childEntity.typeId,
+                childEntity.name,
+                childEntity.responsibleDivisionId ?? null,
+                childEntity.responsibleDepartmentId ?? null,
+                tx,
+                id ?? null,
+              );
+
               await this.workEntityRepository.attachChild(
                 child.existingId,
                 id,
@@ -737,6 +797,7 @@ export class WorkEntityService {
     responsibleDivisionId: number | null,
     responsibleDepartmentId: number | null,
     tx: Transaction,
+    parentId?: number | null,
   ) {
     // Validation: for types 1 and 2 - unique name across application
     if ([1, 2].includes(typeId)) {
@@ -746,7 +807,7 @@ export class WorkEntityService {
       );
       if (exists) {
         throw new BadRequestException(
-          WORK_ENTITY_ERROR_VOCABULARY.INVALID_NAME,
+          WORK_ENTITY_ERROR_VOCABULARY.INVALID_NAME_FOR_INITIATIVE_OR_PROGRAMME,
         );
       }
     }
@@ -767,7 +828,22 @@ export class WorkEntityService {
         tx,
       );
     if (exists) {
-      throw new BadRequestException(WORK_ENTITY_ERROR_VOCABULARY.INVALID_NAME);
+      throw new BadRequestException(
+        WORK_ENTITY_ERROR_VOCABULARY.INVALID_NAME_FOR_PROJECT_OR_KEY_ACTIVITY,
+      );
+    }
+
+    // Validation: for type 4 must be unique across Initiative/Program/Project it is created for
+    if (typeId === 4 && parentId != null) {
+      const rows = await this.workEntityRepository.getAllParents(parentId, tx);
+      const existsInParents = rows.some(
+        (r) => r.name.toLowerCase().trim() === name.toLowerCase().trim(),
+      );
+      if (existsInParents) {
+        throw new BadRequestException(
+          WORK_ENTITY_ERROR_VOCABULARY.INVALID_NAME_FOR_PROJECT_OR_KEY_ACTIVITY,
+        );
+      }
     }
   }
 
@@ -882,9 +958,30 @@ export class WorkEntityService {
     return { count: rows.length, rows };
   }
 
-  private compareNames(name1: string, name2: string) {
-    if (name1.toLowerCase().trim() === name2.toLowerCase().trim()) {
-      throw new BadRequestException(WORK_ENTITY_ERROR_VOCABULARY.INVALID_NAME);
+  private compareNames(
+    childName: string,
+    childType: number,
+    parentName: string,
+    parentType: number,
+  ) {
+    if (
+      childType === 2 &&
+      parentType === 1 &&
+      childName.toLowerCase().trim() === parentName.toLowerCase().trim()
+    ) {
+      throw new BadRequestException(
+        WORK_ENTITY_ERROR_VOCABULARY.INVALID_NAME_FOR_INITIATIVE_OR_PROGRAMME,
+      );
+    }
+
+    if (
+      childType === 4 &&
+      parentType === 3 &&
+      childName.toLowerCase().trim() === parentName.toLowerCase().trim()
+    ) {
+      throw new BadRequestException(
+        WORK_ENTITY_ERROR_VOCABULARY.INVALID_NAME_FOR_PROJECT_OR_KEY_ACTIVITY,
+      );
     }
   }
 

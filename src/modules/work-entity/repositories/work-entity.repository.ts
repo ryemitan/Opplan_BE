@@ -322,6 +322,29 @@ export class WorkEntityRepository {
     return (rows as any[])[0] ?? null;
   }
 
+  async getAllParents(
+    id: number,
+    tx?: Transaction,
+  ): Promise<IWorkEntityRowBase[]> {
+    const [rows] = await this.sequelize.query(
+      `
+        SELECT
+          a.id,
+          a."typeId",
+          a.name,
+          a.path::text AS path,
+          a."responsibleDivisionId",
+          a."responsibleDepartmentId"
+        FROM work_entity AS a
+        JOIN work_entity AS n ON n.id = :id
+        WHERE a.path @> n.path
+        ORDER BY nlevel(a.path) DESC;
+      `,
+      { replacements: { id }, transaction: tx },
+    );
+    return rows as IWorkEntityRowBase[];
+  }
+
   async deleteMany(ids: number[], tx?: Transaction) {
     if (!ids.length) return;
 
