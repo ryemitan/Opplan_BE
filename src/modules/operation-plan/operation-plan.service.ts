@@ -295,6 +295,7 @@ export class OperationPlanService {
     // Clear specific sections
 
     opCopyData.sections.delete('section5');
+    delete opCopyData.pdfFilename;
 
     const { result, sectionFourTitle } = await this.getTitleForOP(
       opOriginal,
@@ -1889,7 +1890,7 @@ export class OperationPlanService {
           workPrograms: null,
         },
         section8: {
-          title: 'Risks and mitigants',
+          title: 'Risks and Mitigants',
           table: sectionRisksTable,
           entities: null,
           objectives: null,
