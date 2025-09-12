@@ -295,6 +295,7 @@ export class OperationPlanService {
     // Clear specific sections
 
     opCopyData.sections.delete('section5');
+    delete opCopyData.pdfFilename;
 
     const { result, sectionFourTitle } = await this.getTitleForOP(
       opOriginal,
