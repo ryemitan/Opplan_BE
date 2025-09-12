@@ -1889,7 +1889,7 @@ export class OperationPlanService {
           workPrograms: null,
         },
         section8: {
-          title: 'Risks and mitigants',
+          title: 'Risks and Mitigants',
           table: sectionRisksTable,
           entities: null,
           objectives: null,
