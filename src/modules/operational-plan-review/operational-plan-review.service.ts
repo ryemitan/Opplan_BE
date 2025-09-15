@@ -627,14 +627,19 @@ export class OperationalPlanReviewService {
       case EOperationalPlanReviewStage.DIVISION_REVIEW:
         return user.roles.some(
           (role) =>
-            role.role === ERole.MANAGING_DIRECTOR &&
-            role.roleAssignments.some(
-              (assignment) =>
-                assignment.entityId === divisionId &&
-                assignment.entityType === EUserAssignment.DIVISION,
-            ),
+            (role.role === ERole.MANAGING_DIRECTOR &&
+              role.roleAssignments.some(
+                (assignment) =>
+                  assignment.entityId === divisionId &&
+                  assignment.entityType === EUserAssignment.DIVISION,
+              )) ||
+            (role.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT &&
+              role.roleAssignments.some(
+                (assignment) =>
+                  assignment.entityId === departmentId &&
+                  assignment.entityType === EUserAssignment.DEPARTMENT,
+              )),
         );
-
       case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
         return user.roles.some(
           (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
