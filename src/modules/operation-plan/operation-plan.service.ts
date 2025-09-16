@@ -3414,7 +3414,6 @@ export class OperationPlanService {
         );
       }
 
-      // @TODO: Build objectives-activities hierarchy
       await this.upsertObjectivesActivitiesHierarchy(
         mainOperationPlanId,
         updatedOpPlan,
@@ -3433,14 +3432,19 @@ export class OperationPlanService {
         mainOperationPlanId,
         user.id,
       );
-      this.operationPlanEventService.emitDocumentUpdate(
-        getOPOnEditEventKey(mainOperationPlanId),
-        {
-          id: user.id,
-          firstName: user.firstName,
-          lastName: user.lastName,
-        },
-      );
+
+      // if main OP has not changed, do not emit the event
+      const changesInMainOp = compareObjects(mainOp, copy);
+      if (changesInMainOp.length) {
+        this.operationPlanEventService.emitDocumentUpdate(
+          getOPOnEditEventKey(mainOperationPlanId),
+          {
+            id: user.id,
+            firstName: user.firstName,
+            lastName: user.lastName,
+          },
+        );
+      }
 
       await this.operationPlanRepository.update(mainOperationPlanId, {
         publishedAt: new Date(),
