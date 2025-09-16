@@ -3306,7 +3306,10 @@ export class OperationPlanService {
     return this.operationPlanCopyRepository.getCopiesByDocumentId(id);
   }
 
-  async publishEditResult(id: string, user: User): Promise<OperationPlan> {
+  async publishEditResult(
+    id: string,
+    user: User,
+  ): Promise<OperationPlan & { generatePDF: boolean }> {
     const transaction = await this.sequelize.transaction();
     try {
       const copy = await this.getOpCopyById(id, user.id, true);
@@ -3335,6 +3338,23 @@ export class OperationPlanService {
         throw new BadRequestException(
           OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
         );
+      }
+
+      const changesInMainOp = compareObjects(mainOp, copy);
+      if (!changesInMainOp?.length) {
+        await this.operationPlanEventService.removeUserFromEditList(
+          mainOperationPlanId,
+          user.id,
+        );
+        await this.operationPlanRepository.pullCopyIdFromOPCopies(
+          mainOperationPlanId,
+          new Types.ObjectId(id),
+        );
+        await this.operationPlanCopyRepository.delete(id);
+        await transaction.rollback();
+        return { ...mainOp, generatePDF: false } as OperationPlan & {
+          generatePDF: boolean;
+        };
       }
 
       const processObjectAndUploadImagesResp =
@@ -3433,18 +3453,14 @@ export class OperationPlanService {
         user.id,
       );
 
-      // if main OP has not changed, do not emit the event
-      const changesInMainOp = compareObjects(mainOp, copy);
-      if (changesInMainOp.length) {
-        this.operationPlanEventService.emitDocumentUpdate(
-          getOPOnEditEventKey(mainOperationPlanId),
-          {
-            id: user.id,
-            firstName: user.firstName,
-            lastName: user.lastName,
-          },
-        );
-      }
+      this.operationPlanEventService.emitDocumentUpdate(
+        getOPOnEditEventKey(mainOperationPlanId),
+        {
+          id: user.id,
+          firstName: user.firstName,
+          lastName: user.lastName,
+        },
+      );
 
       await this.operationPlanRepository.update(mainOperationPlanId, {
         publishedAt: new Date(),
@@ -3481,7 +3497,8 @@ export class OperationPlanService {
       return {
         id: mainOperationPlanId,
         ...updatedOpPlan,
-      } as OperationPlan;
+        generatePDF: true,
+      } as OperationPlan & { generatePDF: boolean };
     } catch (error) {
       await transaction.rollback();
       this.logger.error('PUBLISH_FAILED', error);
