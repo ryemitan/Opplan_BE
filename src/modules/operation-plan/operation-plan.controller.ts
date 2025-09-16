@@ -42,6 +42,7 @@ import {
   getOpPlanSettingResponse,
   getYearsFilterResponse,
   operationPLanNotFoundResponse,
+  closeOpEditResponse,
   updateOperationPlanResponse,
 } from '@common/response-samples/operation-plan.response';
 import { GetUser } from '@common/decorators/get-user.decorator';
@@ -304,6 +305,21 @@ export class OperationPlanController {
     @Param() idDto: IdDtoMongo,
   ): Promise<void> {
     return this.operationPlanService.editCancel(idDto.id, user);
+  }
+
+  @Post(':id/edit/close')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiResponse(closeOpEditResponse)
+  async operationPlanEditClose(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
+  ): Promise<void> {
+    return this.operationPlanService.editClose(idDto.id, user);
   }
 
   @Post(':id/edit/publish')

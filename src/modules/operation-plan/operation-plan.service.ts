@@ -3302,6 +3302,38 @@ export class OperationPlanService {
     });
   }
 
+  async editClose(id: string, user: User): Promise<void> {
+    const copy = await this.getOpCopyById(id, user.id, true);
+    if (copy.createdByUser !== user.id) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+      );
+    }
+    const { entityType, entityId } = copy;
+    await this.checkOPermissions(
+      user,
+      entityId,
+      entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+    );
+
+    const mainOperationPlanId = copy.mainOpPlanId.toString();
+    const main = await this.getOPById(mainOperationPlanId, true);
+    const differences = compareObjects(main, copy);
+
+    if (!differences?.length) {
+      await this.operationPlanEventService.removeUserFromEditList(
+        mainOperationPlanId,
+        user.id,
+      );
+      await this.operationPlanRepository.pullCopyIdFromOPCopies(
+        mainOperationPlanId,
+        new Types.ObjectId(id),
+      );
+      await this.operationPlanCopyRepository.delete(id);
+    }
+  }
+
   async getCopiesByOpId(id: string) {
     return this.operationPlanCopyRepository.getCopiesByDocumentId(id);
   }
