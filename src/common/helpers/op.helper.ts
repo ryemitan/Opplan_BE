@@ -1,5 +1,9 @@
-import { ISubsectionIncludedStyles } from '@common/interfaces/operation-plan.interface';
+import {
+  ISubsectionIncludedStyles,
+  ISubsectionSubsectionChildrenStyles,
+} from '@common/interfaces/operation-plan.interface';
 
+// @TODO: Remove if deprecated
 export const createIncludedChildrenStyles = (): ISubsectionIncludedStyles => ({
   detail: 0,
   format: 0,
@@ -10,24 +14,26 @@ export const createIncludedChildrenStyles = (): ISubsectionIncludedStyles => ({
 });
 
 export const createSubsectionRootStyles = () => ({
-  direction: 'ltr',
+  direction: null,
   format: '',
   indent: 0,
   type: 'root',
   version: 1,
 });
 
-export const createSubsectionChildrenStyles = () => ({
-  direction: 'ltr',
-  format: '',
-  indent: 0,
-  type: 'paragraph',
-  version: 1,
-  textStyle: '',
-});
+export const createSubsectionChildrenStyles =
+  (): ISubsectionSubsectionChildrenStyles => ({
+    direction: null,
+    format: '',
+    indent: 0,
+    type: 'paragraph',
+    version: 1,
+    textFormat: 0,
+    textStyle: '',
+  });
 
 export const createSubsectionObject = (
-  children?: ISubsectionIncludedStyles & { text: string },
+  children?: ISubsectionSubsectionChildrenStyles & { text: string },
 ) => ({
   root: {
     children: [
@@ -47,7 +53,7 @@ export const createDescriptionObject = () => {
         {
           children: [
             {
-              ...createIncludedChildrenStyles(),
+              ...createSubsectionChildrenStyles(),
               text: '',
             },
           ],
