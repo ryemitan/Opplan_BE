@@ -40,6 +40,20 @@ export interface ISubsectionIncludedStyles {
   version: number;
 }
 
+export interface ISubsectionSubsectionChildrenStyles {
+  children: (
+    | ISubsectionSubsectionChildrenStyles
+    | (ISubsectionIncludedStyles & { text: string })
+  )[];
+  direction: string | null;
+  format: string;
+  indent: number;
+  type: string;
+  version: number;
+  textFormat: number;
+  textStyle: string;
+}
+
 export interface IOPEntityIds {
   divisionIds: number[];
   departmentIds: number[];

@@ -130,6 +130,11 @@ export const cancelOpEditResponse: IBaseResponseSample = {
   description: 'Cancel operation plan edit',
 };
 
+export const closeOpEditResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Cancel operation plan edit. Save and close copy.',
+};
+
 export const getOpPlanListResponse: IBaseResponseSample & {
   schema: {
     example: {
