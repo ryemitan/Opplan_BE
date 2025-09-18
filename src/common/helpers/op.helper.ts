@@ -39,15 +39,18 @@ export const createSubsectionObject = (
     children: [
       {
         ...createSubsectionChildrenStyles(),
+        direction: 'ltr',
         children: [
           {
             ...createSubsectionChildrenStyles(),
+            direction: 'ltr',
             children: children ? [children] : [],
           },
         ],
       },
     ],
     ...createSubsectionRootStyles(),
+    direction: 'ltr',
   },
 });
 
