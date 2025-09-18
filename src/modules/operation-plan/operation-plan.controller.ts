@@ -42,6 +42,7 @@ import {
   getOpPlanSettingResponse,
   getYearsFilterResponse,
   operationPLanNotFoundResponse,
+  closeOpEditResponse,
   updateOperationPlanResponse,
 } from '@common/response-samples/operation-plan.response';
 import { GetUser } from '@common/decorators/get-user.decorator';
@@ -306,6 +307,21 @@ export class OperationPlanController {
     return this.operationPlanService.editCancel(idDto.id, user);
   }
 
+  @Post(':id/edit/close')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiResponse(closeOpEditResponse)
+  async operationPlanEditClose(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
+  ): Promise<void> {
+    return this.operationPlanService.editClose(idDto.id, user);
+  }
+
   @Post(':id/edit/publish')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
@@ -332,10 +348,12 @@ export class OperationPlanController {
       operationPlanId: result?.id,
     });
 
-    try {
-      await this.operationPlanService.saveOpPdf(result.id, user['token']);
-    } catch (e) {
-      this.logger.log('OP_FAILED_GENERATE_PDF', e);
+    if (result.generatePDF) {
+      try {
+        await this.operationPlanService.saveOpPdf(result.id, user['token']);
+      } catch (e) {
+        this.logger.log('OP_FAILED_GENERATE_PDF', e);
+      }
     }
 
     res.json(result);
