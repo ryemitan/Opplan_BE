@@ -31,6 +31,7 @@ export interface IOperationPlanBaseResponse {
   }[];
 }
 
+// @TODO: Remove if deprecated
 export interface ISubsectionIncludedStyles {
   mode: string;
   format: number;
@@ -38,6 +39,16 @@ export interface ISubsectionIncludedStyles {
   detail: number;
   type: string;
   version: number;
+}
+
+export interface ISubsectionSubsectionChildrenStyles {
+  direction: string | null;
+  format: string;
+  indent: number;
+  type: string;
+  version: number;
+  textFormat: number;
+  textStyle: string;
 }
 
 export interface IOPEntityIds {
