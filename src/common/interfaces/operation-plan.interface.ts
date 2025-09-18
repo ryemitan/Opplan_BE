@@ -31,8 +31,20 @@ export interface IOperationPlanBaseResponse {
   }[];
 }
 
+export interface ISubsectionIncludedStyles {
+  mode: string;
+  format: number;
+  style: string;
+  detail: number;
+  type: string;
+  version: number;
+}
+
 export interface ISubsectionSubsectionChildrenStyles {
-  children: (ISubsectionSubsectionChildrenStyles & { text: string })[];
+  children: (
+    | ISubsectionSubsectionChildrenStyles
+    | (ISubsectionIncludedStyles & { text: string })
+  )[];
   direction: string | null;
   format: string;
   indent: number;

@@ -1,4 +1,7 @@
-import { ISubsectionSubsectionChildrenStyles } from '@common/interfaces/operation-plan.interface';
+import {
+  ISubsectionIncludedStyles,
+  ISubsectionSubsectionChildrenStyles,
+} from '@common/interfaces/operation-plan.interface';
 
 export const createSubsectionRootStyles = () => ({
   direction: null,
@@ -20,14 +23,28 @@ export const createSubsectionChildrenStyles =
     textStyle: '',
   });
 
+export const createIncludedChildrenStyles = (): ISubsectionIncludedStyles => ({
+  detail: 0,
+  format: 0,
+  mode: 'normal',
+  style: '',
+  type: 'text',
+  version: 1,
+});
+
 export const createSubsectionObject = (
-  children?: ISubsectionSubsectionChildrenStyles & { text: string },
+  children?: ISubsectionIncludedStyles & { text: string },
 ) => ({
   root: {
     children: [
       {
         ...createSubsectionChildrenStyles(),
-        children: children ? [children] : [],
+        children: [
+          {
+            ...createSubsectionChildrenStyles(),
+            children: children ? [children] : [],
+          },
+        ],
       },
     ],
     ...createSubsectionRootStyles(),

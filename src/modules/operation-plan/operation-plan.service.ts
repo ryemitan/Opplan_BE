@@ -33,7 +33,7 @@ import { OperationPlanImage } from '@common/database/schemas/operation-plan-imag
 import { Table } from '@common/database/schemas/table.schema';
 import {
   createDescriptionObject,
-  createSubsectionChildrenStyles,
+  createIncludedChildrenStyles,
   createSubsectionObject,
 } from '@common/helpers/op.helper';
 import {
@@ -1558,7 +1558,7 @@ export class OperationPlanService {
       ],
     };
 
-    const includedChildrenStyles = createSubsectionChildrenStyles();
+    const includedChildrenStyles = createIncludedChildrenStyles();
 
     switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
