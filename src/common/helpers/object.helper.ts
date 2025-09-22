@@ -62,6 +62,7 @@ export const compareObjects = (
         'textStyle',
         'textFormat',
         'publishedAt',
+        'direction',
       ].includes(key)
     ) {
       continue;
