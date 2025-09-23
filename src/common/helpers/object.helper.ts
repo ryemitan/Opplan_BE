@@ -62,6 +62,7 @@ export const compareObjects = (
         'textStyle',
         'textFormat',
         'publishedAt',
+        'direction',
       ].includes(key)
     ) {
       continue;
@@ -79,7 +80,10 @@ export const compareObjects = (
       valueInCopy
     ) {
       diffs.push(...compareObjects(valueInMain, valueInCopy, fullPath));
-    } else if (valueInMain !== valueInCopy) {
+    } else if (
+      valueInMain !== valueInCopy &&
+      !(valueInMain === undefined && valueInCopy === null)
+    ) {
       diffs.push({
         path: fullPath,
         valueInMain,
