@@ -13,4 +13,5 @@ export class WorkEntityEntity {
   children: WorkEntityEntity[];
   responsibleDivision?: TResponsibleDivisionLite | null;
   responsibleDepartment?: TResponsibleDepartmentLite | null;
+  createdAt: Date;
 }

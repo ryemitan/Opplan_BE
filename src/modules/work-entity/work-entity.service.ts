@@ -398,6 +398,7 @@ export class WorkEntityService {
         responsibleDepartment: r.responsibleDepartment ?? null,
         responsibleDivision: r.responsibleDivision ?? null,
         children: [],
+        createdAt: r.createdAt,
       });
     }
 
@@ -415,6 +416,33 @@ export class WorkEntityService {
         else roots.push(node); // fallback
       }
     }
+
+    const typePriority: Record<string, number> = {
+      INITIATIVE: 1,
+      PROGRAMME: 2,
+      PROJECT: 3,
+      'KEY-ACTIVITY': 4,
+    };
+
+    const sortRecursively = (nodes: WorkEntityEntity[]) => {
+      // Sort nodes at this level by type priority first, then createdAt
+      nodes.sort((a, b) => {
+        const typeDiff =
+          (typePriority[a.type] ?? 99) - (typePriority[b.type] ?? 99);
+        if (typeDiff !== 0) return typeDiff;
+
+        return (
+          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+        );
+      });
+
+      for (const node of nodes) {
+        if (node.children?.length) {
+          sortRecursively(node.children);
+        }
+      }
+    };
+    sortRecursively(roots);
 
     return { roots, byId, effVisible };
   }
