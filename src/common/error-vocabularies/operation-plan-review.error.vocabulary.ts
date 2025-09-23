@@ -5,6 +5,14 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     error_code: 27,
     message: 'Operational plan document not found',
   },
+  RECALL_NOT_AVAILIBLE: {
+    error_code: 97,
+    message: 'Recall is not availible',
+  },
+  RECALL_NOT_REACHABLE: {
+    error_code: 96,
+    message: 'Recall is not reachable',
+  },
   ACTIVE_REVIEW_IS_OPENED: {
     error_code: 28,
     message: 'Active review is opened',
@@ -48,5 +56,37 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
   USER_CANNOT_REQUEST_EXECUTIVE_REVIEW: {
     error_code: 79,
     message: 'User cannot request executive review',
+  },
+  CANNOT_APPROVE_REJECT_DOCUMENT_SOMEONE_IS_EDITING: {
+    error_code: 90,
+    message: 'Cannot approve or reject a review someone is still editing ao OP',
+  },
+  REVIEW_FEEDBACK_NOT_FOUND: {
+    error_code: 91,
+    message: 'Cannot found review feedback',
+  },
+  FORBIDDEN_TO_MANIPULATE_WITH_FEEDBACK_RESPONSE: {
+    error_code: 92,
+    message: 'Cannot update/delete feedback review',
+  },
+  CANNOT_REOPEN_OP: {
+    error_code: 93,
+    message: "Cannot reopen OP because it's status is not approved",
+  },
+  FEEDBACK_NOT_FOUND: {
+    error_code: 94,
+    message: 'Feedback not found',
+  },
+  CANNOT_REQUEST_REVIEW_DOCUMENT_SOMEONE_IS_EDITING: {
+    error_code: 95,
+    message: 'Cannot request a review someone is still editing an OP',
+  },
+  DUPLICATE_WAS_HANDLED: {
+    error_code: 129,
+    message: 'Duplicate has already been handled: resolved / rejected',
+  },
+  CANNOT_FIND_DUPLICATE: {
+    error_code: 130,
+    message: 'Cannot find duplicate',
   },
 } as const satisfies IErrorVocabulary;

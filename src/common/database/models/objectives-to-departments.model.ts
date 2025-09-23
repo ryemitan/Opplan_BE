@@ -1,4 +1,10 @@
-import { Column, ForeignKey, Model, Table } from 'sequelize-typescript';
+import {
+  BelongsTo,
+  Column,
+  ForeignKey,
+  Model,
+  Table,
+} from 'sequelize-typescript';
 import { Department } from '@common/database/models/department.model';
 import { InferAttributes, InferCreationAttributes } from 'sequelize';
 import { Objective } from '@common/database/models/objective.model';
@@ -15,4 +21,7 @@ export class ObjectiveToDepartment extends Model<
   @ForeignKey(() => Department)
   @Column
   departmentId: number;
+
+  @BelongsTo(() => Objective)
+  objective: Objective;
 }

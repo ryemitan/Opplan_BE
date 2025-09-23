@@ -35,6 +35,10 @@ import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { IAddFeedbackParams } from '@modules/review-feedback/interfaces/add-feedback-params.interface';
 import { DivisionRepository } from '@modules/division/division.repository';
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
+import { INextStage } from '@modules/operational-plan-review/interfaces/next-stage.interface';
+import { OperationPlanValidationService } from '@modules/operation-plan/operation-plan-validation.service';
+import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
+import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -51,6 +55,9 @@ export class OperationalPlanReviewService {
     @Inject(forwardRef(() => OperationPlanService))
     private readonly operationPlanService: OperationPlanService,
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
+    private readonly operationPlanValidationService: OperationPlanValidationService,
+    private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
+    private readonly activityDuplicateService: ActivityDuplicateService,
   ) {}
 
   async createOpReviewRequest(documentId: string, user: User) {
@@ -75,32 +82,62 @@ export class OperationalPlanReviewService {
       );
     }
 
+    const copies = await this.operationPlanService.getCopiesByOpId(documentId);
+    if (copies.length) {
+      const usersIds = copies.map((copy) => copy.createdByUser);
+      const users = await this.userRepository.getBaseDataByIds(usersIds);
+      throw new BadRequestException({
+        users,
+        ...OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_REQUEST_REVIEW_DOCUMENT_SOMEONE_IS_EDITING,
+      });
+    }
+
     const { Department, Division } =
       await this.operationPlanService.getOpPermissions(
         user,
         EPermissionAction.REQUEST_DOCUMENT_REVIEW,
       );
 
+    // simplified review flow
+    const currentYear = new Date().getFullYear();
+    let simplifiedReview: boolean = false;
+    if (document?.year < currentYear) {
+      simplifiedReview = true;
+    }
+    let status: EOperationPlanStatus;
+
     if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
       if (!Department.REQUEST_DOCUMENT_REVIEW.includes(document.entityId)) {
         throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
       }
 
+      await this.operationPlanValidationService.validateOperationPlanForReview(
+        document,
+      );
+
+      status = simplifiedReview
+        ? EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+        : EOperationPlanStatus.DEPARTMENT_REVIEW;
+
       await this.operationPlanRepository.update(document._id, {
-        status: EOperationPlanStatus.DEPARTMENT_REVIEW,
+        status,
       } as unknown as OperationPlan);
 
-      await this.notifyHeadOfDepartment(
-        document.entityId,
-        {
-          type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-          data: {
-            operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+      if (!simplifiedReview) {
+        await this.notifyHeadOfDepartment(
+          document.entityId,
+          {
+            type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
+            data: {
+              operationPlanName: document.title,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${
+                EOperationPlanStatus.DEPARTMENT_REVIEW
+              }`,
+            },
           },
-        },
-        null,
-      );
+          null,
+        );
+      }
     }
 
     if (document.entityType === EOperationPlanEntityType.DIVISION) {
@@ -108,48 +145,74 @@ export class OperationalPlanReviewService {
         throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
       }
 
+      await this.operationPlanValidationService.validateOperationPlanForReview(
+        document,
+      );
+
+      status = simplifiedReview
+        ? EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+        : EOperationPlanStatus.DIVISION_REVIEW;
+
       await this.operationPlanRepository.update(document._id, {
-        status: EOperationPlanStatus.DIVISION_REVIEW,
+        status,
       } as unknown as OperationPlan);
 
-      await this.notifyManagingDirector(
-        document.entityId,
-        {
-          type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-          data: {
-            operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+      if (!simplifiedReview) {
+        await this.notifyManagingDirector(
+          document.entityId,
+          {
+            type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
+            data: {
+              operationPlanName: document.title,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${
+                EOperationPlanStatus.DIVISION_REVIEW
+              }`,
+            },
           },
-        },
-        null,
-      );
+          null,
+        );
+      }
     }
 
     const reviewStage =
-      document.entityType === EOperationPlanEntityType.DEPARTMENT
-        ? EOperationalPlanReviewStage.DEPARTMENT_REVIEW
-        : EOperationalPlanReviewStage.DIVISION_REVIEW;
-    return this.operationalPlanReviewRepository.create({
+      status === EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+        ? EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+        : document.entityType === EOperationPlanEntityType.DEPARTMENT
+          ? EOperationalPlanReviewStage.DEPARTMENT_REVIEW
+          : EOperationalPlanReviewStage.DIVISION_REVIEW;
+    const createdReviewEntity =
+      await this.operationalPlanReviewRepository.create({
+        documentId,
+        reviewStage,
+        requesterId: user.id,
+        status: EOperationalPlanReviewStatus.PENDING,
+      });
+
+    await this.activityDuplicateDetectionService.findDuplicateActivities(
       documentId,
-      reviewStage,
-      requesterId: user.id,
-    });
+    );
+    return createdReviewEntity;
   }
 
   async approveOpReview(documentId: string, user: User) {
     const transaction = await this.sequelize.transaction();
-    const document = await this.operationPlanRepository.findOne(documentId);
-    if (!document) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
-      );
-    }
 
     try {
+      const document = await this.operationPlanRepository.findOne(documentId);
+      if (!document) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+        );
+      }
       const review = await this.operationalPlanReviewRepository.findReview({
         where: {
           documentId,
-          status: EOperationalPlanReviewStatus.PENDING,
+          status: {
+            [Op.in]: [
+              EOperationalPlanReviewStatus.PENDING,
+              EOperationalPlanReviewStatus.ALTERED,
+            ],
+          },
           isClosed: false,
         },
         throwError: true,
@@ -157,6 +220,10 @@ export class OperationalPlanReviewService {
       });
 
       await this.checkIfUserCanApproveRejectOp(review, user, 'approve');
+
+      await this.operationPlanValidationService.validateOperationPlanForReview(
+        document,
+      );
 
       await review.update(
         {
@@ -170,15 +237,7 @@ export class OperationalPlanReviewService {
       const nextStage = await this.getNextReviewStage(review);
       const documentStatus = await this.getNextDocumentStatus(nextStage);
 
-      if (
-        nextStage.stage ===
-        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
-        await this.operationalPlanVersionService.createNewVersion(
-          document,
-          user,
-        );
-      }
+      await this.createVersionIfNeeded(nextStage, document, user);
 
       if (
         !nextStage.isFinalReview &&
@@ -201,6 +260,14 @@ export class OperationalPlanReviewService {
 
       await this.sendApproveNotification(review, document, user, transaction);
       await transaction.commit();
+
+      if (
+        documentStatus === EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        await this.activityDuplicateDetectionService.findDuplicateActivities(
+          documentId,
+        );
+      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(
@@ -212,24 +279,29 @@ export class OperationalPlanReviewService {
 
   async rejectOpReview(documentId: string, user: User, feedback?: string) {
     const transaction = await this.sequelize.transaction();
-    const document = await this.operationPlanRepository.findOne(documentId);
-    if (!document) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
-      );
-    }
-
     try {
+      const document = await this.operationPlanRepository.findOne(documentId);
+      if (!document) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+        );
+      }
       const review = await this.operationalPlanReviewRepository.findReview({
         where: {
           documentId,
-          status: EOperationalPlanReviewStatus.PENDING,
+          status: {
+            [Op.in]: [
+              EOperationalPlanReviewStatus.PENDING,
+              EOperationalPlanReviewStatus.ALTERED,
+            ],
+          },
           isClosed: false,
         },
         throwError: true,
       });
 
       await this.checkIfUserCanApproveRejectOp(review, user, 'reject');
+
       await review.update(
         {
           status: EOperationalPlanReviewStatus.REJECTED,
@@ -296,13 +368,33 @@ export class OperationalPlanReviewService {
         status: documentStatus,
       } as unknown as OperationPlan);
 
-      await this.sendRejectNotification(
-        review,
-        document,
-        feedback,
-        user,
-        transaction,
-      );
+      const skipNotification =
+        documentStatus === EOperationPlanStatus.DRAFT &&
+        review.reviewStage ===
+          EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+          ? true
+          : false;
+
+      if (!skipNotification) {
+        await this.sendRejectNotification(
+          review,
+          document,
+          feedback,
+          user,
+          transaction,
+        );
+      }
+
+      // If rejecting at platform admin review stage, mark all duplicates as rejected
+      if (
+        document.status ===
+        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
+          documentId,
+          transaction,
+        });
+      }
 
       await transaction.commit();
     } catch (error) {
@@ -316,16 +408,15 @@ export class OperationalPlanReviewService {
 
   async requestExecutiveReview(documentId: string, user: User) {
     const transaction = await this.sequelize.transaction();
-    const document = await this.operationPlanRepository.findOne(documentId);
-    if (!document) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
-      );
-    }
-
-    await this.checkIfUserCanRequestExecutiveReview(document, user);
-
     try {
+      const document = await this.operationPlanRepository.findOne(documentId);
+      if (!document) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+        );
+      }
+
+      await this.checkIfUserCanRequestExecutiveReview(document, user);
       const review = await this.operationalPlanReviewRepository.findReview({
         where: {
           documentId,
@@ -361,6 +452,12 @@ export class OperationalPlanReviewService {
         },
       });
 
+      //Resolving, accepting all duplicates per document as the whole document is accepted
+      await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
+        documentId,
+        transaction,
+      });
+
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
@@ -371,6 +468,27 @@ export class OperationalPlanReviewService {
     }
   }
 
+  async reopenDocument(documentId: string, user: User) {
+    const document = await this.operationPlanRepository.findOne(documentId);
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+      );
+    }
+
+    if (document.status !== EOperationPlanStatus.APPROVED) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_REOPEN_OP,
+      );
+    }
+
+    await this.operationPlanRepository.update(document._id, {
+      status: EOperationPlanStatus.DRAFT,
+    } as unknown as OperationPlan);
+
+    await this.sendReopenNotification(document, user);
+  }
+
   async checkIfUserCanApproveRejectOp(
     review: OperationalPlanReview,
     user: User,
@@ -379,6 +497,17 @@ export class OperationalPlanReviewService {
     const document = await this.operationPlanRepository.findOne(
       review.documentId,
     );
+    const copies = await this.operationPlanService.getCopiesByOpId(
+      review.documentId,
+    );
+    if (copies.length) {
+      const usersIds = copies.map((copy) => copy.createdByUser);
+      const users = await this.userRepository.getBaseDataByIds(usersIds);
+      throw new BadRequestException({
+        users,
+        ...OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_APPROVE_REJECT_DOCUMENT_SOMEONE_IS_EDITING,
+      });
+    }
     const { divisionId, departmentId } = await this.getOrgStructure(document);
 
     switch (review.reviewStage) {
@@ -477,6 +606,53 @@ export class OperationalPlanReviewService {
     }
   }
 
+  async checkIfUserCanRecallOp(review: OperationalPlanReview, user: User) {
+    const document = await this.operationPlanRepository.findOne(
+      review.documentId,
+    );
+    const { divisionId, departmentId } = await this.getOrgStructure(document);
+
+    switch (review.reviewStage) {
+      case EOperationalPlanReviewStage.DEPARTMENT_REVIEW:
+        return user.roles.some(
+          (role) =>
+            role.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT &&
+            role.roleAssignments.some(
+              (assignment) =>
+                assignment.entityId === departmentId &&
+                assignment.entityType === EUserAssignment.DEPARTMENT,
+            ),
+        );
+
+      case EOperationalPlanReviewStage.DIVISION_REVIEW:
+        return user.roles.some(
+          (role) =>
+            role.role === ERole.MANAGING_DIRECTOR &&
+            role.roleAssignments.some(
+              (assignment) =>
+                assignment.entityId === divisionId &&
+                assignment.entityType === EUserAssignment.DIVISION,
+            ),
+        );
+
+      case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
+        return user.roles.some(
+          (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
+        );
+
+      case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
+        return user.roles.some(
+          (role) =>
+            role.role === ERole.EXECUTIVE ||
+            role.role === ERole.DELEGATED_AUTHORITY ||
+            role.role === ERole.PLATFORM_ADMINISTRATOR,
+        );
+
+      default:
+        return false;
+    }
+  }
+
   async checkIfUserCanRequestExecutiveReview(
     document: OperationPlan,
     user: User,
@@ -560,7 +736,7 @@ export class OperationalPlanReviewService {
     }
   }
 
-  async getNextReviewStage(review: OperationalPlanReview) {
+  async getNextReviewStage(review: OperationalPlanReview): Promise<INextStage> {
     const document = await this.operationPlanRepository.findOne(
       review.documentId,
     );
@@ -627,6 +803,11 @@ export class OperationalPlanReviewService {
         }
         return EOperationPlanStatus.DEPARTMENT_REVIEW;
       case EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW:
+        const currentYear = new Date().getFullYear();
+        const simplifiedReview = document?.year < currentYear ? true : false;
+        if (simplifiedReview) {
+          return EOperationPlanStatus.DRAFT;
+        }
         if (divisionId) {
           return EOperationPlanStatus.DIVISION_REVIEW;
         }
@@ -705,7 +886,11 @@ export class OperationalPlanReviewService {
           clusterId,
           data.transaction,
         );
-        leftBy = `by ${user.firstName} ${user.lastName} for ${executive.firstName} ${executive.lastName}`;
+        if (executive) {
+          leftBy = `by ${user.firstName} ${user.lastName} for ${executive.firstName} ${executive.lastName}`;
+        } else {
+          leftBy = `by ${user.firstName} ${user.lastName}`;
+        }
       }
     } else {
       leftBy = `by ${user.firstName} ${user.lastName}`;
@@ -755,11 +940,13 @@ export class OperationalPlanReviewService {
                 id: user.id,
                 firstName: user.firstName,
                 lastName: user.lastName,
-                approvedFor: {
-                  id: executive.id,
-                  firstName: executive.firstName,
-                  lastName: executive.lastName,
-                },
+                approvedFor: executive
+                  ? {
+                      id: executive.id ?? null,
+                      firstName: executive.firstName ?? null,
+                      lastName: executive.lastName ?? null,
+                    }
+                  : null,
               },
             } as unknown as OperationPlan,
           );
@@ -770,9 +957,9 @@ export class OperationalPlanReviewService {
           firstName: user.firstName,
           lastName: user.lastName,
           approvedFor: {
-            id: executive.id,
-            firstName: executive.firstName,
-            lastName: executive.lastName,
+            id: executive ? executive.id : null,
+            firstName: executive ? executive.firstName : null,
+            lastName: executive ? executive.lastName : null,
           },
         };
       }
@@ -795,6 +982,40 @@ export class OperationalPlanReviewService {
       firstName: user.firstName,
       lastName: user.lastName,
     };
+  }
+
+  private async createVersionIfNeeded(
+    nextStage: INextStage,
+    document: OperationPlan,
+    user: User,
+  ) {
+    if (
+      nextStage.stage ===
+      EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+    ) {
+      return this.operationalPlanVersionService.createNewVersion(
+        document,
+        user,
+      );
+    }
+
+    if (nextStage.stage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW) {
+      const lastEditUser = await this.userRepository.getUserWithAssignedRoles(
+        document.changedByUser,
+      );
+
+      if (lastEditUser.length) {
+        const isPlatformAdmin = lastEditUser[0].roles.some(
+          (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
+        );
+        if (isPlatformAdmin) {
+          return this.operationalPlanVersionService.createNewVersion(
+            document,
+            user,
+          );
+        }
+      }
+    }
   }
 
   private async getTopManagersByDocument(document: OperationPlan) {
@@ -1234,6 +1455,169 @@ export class OperationalPlanReviewService {
             approverLastName: user.lastName,
           },
         });
+    }
+  }
+
+  async sendReopenNotification(document: OperationPlan, user: User) {
+    let clusterId: number;
+    if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
+      const department = await this.departmentRepository.findOne(
+        document.entityId,
+      );
+      clusterId = department.clusterId;
+    } else {
+      const division = await this.divisionRepository.findOne(document.entityId);
+      clusterId = division.clusterId;
+    }
+
+    const cc = [];
+    const executive = await this.userRepository.getExecutive(clusterId);
+    if (executive) cc.push(executive.email);
+    const delegated =
+      await this.userRepository.getDelegatedAuthority(clusterId);
+    if (delegated) cc.push(delegated.email);
+    const platformAdministrators = (
+      await this.userRepository.findAllPlatformAdmins()
+    )
+      .map((elem) => elem.email)
+      .filter((elem) => elem !== user.email);
+    cc.push(...platformAdministrators);
+
+    await this.emailService.sendEmail(
+      [user.email],
+      {
+        type: EmailTemplateType.OP_IS_REOPENED,
+        data: {
+          operationPlanName: document.title,
+          reopenedBy: `${user.firstName} ${user.lastName}`,
+          linkToOp: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+        },
+      },
+      cc,
+    );
+  }
+
+  async recallDocument(documentId: string, user: User) {
+    const document = await this.operationPlanRepository.findOne(documentId);
+    if (!document) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+      );
+    }
+
+    const existedReview = await this.operationalPlanReviewRepository.findAll(
+      null,
+      {
+        documentId: documentId,
+        isClosed: false,
+        requesterId: user.id,
+        status: {
+          [Op.notIn]: [
+            EOperationalPlanReviewStatus.APPROVED,
+            EOperationalPlanReviewStatus.REJECTED,
+            EOperationalPlanReviewStatus.ALTERED,
+          ],
+        },
+      },
+    );
+
+    const unreachableStatus =
+      await this.operationPlanRepository.findOne(documentId);
+
+    if (existedReview.length === 0) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILIBLE,
+      );
+    }
+    if (
+      unreachableStatus.status === EOperationPlanStatus.CLEARED ||
+      unreachableStatus.status === EOperationPlanStatus.EXECUTIVE_REVIEW
+    ) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_REACHABLE,
+      );
+    }
+
+    const currentStatus = document.status;
+    const previousStatus = await this.getPreviousStatusForRecall(document);
+    await this.operationPlanRepository.update(document._id, {
+      status: previousStatus,
+    } as unknown as OperationPlan);
+
+    const reviewStageToDelete = currentStatus;
+
+    await this.operationalPlanReviewRepository.deleteByDocumentId(
+      documentId,
+      reviewStageToDelete,
+    );
+  }
+
+  async reviewerEditedDocument(documentId: string, user: User) {
+    const transaction = await this.sequelize.transaction();
+    try {
+      const review = await this.operationalPlanReviewRepository.findReview({
+        where: {
+          documentId,
+          status: EOperationalPlanReviewStatus.PENDING,
+          isClosed: false,
+        },
+        throwError: true,
+        transaction,
+      });
+
+      await review.update(
+        {
+          reviewerId: user.id,
+          status: EOperationalPlanReviewStatus.ALTERED,
+        },
+        { transaction },
+      );
+
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response || error?.message,
+        error?.status || 500,
+      );
+    }
+  }
+
+  async getPreviousStatusForRecall(document: OperationPlan) {
+    let departmentId: number;
+    let divisionId: number;
+
+    if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
+      departmentId = document.entityId;
+      const department = await this.departmentRepository.findOne(
+        document.entityId,
+      );
+      divisionId = department.divisionId;
+    }
+
+    if (document.entityType === EOperationPlanEntityType.DIVISION) {
+      const division = await this.divisionRepository.findOne(document.entityId);
+      divisionId = document.entityId;
+    }
+
+    switch (document.status) {
+      case EOperationPlanStatus.EXECUTIVE_REVIEW:
+        if (divisionId) {
+          return EOperationPlanStatus.DIVISION_REVIEW;
+        }
+        return EOperationPlanStatus.DEPARTMENT_REVIEW;
+      case EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW:
+        if (divisionId) {
+          return EOperationPlanStatus.DIVISION_REVIEW;
+        }
+        return EOperationPlanStatus.DEPARTMENT_REVIEW;
+      case EOperationPlanStatus.DIVISION_REVIEW:
+        if (departmentId) {
+          return EOperationPlanStatus.DEPARTMENT_REVIEW;
+        }
+        return EOperationPlanStatus.DRAFT;
+      case EOperationPlanStatus.DEPARTMENT_REVIEW:
+        return EOperationPlanStatus.DRAFT;
     }
   }
 }

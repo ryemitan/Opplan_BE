@@ -27,7 +27,11 @@ export const divisionMapper = (divisions: Division[]): TDivisionResponse[] => {
     }
 
     roleAssignments.forEach((roleAssignment: RoleAssignment) => {
-      const { user } = roleAssignment.userRole;
+      if (!roleAssignment.userRole) {
+        return;
+      }
+
+      const { user, role } = roleAssignment.userRole;
 
       if (user) {
         switch (roleAssignment.userRole.role) {

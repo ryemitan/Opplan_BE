@@ -4,7 +4,9 @@ export type TEmailPayload =
   | IOpIsReadyForReviewEmailPayload
   | IOpIsApprovedEmailPayload
   | IOpIsRejectedEmailPayload
-  | IOpIsClearedEmailPayload;
+  | IOpIsClearedEmailPayload
+  | IOpIsReopenedEmailPayload
+  | IResponseToFeedbackEmailPayload;
 
 export interface IOpIsReadyForReviewEmailPayload {
   type: EmailTemplateType.OP_IS_READY_FOR_REVIEW;
@@ -40,5 +42,24 @@ export interface IOpIsClearedEmailPayload {
     operationalPlanUrl: string;
     approverFirstName: string;
     approverLastName: string;
+  };
+}
+
+export interface IOpIsReopenedEmailPayload {
+  type: EmailTemplateType.OP_IS_REOPENED;
+  data: {
+    linkToOp: string;
+    reopenedBy: string;
+    operationPlanName: string;
+  };
+}
+
+export interface IResponseToFeedbackEmailPayload {
+  type: EmailTemplateType.RESPONSE_TO_FEEDBACK;
+  data: {
+    response: string;
+    linkToResponse: string;
+    operationPlanName: string;
+    feedbackCreatedAt: string;
   };
 }

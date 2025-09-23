@@ -20,7 +20,7 @@
     "username": "user",
     "password": "password",
     "host": "postgres_db",
-    "port": 6432,
+    "port": 5432,
     "logging": false
   },
   "okta": {
@@ -32,11 +32,15 @@
     "s3": {
       "opPlanBucketName": "test",
       "opPlanPdfBucketName": "test",
+      "attachmentsBucketName": "test",
       "usersBulkUploadTemplateBucketName": "test",
       "usersBulkUploadTemplateFileName": "users-upload-template.csv"
     },
     "ses": {
       "senderEmail": "example@test.com"
+    },
+    "sqs": {
+      "pdfGenerationLambdaQueue": "stub"
     }
   },
   "mailing": {
@@ -47,5 +51,23 @@
       "password": "password",
       "senderEmail": "example@test.com"
     }
+  },
+  "superset": {
+    "url": "https://superset.inpd.afreximbank.net",
+    "password": "password",
+    "provider": "provider",
+    "apiToken": "string"
+
+  },
+  "redis": {
+    "host": "127.0.0.1",
+    "port": 6379,
+    "passwordTLS": "passwordTLS"
+  },
+  "general": {
+    "opYears": {
+      "earliest": 2023,
+      "window": 4
+    } 
   }
 }

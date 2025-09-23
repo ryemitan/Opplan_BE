@@ -9,7 +9,7 @@ import { UserService } from '@modules/user/user.service';
 import { DivisionRepository } from '@modules/division/division.repository';
 import { ClusterService } from '@modules/cluster/cluster.service';
 import { GetAllDivisionsDto } from '@modules/division/dto/division.dto';
-import { Transaction } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
 import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
 import { ERole } from '@modules/user-role/enums/role.enum';
@@ -26,6 +26,7 @@ import { UserRoleService } from '@modules/user-role/user-role.service';
 import { User } from '@common/database/models/user.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
+import { Division } from '@common/database/models/division.model';
 
 @Injectable()
 export class DivisionService {
@@ -48,6 +49,7 @@ export class DivisionService {
       shortName,
       fullName,
       officeManager,
+      workProgramIds,
     } = createClusterReq;
     await this.managementUnitService.checkIfShortNameAlreadyUsed(shortName);
     const transaction = await this.sequelize.transaction();
@@ -90,6 +92,15 @@ export class DivisionService {
         transaction,
       );
 
+      // upsert WPs
+      if (workProgramIds?.length) {
+        await division.$set('workPrograms', workProgramIds, {
+          transaction,
+        });
+      } else {
+        await division.$set('workPrograms', [], { transaction });
+      }
+
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
@@ -109,16 +120,22 @@ export class DivisionService {
 
       for (const role of user.roles) {
         if (
-          [ERole.EXECUTIVE, ERole.PLATFORM_ADMINISTRATOR].includes(role.role)
+          [
+            ERole.EXECUTIVE,
+            ERole.PLATFORM_ADMINISTRATOR,
+            ERole.DELEGATED_AUTHORITY,
+          ].includes(role.role)
         ) {
           canGetAllDivisions = true;
           break;
         }
 
         if (
-          [ERole.MANAGING_DIRECTOR, ERole.DIVISION_ADMINISTRATOR].includes(
-            role.role,
-          )
+          [
+            ERole.MANAGING_DIRECTOR,
+            ERole.DIVISION_ADMINISTRATOR,
+            ERole.PERSONAL_ASSISTANT,
+          ].includes(role.role)
         ) {
           for (const assignment of role.roleAssignments) {
             switch (assignment.entityType) {
@@ -204,16 +221,20 @@ export class DivisionService {
     if (!divisionWithDepartments) {
       throw new NotFoundException(DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND);
     }
-
     await this.userRoleService.checkIsAnyRolesAssignedToEntity(
       id,
       EUserAssignment.DIVISION,
     );
-
     if (
       divisionWithDepartments &&
-      divisionWithDepartments?.departments?.length
+      (divisionWithDepartments?.departments?.length ||
+        divisionWithDepartments?.units?.length)
     ) {
+      throw new BadRequestException(
+        DIVISION_ERROR_VOCABULARY.DIVISION_CAN_NOT_BE_DELETED,
+      );
+    }
+    if (divisionWithDepartments?.hasAnOpPlan) {
       throw new BadRequestException(
         DIVISION_ERROR_VOCABULARY.DIVISION_CAN_NOT_BE_DELETED,
       );
@@ -255,6 +276,7 @@ export class DivisionService {
       canHasAnOpPlan,
       managingDirectorId,
       clusterId,
+      workProgramIds,
     } = changeDivisionReq;
     const division = await this.findById(id, true);
     const transaction = await this.sequelize.transaction();
@@ -281,7 +303,7 @@ export class DivisionService {
           await this.clusterService.findById(clusterId, true, transaction);
         }
 
-        await this.divisionRepository.update(
+        const divisionInstance = await this.divisionRepository.update(
           removeEmptyValuesFromObject({
             canHasAnOpPlan,
             shortName,
@@ -294,7 +316,17 @@ export class DivisionService {
             },
             transaction,
           },
+          true,
         );
+
+        // upsert WPs
+        if (workProgramIds?.length) {
+          await divisionInstance.$set('workPrograms', workProgramIds, {
+            transaction,
+          });
+        } else {
+          await divisionInstance.$set('workPrograms', [], { transaction });
+        }
       }
 
       await this.userService.changeRolesAssignment({
@@ -333,10 +365,11 @@ export class DivisionService {
     paginationDto: GetAllDivisionsDto,
     idsArr: number[],
   ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    const result = await this.divisionRepository.findAndCountAllDivisions({
-      ...paginationDto,
-      idsArr,
-    });
+    const result = null;
+    // await this.divisionRepository.findAndCountAllDivisions({
+    //   ...paginationDto,
+    //   idsArr,
+    // });
 
     return {
       rows: divisionMapper(result.rows),
@@ -379,5 +412,13 @@ export class DivisionService {
     }
 
     return result;
+  }
+
+  async getAllByIds(ids: number[], transaction?: Transaction) {
+    return this.divisionRepository.findAll(transaction, {
+      id: {
+        [Op.in]: ids,
+      },
+    });
   }
 }

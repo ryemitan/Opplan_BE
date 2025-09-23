@@ -14,8 +14,8 @@ import { DepartmentService } from '@modules/department/department.service';
 import { Sequelize } from 'sequelize-typescript';
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
 import { GetUnitByEntityTypeDto } from '@modules/unit/dto/get-unit-by-entity-type.dto';
-import { Unit } from '@common/database/models/unit.model';
 import { GetUnitListDto } from '@modules/unit/dto/get-unit-list.dto';
+import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 
 @Injectable()
 export class UnitService {
@@ -60,10 +60,11 @@ export class UnitService {
   async findMany(
     query: GetUnitListDto,
   ): Promise<PaginationOutputEntity<UnitEntity>> {
-    const { search, limit, page } = query;
+    const { search, limit, page, departments, divisions } = query;
+    const pagination = { limit, page };
 
     return await this.unitRepository
-      .findMany({ limit, page }, search)
+      .findMany({ pagination, search, departments, divisions })
       .then(({ rows, count }) => {
         return {
           count,
@@ -75,15 +76,23 @@ export class UnitService {
   async findManyByEntityType(
     query: GetUnitByEntityTypeDto,
     entityId: number,
-  ): Promise<PaginationOutputEntity<Unit>> {
+  ): Promise<PaginationOutputEntity<IDbUnit>> {
     const { page, entityType, limit, search } = query;
-    return this.unitRepository.findAllByRelatedEntity({
+    const { count, rows } = await this.unitRepository.findAllByRelatedEntity({
       entityId,
       entityType,
       limit,
       page,
       search,
     });
+    const dbEntities = rows.map((unit) => {
+      return UnitEntity.fromDbUnit(unit) as unknown as IDbUnit;
+    });
+
+    return {
+      count,
+      rows: dbEntities,
+    };
   }
 
   async findOne(id: number): Promise<UnitEntity> {
@@ -131,7 +140,7 @@ export class UnitService {
       const dbDto: IUpdateDbUnitInput = {
         fullName,
         shortName,
-        headOfUnitId,
+        headOfUnitId: headOfUnitId ?? null,
         divisionId: association === Association.Division ? associationId : null,
         departmentId:
           association === Association.Department ? associationId : null,

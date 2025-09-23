@@ -29,4 +29,48 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     error_code: 80,
     message: 'Cannot access previous version of document, access denied',
   },
+  COPY_ALREADY_CREATED: {
+    error_code: 81,
+    message: 'Copy already created',
+  },
+  OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY: {
+    error_code: 82,
+    message: 'Operation plan can not be published automatically',
+  },
+  CANNOT_UPLOAD_MORE_ATTACHMENTS: {
+    error_code: 87,
+    message: 'Limit reached. You can upload only 10 files.',
+  },
+  ATTACHMENT_NOT_FOUND: {
+    error_code: 88,
+    message: 'Cannot find attachment by id.',
+  },
+  FORBIDDEN_TO_GET_ATTACHMENT: {
+    error_code: 89,
+    message: 'Forbidden to get an attachment',
+  },
+  DEPARTMENT_NOT_FOUND: {
+    error_code: 102,
+    message: 'Department not found',
+  },
+  UNIT_NOT_FOUND: {
+    error_code: 103,
+    message: 'Unit not found',
+  },
+  DIVISION_NOT_FOUND: {
+    error_code: 104,
+    message: 'Division not found',
+  },
+  WORK_PROGRAMS_NOT_FOUND: {
+    error_code: 128,
+    message: 'Work programs not found',
+  },
+  OPERATION_PLAN_YEAR_NOT_ALLOWED: {
+    error_code: 131,
+    message: 'Operation plan year is not allowed',
+  },
+  OPERATION_PLAN_CONFIG_NOT_FOUND: {
+    error_code: 132,
+    message: 'Operation plan config not found',
+  },
 } as const satisfies IErrorVocabulary;

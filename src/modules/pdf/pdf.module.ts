@@ -9,6 +9,7 @@ import {
   OperationPlanSchema,
 } from '@common/database/schemas/operation-plan.schema';
 import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
+import { SqsModule } from '@modules/sqs/sqs.module';
 
 @Module({
   imports: [
@@ -17,9 +18,10 @@ import { OperationPlanRepository } from '@modules/operation-plan/repositories/op
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
     ]),
+    SqsModule,
   ],
   providers: [PdfService, OperationPlanRepository],
   controllers: [PdfController],
-  exports: [PdfService],
+  exports: [PdfService, PdfService],
 })
 export class PdfModule {}

@@ -1,5 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { EntityBaseFormValues } from '@common/database/schemas/entity-base-form-values.schema';
+import {
+  EntityBaseFormValues,
+  EntityWithName,
+} from '@common/database/schemas/entity-base-form-values.schema';
 import { Schema as MongooseSchema } from 'mongoose';
 import {
   EOperationPlanSubsectionEntityType,
@@ -45,6 +48,9 @@ export class Step extends EntityBaseFormValues {
     _id: false,
   })
   target?: Record<string, any>;
+
+  @Prop({ type: EntityWithName, required: false })
+  objective?: EntityWithName;
 }
 
 export const StepSchema = SchemaFactory.createForClass(Step);

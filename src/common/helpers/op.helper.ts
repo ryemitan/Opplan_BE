@@ -23,6 +23,7 @@ export const createSubsectionChildrenStyles = () => ({
   indent: 0,
   type: 'paragraph',
   version: 1,
+  textStyle: '',
 });
 
 export const createSubsectionObject = (

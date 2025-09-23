@@ -27,10 +27,10 @@ import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error.vocabulary';
 import { GetUnitByEntityTypeDto } from '@modules/unit/dto/get-unit-by-entity-type.dto';
-import { Unit } from '@common/database/models/unit.model';
 import { getUnitByEntityTypeResponse } from '@common/response-samples/unit.response';
 import { GetUnitListDto } from '@modules/unit/dto/get-unit-list.dto';
 import { UnitPermissionEntity } from '@common/permissions/entities';
+import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 
 @ApiTags('Unit')
 @Controller('unit')
@@ -98,7 +98,7 @@ export class UnitController {
   findManyByType(
     @Param() idDto: IdDtoPG,
     @Query() query: GetUnitByEntityTypeDto,
-  ): Promise<PaginationOutputEntity<Unit>> {
+  ): Promise<PaginationOutputEntity<IDbUnit>> {
     return this.unitService.findManyByEntityType(query, idDto.id);
   }
 

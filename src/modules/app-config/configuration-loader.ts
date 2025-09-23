@@ -8,10 +8,13 @@ import {
 // import { configValidationSchema } from '@modules/app-config/validation';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { Config } from '@modules/app-config/config.interface';
+import { Logger } from '@nestjs/common';
 
 const client = new SecretsManagerClient({
   region: process.env.AWS_REGION || 'eu-west-1',
 });
+
+const logger = new Logger('loadLocalConfig');
 
 const loadLocalConfig = (pathToConfig: string): Config => {
   if (!fs.existsSync(pathToConfig)) {
@@ -20,9 +23,17 @@ const loadLocalConfig = (pathToConfig: string): Config => {
 
   let parsedConfig: any;
   try {
+    logger.log('LOADING_CONFIG_STARTED', {
+      env: process.env.NODE_ENV,
+    });
+
     const configFile = fs.readFileSync(pathToConfig, 'utf8');
     parsedConfig = JSON.parse(configFile);
   } catch (error) {
+    logger.log('LOADING_CONFIG_ERROR', {
+      env: process.env.NODE_ENV,
+      error,
+    });
     throw new Error('Could not parse config file to json');
   }
   //
@@ -46,8 +57,11 @@ const loadAwsSecrets = async (): Promise<Config> => {
     const { SecretString } = await client.send(command);
     return JSON.parse(SecretString);
   } catch (error) {
-    console.log('Failed to retrieve secrets', error);
-    throw new Error(`Failed to retrieve secrets`);
+    logger.log('LOADING_AWS_CONFIG_ERROR', {
+      env: process.env.NODE_ENV,
+      error,
+    });
+    throw new Error(`Failed to retrieve secrets ${error.message}`);
   }
 };
 
@@ -57,6 +71,9 @@ export const loadConfig = async (): Promise<Config> => {
       process.env.NODE_ENV as ENodeEnv,
     )
   ) {
+    logger.log('AWS_LOADING_CONFIG_STARTED', {
+      env: process.env.NODE_ENV,
+    });
     const awsSecrets = await loadAwsSecrets();
     // const { error } = configValidationSchema.validate(
     //   Object.assign({}, ...Object.values(awsSecrets)),
@@ -72,6 +89,23 @@ export const loadConfig = async (): Promise<Config> => {
 
     return awsSecrets;
   } else {
+    logger.log('LOCAL_LOADING_CONFIG_STARTED', {
+      env: process.env.NODE_ENV,
+    });
     return loadLocalConfig(path.join(process.cwd(), '/config.local.json'));
+  }
+};
+
+export const loadConfigMigration = async (): Promise<Config> => {
+  if (
+    [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP, ENodeEnv.STAGING].includes(
+      process.env.NODE_ENV as ENodeEnv,
+    )
+  ) {
+    return await loadAwsSecrets();
+  } else {
+    return await loadLocalConfig(
+      path.join(__dirname, '../../../config.local.json'),
+    );
   }
 };

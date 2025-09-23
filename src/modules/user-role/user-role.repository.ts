@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { Op, Transaction } from 'sequelize';
+import { ERole } from '@modules/user-role/enums/role.enum';
 
 @Injectable()
 export class UserRoleRepository extends PostgresAbstractRepository<UserRole> {
@@ -33,7 +34,17 @@ export class UserRoleRepository extends PostgresAbstractRepository<UserRole> {
       const { entityType, entityId } = mainRole.roleAssignments[0];
       const userRolesIds = (
         await this.userRoleModel.findAll({
-          where: { userId },
+          where: {
+            userId,
+            role: {
+              [Op.in]: [
+                ERole.STANDARD_USER,
+                ERole.PLATFORM_ADMINISTRATOR,
+                ERole.DEPARTMENT_ADMINISTRATOR,
+                ERole.DIVISION_ADMINISTRATOR,
+              ],
+            },
+          },
           include: [
             {
               model: RoleAssignment,

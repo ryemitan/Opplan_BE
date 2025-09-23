@@ -37,13 +37,27 @@ import { AppLogger } from '@modules/app-logger/app-logger.service';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { AWS_REGION } from '@common/constanst/constants';
+import { AWS_REGION, ONE_HOUR_IN_SECONDS } from '@common/constanst/constants';
 import * as crypto from 'node:crypto';
 import { Readable } from 'stream';
 import { ERole } from '@modules/user-role/enums/role.enum';
+import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
+import { EFileType } from '@modules/file/enums/file-type.enum';
+import { UploadedFileRepository } from '@modules/file/uploaded-file.repository';
+import { Upload } from '@aws-sdk/lib-storage';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+async function streamToBuffer(stream: Readable): Promise<Buffer> {
+  const chunks: any[] = [];
+  for await (const chunk of stream) {
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
 
 @Injectable()
 export class FileService {
@@ -59,10 +73,81 @@ export class FileService {
     private readonly sequelize: Sequelize,
     private readonly appConfigService: AppConfigService,
     private logger: AppLogger,
+    private readonly uploadedFileRepository: UploadedFileRepository,
   ) {
     this.s3 = new S3Client({
       region: AWS_REGION,
     });
+  }
+
+  async fetchUserGuideMeta() {
+    const meta = await this.uploadedFileRepository.findUserGuide();
+
+    if (!meta) {
+      return {
+        hasResponse: false,
+        data: null,
+      };
+    }
+
+    return this.buildSignedUrlResponse(meta.objectKey, {
+      name: meta.name,
+      size: meta.size,
+      mimeType: meta.mimeType,
+      createdAt: meta.createdAt,
+      updatedAt: meta.updatedAt,
+    });
+  }
+
+  async fetchUserGuidePreviewUrl() {
+    const meta = await this.uploadedFileRepository.findUserGuide();
+
+    if (!meta) {
+      return {
+        hasResponse: false,
+        data: null,
+      };
+    }
+
+    return this.buildSignedUrlResponse(meta.objectKey + '_preview', {
+      mimeType: 'image/png',
+    });
+  }
+
+  async uploadUserGuideStream(
+    fileStream: Readable,
+    originalName: string,
+    mimeType: string,
+    size: number,
+  ): Promise<void> {
+    const objectKey = 'user-guides/user_guide.pdf';
+
+    await this.uploadFileStreamToS3(fileStream, objectKey, mimeType);
+
+    await this.saveUploadedFileMeta(
+      originalName,
+      objectKey,
+      mimeType,
+      size,
+      EFileType.USER_GUIDE,
+    );
+  }
+
+  async deleteUserGuide(): Promise<void> {
+    const userGuide = await this.uploadedFileRepository.findUserGuide();
+    if (!userGuide) return;
+
+    const previewKey = userGuide.objectKey + '_preview';
+
+    await Promise.all([
+      this.deleteFileFromS3(userGuide.objectKey),
+      this.deleteFileFromS3(previewKey),
+      this.uploadedFileRepository.deleteUserGuideMeta(),
+    ]);
+  }
+
+  async fetchPdfFromS3(fileName: string) {
+    return await this.buildSignedUrlResponse(fileName, {});
   }
 
   async saveUsersAssignment({
@@ -364,17 +449,23 @@ export class FileService {
 
   async uploadBase64ImageToS3(base64Image: string) {
     if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
-      const buffer = Buffer.from(base64Image, 'base64');
+      const matches = base64Image.match(/^data:(.+);base64,(.*)$/);
+
+      if (!matches) {
+        throw new Error('Invalid base64 data URI');
+      }
+      const mimeType = matches[1];
+      const base64 = matches[2];
+
       const fileName = `${crypto.randomUUID()}.jpg`;
-      const uploadParams = {
-        Bucket: process.env.S3_BUCKET_NAME,
+      const buffer = Buffer.from(base64, 'base64');
+      const command = new PutObjectCommand({
+        Bucket: this.appConfigService.awsS3BucketNameOpPlan,
         Key: fileName,
         Body: buffer,
         ContentEncoding: 'base64',
-        ContentType: 'image/jpeg',
-      };
-
-      const command = new PutObjectCommand(uploadParams);
+        ContentType: mimeType,
+      });
       await this.s3.send(command);
 
       return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${fileName}`;
@@ -383,13 +474,59 @@ export class FileService {
     return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${new Date().getTime()}`;
   }
 
+  async getImageFromBucketAsBase64(url: string) {
+    const res = url.split(
+      `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/`,
+    );
+
+    if (res.length !== 2) {
+      return url;
+    }
+
+    const fileName = res[1];
+
+    const command = new GetObjectCommand({
+      Bucket: this.appConfigService.awsS3BucketNameOpPlan,
+      Key: fileName,
+    });
+
+    try {
+      const result = await this.s3.send(command);
+
+      const buffer = await streamToBuffer(result.Body as Readable);
+      const base64Image = buffer.toString('base64');
+
+      const dataUri = `data:${result.ContentType};base64,${base64Image}`;
+      return dataUri;
+    } catch (e) {
+      this.logger.warn('FAILED_LOAD_IMAGE', {
+        message: e.message,
+        fileName,
+      });
+      return url;
+    }
+  }
+
   isBase64Image(str: string): boolean {
     const base64Regex = /^data:image\/[a-zA-Z]+;base64,/;
     return base64Regex.test(str);
   }
 
-  async processObjectAndUploadImages(obj: Partial<OperationPlan>): Promise<{
-    updatedOpPlan: Partial<OperationPlan>;
+  isUrlImage(url: string): boolean {
+    const res = url.split(
+      `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/`,
+    );
+
+    if (res.length === 2) {
+      return true;
+    }
+    return false;
+  }
+
+  async processObjectAndUploadImages(
+    obj: OperationPlan | OperationPlanCopy,
+  ): Promise<{
+    updatedOpPlan: OperationPlan | OperationPlanCopy;
     newImageUrls: string[];
   }> {
     const newImageUrls: string[] = [];
@@ -422,12 +559,57 @@ export class FileService {
 
     for (const sectionKey in obj.sections) {
       const section = obj.sections[sectionKey];
-      section.content = await processContent(section.content);
+      if (section && typeof section === 'object') {
+        section.content = await processContent(section.content);
+      }
     }
 
     return {
       updatedOpPlan: obj,
       newImageUrls,
+    };
+  }
+
+  async processObjectAndDownloadImages(
+    obj: OperationPlan | OperationPlanCopy,
+  ): Promise<{
+    updatedOpPlan: OperationPlan | OperationPlanCopy;
+  }> {
+    const processContent = async (
+      content: Comment,
+    ): Promise<string | Comment> => {
+      if (typeof content === 'string') {
+        try {
+          const parsedContent = JSON.parse(content);
+
+          return JSON.stringify(await processContent(parsedContent));
+        } catch (e) {
+          if (this.isUrlImage(content)) {
+            const image = await this.getImageFromBucketAsBase64(content);
+            return image;
+          } else {
+            return content;
+          }
+        }
+      } else if (typeof content === 'object' && content !== null) {
+        for (const key in content) {
+          content[key] = await processContent(content[key]);
+        }
+        return content;
+      } else {
+        return content;
+      }
+    };
+
+    for (const sectionKey in obj.sections) {
+      const section = obj.sections[sectionKey];
+      if (section && typeof section === 'object') {
+        section.content = await processContent(section.content);
+      }
+    }
+
+    return {
+      updatedOpPlan: obj,
     };
   }
 
@@ -495,5 +677,157 @@ export class FileService {
     const response = await this.s3.send(downloadCommand);
 
     return { stream: response.Body as Readable, fileName };
+  }
+
+  async uploadAttachments(data: { path: string; file: Express.Multer.File }[]) {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      await Promise.all(
+        data.map(async (value) => {
+          const { file, path } = value;
+          const uploadParams = {
+            Bucket: this.appConfigService.awsS3AttachmentsBucketName,
+            Key: path,
+            Body: file.buffer,
+            ContentEncoding: 'base64',
+            ContentType: file.mimetype,
+          };
+
+          const uploadCommand = new PutObjectCommand(uploadParams);
+          await this.s3.send(uploadCommand);
+        }),
+      );
+    }
+  }
+
+  async downloadAttachmentFromS3(path: string) {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const downloadParams = {
+        Bucket: this.appConfigService.awsS3AttachmentsBucketName,
+        Key: path,
+      };
+
+      const downloadCommand = new GetObjectCommand(downloadParams);
+      const response = await this.s3.send(downloadCommand);
+
+      return { stream: response.Body as Readable };
+    }
+
+    return { stream: new Readable() };
+  }
+
+  async deleteAttachmentFromS3(path: string) {
+    if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const deleteParams = {
+        Bucket: this.appConfigService.awsS3AttachmentsBucketName,
+        Key: path,
+      };
+
+      const downloadCommand = new DeleteObjectCommand(deleteParams);
+      await this.s3.send(downloadCommand);
+    }
+  }
+
+  private async uploadFileStreamToS3(
+    fileStream: Readable,
+    objectKey: string,
+    mimeType: string,
+  ): Promise<void> {
+    const bucketName = this.appConfigService.awsS3PdfBucketNameOpPlan;
+
+    const upload = new Upload({
+      client: this.s3,
+      params: {
+        Bucket: bucketName,
+        Key: objectKey,
+        Body: fileStream,
+        ContentType: mimeType,
+      },
+    });
+
+    await upload.done();
+  }
+
+  private async saveUploadedFileMeta(
+    originalName: string,
+    objectKey: string,
+    mimeType: string,
+    size: number,
+    fileType?: EFileType,
+  ): Promise<void> {
+    const uploadedFile = {
+      name: originalName,
+      objectKey,
+      mimeType,
+      size,
+      fileType,
+    };
+
+    await this.uploadedFileRepository.storeUploadedFile(uploadedFile);
+  }
+
+  private async deleteFileFromS3(objectKey: string): Promise<void> {
+    const bucketName = this.appConfigService.awsS3PdfBucketNameOpPlan;
+
+    const deleteParams = {
+      Bucket: bucketName,
+      Key: objectKey,
+    };
+
+    const command = new DeleteObjectCommand(deleteParams);
+    await this.s3.send(command);
+  }
+
+  private async generateSignedUrl(
+    objectKey: string,
+    expiresIn = ONE_HOUR_IN_SECONDS,
+  ): Promise<string | null> {
+    const bucket = this.appConfigService.awsS3PdfBucketNameOpPlan;
+
+    try {
+      await this.s3.send(
+        new HeadObjectCommand({
+          Bucket: bucket,
+          Key: objectKey,
+        }),
+      );
+    } catch (err) {
+      if (err.name === 'NotFound' || err.$metadata?.httpStatusCode === 404) {
+        return null;
+      }
+    }
+
+    const command = new GetObjectCommand({
+      Bucket: bucket,
+      Key: objectKey,
+    });
+
+    return getSignedUrl(this.s3, command, {
+      expiresIn,
+    });
+  }
+
+  private async buildSignedUrlResponse<T extends object = {}>(
+    objectKey: string,
+    extraData: T,
+  ): Promise<
+    | { hasResponse: true; data: { url: string } & T }
+    | { hasResponse: false; data: null }
+  > {
+    const signedUrl = await this.generateSignedUrl(objectKey);
+
+    if (!signedUrl) {
+      return {
+        hasResponse: false,
+        data: null,
+      };
+    }
+
+    return {
+      hasResponse: true,
+      data: {
+        url: signedUrl,
+        ...extraData,
+      },
+    };
   }
 }

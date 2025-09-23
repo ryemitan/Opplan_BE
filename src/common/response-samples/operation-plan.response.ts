@@ -28,7 +28,7 @@ export const operationPlanBase: IOperationPlanBaseResponse = {
   division: divisionWithoutJoins,
   createdAt: new Date(),
   updatedAt: new Date(),
-  onEdit: true,
+  duplicatedActivitiesCount: 4,
 };
 
 export const createOperationPlanResponse: IBaseResponseSample = {
@@ -46,7 +46,50 @@ export const createOperationPlanResponse: IBaseResponseSample = {
       id: '66a1e8c74d373f766447957c',
       createdAt: new Date(),
       updatedAt: new Date(),
+      division: divisionWithoutJoins,
     },
+  },
+};
+
+export const getDiffBetweenTwoOPVersions = {
+  status: 200,
+  description: 'Get diff between two operation plan versions',
+  schema: {
+    example: [
+      {
+        path: 'sections.section1.title',
+        valueInMain: 'test 1',
+        valueInCopy: 'test 2',
+      },
+    ],
+  },
+};
+
+export const getCheckIfUpdatedInfo = {
+  status: 200,
+  description: 'Check info if main OP was updated',
+  schema: {
+    example: {
+      id: 1,
+      email: 'test@gmail.com',
+      firstName: 'test',
+      lastName: 'test',
+    },
+  },
+};
+
+export const getEditingUsers = {
+  status: 200,
+  description: 'Get operation plan editing users',
+  schema: {
+    example: [
+      {
+        id: 1,
+        email: 'test@gmail.com',
+        firstName: 'test',
+        lastName: 'test',
+      },
+    ],
   },
 };
 
@@ -82,9 +125,9 @@ export const updateOperationPlanResponse: IBaseResponseSample = {
   },
 };
 
-export const updateOperationPlanOnEditFlagResponse: IBaseResponseSample = {
+export const cancelOpEditResponse: IBaseResponseSample = {
   status: 200,
-  description: 'Update operation plan onEdit flag',
+  description: 'Cancel operation plan edit',
 };
 
 export const getOpPlanListResponse: IBaseResponseSample & {
@@ -100,7 +143,16 @@ export const getOpPlanListResponse: IBaseResponseSample & {
   schema: {
     example: {
       count: 1,
-      rows: [operationPlanBase],
+      rows: [
+        {
+          ...operationPlanBase,
+          copies: [
+            {
+              _id: '66a1e8c74d373f766447957c',
+            },
+          ],
+        },
+      ],
     },
   },
 };
@@ -124,10 +176,49 @@ export const getOpPlanSettingResponse = {
   },
 };
 
+export const getOperationPlanPermisionsByIdsResponse = {
+  status: 200,
+  description: 'Get operation plan permissions by ids',
+  schema: {
+    example: {
+      '66a1e8c74d373f766447957c': {
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [9],
+        [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+        [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
+      },
+    },
+  },
+};
+
 export const getYearsFilterResponse: IBaseResponseSample = {
   status: 201,
   description: 'Get years for dashboard filter',
   schema: {
     example: [2024, 2025, 2026],
+  },
+};
+
+export const getOpAttachmentsResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Get operation plan attachments',
+  schema: {
+    example: [
+      {
+        id: 1,
+        filename: 'attachment-file.svg',
+        documentId: '507f1f77bcf86cd799439011',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ],
+  },
+};
+
+export const getAllowedYearsResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Get allowed OP years',
+  schema: {
+    example: [2023, 2024, 2025, 2026],
   },
 };

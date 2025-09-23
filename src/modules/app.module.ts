@@ -20,7 +20,6 @@ import * as fs from 'fs';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { VersionModule } from '@modules/version/version.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
-import { ActivityModule } from './activity/activity.module';
 import { EmailModule } from '@common/email/email.module';
 import {
   EmailServiceToUse,
@@ -41,6 +40,15 @@ import { OperationalPlanVersionModule } from '@modules/operational-plan-version/
 import { SharedModule } from '@modules/shared/shared.module';
 import { PdfModule } from '@modules/pdf/pdf.module';
 import { ProgressReportingModule } from '@modules/progress-reporting/progress-reporting.module';
+import { DashboardModule } from '@modules/dashboard/dashboard.module';
+import { OPRedisModule } from '@modules/redis/redis.module';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { OPRecallModule } from './operation-plan-recall/operational-plan-recall.module';
+import { FAQModule } from './faq/faq.module';
+import { SystemModule } from '@modules/system/system.module';
+import { ObjectiveDataModule } from './objective/objective-data.module';
+import { WorkProgramModule } from './work-program/work-program.module';
+import { WorkEntityModule } from './work-entity/work-entity.module';
 
 @Module({
   imports: [
@@ -49,12 +57,9 @@ import { ProgressReportingModule } from '@modules/progress-reporting/progress-re
       load: [() => loadConfig()],
     }),
     MongooseModule.forRootAsync({
-      useFactory: async (appConfigService: AppConfigService) => {
-        console.log(`MONGO_CONNECTION_STRING ${appConfigService.mongoConfig}`);
-        return {
-          uri: appConfigService.mongoConfig,
-        };
-      },
+      useFactory: async (appConfigService: AppConfigService) => ({
+        uri: appConfigService.mongoConfig,
+      }),
       inject: [AppConfigService],
     }),
     SequelizeModule.forRootAsync({
@@ -119,6 +124,8 @@ import { ProgressReportingModule } from '@modules/progress-reporting/progress-re
               opPlanIsApproved: 'OPIsApprovedEmail.ejs',
               opPlanIsRejected: 'OPIsRejectedEmail.ejs',
               opIsCleared: 'OPIsClearedEmail.ejs',
+              opIsReopened: 'OpIsReopenedEmail.ejs',
+              responseToFeedback: 'ResponseToFeedbackEmail.ejs',
             },
           },
         } satisfies IEmailModuleOptions;
@@ -126,6 +133,7 @@ import { ProgressReportingModule } from '@modules/progress-reporting/progress-re
       inject: [AppConfigService],
     }),
     ScheduleModule.forRoot(),
+    OPRedisModule,
     AppConfigModule,
     AppLoggerModule,
     UserModule,
@@ -136,9 +144,9 @@ import { ProgressReportingModule } from '@modules/progress-reporting/progress-re
     OperationPlanModule,
     VersionModule,
     UserRoleModule,
-    ActivityModule,
     OperationalPlanReviewModule,
     RoleAssignmentModule,
+    FAQModule,
     FileModule,
     UnitModule,
     ReviewFeedbackModule,
@@ -149,9 +157,16 @@ import { ProgressReportingModule } from '@modules/progress-reporting/progress-re
     OperationPlanToMeasureModule,
     OperationPlanComponentModule,
     OperationalPlanVersionModule,
+    OPRecallModule,
     SharedModule,
     PdfModule,
     ProgressReportingModule,
+    DashboardModule,
+    EventEmitterModule.forRoot(),
+    SystemModule,
+    ObjectiveDataModule,
+    WorkProgramModule,
+    WorkEntityModule,
   ],
 })
 export class AppModule {}

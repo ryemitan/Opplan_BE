@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   Controller,
+  Delete,
   Get,
   Post,
+  Put,
   Res,
   UploadedFile,
   UseInterceptors,
@@ -30,13 +32,17 @@ import { FileService } from '@modules/file/file.service';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import {
-  getUsersBulkUploadTemplateSummary,
   getUsersBulkUploadTemplateNotFoundResponse,
   getUsersBulkUploadTemplateResponse,
+  getUsersBulkUploadTemplateSummary,
 } from '@common/response-samples/file.response';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
-import { UserPermissionEntity } from '@common/permissions/entities';
+import {
+  UserGuidePermissionEntity,
+  UserPermissionEntity,
+} from '@common/permissions/entities';
+import { Readable } from 'stream';
 
 @ApiTags('File')
 @Controller('file')
@@ -45,6 +51,53 @@ export class FileController {
     protected readonly fileService: FileService,
     protected readonly appConfigService: AppConfigService,
   ) {}
+
+  @ApiOperation({ summary: 'Get user guide metadata' })
+  @CheckPermission(EPermissionAction.READ, UserGuidePermissionEntity)
+  @Get('user-guide')
+  async getUserGuideMeta() {
+    const userGuideMeta = await this.fileService.fetchUserGuideMeta();
+    return userGuideMeta;
+  }
+
+  @ApiOperation({ summary: 'Get user guide preview url' })
+  @CheckPermission(EPermissionAction.READ, UserGuidePermissionEntity)
+  @Get('user-guide/preview')
+  async getUserGuidePreview() {
+    const userGuidePreviewUrl =
+      await this.fileService.fetchUserGuidePreviewUrl();
+    return userGuidePreviewUrl;
+  }
+
+  @ApiOperation({ summary: 'Upload user guide to S3' })
+  @ApiConsumes('multipart/form-data')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_USER_GUIDE,
+    UserGuidePermissionEntity,
+  )
+  @Put('user-guide')
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadUserGuide(
+    @UploadedFile() file: Express.Multer.File,
+  ): Promise<void> {
+    const stream = Readable.from(file.buffer);
+    await this.fileService.uploadUserGuideStream(
+      stream,
+      file.originalname,
+      file.mimetype,
+      file.size,
+    );
+  }
+
+  @Delete('user-guide')
+  @ApiOperation({ summary: 'Delete user guide' })
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_USER_GUIDE,
+    UserGuidePermissionEntity,
+  )
+  async deleteUserGuide(): Promise<void> {
+    await this.fileService.deleteUserGuide();
+  }
 
   @ApiOperation({ summary: 'Add users from CSV file' })
   @ApiConsumes('multipart/form-data')

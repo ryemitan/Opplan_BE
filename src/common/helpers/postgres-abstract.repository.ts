@@ -33,8 +33,17 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
     include?: object[];
     order?: [string, 'ASC' | 'DESC'][];
     transaction?: Transaction;
+    subQuery?: boolean;
   }): Promise<{ rows: T[]; count: number }> {
-    const { page, limit, order, where, include, transaction } = data;
+    const {
+      page,
+      limit,
+      order,
+      where,
+      include,
+      transaction,
+      subQuery = true,
+    } = data;
     const offset = (page - 1) * limit;
 
     return this.model.findAndCountAll({
@@ -45,6 +54,7 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
       offset,
       transaction,
       include,
+      subQuery,
     });
   }
 
@@ -59,13 +69,14 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
   async update(
     values: Partial<T>,
     options: UpdateOptions<T>,
+    rawInstance?: boolean,
   ): Promise<T | null> {
     const result = await this.model.update(values, {
       ...options,
       returning: true,
     });
     if (result.length && result[0] > 0 && result[1].length) {
-      return result[1][0].toJSON();
+      return rawInstance ? result[1][0] : result[1][0].toJSON();
     }
     return null;
   }
@@ -75,6 +86,16 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
     transaction?: Transaction,
   ): Promise<number> {
     return this.model.destroy({ ...options, transaction });
+  }
+
+  async count(
+    whereOptions: WhereOptions<T>,
+    transaction?: Transaction,
+  ): Promise<number> {
+    return this.model.count({
+      transaction,
+      where: whereOptions,
+    });
   }
 
   async findOneWithConditions(

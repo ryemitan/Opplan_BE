@@ -10,10 +10,21 @@ import { forwardRef, Module } from '@nestjs/common';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { DivisionModule } from '@modules/division/division.module';
 import { OperationalPlanVersionModule } from '@modules/operational-plan-version/operational-plan-version.module';
+import { ActivityDuplicateController } from './controllers/activity-duplicate.controller';
+import { ActivityDuplicateDetectionService } from './services/activity-duplicate-detection.service';
+import { ActivityDuplicate } from '@common/database/models/activity-duplicate.model';
+import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
+import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
+import { ActivityDuplicateRepository } from '@modules/operational-plan-review/activity-duplicate.repository';
+import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-review/activity-duplication-group.repository';
 
 @Module({
   imports: [
-    SequelizeModule.forFeature([OperationalPlanReview]),
+    SequelizeModule.forFeature([
+      OperationalPlanReview,
+      ActivityDuplicate,
+      ActivityDuplicationGroup,
+    ]),
     UserModule,
     ReviewFeedbackModule,
     DepartmentModule,
@@ -21,8 +32,22 @@ import { OperationalPlanVersionModule } from '@modules/operational-plan-version/
     forwardRef(() => OperationPlanModule),
     OperationalPlanVersionModule,
   ],
-  providers: [OperationalPlanReviewService, OperationalPlanReviewRepository],
-  controllers: [OperationalPlanReviewController],
-  exports: [OperationalPlanReviewService],
+  providers: [
+    OperationalPlanReviewService,
+    OperationalPlanReviewRepository,
+    ActivityDuplicateDetectionService,
+    ActivityDuplicateService,
+    ActivityDuplicationGroupRepository,
+    ActivityDuplicateRepository,
+  ],
+  controllers: [OperationalPlanReviewController, ActivityDuplicateController],
+  exports: [
+    OperationalPlanReviewService,
+    OperationalPlanReviewRepository,
+    ActivityDuplicationGroupRepository,
+    ActivityDuplicateRepository,
+    ActivityDuplicateDetectionService,
+    ActivityDuplicateService,
+  ],
 })
 export class OperationalPlanReviewModule {}

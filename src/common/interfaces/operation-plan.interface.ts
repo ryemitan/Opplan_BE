@@ -2,6 +2,7 @@ import { IDivisionWithoutJoins } from '@common/interfaces/division.interface';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { IDepartmentBaseResponseWithoutJoins } from '@common/interfaces/department.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
+import { Types } from 'mongoose';
 
 export interface IOPPlanUser {
   id: number;
@@ -24,7 +25,10 @@ export interface IOperationPlanBaseResponse {
   changedByUser: IOPPlanUser;
   createdByUser: IOPPlanUser;
   approvedByUser: IOPPlanUser;
-  onEdit: boolean;
+  duplicatedActivitiesCount: number;
+  copies?: {
+    _id: string;
+  }[];
 }
 
 export interface ISubsectionIncludedStyles {
@@ -39,4 +43,15 @@ export interface ISubsectionIncludedStyles {
 export interface IOPEntityIds {
   divisionIds: number[];
   departmentIds: number[];
+}
+
+export interface DiffResult {
+  path: string;
+  valueInMain: object;
+  valueInCopy: object;
+}
+
+export interface IRemoveOPCopyResponse {
+  _id: Types.ObjectId;
+  mainOpPlanId: Types.ObjectId;
 }

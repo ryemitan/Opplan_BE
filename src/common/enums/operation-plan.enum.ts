@@ -9,9 +9,10 @@ export enum EOperationPlanFilter {
 }
 
 export enum EOperationPlanSubsectionEntityType {
-  ACTIVITY = 'ACTIVITY',
-  INITIATIVE = 'INITIATIVE',
-  PROGRAMME = 'PROGRAMME',
+  INITIATIVE = 1, //'INITIATIVE',
+  PROGRAMME = 2, //'PROGRAMME',
+  PROJECT = 3, //'PROJECT',
+  ACTIVITY = 4, //'ACTIVITY' || 'KEY_ACTIVITY',
   UNIT = 'UNIT',
   DEPARTMENT = 'DEPARTMENT',
   STEP = 'STEP',
@@ -34,4 +35,9 @@ export enum EOpPlanObjectivesType {
   STRATEGIC_OBJECTIVE = 'strategical_objective',
   DIVISIONAL_OBJECTIVE = 'divisional_objective',
   DEPARTMENTAL_OBJECTIVE = 'departmental_objective',
+}
+
+export enum EOperationPlanSSEEventsType {
+  'ACTIVE_UPDATERS' = 'ACTIVE_UPDATERS',
+  'MAIN_DOCUMENT_UPDATED' = 'MAIN_DOCUMENT_UPDATED',
 }

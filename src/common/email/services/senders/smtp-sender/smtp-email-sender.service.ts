@@ -22,12 +22,14 @@ export class SmtpEmailSenderService implements IEmailSender {
 
   async send(
     receiverEmails: string[],
+    ccEmails: string[],
     subject: string,
     body: string,
   ): Promise<void> {
     await this.transporter.sendMail({
       from: this.options.senderEmail,
       to: receiverEmails.join(', '),
+      cc: ccEmails.join(', '),
       subject,
       html: body,
     });

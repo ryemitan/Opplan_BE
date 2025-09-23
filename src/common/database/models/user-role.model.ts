@@ -24,4 +24,7 @@ export class UserRole extends Model {
 
   @BelongsTo(() => User, { foreignKey: 'userId' })
   user: User;
+
+  @BelongsTo(() => User, { foreignKey: 'userId', constraints: false })
+  userSearch: User;
 }

@@ -1,4 +1,10 @@
-import { Column, ForeignKey, Model, Table } from 'sequelize-typescript';
+import {
+  BelongsTo,
+  Column,
+  ForeignKey,
+  Model,
+  Table,
+} from 'sequelize-typescript';
 import { Division } from '@common/database/models/division.model';
 import { InferAttributes, InferCreationAttributes } from 'sequelize';
 import { Objective } from '@common/database/models/objective.model';
@@ -15,4 +21,7 @@ export class ObjectiveToDivision extends Model<
   @ForeignKey(() => Division)
   @Column
   divisionId: number;
+
+  @BelongsTo(() => Objective)
+  objective: Objective;
 }
