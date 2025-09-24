@@ -32,23 +32,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
   async findAndCountAllOpPlans(
     filter: EOperationPlanFilter,
     opPlanEntityIds: IOPEntityIds,
-    options: {
-      sort?: any;
-      myPagination?: { page?: number; limit?: number };
-      otherPagination?: { page?: number; limit?: number };
-      basePagination?: { page?: number; limit?: number };
-    } = {},
-    user: User,
+    options: { page?: number; limit?: number; sort?: any } = {},
+    userId: number,
   ) {
-    const { sort, myPagination, otherPagination, basePagination } = options;
+    const { page, limit, sort } = options;
     const { departmentIds, divisionIds } = opPlanEntityIds;
     const currentYear = new Date().getFullYear();
 
-    let isPlatformAdministrator = false;
-    let entityType: EUserAssignment | null = null;
-    let entityId: number | null = null;
-
-    const filterObj: { year?: object } = {};
+    const filterObj: {
+      year?: object;
+    } = {};
 
     switch (filter) {
       case EOperationPlanFilter.ACTIVE:
@@ -57,81 +50,19 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       case EOperationPlanFilter.PREVIOUS:
         filterObj.year = { $lt: currentYear };
         break;
+      default:
+        break;
     }
 
-    // check if Platform Admin
-    for (const role of user.roles) {
-      if (role.role === ERole.PLATFORM_ADMINISTRATOR) {
-        isPlatformAdministrator = true;
-        const assignment = role.roleAssignments?.[0];
-        if (assignment) {
-          entityType = assignment.entityType;
-          entityId = assignment.entityId;
-        }
-      }
-    }
+    const queryConditions = [];
 
-    // Platform Admin flow
-    if (isPlatformAdministrator && entityId && entityType) {
-      const myPage = myPagination?.page ?? 1;
-      const myLimit = myPagination?.limit ?? 10;
-      const otherPage = otherPagination?.page ?? 1;
-      const otherLimit = otherPagination?.limit ?? 10;
-
-      const myFilter = { ...filterObj, entityId, entityType };
-      const otherFilter = { ...filterObj, $nor: [{ entityId, entityType }] };
-
-      const [myRows, myCount, otherRows, otherCount] = await Promise.all([
-        this.operationPlanModel
-          .find(myFilter)
-          .populate({
-            path: 'copies',
-            model: OperationPlanCopy.name,
-            select: ['_id'],
-            match: { createdByUser: user.id },
-          })
-          .skip((myPage - 1) * myLimit)
-          .limit(myLimit)
-          .sort(sort)
-          .lean()
-          .exec(),
-        this.operationPlanModel.countDocuments(myFilter),
-
-        this.operationPlanModel
-          .find(otherFilter)
-          .populate({
-            path: 'copies',
-            model: OperationPlanCopy.name,
-            select: ['_id'],
-            match: { createdByUser: user.id },
-          })
-          .skip((otherPage - 1) * otherLimit)
-          .limit(otherLimit)
-          .sort(sort)
-          .lean()
-          .exec(),
-        this.operationPlanModel.countDocuments(otherFilter),
-      ]);
-
-      return {
-        myPlans: { rows: myRows, count: myCount, page: myPage, limit: myLimit },
-        otherPlans: {
-          rows: otherRows,
-          count: otherCount,
-          page: otherPage,
-          limit: otherLimit,
-        },
-      };
-    }
-
-    // base user flow
-    const queryConditions: any[] = [];
     if (divisionIds.length > 0) {
       queryConditions.push({
         entityId: { $in: divisionIds },
         entityType: EOperationPlanEntityType.DIVISION,
       });
     }
+
     if (departmentIds.length > 0) {
       queryConditions.push({
         entityId: { $in: departmentIds },
@@ -139,32 +70,34 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       });
     }
 
-    let queryFilter: any = { ...filterObj };
-    if (queryConditions.length > 0) {
-      queryFilter = { ...filterObj, $or: queryConditions };
-    }
-
-    const basePage = basePagination?.page ?? 1;
-    const baseLimit = basePagination?.limit ?? 10;
-
     const [rows, count] = await Promise.all([
       this.operationPlanModel
-        .find(queryFilter)
+        .find({
+          ...filterObj,
+          $or: queryConditions,
+        })
         .populate({
           path: 'copies',
           model: OperationPlanCopy.name,
           select: ['_id'],
-          match: { createdByUser: user.id },
+          match: {
+            createdByUser: userId,
+          },
         })
-        .skip((basePage - 1) * baseLimit)
-        .limit(baseLimit)
+        .skip((page - 1) * limit)
+        .limit(limit ? limit : null)
         .sort(sort)
         .lean()
         .exec(),
-      this.operationPlanModel.countDocuments(queryFilter),
+      this.operationPlanModel
+        .countDocuments({
+          ...filterObj,
+          $or: queryConditions,
+        })
+        .exec(),
     ]);
 
-    return { rows, count, page: basePage, limit: baseLimit };
+    return { rows, count };
   }
 
   async findPriorOPPlansForEntity(
