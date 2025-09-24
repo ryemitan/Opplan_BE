@@ -2162,7 +2162,7 @@ export class OperationPlanService {
             opPlanFilter,
             opPlanEntityIds,
             { sort: { title: 1 } },
-            user.id,
+            user,
           ));
       } catch (error) {
         this.logger.error('Failed to fetch operation plans:', error);
