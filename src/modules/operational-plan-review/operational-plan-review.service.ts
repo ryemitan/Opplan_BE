@@ -622,10 +622,67 @@ export class OperationalPlanReviewService {
       return false;
     }
 
+    if (
+      review.reviewStage ===
+      EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+    ) {
+      return this.checkPlatformAdminRecallPermissions(user, document, {
+        departmentId,
+        divisionId,
+      });
+    }
+
     return this.checkRecallPermissions(user, stageConfig, {
       departmentId,
       divisionId,
     });
+  }
+
+  private checkPlatformAdminRecallPermissions(
+    user: User,
+    document: OperationPlan,
+    entityIds: { departmentId: number; divisionId: number },
+  ): boolean {
+    // 3.1 For Department OP plans NOT under Division → back to Department Review
+    // Who can recall: HOD
+    if (
+      document.entityType === EOperationPlanEntityType.DEPARTMENT &&
+      !entityIds.divisionId
+    ) {
+      return this.hasRoleWithAssignment(
+        user,
+        [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT],
+        entityIds.departmentId,
+        EUserAssignment.DEPARTMENT,
+      );
+    }
+
+    // 3.2 For Department OP plans under Division → back to Division Review
+    // Who can recall: MD
+    if (
+      document.entityType === EOperationPlanEntityType.DEPARTMENT &&
+      entityIds.divisionId
+    ) {
+      return this.hasRoleWithAssignment(
+        user,
+        [ERole.MANAGING_DIRECTOR],
+        entityIds.divisionId,
+        EUserAssignment.DIVISION,
+      );
+    }
+
+    // 3.3 For Division OP plans → back to Division Review
+    // Who can recall: MD
+    if (document.entityType === EOperationPlanEntityType.DIVISION) {
+      return this.hasRoleWithAssignment(
+        user,
+        [ERole.MANAGING_DIRECTOR],
+        entityIds.divisionId,
+        EUserAssignment.DIVISION,
+      );
+    }
+
+    return false;
   }
 
   private checkRecallPermissions(
@@ -648,7 +705,7 @@ export class OperationalPlanReviewService {
           user,
           deptConfig.roles,
           entityIds.departmentId,
-          deptConfig.entityType,
+          EUserAssignment.DEPARTMENT,
         )
       ) {
         return true;
@@ -662,7 +719,7 @@ export class OperationalPlanReviewService {
           user,
           divConfig.roles,
           entityIds.divisionId,
-          divConfig.entityType,
+          EUserAssignment.DIVISION,
         )
       ) {
         return true;
