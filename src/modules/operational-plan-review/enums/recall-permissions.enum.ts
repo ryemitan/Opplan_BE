@@ -1,6 +1,7 @@
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { IRecallStageConfig } from '@modules/operational-plan-review/interfaces/recall-permissions-interface';
+import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 
 export enum ERecallPermissionType {
   DEPARTMENT_ROLES = 'department_roles',
@@ -9,7 +10,7 @@ export enum ERecallPermissionType {
 }
 
 export const RECALL_PERMISSIONS_CONFIG: Record<string, IRecallStageConfig> = {
-  DEPARTMENT_REVIEW: {
+  [EOperationPlanStatus.DEPARTMENT_REVIEW]: {
     [ERecallPermissionType.DEPARTMENT_ROLES]: {
       roles: [
         ERole.STANDARD_USER,
@@ -28,7 +29,7 @@ export const RECALL_PERMISSIONS_CONFIG: Record<string, IRecallStageConfig> = {
       entityIdField: 'divisionId',
     },
   },
-  DIVISION_REVIEW: {
+  [EOperationPlanStatus.DIVISION_REVIEW]: {
     [ERecallPermissionType.DIVISION_ROLES]: {
       roles: [
         ERole.STANDARD_USER,
@@ -55,7 +56,7 @@ export const RECALL_PERMISSIONS_CONFIG: Record<string, IRecallStageConfig> = {
       entityIdField: 'departmentId',
     },
   },
-  PLATFORM_ADMINISTRATOR_REVIEW: {
+  [EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW]: {
     [ERecallPermissionType.DEPARTMENT_ROLES]: {
       roles: [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT],
       entityType: EUserAssignment.DEPARTMENT,
@@ -67,7 +68,7 @@ export const RECALL_PERMISSIONS_CONFIG: Record<string, IRecallStageConfig> = {
       entityIdField: 'divisionId',
     },
   },
-  EXECUTIVE_REVIEW: {
+  [EOperationPlanStatus.EXECUTIVE_REVIEW]: {
     [ERecallPermissionType.GLOBAL_ROLES]: {
       roles: [
         ERole.EXECUTIVE,
