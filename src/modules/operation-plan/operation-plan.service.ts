@@ -578,7 +578,10 @@ export class OperationPlanService {
           if (hasAnOpPlan) {
             // Check for OP Plans that can be sent for review (DRAFT or DEPARTMENT_REVIEW for recall)
             const op = await this.getOPByStatusesAndEntityId(
-              [EOperationPlanStatus.DRAFT, EOperationPlanStatus.DEPARTMENT_REVIEW],
+              [
+                EOperationPlanStatus.DRAFT,
+                EOperationPlanStatus.DEPARTMENT_REVIEW,
+              ],
               assignment.entityId,
               EOperationPlanEntityType.DEPARTMENT,
             );
@@ -593,7 +596,10 @@ export class OperationPlanService {
             if (divisionHasOP) {
               // Check for OP Plans that can be sent for review (DRAFT or DIVISION_REVIEW for recall)
               const op = await this.getOPByStatusesAndEntityId(
-                [EOperationPlanStatus.DRAFT, EOperationPlanStatus.DIVISION_REVIEW],
+                [
+                  EOperationPlanStatus.DRAFT,
+                  EOperationPlanStatus.DIVISION_REVIEW,
+                ],
                 divisionId,
                 EOperationPlanEntityType.DIVISION,
               );
@@ -613,7 +619,10 @@ export class OperationPlanService {
           if (divisionHasOP) {
             // Check for OP Plans that can be sent for review (DRAFT or DIVISION_REVIEW for recall)
             const op = await this.getOPByStatusesAndEntityId(
-              [EOperationPlanStatus.DRAFT, EOperationPlanStatus.DIVISION_REVIEW],
+              [
+                EOperationPlanStatus.DRAFT,
+                EOperationPlanStatus.DIVISION_REVIEW,
+              ],
               assignment.entityId,
               EOperationPlanEntityType.DIVISION,
             );
