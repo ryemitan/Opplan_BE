@@ -12,38 +12,59 @@ export const RECALL_PERMISSIONS_CONFIG: Record<string, IRecallStageConfig> = {
   DEPARTMENT_REVIEW: {
     [ERecallPermissionType.DEPARTMENT_ROLES]: {
       roles: [
+        ERole.STANDARD_USER,
         ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
         ERole.DEPARTMENT_ADMINISTRATOR,
-        ERole.STANDARD_USER,
+        ERole.PERSONAL_ASSISTANT,
+        ERole.MANAGING_DIRECTOR,
+        ERole.PLATFORM_ADMINISTRATOR,
       ],
       entityType: EUserAssignment.DEPARTMENT,
       entityIdField: 'departmentId',
     },
     [ERecallPermissionType.DIVISION_ROLES]: {
-      roles: [ERole.MANAGING_DIRECTOR, ERole.DIVISION_ADMINISTRATOR],
+      roles: [ERole.MANAGING_DIRECTOR, ERole.PLATFORM_ADMINISTRATOR],
       entityType: EUserAssignment.DIVISION,
       entityIdField: 'divisionId',
     },
   },
   DIVISION_REVIEW: {
     [ERecallPermissionType.DIVISION_ROLES]: {
-      roles: [ERole.MANAGING_DIRECTOR, ERole.DIVISION_ADMINISTRATOR],
+      roles: [
+        ERole.STANDARD_USER,
+        ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        ERole.DEPARTMENT_ADMINISTRATOR,
+        ERole.PERSONAL_ASSISTANT,
+        ERole.MANAGING_DIRECTOR,
+        ERole.DIVISION_ADMINISTRATOR,
+        ERole.PLATFORM_ADMINISTRATOR,
+      ],
       entityType: EUserAssignment.DIVISION,
       entityIdField: 'divisionId',
     },
     [ERecallPermissionType.DEPARTMENT_ROLES]: {
       roles: [
+        ERole.STANDARD_USER,
         ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
         ERole.DEPARTMENT_ADMINISTRATOR,
-        ERole.STANDARD_USER,
+        ERole.PERSONAL_ASSISTANT,
+        ERole.MANAGING_DIRECTOR,
+        ERole.PLATFORM_ADMINISTRATOR,
       ],
       entityType: EUserAssignment.DEPARTMENT,
       entityIdField: 'departmentId',
     },
   },
   PLATFORM_ADMINISTRATOR_REVIEW: {
-    [ERecallPermissionType.GLOBAL_ROLES]: {
-      roles: [ERole.PLATFORM_ADMINISTRATOR],
+    [ERecallPermissionType.DEPARTMENT_ROLES]: {
+      roles: [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT],
+      entityType: EUserAssignment.DEPARTMENT,
+      entityIdField: 'departmentId',
+    },
+    [ERecallPermissionType.DIVISION_ROLES]: {
+      roles: [ERole.MANAGING_DIRECTOR],
+      entityType: EUserAssignment.DIVISION,
+      entityIdField: 'divisionId',
     },
   },
   EXECUTIVE_REVIEW: {
