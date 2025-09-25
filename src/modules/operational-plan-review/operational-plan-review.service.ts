@@ -18,6 +18,10 @@ import { ReviewFeedbackService } from '@modules/review-feedback/review-feedback.
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { UserRepository } from '@modules/user/user.repository';
 import {
+  RECALL_PERMISSIONS_CONFIG,
+  ERecallPermissionType,
+} from '@modules/operational-plan-review/enums/recall-permissions.enum';
+import {
   BadRequestException,
   forwardRef,
   HttpException,
@@ -39,6 +43,7 @@ import { INextStage } from '@modules/operational-plan-review/interfaces/next-sta
 import { OperationPlanValidationService } from '@modules/operation-plan/operation-plan-validation.service';
 import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
 import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
+import { IRecallStageConfig } from '@modules/operational-plan-review/interfaces/recall-permissions-interface';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -612,92 +617,80 @@ export class OperationalPlanReviewService {
     );
     const { divisionId, departmentId } = await this.getOrgStructure(document);
 
-    switch (review.reviewStage) {
-      case EOperationalPlanReviewStage.DEPARTMENT_REVIEW:
-        return user.roles.some(
-          (role) =>
-            (role.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT &&
-              role.roleAssignments.some(
-                (assignment) =>
-                  assignment.entityId === departmentId &&
-                  assignment.entityType === EUserAssignment.DEPARTMENT,
-              )) ||
-            (role.role === ERole.DEPARTMENT_ADMINISTRATOR &&
-              role.roleAssignments.some(
-                (assignment) =>
-                  assignment.entityId === departmentId &&
-                  assignment.entityType === EUserAssignment.DEPARTMENT,
-              )) ||
-            (role.role === ERole.STANDARD_USER &&
-              role.roleAssignments.some(
-                (assignment) =>
-                  assignment.entityId === departmentId &&
-                  assignment.entityType === EUserAssignment.DEPARTMENT,
-              )) ||
-            (role.role === ERole.MANAGING_DIRECTOR &&
-              role.roleAssignments.some(
-                (assignment) =>
-                  assignment.entityId === divisionId &&
-                  assignment.entityType === EUserAssignment.DIVISION,
-              )) ||
-            (role.role === ERole.DIVISION_ADMINISTRATOR &&
-              role.roleAssignments.some(
-                (assignment) =>
-                  assignment.entityId === divisionId &&
-                  assignment.entityType === EUserAssignment.DIVISION,
-              )),
-        );
-
-      case EOperationalPlanReviewStage.DIVISION_REVIEW:
-        return user.roles.some(
-          (role) =>
-            (role.role === ERole.MANAGING_DIRECTOR &&
-              role.roleAssignments.some(
-                (assignment) =>
-                  assignment.entityId === divisionId &&
-                  assignment.entityType === EUserAssignment.DIVISION,
-              )) ||
-            (role.role === ERole.DIVISION_ADMINISTRATOR &&
-              role.roleAssignments.some(
-                (assignment) =>
-                  assignment.entityId === divisionId &&
-                  assignment.entityType === EUserAssignment.DIVISION,
-              )) ||
-            (role.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT &&
-              role.roleAssignments.some(
-                (assignment) =>
-                  assignment.entityId === departmentId &&
-                  assignment.entityType === EUserAssignment.DEPARTMENT,
-              )) ||
-            (role.role === ERole.DEPARTMENT_ADMINISTRATOR &&
-              role.roleAssignments.some(
-                (assignment) =>
-                  assignment.entityId === departmentId &&
-                  assignment.entityType === EUserAssignment.DEPARTMENT,
-              )) ||
-            (role.role === ERole.STANDARD_USER &&
-              role.roleAssignments.some(
-                (assignment) =>
-                  assignment.entityId === departmentId &&
-                  assignment.entityType === EUserAssignment.DEPARTMENT,
-              )),
-        );
-      case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
-        return user.roles.some(
-          (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
-        );
-
-      case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
-        return user.roles.some(
-          (role) =>
-            role.role === ERole.EXECUTIVE ||
-            role.role === ERole.DELEGATED_AUTHORITY ||
-            role.role === ERole.PLATFORM_ADMINISTRATOR,
-        );
-
-      default:
-        return false;
+    const stageConfig = RECALL_PERMISSIONS_CONFIG[review.reviewStage];
+    if (!stageConfig) {
+      return false;
     }
+
+    return this.checkRecallPermissions(user, stageConfig, {
+      departmentId,
+      divisionId,
+    });
+  }
+
+  private checkRecallPermissions(
+    user: User,
+    stageConfig: IRecallStageConfig,
+    entityIds: { departmentId: number; divisionId: number },
+  ): boolean {
+    // Check global roles first (no entity assignment needed)
+    if (stageConfig[ERecallPermissionType.GLOBAL_ROLES]) {
+      const globalConfig = stageConfig[ERecallPermissionType.GLOBAL_ROLES];
+      if (this.hasRole(user, globalConfig.roles)) {
+        return true;
+      }
+    }
+
+    if (stageConfig[ERecallPermissionType.DEPARTMENT_ROLES]) {
+      const deptConfig = stageConfig[ERecallPermissionType.DEPARTMENT_ROLES];
+      if (
+        this.hasRoleWithAssignment(
+          user,
+          deptConfig.roles,
+          entityIds.departmentId,
+          deptConfig.entityType,
+        )
+      ) {
+        return true;
+      }
+    }
+
+    if (stageConfig[ERecallPermissionType.DIVISION_ROLES]) {
+      const divConfig = stageConfig[ERecallPermissionType.DIVISION_ROLES];
+      if (
+        this.hasRoleWithAssignment(
+          user,
+          divConfig.roles,
+          entityIds.divisionId,
+          divConfig.entityType,
+        )
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private hasRole(user: User, roles: ERole[]): boolean {
+    return user.roles.some((role) => roles.includes(role.role));
+  }
+
+  private hasRoleWithAssignment(
+    user: User,
+    roles: ERole[],
+    entityId: number,
+    entityType: EUserAssignment,
+  ): boolean {
+    return user.roles.some(
+      (role) =>
+        roles.includes(role.role) &&
+        role.roleAssignments.some(
+          (assignment) =>
+            assignment.entityId === entityId &&
+            assignment.entityType === entityType,
+        ),
+    );
   }
 
   async checkIfUserCanRequestExecutiveReview(
