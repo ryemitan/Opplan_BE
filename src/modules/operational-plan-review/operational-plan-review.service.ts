@@ -616,12 +616,36 @@ export class OperationalPlanReviewService {
       case EOperationalPlanReviewStage.DEPARTMENT_REVIEW:
         return user.roles.some(
           (role) =>
-            role.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT &&
-            role.roleAssignments.some(
-              (assignment) =>
-                assignment.entityId === departmentId &&
-                assignment.entityType === EUserAssignment.DEPARTMENT,
-            ),
+            (role.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT &&
+              role.roleAssignments.some(
+                (assignment) =>
+                  assignment.entityId === departmentId &&
+                  assignment.entityType === EUserAssignment.DEPARTMENT,
+              )) ||
+            (role.role === ERole.DEPARTMENT_ADMINISTRATOR &&
+              role.roleAssignments.some(
+                (assignment) =>
+                  assignment.entityId === departmentId &&
+                  assignment.entityType === EUserAssignment.DEPARTMENT,
+              )) ||
+            (role.role === ERole.STANDARD_USER &&
+              role.roleAssignments.some(
+                (assignment) =>
+                  assignment.entityId === departmentId &&
+                  assignment.entityType === EUserAssignment.DEPARTMENT,
+              )) ||
+            (role.role === ERole.MANAGING_DIRECTOR &&
+              role.roleAssignments.some(
+                (assignment) =>
+                  assignment.entityId === divisionId &&
+                  assignment.entityType === EUserAssignment.DIVISION,
+              )) ||
+            (role.role === ERole.DIVISION_ADMINISTRATOR &&
+              role.roleAssignments.some(
+                (assignment) =>
+                  assignment.entityId === divisionId &&
+                  assignment.entityType === EUserAssignment.DIVISION,
+              )),
         );
 
       case EOperationalPlanReviewStage.DIVISION_REVIEW:
@@ -633,7 +657,25 @@ export class OperationalPlanReviewService {
                   assignment.entityId === divisionId &&
                   assignment.entityType === EUserAssignment.DIVISION,
               )) ||
+            (role.role === ERole.DIVISION_ADMINISTRATOR &&
+              role.roleAssignments.some(
+                (assignment) =>
+                  assignment.entityId === divisionId &&
+                  assignment.entityType === EUserAssignment.DIVISION,
+              )) ||
             (role.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT &&
+              role.roleAssignments.some(
+                (assignment) =>
+                  assignment.entityId === departmentId &&
+                  assignment.entityType === EUserAssignment.DEPARTMENT,
+              )) ||
+            (role.role === ERole.DEPARTMENT_ADMINISTRATOR &&
+              role.roleAssignments.some(
+                (assignment) =>
+                  assignment.entityId === departmentId &&
+                  assignment.entityType === EUserAssignment.DEPARTMENT,
+              )) ||
+            (role.role === ERole.STANDARD_USER &&
               role.roleAssignments.some(
                 (assignment) =>
                   assignment.entityId === departmentId &&
