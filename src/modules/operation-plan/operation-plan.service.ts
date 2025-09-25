@@ -236,6 +236,18 @@ export class OperationPlanService {
     );
   }
 
+  async getOPByStatusesAndEntityId(
+    statuses: EOperationPlanStatus[],
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+  ) {
+    return this.operationPlanRepository.getOPByStatusesAndEntityId(
+      statuses,
+      entityId,
+      entityType,
+    );
+  }
+
   //list should match cleared, executive review, or approved statuses
   async getOPPlanListForEntity(
     entityType: EOperationPlanEntityType,
@@ -564,8 +576,9 @@ export class OperationPlanService {
             );
 
           if (hasAnOpPlan) {
-            const op = await this.getOPByStatusAndEntityId(
-              EOperationPlanStatus.DRAFT,
+            // Check for OP Plans that can be sent for review (DRAFT or DEPARTMENT_REVIEW for recall)
+            const op = await this.getOPByStatusesAndEntityId(
+              [EOperationPlanStatus.DRAFT, EOperationPlanStatus.DEPARTMENT_REVIEW],
               assignment.entityId,
               EOperationPlanEntityType.DEPARTMENT,
             );
@@ -578,8 +591,9 @@ export class OperationPlanService {
               await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
 
             if (divisionHasOP) {
-              const op = await this.getOPByStatusAndEntityId(
-                EOperationPlanStatus.DRAFT,
+              // Check for OP Plans that can be sent for review (DRAFT or DIVISION_REVIEW for recall)
+              const op = await this.getOPByStatusesAndEntityId(
+                [EOperationPlanStatus.DRAFT, EOperationPlanStatus.DIVISION_REVIEW],
                 divisionId,
                 EOperationPlanEntityType.DIVISION,
               );
@@ -597,8 +611,9 @@ export class OperationPlanService {
             );
 
           if (divisionHasOP) {
-            const op = await this.getOPByStatusAndEntityId(
-              EOperationPlanStatus.DRAFT,
+            // Check for OP Plans that can be sent for review (DRAFT or DIVISION_REVIEW for recall)
+            const op = await this.getOPByStatusesAndEntityId(
+              [EOperationPlanStatus.DRAFT, EOperationPlanStatus.DIVISION_REVIEW],
               assignment.entityId,
               EOperationPlanEntityType.DIVISION,
             );
