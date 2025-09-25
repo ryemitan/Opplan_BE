@@ -10,6 +10,9 @@ import {
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class OperationPlanRepository extends MongoAbstractRepository<OperationPlan> {
@@ -272,6 +275,24 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       )
       .lean()
       .exec()) as unknown as { _id: string; status: EOperationPlanStatus };
+  }
+
+  async getOPByStatusesAndEntityId(
+    statuses: EOperationPlanStatus[],
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+  ) {
+    return (await this.operationPlanModel
+      .findOne(
+        {
+          status: { $in: statuses },
+          entityId,
+          entityType,
+        },
+        { _id: 1, status: 1 },
+      )
+      .lean()
+      .exec()) as unknown as { _id: string; status: EOperationPlanStatus } | null;
   }
 
   async getOPEntityIdAndType(opId: string) {

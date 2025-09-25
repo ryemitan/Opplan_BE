@@ -29,6 +29,7 @@ import {
 import { TWorkEntityMinimalRow } from './interfaces/work-entity-repository.interface';
 import { GetByTypeDto } from './dto/get-work-entities.dto';
 import { PaginationDto } from '@common/validation/common.dto';
+import { GetAllWorkEntitiesDto } from './dto/get-all-work-entities-dto';
 
 @ApiTags('Work Program')
 @Controller('work-entity')
@@ -83,7 +84,7 @@ export class WorkEntityController {
   @CheckPermission(EPermissionAction.VIEW, WorkEntityPermissionEntity)
   async getFullTree(
     @GetUser() user: User,
-    @Query() dto: PaginationDto,
+    @Query() dto: GetAllWorkEntitiesDto,
   ): Promise<IPaginationOutput<WorkEntityEntity>> {
     return await this.workEntityService.getTree(dto, user);
   }
@@ -93,7 +94,7 @@ export class WorkEntityController {
   @CheckPermission(EPermissionAction.VIEW, WorkEntityPermissionEntity)
   async getSubTree(
     @Param('id') id: number,
-    @Query() dto: PaginationDto,
+    @Query() dto: GetAllWorkEntitiesDto,
     @GetUser() user: User,
   ): Promise<IPaginationOutput<WorkEntityEntity>> {
     return await this.workEntityService.getTree(dto, user, id);
