@@ -2684,7 +2684,6 @@ export class OperationPlanService {
         EPermissionAction.UPDATE_OP_PLAN,
       );
 
-      // Очищаємо null значення з масивів content перед обробкою
       this.cleanNullValuesFromContent(data);
 
       const processObjectAndUploadImagesResp =
