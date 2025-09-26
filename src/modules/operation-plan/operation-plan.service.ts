@@ -131,6 +131,7 @@ import {
 import { WorkEntityService } from '@modules/work-entity/work-entity.service';
 import { WorkEntityStepRepository } from '@modules/work-entity/repositories/work-entity-step.repository';
 import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto';
+import { Content } from '@common/database/schemas/content.schema';
 
 @Injectable()
 export class OperationPlanService {
@@ -2616,6 +2617,9 @@ export class OperationPlanService {
     changedByUser: number | CreatedByUser,
     isCopy = false,
   ): Promise<OperationPlan> {
+    if (updatedOpPlan.sections) {
+      this.cleanNullValuesFromContent(updatedOpPlan);
+    }
     const operationPlanFields = {
       ...updatedOpPlan,
       changedByUser,
@@ -2634,6 +2638,27 @@ export class OperationPlanService {
     } as unknown as OperationPlan);
 
     return (await this.operationPlanRepository.findOne(id)) as OperationPlan;
+  }
+
+  private cleanNullValuesFromContent(
+    operationPlan:
+      | OperationPlan
+      | Partial<OperationPlan>
+      | Partial<OperationPlanCopy>,
+  ): void {
+    if (!operationPlan.sections) {
+      return;
+    }
+
+    for (const sectionKey in operationPlan.sections) {
+      const section = operationPlan.sections[sectionKey];
+      if (section && section.content && Array.isArray(section.content)) {
+        section.content = section.content.filter(
+          (item: Content): item is Content =>
+            item !== null && item !== undefined,
+        );
+      }
+    }
   }
 
   async updateOpPlan(
@@ -2658,6 +2683,9 @@ export class OperationPlanService {
         entityType,
         EPermissionAction.UPDATE_OP_PLAN,
       );
+
+      // Очищаємо null значення з масивів content перед обробкою
+      this.cleanNullValuesFromContent(data);
 
       const processObjectAndUploadImagesResp =
         await this.fileService.processObjectAndUploadImages(data);
