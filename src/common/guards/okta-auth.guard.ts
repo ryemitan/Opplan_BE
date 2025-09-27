@@ -26,6 +26,17 @@ export class OktaAuthGuard implements CanActivate {
     });
   }
 
+  private replaceDomain(email: string, newDomain: string): string {
+    // Convert the email to lowercase
+    const lowerCaseEmail = email.toLowerCase();
+
+    // Split the lowercase email address at the '@' symbol
+    const [username, _] = lowerCaseEmail.split('@');
+
+    // Return the username combined with the new domain
+    return `${username}@${newDomain}`;
+  }
+
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<TExtendedRequest>();
     const authHeader = request.headers['authorization'];
@@ -39,8 +50,9 @@ export class OktaAuthGuard implements CanActivate {
       token,
       this.config.oktaAudience,
     );
+
     const user = await this.userRepository.findOneByEmail({
-      email: payload.claims.sub,
+      email: this.replaceDomain(payload.claims.sub, 'afreximbank.com'),
       include: [
         {
           model: UserRole,
