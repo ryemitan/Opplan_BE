@@ -32,8 +32,11 @@ export class OktaAuthGuard implements CanActivate {
 
     // Split the lowercase email address at the '@' symbol
     const [username, _] = lowerCaseEmail.split('@');
+    console.log('Username extracted:', username);
+    console.log('Original domain (ignored):', _);
 
     // Return the username combined with the new domain
+    console.log('Final email with new domain:', `${username}@${newDomain}`);
     return `${username}@${newDomain}`;
   }
 
