@@ -63,6 +63,7 @@ export const compareObjects = (
         'textFormat',
         'publishedAt',
         'direction',
+        'objectviesActivitiesHierarchy',
       ].includes(key)
     ) {
       continue;

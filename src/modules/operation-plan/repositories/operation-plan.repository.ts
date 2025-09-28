@@ -316,6 +316,27 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec()) as unknown as { _id: string; status: EOperationPlanStatus };
   }
 
+  async getOPByStatusesAndEntityId(
+    statuses: EOperationPlanStatus[],
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+  ) {
+    return (await this.operationPlanModel
+      .findOne(
+        {
+          status: { $in: statuses },
+          entityId,
+          entityType,
+        },
+        { _id: 1, status: 1 },
+      )
+      .lean()
+      .exec()) as unknown as {
+      _id: string;
+      status: EOperationPlanStatus;
+    } | null;
+  }
+
   async getOPEntityIdAndType(opId: string) {
     return (await this.operationPlanModel
       .findOne(

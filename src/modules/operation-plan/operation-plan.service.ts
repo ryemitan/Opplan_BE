@@ -131,6 +131,7 @@ import {
 import { WorkEntityService } from '@modules/work-entity/work-entity.service';
 import { WorkEntityStepRepository } from '@modules/work-entity/repositories/work-entity-step.repository';
 import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto';
+import { Content } from '@common/database/schemas/content.schema';
 
 @Injectable()
 export class OperationPlanService {
@@ -231,6 +232,18 @@ export class OperationPlanService {
   ) {
     return this.operationPlanRepository.getOPStatusAndId(
       status,
+      entityId,
+      entityType,
+    );
+  }
+
+  async getOPByStatusesAndEntityId(
+    statuses: EOperationPlanStatus[],
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+  ) {
+    return this.operationPlanRepository.getOPByStatusesAndEntityId(
+      statuses,
       entityId,
       entityType,
     );
@@ -564,8 +577,12 @@ export class OperationPlanService {
             );
 
           if (hasAnOpPlan) {
-            const op = await this.getOPByStatusAndEntityId(
-              EOperationPlanStatus.DRAFT,
+            // Check for OP Plans that can be sent for review (DRAFT or DEPARTMENT_REVIEW for recall)
+            const op = await this.getOPByStatusesAndEntityId(
+              [
+                EOperationPlanStatus.DRAFT,
+                EOperationPlanStatus.DEPARTMENT_REVIEW,
+              ],
               assignment.entityId,
               EOperationPlanEntityType.DEPARTMENT,
             );
@@ -578,8 +595,12 @@ export class OperationPlanService {
               await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
 
             if (divisionHasOP) {
-              const op = await this.getOPByStatusAndEntityId(
-                EOperationPlanStatus.DRAFT,
+              // Check for OP Plans that can be sent for review (DRAFT or DIVISION_REVIEW for recall)
+              const op = await this.getOPByStatusesAndEntityId(
+                [
+                  EOperationPlanStatus.DRAFT,
+                  EOperationPlanStatus.DIVISION_REVIEW,
+                ],
                 divisionId,
                 EOperationPlanEntityType.DIVISION,
               );
@@ -597,8 +618,12 @@ export class OperationPlanService {
             );
 
           if (divisionHasOP) {
-            const op = await this.getOPByStatusAndEntityId(
-              EOperationPlanStatus.DRAFT,
+            // Check for OP Plans that can be sent for review (DRAFT or DIVISION_REVIEW for recall)
+            const op = await this.getOPByStatusesAndEntityId(
+              [
+                EOperationPlanStatus.DRAFT,
+                EOperationPlanStatus.DIVISION_REVIEW,
+              ],
               assignment.entityId,
               EOperationPlanEntityType.DIVISION,
             );
@@ -2593,6 +2618,9 @@ export class OperationPlanService {
     changedByUser: number | CreatedByUser,
     isCopy = false,
   ): Promise<OperationPlan> {
+    if (updatedOpPlan.sections) {
+      this.cleanNullValuesFromContent(updatedOpPlan);
+    }
     const operationPlanFields = {
       ...updatedOpPlan,
       changedByUser,
@@ -2611,6 +2639,27 @@ export class OperationPlanService {
     } as unknown as OperationPlan);
 
     return (await this.operationPlanRepository.findOne(id)) as OperationPlan;
+  }
+
+  private cleanNullValuesFromContent(
+    operationPlan:
+      | OperationPlan
+      | Partial<OperationPlan>
+      | Partial<OperationPlanCopy>,
+  ): void {
+    if (!operationPlan.sections) {
+      return;
+    }
+
+    for (const sectionKey in operationPlan.sections) {
+      const section = operationPlan.sections[sectionKey];
+      if (section && section.content && Array.isArray(section.content)) {
+        section.content = section.content.filter(
+          (item: Content): item is Content =>
+            item !== null && item !== undefined,
+        );
+      }
+    }
   }
 
   async updateOpPlan(
@@ -2635,6 +2684,8 @@ export class OperationPlanService {
         entityType,
         EPermissionAction.UPDATE_OP_PLAN,
       );
+
+      this.cleanNullValuesFromContent(data);
 
       const processObjectAndUploadImagesResp =
         await this.fileService.processObjectAndUploadImages(data);
