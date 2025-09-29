@@ -47,17 +47,12 @@ export class DashboardService {
       headers: myHeaders,
     });
 
-    // DEBUG
     this.logger.log('DEBUG getCSRFToken response status', {
       status: response?.status,
       statusText: response?.statusText,
       url: (response as any)?.url,
+      headers: response?.headers ? Object.fromEntries(response.headers) : null,
     });
-    const respHeaders: Record<string, string> = {};
-    response?.headers.forEach((v, k) => {
-      respHeaders[k] = v;
-    });
-    this.logger.log('DEBUG getCSRFToken response headers', respHeaders);
 
     return {
       cookie: response.headers.get('set-cookie')?.split(';')[0],
