@@ -47,8 +47,20 @@ export class DashboardService {
       headers: myHeaders,
     });
 
+    // DEBUG
+    this.logger.log('DEBUG getCSRFToken response status', {
+      status: response?.status,
+      statusText: response?.statusText,
+      url: (response as any)?.url,
+    });
+    const respHeaders: Record<string, string> = {};
+    response?.headers.forEach((v, k) => {
+      respHeaders[k] = v;
+    });
+    this.logger.log('DEBUG getCSRFToken response headers', respHeaders);
+
     return {
-      cookie: response.headers.get('set-cookie').split(';')[0],
+      cookie: response.headers.get('set-cookie')?.split(';')[0],
       csrfToken: (await response.json()).result,
     };
   }
@@ -69,6 +81,12 @@ export class DashboardService {
     myHeaders.append('Referer', url);
 
     const username = email.split('@')[0];
+
+    // DEBUG
+    this.logger.log('DEBUG: getGuestToken headers', myHeaders);
+    this.logger.log('DEBUG: getGuestToken username', username);
+    this.logger.log('DEBUG: getGuestToken resources', resources);
+
     const response = await fetch(`${url}/api/v1/security/guest_token/`, {
       method: 'POST',
       headers: myHeaders,
@@ -80,6 +98,13 @@ export class DashboardService {
           email,
         },
       }),
+    });
+
+    // DEBUG
+    this.logger.log('DEBUG getGuestToken response status', {
+      status: response?.status,
+      statusText: response?.statusText,
+      url: (response as any)?.url,
     });
 
     return (await response.json()).token;
