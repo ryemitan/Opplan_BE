@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 import { Model, ObjectId, Types } from 'mongoose';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -37,18 +38,26 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     options: { page?: number; limit?: number; sort?: any } = {},
     user: User,
   ) {
-    const { page = 1, limit = 10, sort } = options;
+    const { page, limit, sort } = options;
     const { departmentIds, divisionIds } = opPlanEntityIds;
     const currentYear = new Date().getFullYear();
 
-    // Base filter by year
-    const filterObj: { year?: object } = {};
-    if (filter === EOperationPlanFilter.ACTIVE)
-      filterObj.year = { $gte: currentYear };
-    else if (filter === EOperationPlanFilter.PREVIOUS)
-      filterObj.year = { $lt: currentYear };
+    const filterObj: {
+      year?: object;
+    } = {};
 
-    // Detect platform admin
+    switch (filter) {
+      case EOperationPlanFilter.ACTIVE:
+        filterObj.year = { $gte: currentYear };
+        break;
+      case EOperationPlanFilter.PREVIOUS:
+        filterObj.year = { $lt: currentYear };
+        break;
+      default:
+        break;
+    }
+
+    // ADMIN FLOW
     let isPlatformAdministrator = false;
     let entityType: string | null = null;
     let entityId: number | null = null;
@@ -70,7 +79,6 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       }
     }
 
-    // Admin flow
     if (isPlatformAdministrator && entityId && entityType) {
       let filterForTab: any = { ...filterObj };
 
@@ -97,46 +105,54 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         this.operationPlanModel.countDocuments(filterForTab),
       ]);
 
-      return { rows, count, page, limit };
+      return { rows, count };
     }
 
-    // Base user flow
-    const queryConditions: any[] = [];
-    if (divisionIds.length) {
+    // BASE USER FLOW
+    const queryConditions = [];
+
+    if (divisionIds.length > 0) {
       queryConditions.push({
         entityId: { $in: divisionIds },
-        entityType: 'Division',
+        entityType: EOperationPlanEntityType.DIVISION,
       });
     }
-    if (departmentIds.length) {
+
+    if (departmentIds.length > 0) {
       queryConditions.push({
         entityId: { $in: departmentIds },
-        entityType: 'Department',
+        entityType: EOperationPlanEntityType.DEPARTMENT,
       });
     }
-
-    if (!queryConditions.length) return { rows: [], count: 0, page, limit };
-
-    const queryFilter = { ...filterObj, $or: queryConditions };
 
     const [rows, count] = await Promise.all([
       this.operationPlanModel
-        .find(queryFilter)
+        .find({
+          ...filterObj,
+          $or: queryConditions,
+        })
         .populate({
           path: 'copies',
           model: OperationPlanCopy.name,
           select: ['_id'],
-          match: { createdByUser: user.id },
+          match: {
+            createdByUser: user.id,
+          },
         })
         .skip((page - 1) * limit)
-        .limit(limit)
+        .limit(limit ? limit : null)
         .sort(sort)
         .lean()
         .exec(),
-      this.operationPlanModel.countDocuments(queryFilter),
+      this.operationPlanModel
+        .countDocuments({
+          ...filterObj,
+          $or: queryConditions,
+        })
+        .exec(),
     ]);
 
-    return { rows, count, page, limit };
+    return { rows, count };
   }
 
   async findPriorOPPlansForEntity(
