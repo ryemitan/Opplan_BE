@@ -2160,7 +2160,7 @@ export class OperationPlanService {
 
   async findAll(operationalPlanListDto: GetOperationPlanListDto, user: User) {
     try {
-      const { opPlanFilter } = operationalPlanListDto;
+      const { opPlanFilter, adminTabType } = operationalPlanListDto;
 
       let opPlanEntityIds;
       try {
@@ -2185,9 +2185,10 @@ export class OperationPlanService {
         ({ rows, count } =
           await this.operationPlanRepository.findAndCountAllOpPlans(
             opPlanFilter,
+            adminTabType,
             opPlanEntityIds,
             { sort: { title: 1 } },
-            user.id,
+            user,
           ));
       } catch (error) {
         this.logger.error('Failed to fetch operation plans:', error);
