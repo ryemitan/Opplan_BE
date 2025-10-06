@@ -1,9 +1,11 @@
+/* eslint-disable no-console */
 import { Model, ObjectId, Types } from 'mongoose';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { MongoAbstractRepository } from '@common/helpers/mongo-abstract.repository';
 import {
+  EOperationPlanAdminTab,
   EOperationPlanEntityType,
   EOperationPlanFilter,
 } from '@common/enums/operation-plan.enum';
@@ -31,9 +33,10 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
 
   async findAndCountAllOpPlans(
     filter: EOperationPlanFilter,
+    tab: EOperationPlanAdminTab | undefined,
     opPlanEntityIds: IOPEntityIds,
     options: { page?: number; limit?: number; sort?: any } = {},
-    userId: number,
+    user: User,
   ) {
     const { page, limit, sort } = options;
     const { departmentIds, divisionIds } = opPlanEntityIds;
@@ -54,6 +57,58 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         break;
     }
 
+    // ADMIN FLOW
+    let isPlatformAdministrator = false;
+    let entityType: string | null = null;
+    let entityId: number | null = null;
+
+    for (const role of user.roles) {
+      if (role.role === 'platform_administrator') {
+        isPlatformAdministrator = true;
+        const assignment = role.roleAssignments?.[0];
+        if (assignment) {
+          entityType =
+            assignment.entityType === 'division'
+              ? 'Division'
+              : assignment.entityType === 'department'
+                ? 'Department'
+                : assignment.entityType;
+          entityId = assignment.entityId;
+        }
+        break;
+      }
+    }
+
+    if (isPlatformAdministrator && entityId && entityType) {
+      let filterForTab: any = { ...filterObj };
+
+      if (tab === EOperationPlanAdminTab.MY_OP_PLANS) {
+        filterForTab = { ...filterObj, entityId, entityType };
+      } else if (tab === EOperationPlanAdminTab.OTHER_OP_PLANS) {
+        filterForTab = { ...filterObj, $nor: [{ entityId, entityType }] };
+      }
+
+      const [rows, count] = await Promise.all([
+        this.operationPlanModel
+          .find(filterForTab)
+          .populate({
+            path: 'copies',
+            model: OperationPlanCopy.name,
+            select: ['_id'],
+            options: { strictPopulate: false },
+          })
+          .skip((page - 1) * limit)
+          .limit(limit)
+          .sort(sort)
+          .lean()
+          .exec(),
+        this.operationPlanModel.countDocuments(filterForTab),
+      ]);
+
+      return { rows, count };
+    }
+
+    // BASE USER FLOW
     const queryConditions = [];
 
     if (divisionIds.length > 0) {
@@ -81,7 +136,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           model: OperationPlanCopy.name,
           select: ['_id'],
           match: {
-            createdByUser: userId,
+            createdByUser: user.id,
           },
         })
         .skip((page - 1) * limit)
