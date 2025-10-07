@@ -53,12 +53,29 @@ export class OperationalPlanReviewRepository extends PostgresAbstractRepository<
   async deleteByDocumentId(
     documentId: string,
     reviewStage: EOperationalPlanReviewStage,
+    transaction?: Transaction,
   ): Promise<void> {
     await this.operationalPlanReviewModel.destroy({
       where: {
         documentId,
         reviewStage,
       },
+      transaction,
+    });
+  }
+
+  async updateByDocumentId(
+    documentId: string,
+    reviewStage: EOperationalPlanReviewStage,
+    data: Partial<OperationalPlanReview>,
+    transaction?: Transaction,
+  ): Promise<void> {
+    await this.operationalPlanReviewModel.update(data, {
+      where: {
+        documentId,
+        reviewStage,
+      },
+      transaction,
     });
   }
 }
