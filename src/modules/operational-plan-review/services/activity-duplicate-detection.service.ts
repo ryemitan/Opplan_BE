@@ -104,6 +104,7 @@ export class ActivityDuplicateDetectionService {
                 id: otherPlan._id.toString(),
                 name: otherPlan.title,
                 entityType: otherPlan.entityType,
+                status: otherPlan.status,
               },
             };
 
