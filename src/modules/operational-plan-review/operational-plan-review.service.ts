@@ -163,19 +163,20 @@ export class OperationalPlanReviewService {
       } as unknown as OperationPlan);
 
       if (!simplifiedReview) {
-        await this.notifyManagingDirector(
-          document.entityId,
-          {
-            type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-            data: {
-              operationPlanName: document.title,
-              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${
-                EOperationPlanStatus.DIVISION_REVIEW
-              }`,
-            },
-          },
-          null,
-        );
+        // temp disabled
+        // await this.notifyManagingDirector(
+        //   document.entityId,
+        //   {
+        //     type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
+        //     data: {
+        //       operationPlanName: document.title,
+        //       operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${
+        //         EOperationPlanStatus.DIVISION_REVIEW
+        //       }`,
+        //     },
+        //   },
+        //   null,
+        // );
       }
     }
 
@@ -263,7 +264,8 @@ export class OperationalPlanReviewService {
         status: documentStatus,
       } as unknown as OperationPlan);
 
-      await this.sendApproveNotification(review, document, user, transaction);
+      // temp disabled
+      // await this.sendApproveNotification(review, document, user, transaction);
       await transaction.commit();
 
       if (
@@ -1595,58 +1597,86 @@ export class OperationalPlanReviewService {
   }
 
   async recallDocument(documentId: string, user: User) {
-    const document = await this.operationPlanRepository.findOne(documentId);
-    if (!document) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
-      );
-    }
+    const tx = await this.sequelize.transaction();
+    try {
+      const document = await this.operationPlanRepository.findOne(documentId);
+      if (!document) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+        );
+      }
 
-    const existedReview = await this.operationalPlanReviewRepository.findAll(
-      null,
-      {
-        documentId: documentId,
-        isClosed: false,
-        requesterId: user.id,
-        status: {
-          [Op.notIn]: [
-            EOperationalPlanReviewStatus.APPROVED,
-            EOperationalPlanReviewStatus.REJECTED,
-            EOperationalPlanReviewStatus.ALTERED,
-          ],
+      const existedReview = await this.operationalPlanReviewRepository.findAll(
+        null,
+        {
+          documentId: documentId,
+          isClosed: false,
+          requesterId: user.id,
+          status: {
+            [Op.notIn]: [
+              EOperationalPlanReviewStatus.APPROVED,
+              EOperationalPlanReviewStatus.REJECTED,
+              EOperationalPlanReviewStatus.ALTERED,
+            ],
+          },
         },
-      },
-    );
+      );
 
-    const unreachableStatus =
-      await this.operationPlanRepository.findOne(documentId);
+      const unreachableStatus =
+        await this.operationPlanRepository.findOne(documentId);
 
-    if (existedReview.length === 0) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILIBLE,
+      if (existedReview.length === 0) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILIBLE,
+        );
+      }
+      if (
+        unreachableStatus.status === EOperationPlanStatus.CLEARED ||
+        unreachableStatus.status === EOperationPlanStatus.EXECUTIVE_REVIEW
+      ) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_REACHABLE,
+        );
+      }
+
+      const currentStatus = document.status;
+      const previousStatus = await this.getPreviousStatusForRecall(document);
+      await this.operationPlanRepository.update(document._id, {
+        status: previousStatus,
+      } as unknown as OperationPlan);
+
+      const reviewStageToDelete = currentStatus;
+      await this.operationalPlanReviewRepository.deleteByDocumentId(
+        documentId,
+        reviewStageToDelete,
+        tx,
+      );
+
+      if (
+        [
+          EOperationPlanStatus.DIVISION_REVIEW,
+          EOperationPlanStatus.DEPARTMENT_REVIEW,
+        ].includes(previousStatus)
+      ) {
+        const reviewStageToUpdate =
+          previousStatus === EOperationPlanStatus.DIVISION_REVIEW
+            ? EOperationalPlanReviewStage.DIVISION_REVIEW
+            : EOperationalPlanReviewStage.DEPARTMENT_REVIEW;
+        await this.operationalPlanReviewRepository.updateByDocumentId(
+          documentId,
+          reviewStageToUpdate,
+          { status: EOperationalPlanReviewStatus.PENDING },
+          tx,
+        );
+      }
+      await tx.commit();
+    } catch (error) {
+      await tx.rollback();
+      throw new HttpException(
+        error?.response || error?.message,
+        error?.status || 500,
       );
     }
-    if (
-      unreachableStatus.status === EOperationPlanStatus.CLEARED ||
-      unreachableStatus.status === EOperationPlanStatus.EXECUTIVE_REVIEW
-    ) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_REACHABLE,
-      );
-    }
-
-    const currentStatus = document.status;
-    const previousStatus = await this.getPreviousStatusForRecall(document);
-    await this.operationPlanRepository.update(document._id, {
-      status: previousStatus,
-    } as unknown as OperationPlan);
-
-    const reviewStageToDelete = currentStatus;
-
-    await this.operationalPlanReviewRepository.deleteByDocumentId(
-      documentId,
-      reviewStageToDelete,
-    );
   }
 
   async reviewerEditedDocument(documentId: string, user: User) {
