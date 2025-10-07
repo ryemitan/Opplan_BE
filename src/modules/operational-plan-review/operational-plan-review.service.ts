@@ -163,20 +163,19 @@ export class OperationalPlanReviewService {
       } as unknown as OperationPlan);
 
       if (!simplifiedReview) {
-        // temp disabled
-        // await this.notifyManagingDirector(
-        //   document.entityId,
-        //   {
-        //     type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-        //     data: {
-        //       operationPlanName: document.title,
-        //       operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${
-        //         EOperationPlanStatus.DIVISION_REVIEW
-        //       }`,
-        //     },
-        //   },
-        //   null,
-        // );
+        await this.notifyManagingDirector(
+          document.entityId,
+          {
+            type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
+            data: {
+              operationPlanName: document.title,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${
+                EOperationPlanStatus.DIVISION_REVIEW
+              }`,
+            },
+          },
+          null,
+        );
       }
     }
 
@@ -264,8 +263,7 @@ export class OperationalPlanReviewService {
         status: documentStatus,
       } as unknown as OperationPlan);
 
-      // temp disabled
-      // await this.sendApproveNotification(review, document, user, transaction);
+      await this.sendApproveNotification(review, document, user, transaction);
       await transaction.commit();
 
       if (
