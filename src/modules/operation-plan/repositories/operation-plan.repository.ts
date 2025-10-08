@@ -2715,6 +2715,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               id: '$_id',
               name: '$title',
               entityType: '$entityType',
+              status: '$status',
             },
             stepsToParse: '$sections.section4.entities.children',
           },

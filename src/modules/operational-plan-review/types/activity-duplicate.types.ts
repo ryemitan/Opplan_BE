@@ -16,6 +16,7 @@ export interface DuplicateActivityPlanInfo {
   id: string;
   name: string;
   entityType: string;
+  status: string;
   entityShortName?: string;
 }
 
