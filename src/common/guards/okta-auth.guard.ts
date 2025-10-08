@@ -1,5 +1,6 @@
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { UserRole } from '@common/database/models/user-role.model';
+import { ENodeEnv } from '@common/enums/node-env.enum';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
 import { TExtendedRequest } from '@common/types/extended-request.type';
 import { AppConfigService } from '@modules/app-config/app-config.service';
@@ -32,11 +33,8 @@ export class OktaAuthGuard implements CanActivate {
 
     // Split the lowercase email address at the '@' symbol
     const [username, _] = lowerCaseEmail.split('@');
-    console.log('Username extracted:', username);
-    console.log('Original domain (ignored):', _);
 
     // Return the username combined with the new domain
-    console.log('Final email with new domain:', `${username}@${newDomain}`);
     return `${username}@${newDomain}`;
   }
 
@@ -55,7 +53,10 @@ export class OktaAuthGuard implements CanActivate {
     );
 
     const user = await this.userRepository.findOneByEmail({
-      email: this.replaceDomain(payload.claims.sub, 'afreximbank.com'),
+      email:
+        this.config.appEnv === ENodeEnv.PRODUCTION
+          ? this.replaceDomain(payload.claims.sub, 'afreximbank.com')
+          : payload.claims.sub,
       include: [
         {
           model: UserRole,
