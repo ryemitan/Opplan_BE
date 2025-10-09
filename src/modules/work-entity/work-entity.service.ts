@@ -585,6 +585,7 @@ export class WorkEntityService {
                 null,
               tx,
               dto.parentId || null,
+              id, // exclude self ID
             );
 
             this.validatePermissions(permissions, newParent);
@@ -841,11 +842,13 @@ export class WorkEntityService {
     responsibleDepartmentId: number | null,
     tx: Transaction,
     parentId?: number | null,
+    excludedId?: number | null,
   ) {
     // Validation: for types 1 and 2 - unique name across application
     if ([1, 2].includes(typeId)) {
       const exists = await this.workEntityRepository.existsByTypeAndName(
         name,
+        excludedId,
         tx,
       );
       if (exists) {
@@ -868,6 +871,7 @@ export class WorkEntityService {
         name,
         divisionId,
         departmentIds,
+        excludedId,
         tx,
       );
     if (exists) {
