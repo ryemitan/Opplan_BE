@@ -733,7 +733,8 @@ export class WorkEntityService {
                 childEntity.responsibleDivisionId ?? null,
                 childEntity.responsibleDepartmentId ?? null,
                 tx,
-                id ?? null,
+                id,
+                childEntity.id, // exclude self ID
               );
 
               await this.workEntityRepository.attachChild(
