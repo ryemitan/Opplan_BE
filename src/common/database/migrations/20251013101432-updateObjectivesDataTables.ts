@@ -1,10 +1,10 @@
 module.exports = {
   async up(queryInterface, Sequelize) {
     await queryInterface.sequelize.query(
-      'ALTER TABLE hd_objectives ADD COLUMN IF NOT EXISTS child_objective_projects INTEGER;',
+      'ALTER TABLE hd_objectives ADD COLUMN IF NOT EXISTS child_objective_projects INTEGER DEFAULT 0;',
     );
     await queryInterface.sequelize.query(
-      'ALTER TABLE md_objectives ADD COLUMN IF NOT EXISTS child_objective_projects INTEGER;',
+      'ALTER TABLE md_objectives ADD COLUMN IF NOT EXISTS child_objective_projects INTEGER DEFAULT 0;',
     );
   },
 
