@@ -31,7 +31,7 @@ export class MdObjectiveRepository extends PostgresAbstractRepository<MdObjectiv
         child_objective_key_activities_count,
         child_objective_initiatives_count,
         child_objective_programmes_count,
-        child_objective_activities_count
+        child_objective_projects
       )
       with main_data as (
         select 
@@ -49,7 +49,8 @@ export class MdObjectiveRepository extends PostgresAbstractRepository<MdObjectiv
         m.child_objective_key_activities_count,
         m.child_objective_initiatives_count,
         m.child_objective_programmes_count,
-        m.child_objective_activities_count
+        m.child_objective_activities_count,
+        m.child_objective_projects
       from main_data m
       join user_div_dep_assignment u 
         on (m.department_id = any(u.department_id) or m.division_id = u.division_id)
