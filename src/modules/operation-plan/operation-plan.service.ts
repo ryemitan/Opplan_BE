@@ -3717,6 +3717,7 @@ export class OperationPlanService {
             o.child_objective_initiatives_count,
           child_objective_programmes_count: o.child_objective_programmes_count,
           child_objective_activities_count: o.child_objective_activities_count,
+          child_objective_projects: o.child_objective_projects,
         };
       }),
     );
