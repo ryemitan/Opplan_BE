@@ -31,6 +31,7 @@ export class MdObjectiveRepository extends PostgresAbstractRepository<MdObjectiv
         child_objective_key_activities_count,
         child_objective_initiatives_count,
         child_objective_programmes_count,
+        child_objective_activities_count,
         child_objective_projects
       )
       with main_data as (
