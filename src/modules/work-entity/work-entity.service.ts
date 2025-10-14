@@ -906,7 +906,14 @@ export class WorkEntityService {
       );
     }
 
-    const permissions = await this.getPermissions(user, true);
+    const permissions = await this.getPermissions(
+      user,
+      true,
+      undefined,
+      this.isStandardUserOnly(user) && dto.operationPlanId
+        ? { operationPlanId: dto.operationPlanId }
+        : undefined,
+    );
     const { count, rows } = await this.workEntityRepository.findByTypeMinimal(
       typeId,
       dto,
