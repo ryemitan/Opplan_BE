@@ -250,6 +250,10 @@ export class ActivityDuplicateDetectionService {
       (plan) =>
         plan.status !== EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
     );
+    // @TODO temp logging
+    logger.log('markAsNonDuplicate.operationPlans: ', operationPlans);
+    logger.log('markAsNonDuplicate.invalidPlans: ', invalidPlans);
+
     if (invalidPlans.length > 0) {
       throw new BadRequestException(
         OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.DUPLICATE_CANNOT_BE_HANDLED_WRONG_OP_STATUS,
