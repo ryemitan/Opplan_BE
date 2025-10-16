@@ -2846,7 +2846,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
         {
           $match: {
-            'sections.section4.entities.type': 'ACTIVITY',
+            'sections.section4.entities.type': 4,
             'sections.section4.entities.children.type': 'STEP',
             'sections.section4.entities.children.description': {
               $exists: true,
@@ -2915,7 +2915,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
         {
           $match: {
-            'sections.section4.entities.children.type': 'ACTIVITY',
+            'sections.section4.entities.children.type': 4,
             'sections.section4.entities.children.children.type': 'STEP',
             'sections.section4.entities.children.children.description': {
               $exists: true,
@@ -2992,7 +2992,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
         {
           $match: {
-            'sections.section4.entities.children.children.type': 'ACTIVITY',
+            'sections.section4.entities.children.children.type': 4,
             'sections.section4.entities.children.children.children.type':
               'STEP',
             'sections.section4.entities.children.children.children.description':
@@ -3080,8 +3080,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
         {
           $match: {
-            'sections.section4.entities.children.children.children.type':
-              'ACTIVITY',
+            'sections.section4.entities.children.children.children.type': 4,
             'sections.section4.entities.children.children.children.children.type':
               'STEP',
             'sections.section4.entities.children.children.children.children.description':
