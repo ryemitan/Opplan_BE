@@ -78,6 +78,7 @@ export class ActivityDuplicateService {
     const directDuplicatedActivityRecords =
       await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
         stepId,
+        false,
       );
 
     if (

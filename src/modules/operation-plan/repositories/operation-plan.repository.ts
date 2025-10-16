@@ -276,11 +276,11 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec();
   }
 
-  async findPlatformAdministratorReview(planId: string) {
+  async findAllByYear(planId: string, year: number) {
     return await this.operationPlanModel
       .find({
         _id: { $ne: planId },
-        status: EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
+        year,
       })
       .lean()
       .exec();

@@ -44,24 +44,25 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
 
   async findDuplicatesByStepId(
     stepId: number,
-    showResolved = false,
+    showResolved?: boolean,
   ): Promise<ActivityDuplicationGroup[]> {
-    return await this.activityDuplicationGroupModel.findAll({
-      where: {
-        isResolved: showResolved,
-        activityDuplicateId: {
-          [Op.in]: literal(
-            `(SELECT "activityDuplicateId"
-                  FROM "activity_duplication_group"
-                    WHERE "isResolved" = false
-                    AND "stepId" = ${stepId}
-                  LIMIT 1)`,
-          ),
-        },
-        stepId: {
-          [Op.ne]: stepId,
-        },
+    const whereClause = {
+      activityDuplicateId: {
+        [Op.in]: literal(
+          `(SELECT "activityDuplicateId"
+                FROM "activity_duplication_group"
+                  WHERE "isResolved" = false
+                  AND "stepId" = ${stepId}
+                LIMIT 1)`,
+        ),
       },
+      stepId: {
+        [Op.ne]: stepId,
+      },
+    };
+    if (showResolved) whereClause['isResolved'] = showResolved;
+    return await this.activityDuplicationGroupModel.findAll({
+      where: whereClause,
     });
   }
 

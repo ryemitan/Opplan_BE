@@ -2731,15 +2731,6 @@ export class OperationPlanService {
 
       await transaction.commit();
 
-      if (
-        updatedOpPlan.status ===
-        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
-        await this.activityDuplicateDetectionService.findDuplicateActivities(
-          id,
-        );
-      }
-
       return {
         id,
         ...updatedOpPlan,
@@ -2826,15 +2817,6 @@ export class OperationPlanService {
           modifiedEntities,
         );
       operationPlan.sections.get('section4').entities = result as any;
-
-      if (
-        operationPlan.status ===
-        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
-        await this.activityDuplicateDetectionService.findDuplicateActivities(
-          operationPlan.id.toString(),
-        );
-      }
     }
 
     return operationPlan.sections;
@@ -3180,9 +3162,10 @@ export class OperationPlanService {
           operationalPlanStatus: previouslyCreatedCopy.status,
         })
       ) {
-        await this.activityDuplicateDetectionService.findDuplicateActivities(
-          id,
-        );
+        // @TODO: remove when not needed
+        // await this.activityDuplicateDetectionService.findDuplicateActivities(
+        //   id,
+        // );
         previouslyCreatedCopy = await this.formatActivityDuplicatesBatch(
           previouslyCreatedCopy,
           id,
@@ -3241,7 +3224,8 @@ export class OperationPlanService {
         operationalPlanStatus: newCopy.status,
       })
     ) {
-      await this.activityDuplicateDetectionService.findDuplicateActivities(id);
+      // @TODO: remove when not needed
+      // await this.activityDuplicateDetectionService.findDuplicateActivities(id);
       newCopy = await this.formatActivityDuplicatesBatch(newCopy, id);
     }
 
@@ -3525,7 +3509,6 @@ export class OperationPlanService {
         transaction,
       );
 
-      // TODO ask about dashboard
       try {
         await this.updateDashBoardData();
       } catch (error) {
@@ -3557,22 +3540,18 @@ export class OperationPlanService {
       await this.operationPlanCopyRepository.delete(id);
       await transaction.commit();
 
-      if (
-        activitiesChanged &&
-        mainOp.status === EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
+      if (activitiesChanged) {
         // Handle activity name changes for duplicate detection
         await this.activityDuplicateDetectionService.handleActivityNameChanges(
           mainOperationPlanId,
           previousOpPlan as OperationPlan,
           updatedOpPlan as OperationPlan,
         );
-
-        // Re-run the duplicate detection
-        await this.activityDuplicateDetectionService.findDuplicateActivities(
-          mainOperationPlanId,
-        );
       }
+      // Re-run the duplicate detection
+      await this.activityDuplicateDetectionService.findDuplicateActivities(
+        mainOperationPlanId,
+      );
 
       const operationPlanWithImages =
         await this.fileService.processObjectAndDownloadImages(updatedOpPlan);
