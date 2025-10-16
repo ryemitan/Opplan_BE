@@ -229,14 +229,12 @@ export class ActivityDuplicateDetectionService {
   async markAsNonDuplicate(stepId: number): Promise<void> {
     await this.fetchOrFailStep(stepId);
 
-    const directDuplicatedActivityRecords =
-      await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
-        stepId,
-        false,
-      );
-
     // check if OP is in PLATFORM_ADMINISTRATOR_REVIEW status
-    const documentIds = directDuplicatedActivityRecords.map(
+    const duplicationGroupRecords =
+      await this.activityDuplicationGroupRepository.findDuplicationGroupByStepId(
+        stepId,
+      );
+    const documentIds = duplicationGroupRecords.map(
       (record) => record.documentId,
     );
     const operationPlans = await this.operationPlanRepository.findAllByIdsArr(
@@ -250,15 +248,17 @@ export class ActivityDuplicateDetectionService {
       (plan) =>
         plan.status !== EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
     );
-    // @TODO temp logging
-    console.log('markAsNonDuplicate.operationPlans:', operationPlans);
-    console.log('markAsNonDuplicate.invalidPlans:', invalidPlans);
-
     if (invalidPlans.length > 0) {
       throw new BadRequestException(
         OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.DUPLICATE_CANNOT_BE_HANDLED_WRONG_OP_STATUS,
       );
     }
+
+    const directDuplicatedActivityRecords =
+      await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
+        stepId,
+        false,
+      );
 
     const relatedDuplicatesIds = directDuplicatedActivityRecords.map(
       (relatedDuplicate) => relatedDuplicate.stepId,
