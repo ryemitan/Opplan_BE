@@ -235,6 +235,27 @@ export class ActivityDuplicateDetectionService {
         false,
       );
 
+    // check if OP is in PLATFORM_ADMINISTRATOR_REVIEW status
+    const documentIds = directDuplicatedActivityRecords.map(
+      (record) => record.documentId,
+    );
+    const operationPlans = await this.operationPlanRepository.findAllByIdsArr(
+      documentIds,
+      {
+        _id: 1,
+        status: 1,
+      },
+    );
+    const invalidPlans = operationPlans.filter(
+      (plan) =>
+        plan.status !== EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
+    );
+    if (invalidPlans.length > 0) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.DUPLICATE_CANNOT_BE_HANDLED_WRONG_OP_STATUS,
+      );
+    }
+
     const relatedDuplicatesIds = directDuplicatedActivityRecords.map(
       (relatedDuplicate) => relatedDuplicate.stepId,
     );

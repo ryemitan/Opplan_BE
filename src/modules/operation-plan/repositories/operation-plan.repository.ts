@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 import { Model, ObjectId, Types } from 'mongoose';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -12,8 +11,6 @@ import {
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
-import { ERole } from '@modules/user-role/enums/role.enum';
-import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { User } from '@common/database/models/user.model';
 
 @Injectable()
@@ -2962,6 +2959,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               id: '$_id',
               name: '$title',
               entityType: '$entityType',
+              status: '$status',
             },
             stepsToParse: '$sections.section4.entities.children.children',
           },
@@ -3043,6 +3041,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               id: '$_id',
               name: '$title',
               entityType: '$entityType',
+              status: '$status',
             },
             stepsToParse:
               '$sections.section4.entities.children.children.children',
@@ -3132,6 +3131,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               id: '$_id',
               name: '$title',
               entityType: '$entityType',
+              status: '$status',
             },
             stepsToParse:
               '$sections.section4.entities.children.children.children.children',
