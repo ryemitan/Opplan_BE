@@ -251,8 +251,8 @@ export class ActivityDuplicateDetectionService {
         plan.status !== EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
     );
     // @TODO temp logging
-    logger.log('markAsNonDuplicate.operationPlans: ', operationPlans);
-    logger.log('markAsNonDuplicate.invalidPlans: ', invalidPlans);
+    console.log('markAsNonDuplicate.operationPlans:', operationPlans);
+    console.log('markAsNonDuplicate.invalidPlans:', invalidPlans);
 
     if (invalidPlans.length > 0) {
       throw new BadRequestException(
