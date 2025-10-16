@@ -2111,10 +2111,7 @@ export class OperationPlanService {
     }
 
     if (
-      this.checkIfOpNeedsDuplicatesCounter({
-        user,
-        operationalPlanStatus: operationPlan.status,
-      }) &&
+      this.checkIfOpNeedsDuplicatesCounter(user) &&
       includeDuplicatedActivitiesCount
     ) {
       formatedOpResponse['duplicatedActivitiesCount'] =
@@ -2287,12 +2284,7 @@ export class OperationPlanService {
               [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
             };
 
-            if (
-              this.checkIfOpNeedsDuplicatesCounter({
-                user,
-                operationalPlanStatus: opPlan.status,
-              })
-            ) {
+            if (this.checkIfOpNeedsDuplicatesCounter(user)) {
               formatedResponse['duplicatedActivitiesCount'] =
                 await this.activityDuplicateService.countRelativeOpDuplicates(
                   opPlan._id.toString(),
@@ -3156,12 +3148,7 @@ export class OperationPlanService {
         operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
       // Mark activities with duplicate counts if we have section4 entities
-      if (
-        this.checkIfOpNeedsDuplicatesCounter({
-          user,
-          operationalPlanStatus: previouslyCreatedCopy.status,
-        })
-      ) {
+      if (this.checkIfOpNeedsDuplicatesCounter(user)) {
         // @TODO: remove when not needed
         // await this.activityDuplicateDetectionService.findDuplicateActivities(
         //   id,
@@ -3218,12 +3205,7 @@ export class OperationPlanService {
     newCopy = operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
     // Mark activities with duplicate counts if we have section4 entities
-    if (
-      this.checkIfOpNeedsDuplicatesCounter({
-        user,
-        operationalPlanStatus: newCopy.status,
-      })
-    ) {
+    if (this.checkIfOpNeedsDuplicatesCounter(user)) {
       // @TODO: remove when not needed
       // await this.activityDuplicateDetectionService.findDuplicateActivities(id);
       newCopy = await this.formatActivityDuplicatesBatch(newCopy, id);
@@ -4136,18 +4118,8 @@ export class OperationPlanService {
     );
   }
 
-  private checkIfOpNeedsDuplicatesCounter({
-    user,
-    operationalPlanStatus,
-  }: {
-    user: User;
-    operationalPlanStatus: EOperationPlanStatus;
-  }) {
-    if (
-      operationalPlanStatus ===
-        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW &&
-      user.roles.find(({ role }) => role === ERole.PLATFORM_ADMINISTRATOR)
-    ) {
+  private checkIfOpNeedsDuplicatesCounter(user: User): boolean {
+    if (user.roles.find(({ role }) => role === ERole.PLATFORM_ADMINISTRATOR)) {
       return true;
     }
     return false;
