@@ -94,4 +94,8 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     message:
       'Duplicate cannot be handled because OP is not in plartform admin review status',
   },
+  UNRESOLVED_DUPLICATES_EXIST: {
+    error_code: 143,
+    message: 'Operation Plan has unresolved duplicates',
+  },
 } as const satisfies IErrorVocabulary;
