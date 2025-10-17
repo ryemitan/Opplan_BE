@@ -333,6 +333,7 @@ export class ActivityDuplicateDetectionService {
     await this.activityDuplicationGroupRepository.delete(deleteOptions);
   }
 
+  // @TODO: Deprecated. Remove when not used.
   async deleteDuplicatesByDocumentId({
     documentId,
     transaction,
@@ -358,6 +359,7 @@ export class ActivityDuplicateDetectionService {
     await this.activityDuplicationGroupRepository.delete(deleteOptions);
   }
 
+  // @TODO: Deprecated. Remove when not used.
   async deleteDuplicatesByOp({
     documentId,
     transaction,

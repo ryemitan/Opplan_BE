@@ -398,15 +398,16 @@ export class OperationalPlanReviewService {
 
       // @TODO: Check if we need this
       // If rejecting at platform admin review stage, mark all duplicates as rejected
-      if (
-        document.status ===
-        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
-        await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
-          documentId,
-          transaction,
-        });
-      }
+      // Temporarily disabled
+      // if (
+      //   document.status ===
+      //   EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+      // ) {
+      //   await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
+      //     documentId,
+      //     transaction,
+      //   });
+      // }
 
       await transaction.commit();
     } catch (error) {
@@ -465,11 +466,12 @@ export class OperationalPlanReviewService {
       });
 
       // @TODO: Check if we need this
+      // Temporary disabled
       //Resolving, accepting all duplicates per document as the whole document is accepted
-      await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
-        documentId,
-        transaction,
-      });
+      // await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
+      //   documentId,
+      //   transaction,
+      // });
 
       await transaction.commit();
     } catch (error) {
