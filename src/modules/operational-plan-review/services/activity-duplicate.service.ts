@@ -74,7 +74,7 @@ export class ActivityDuplicateService {
     }
   }
 
-  async findAllDuplicatesByStep(stepId: number) {
+  async findAllDuplicatesByStep(stepId: number, showResolved = false) {
     const directDuplicatedActivityRecords =
       await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
         stepId,
@@ -95,9 +95,9 @@ export class ActivityDuplicateService {
       };
     }
 
-    const relatedDuplicatesIds = directDuplicatedActivityRecords.map(
-      (relatedDuplicate) => relatedDuplicate.stepId,
-    );
+    const relatedDuplicatesIds = directDuplicatedActivityRecords
+      .filter((record) => showResolved || !record.isResolved)
+      .map((relatedDuplicate) => relatedDuplicate.stepId);
 
     const preparedDuplicates: Array<{
       _id: number;
