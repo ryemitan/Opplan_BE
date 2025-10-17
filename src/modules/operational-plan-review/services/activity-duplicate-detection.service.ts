@@ -226,6 +226,14 @@ export class ActivityDuplicateDetectionService {
       .then(this.handleEmptyResponses.bind(this));
   }
 
+  async fetchDuplicateGroups(
+    documentId: string,
+  ): Promise<ActivityDuplicationGroup[]> {
+    return await this.activityDuplicationGroupModel.findAll({
+      where: { documentId },
+    });
+  }
+
   async markAsNonDuplicate(stepId: number): Promise<void> {
     await this.fetchOrFailStep(stepId);
 

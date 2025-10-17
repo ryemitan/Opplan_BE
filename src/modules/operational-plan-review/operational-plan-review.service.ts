@@ -221,6 +221,23 @@ export class OperationalPlanReviewService {
         transaction,
       });
 
+      // check if OP has unresolved duplicates
+      if (
+        review?.reviewStage ===
+        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        const duplicates =
+          await this.activityDuplicateDetectionService.fetchDuplicateGroups(
+            documentId,
+          );
+        const unresolvedDuplicates = duplicates.map((d) => d.isResolved);
+        if (unresolvedDuplicates.includes(false)) {
+          throw new BadRequestException(
+            OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.UNRESOLVED_DUPLICATES_EXIST,
+          );
+        }
+      }
+
       await this.checkIfUserCanApproveRejectOp(review, user, 'approve');
 
       await this.operationPlanValidationService.validateOperationPlanForReview(
@@ -379,6 +396,7 @@ export class OperationalPlanReviewService {
         );
       }
 
+      // @TODO: Check if we need this
       // If rejecting at platform admin review stage, mark all duplicates as rejected
       if (
         document.status ===
@@ -446,6 +464,7 @@ export class OperationalPlanReviewService {
         },
       });
 
+      // @TODO: Check if we need this
       //Resolving, accepting all duplicates per document as the whole document is accepted
       await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
         documentId,
