@@ -3199,9 +3199,10 @@ export class OperationPlanService {
     } as TOperationPlanCopyWithEntity;
   }
 
-  async formatActivityDuplicatesBatch(
+  async updateActivitiesDuplicatesCount(
     operationPlanId: string,
     operationPlan: OperationPlan,
+    changedByUser: number | CreatedByUser,
   ) {
     if (
       operationPlan.sections &&
@@ -3220,6 +3221,12 @@ export class OperationPlanService {
         const sections = operationPlan.sections;
         sections['section4'].entities = entitiesWithDuplicates;
         operationPlan.sections = sections;
+
+        await this.updateOpAndRelatedEntity(
+          operationPlanId,
+          operationPlan,
+          changedByUser,
+        );
       } catch (error) {
         this.logger.error('Failed to mark activities with duplicate counts', {
           opId: operationPlan._id.toString(),
@@ -3469,10 +3476,10 @@ export class OperationPlanService {
         transaction,
       );
 
-      // mark duplicates on sections
-      await this.formatActivityDuplicatesBatch(
+      await this.updateActivitiesDuplicatesCount(
         mainOperationPlanId,
         updatedOpPlan as OperationPlan,
+        user.id,
       );
 
       try {
