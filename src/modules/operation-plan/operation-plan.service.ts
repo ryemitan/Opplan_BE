@@ -3147,18 +3147,6 @@ export class OperationPlanService {
       previouslyCreatedCopy =
         operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
-      // Mark activities with duplicate counts if we have section4 entities
-      if (this.checkIfOpNeedsDuplicatesCounter(user)) {
-        // @TODO: remove when not needed
-        // await this.activityDuplicateDetectionService.findDuplicateActivities(
-        //   id,
-        // );
-        previouslyCreatedCopy = await this.formatActivityDuplicatesBatch(
-          previouslyCreatedCopy,
-          id,
-        );
-      }
-
       return {
         id: previouslyCreatedCopy._id,
         ...previouslyCreatedCopy,
@@ -3204,13 +3192,6 @@ export class OperationPlanService {
       await this.fileService.processObjectAndDownloadImages(newCopy);
     newCopy = operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
-    // Mark activities with duplicate counts if we have section4 entities
-    if (this.checkIfOpNeedsDuplicatesCounter(user)) {
-      // @TODO: remove when not needed
-      // await this.activityDuplicateDetectionService.findDuplicateActivities(id);
-      newCopy = await this.formatActivityDuplicatesBatch(newCopy, id);
-    }
-
     return {
       id: newCopy._id,
       ...newCopy,
@@ -3219,28 +3200,26 @@ export class OperationPlanService {
   }
 
   async formatActivityDuplicatesBatch(
-    operationPlan: OperationPlanCopy,
-    mainOpPlanId: string,
+    operationPlanId: string,
+    operationPlan: OperationPlan,
   ) {
     if (
       operationPlan.sections &&
-      operationPlan.sections['section4'] &&
       operationPlan.sections['section4']?.entities
     ) {
       try {
         const entities = operationPlan.sections['section4'].entities;
+
         const entitiesWithDuplicates =
           await this.activityDuplicateService.markActivitiesWithDuplicateCounts(
             entities,
-            mainOpPlanId,
+            operationPlanId,
           );
 
         // Update the section4 entities with the marked duplicates
         const sections = operationPlan.sections;
         sections['section4'].entities = entitiesWithDuplicates;
         operationPlan.sections = sections;
-
-        return operationPlan;
       } catch (error) {
         this.logger.error('Failed to mark activities with duplicate counts', {
           opId: operationPlan._id.toString(),
@@ -3248,7 +3227,6 @@ export class OperationPlanService {
         });
       }
     }
-    return operationPlan;
   }
 
   async getChanges(
@@ -3489,6 +3467,12 @@ export class OperationPlanService {
         updatedOpPlan,
         user.id,
         transaction,
+      );
+
+      // mark duplicates on sections
+      await this.formatActivityDuplicatesBatch(
+        mainOperationPlanId,
+        updatedOpPlan as OperationPlan,
       );
 
       try {

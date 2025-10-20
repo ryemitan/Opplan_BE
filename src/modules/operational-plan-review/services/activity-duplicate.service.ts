@@ -17,7 +17,7 @@ import { Initiative } from '@common/database/schemas/initiative.schema';
 import { Department } from '@common/database/schemas/department.schema';
 import { DivisionRepository } from '@modules/division/division.repository';
 import { DepartmentRepository } from '@modules/department/department.repository';
-import { Op, where } from 'sequelize';
+import { Op } from 'sequelize';
 
 @Injectable()
 export class ActivityDuplicateService {
@@ -32,42 +32,26 @@ export class ActivityDuplicateService {
 
   async countRelativeOpDuplicates(documentId: string): Promise<number> {
     try {
-      const allDuplicatesByDoc =
+      // new flow
+      const duplicatesInDocument =
         await this.activityDuplicationGroupRepository.findGroupsByDocument(
           documentId,
         );
-      if (!allDuplicatesByDoc || allDuplicatesByDoc.length === 0) {
+      if (!duplicatesInDocument || duplicatesInDocument.length === 0) {
         return 0;
       }
 
-      const mainOpStepIds =
-        allDuplicatesByDoc.map((record) => record.stepId) || [];
+      const steps = duplicatesInDocument.map((r) => r.stepId) || [];
+      const groups =
+        duplicatesInDocument.map((r) => r.activityDuplicateId) || [];
 
-      const processedDuplicates =
+      const unresolvedRelatedDuplicates =
         await this.activityDuplicationGroupRepository.findProcessedDuplicates({
-          commonGroupIds: allDuplicatesByDoc.map(
-            (record) => record.activityDuplicateId,
-          ),
-          mainOpStepIds,
+          commonGroupIds: groups,
+          mainOpStepIds: steps,
         });
 
-      if (processedDuplicates?.length > 0) {
-        const actualisedDuplicates =
-          await this.activityDuplicateDetectionService.findDuplicateActivities(
-            documentId,
-          );
-        return actualisedDuplicates.count;
-      }
-
-      const opDuplicates =
-        await this.activityDuplicationGroupRepository.findAllRelatedDuplicates({
-          commonGroupIds: allDuplicatesByDoc.map(
-            (record) => record.activityDuplicateId,
-          ),
-          mainOpStepIds,
-        });
-
-      return opDuplicates?.length > 0 ? opDuplicates?.length : 0;
+      return unresolvedRelatedDuplicates?.length || 0;
     } catch (error) {
       this.logger.warn(`Failed to count duplicates for ${documentId}:`, error);
       return 0;
