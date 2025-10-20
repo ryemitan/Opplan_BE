@@ -550,48 +550,6 @@ export class ActivityDuplicateDetectionService {
               transaction,
             });
           }
-
-          // throw new Error('Testing transaction rollback');
-
-          // old flow
-          // Find and delete any duplicate records for this step
-          // const duplicateGroups =
-          //   await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
-          //     currentStep.id,
-          //     true,
-          //   );
-          // console.log('A1. duplicateGroups:', duplicateGroups);
-
-          // if (duplicateGroups?.length > 0) {
-          //   // Get all the activityDuplicateIds to check if we need to clean up the ActivityDuplicate records
-          //   const activityDuplicateIds = duplicateGroups.map(
-          //     (group) => group.activityDuplicateId,
-          //   );
-
-          //   // Delete the duplicate group records for this step
-          //   await this.activityDuplicationGroupModel.destroy({
-          //     where: { stepId: currentStep.id },
-          //     transaction,
-          //   });
-
-          //   // For each activityDuplicateId, check if there are no more references to it
-          //   for (const activityDuplicateId of activityDuplicateIds) {
-          //     const remainingGroupCount =
-          //       await this.activityDuplicationGroupModel.count({
-          //         where: { activityDuplicateId },
-          //         transaction,
-          //       });
-          //     console.log('A2. remainingGroupCount:', remainingGroupCount);
-
-          //     // If there are no more references, delete the ActivityDuplicate record too
-          //     if (remainingGroupCount === 0) {
-          //       await this.activityDuplicateModel.destroy({
-          //         where: { id: activityDuplicateId },
-          //         transaction,
-          //       });
-          //     }
-          //   }
-          // }
         }
       }
 
