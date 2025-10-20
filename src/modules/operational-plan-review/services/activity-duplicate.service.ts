@@ -257,11 +257,8 @@ export class ActivityDuplicateService {
     Types.Array<Unit | Activity | Programme | Initiative | Department>
   > {
     try {
-      const duplicateCounts = await this.getActivityDuplicateCounts(documentId);
-
-      if (!duplicateCounts || Object.keys(duplicateCounts).length === 0) {
-        return entities;
-      }
+      const duplicateCounts =
+        (await this.getActivityDuplicateCounts(documentId)) ?? {};
 
       const markEntity = (entity) => {
         // Check specifically for STEP and ACTIVITY entities and match by their stepId

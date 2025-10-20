@@ -3476,12 +3476,6 @@ export class OperationPlanService {
         transaction,
       );
 
-      await this.updateActivitiesDuplicatesCount(
-        mainOperationPlanId,
-        updatedOpPlan as OperationPlan,
-        user.id,
-      );
-
       try {
         await this.updateDashBoardData();
       } catch (error) {
@@ -3524,6 +3518,12 @@ export class OperationPlanService {
       // Re-run the duplicate detection
       await this.activityDuplicateDetectionService.findDuplicateActivities(
         mainOperationPlanId,
+      );
+
+      await this.updateActivitiesDuplicatesCount(
+        mainOperationPlanId,
+        updatedOpPlan as OperationPlan,
+        user.id,
       );
 
       const operationPlanWithImages =
