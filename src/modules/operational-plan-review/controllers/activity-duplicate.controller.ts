@@ -10,7 +10,6 @@ import {
 } from '@nestjs/swagger';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
-import { IdDtoMongo } from '@common/validation/common.dto';
 import { OPActivityDuplicatePermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('Activity Duplicates')
@@ -47,21 +46,5 @@ export class ActivityDuplicateController {
   @ApiResponse({ status: 200, description: 'Duplicate marked as resolved' })
   async resolveDuplicate(@Param('stepId') stepId: number) {
     return this.activityDuplicateDetectionService.markAsNonDuplicate(stepId);
-  }
-
-  @Post(':documentId/reject')
-  @CheckPermission(
-    EPermissionAction.CAN_RESOLVE_DUPLICATES,
-    OPActivityDuplicatePermissionEntity,
-  )
-  @ApiOperation({ summary: 'Reject all duplicates for a document' })
-  @ApiResponse({
-    status: 200,
-    description: 'All duplicates marked as rejected',
-  })
-  async rejectDuplicates(@Param('documentId') documentId: string) {
-    return await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
-      documentId,
-    });
   }
 }
