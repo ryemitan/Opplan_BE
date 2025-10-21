@@ -193,9 +193,6 @@ export class OperationalPlanReviewService {
         status: EOperationalPlanReviewStatus.PENDING,
       });
 
-    await this.activityDuplicateDetectionService.findDuplicateActivities(
-      documentId,
-    );
     return createdReviewEntity;
   }
 
@@ -223,6 +220,23 @@ export class OperationalPlanReviewService {
         throwError: true,
         transaction,
       });
+
+      // check if OP has unresolved duplicates
+      if (
+        review?.reviewStage ===
+        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        const duplicates =
+          await this.activityDuplicateDetectionService.fetchDuplicateGroups(
+            documentId,
+          );
+        const unresolvedDuplicates = duplicates.map((d) => d.isResolved);
+        if (unresolvedDuplicates.includes(false)) {
+          throw new BadRequestException(
+            OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.UNRESOLVED_DUPLICATES_EXIST,
+          );
+        }
+      }
 
       await this.checkIfUserCanApproveRejectOp(review, user, 'approve');
 
@@ -265,14 +279,6 @@ export class OperationalPlanReviewService {
 
       await this.sendApproveNotification(review, document, user, transaction);
       await transaction.commit();
-
-      if (
-        documentStatus === EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
-        await this.activityDuplicateDetectionService.findDuplicateActivities(
-          documentId,
-        );
-      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(
@@ -390,16 +396,18 @@ export class OperationalPlanReviewService {
         );
       }
 
+      // @TODO: Check if we need this
       // If rejecting at platform admin review stage, mark all duplicates as rejected
-      if (
-        document.status ===
-        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
-        await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
-          documentId,
-          transaction,
-        });
-      }
+      // Temporarily disabled
+      // if (
+      //   document.status ===
+      //   EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+      // ) {
+      //   await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
+      //     documentId,
+      //     transaction,
+      //   });
+      // }
 
       await transaction.commit();
     } catch (error) {
@@ -457,11 +465,13 @@ export class OperationalPlanReviewService {
         },
       });
 
+      // @TODO: Check if we need this
+      // Temporary disabled
       //Resolving, accepting all duplicates per document as the whole document is accepted
-      await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
-        documentId,
-        transaction,
-      });
+      // await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
+      //   documentId,
+      //   transaction,
+      // });
 
       await transaction.commit();
     } catch (error) {

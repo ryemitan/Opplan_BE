@@ -49,19 +49,20 @@ export class ActivityDuplicateController {
     return this.activityDuplicateDetectionService.markAsNonDuplicate(stepId);
   }
 
-  @Post(':documentId/reject')
-  @CheckPermission(
-    EPermissionAction.CAN_RESOLVE_DUPLICATES,
-    OPActivityDuplicatePermissionEntity,
-  )
-  @ApiOperation({ summary: 'Reject all duplicates for a document' })
-  @ApiResponse({
-    status: 200,
-    description: 'All duplicates marked as rejected',
-  })
-  async rejectDuplicates(@Param('documentId') documentId: string) {
-    return await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
-      documentId,
-    });
-  }
+  // @TODO: Deprecated. Remove if not used.
+  // @Post(':documentId/reject')
+  // @CheckPermission(
+  //   EPermissionAction.CAN_RESOLVE_DUPLICATES,
+  //   OPActivityDuplicatePermissionEntity,
+  // )
+  // @ApiOperation({ summary: 'Reject all duplicates for a document' })
+  // @ApiResponse({
+  //   status: 200,
+  //   description: 'All duplicates marked as rejected',
+  // })
+  // async rejectDuplicates(@Param('documentId') documentId: string) {
+  //   return await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
+  //     documentId,
+  //   });
+  // }
 }
