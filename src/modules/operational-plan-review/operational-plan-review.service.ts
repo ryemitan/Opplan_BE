@@ -396,19 +396,6 @@ export class OperationalPlanReviewService {
         );
       }
 
-      // @TODO: Check if we need this
-      // If rejecting at platform admin review stage, mark all duplicates as rejected
-      // Temporarily disabled
-      // if (
-      //   document.status ===
-      //   EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
-      // ) {
-      //   await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
-      //     documentId,
-      //     transaction,
-      //   });
-      // }
-
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
@@ -464,14 +451,6 @@ export class OperationalPlanReviewService {
           operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
         },
       });
-
-      // @TODO: Check if we need this
-      // Temporary disabled
-      //Resolving, accepting all duplicates per document as the whole document is accepted
-      // await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
-      //   documentId,
-      //   transaction,
-      // });
 
       await transaction.commit();
     } catch (error) {
