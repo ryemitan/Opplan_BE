@@ -60,7 +60,7 @@ export class ActivityDuplicationGroupRepository extends PostgresAbstractReposito
         [Op.ne]: stepId,
       },
     };
-    if (showResolved) whereClause['isResolved'] = showResolved;
+    if (showResolved !== undefined) whereClause['isResolved'] = showResolved;
     return await this.activityDuplicationGroupModel.findAll({
       where: whereClause,
     });
