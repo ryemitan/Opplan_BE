@@ -2545,37 +2545,29 @@ export class OperationPlanService {
     return activityIds;
   }
 
-  getObjectiveItemsId(data: OperationPlan | OperationPlanCopy) {
-    const ids: number[] = [];
+  getObjectiveItemsId(document: OperationPlan | OperationPlanCopy) {
+    const section4 = document.sections?.['section4'];
+    if (!section4 || !section4.objectviesActivitiesHierarchy) {
+      return [];
+    }
+    const root = section4?.objectviesActivitiesHierarchy;
+    const ids = new Set<number>();
 
-    function recurse(obj) {
-      if (Array.isArray(obj)) {
-        obj.forEach((item) => recurse(item));
-      } else if (typeof obj === 'object' && obj !== null) {
-        if (obj.objectives && Array.isArray(obj.objectives)) {
-          obj.objectives.forEach((objective) => {
-            if (objective.item && objective.item.id) {
-              ids.push(objective.item.id);
-            }
-            if (objective.children && Array.isArray(objective.children)) {
-              objective.children.forEach((child) => {
-                if (child && child.item && child.item.id) {
-                  ids.push(child.item.id);
-                }
-              });
-            }
-            recurse(objective.children);
-          });
+    function recurse(node: any) {
+      if (Array.isArray(node)) {
+        node.forEach(recurse);
+      } else if (typeof node === 'object' && node !== null) {
+        if (node.id != null && node.tierId != null) {
+          ids.add(Number(node.id));
         }
-
-        Object.keys(obj).forEach((key) => {
-          recurse(obj[key]);
-        });
+        if (node.children && Array.isArray(node.children)) {
+          node.children.forEach(recurse);
+        }
       }
     }
 
-    recurse(data);
-    return ids;
+    recurse(root);
+    return Array.from(new Set(ids)) ?? [];
   }
 
   collectMeasureIds(obj) {
