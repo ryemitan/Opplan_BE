@@ -3191,6 +3191,7 @@ export class OperationPlanService {
     } as TOperationPlanCopyWithEntity;
   }
 
+  // @TODO: Deprecated. Remove when not needed
   async updateActivitiesDuplicatesCount(
     operationPlanId: string,
     operationPlan: OperationPlan,
@@ -3214,10 +3215,9 @@ export class OperationPlanService {
         sections['section4'].entities = entitiesWithDuplicates;
         operationPlan.sections = sections;
 
-        await this.updateOpAndRelatedEntity(
+        await this.operationPlanRepository.update(
           operationPlanId,
           operationPlan,
-          changedByUser,
         );
       } catch (error) {
         this.logger.error('Failed to mark activities with duplicate counts', {
@@ -3510,12 +3510,6 @@ export class OperationPlanService {
       // Re-run the duplicate detection
       await this.activityDuplicateDetectionService.findDuplicateActivities(
         mainOperationPlanId,
-      );
-
-      await this.updateActivitiesDuplicatesCount(
-        mainOperationPlanId,
-        updatedOpPlan as OperationPlan,
-        user.id,
       );
 
       const operationPlanWithImages =
