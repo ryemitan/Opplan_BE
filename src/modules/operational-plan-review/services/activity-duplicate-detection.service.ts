@@ -400,7 +400,6 @@ export class ActivityDuplicateDetectionService {
           (prevStep.activityName !== currStep.activityName ||
             prevStep.description !== currStep.description)
         ) {
-
           // find duplication group for current step
           const dupGroups =
             await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
