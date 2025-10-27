@@ -3191,43 +3191,6 @@ export class OperationPlanService {
     } as TOperationPlanCopyWithEntity;
   }
 
-  // @TODO: Deprecated. Remove when not needed
-  async updateActivitiesDuplicatesCount(
-    operationPlanId: string,
-    operationPlan: OperationPlan,
-    changedByUser: number | CreatedByUser,
-  ) {
-    if (
-      operationPlan.sections &&
-      operationPlan.sections['section4']?.entities
-    ) {
-      try {
-        const entities = operationPlan.sections['section4'].entities;
-
-        const entitiesWithDuplicates =
-          await this.activityDuplicateService.markActivitiesWithDuplicateCounts(
-            entities,
-            operationPlanId,
-          );
-
-        // Update the section4 entities with the marked duplicates
-        const sections = operationPlan.sections;
-        sections['section4'].entities = entitiesWithDuplicates;
-        operationPlan.sections = sections;
-
-        await this.operationPlanRepository.update(
-          operationPlanId,
-          operationPlan,
-        );
-      } catch (error) {
-        this.logger.error('Failed to mark activities with duplicate counts', {
-          opId: operationPlan._id.toString(),
-          error,
-        });
-      }
-    }
-  }
-
   async getChanges(
     operationPlanCopyId: string,
     user: User,
