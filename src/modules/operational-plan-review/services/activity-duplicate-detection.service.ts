@@ -83,7 +83,8 @@ export class ActivityDuplicateDetectionService {
                   where: {
                     activityDuplicateId: activityDuplicate?.id,
                   },
-                });
+                },
+              );
               const testOpPlan = await this.operationPlanRepository.findOne(
                 dupGroup.documentId,
               );
