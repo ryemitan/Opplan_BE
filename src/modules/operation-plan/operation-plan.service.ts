@@ -2775,12 +2775,6 @@ export class OperationPlanService {
         },
         transaction,
       );
-      if (stepsToDelete?.length) {
-        await this.activityDuplicateDetectionService.deleteDuplicatesByStepIds({
-          stepIds: stepsToDelete,
-          transaction,
-        });
-      }
     }
 
     const modifiedEntities = [];
