@@ -3454,24 +3454,26 @@ export class OperationPlanService {
         new Types.ObjectId(id),
       );
       await this.operationPlanCopyRepository.delete(id);
-      await transaction.commit();
 
       if (activitiesChanged) {
         // Handle activity name changes for duplicate detection
         await this.activityDuplicateDetectionService.handleActivityNameChanges(
-          mainOperationPlanId,
           previousOpPlan as OperationPlan,
           updatedOpPlan as OperationPlan,
+          transaction,
         );
       }
       // Re-run the duplicate detection
       await this.activityDuplicateDetectionService.findDuplicateActivities(
         mainOperationPlanId,
+        transaction,
       );
 
       const operationPlanWithImages =
         await this.fileService.processObjectAndDownloadImages(updatedOpPlan);
       updatedOpPlan = operationPlanWithImages.updatedOpPlan;
+
+      await transaction.commit();
 
       return {
         id: mainOperationPlanId,
