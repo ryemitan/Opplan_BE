@@ -75,6 +75,19 @@ export class ActivityDuplicateDetectionService {
               },
             });
 
+            // check if duplicate group is of the same year
+            const dupGroup = await this.activityDuplicationGroupModel.findOne({
+              where: {
+                activityDuplicateId: activityDuplicate?.id,
+              },
+            });
+            const testOpPlan = await this.operationPlanRepository.findOne(
+              dupGroup.documentId,
+            );
+            if (testOpPlan?.year !== currentPlan.year) {
+              activityDuplicate = null;
+            }
+
             if (!activityDuplicate) {
               activityDuplicate = await this.activityDuplicateModel.create({
                 keyActivityName: currentStep.activityName,
