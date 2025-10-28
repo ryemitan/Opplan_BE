@@ -1,7 +1,7 @@
 import { PaginationDto } from '@common/validation/common.dto';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsBoolean, IsOptional, IsInt, IsString } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import { IsOptional, IsArray, IsInt } from 'class-validator';
 
 export class GetAllWorkEntitiesDto extends PaginationDto {
   @ApiPropertyOptional({
@@ -19,4 +19,24 @@ Controls how standalone (orphaned) key activities are handled:
     return value === 'true' || value === true || value === '1' || value === 1;
   })
   showStandaloneKeyActivities?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Filter by responsible department ID',
+    example: [123],
+  })
+  @IsOptional()
+  @IsArray()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  responsibleDepartments?: number[];
+
+  @ApiPropertyOptional({
+    description: 'Filter by responsible division ID',
+    example: [45],
+  })
+  @IsOptional()
+  @IsArray()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  responsibleDivisions?: number[];
 }
