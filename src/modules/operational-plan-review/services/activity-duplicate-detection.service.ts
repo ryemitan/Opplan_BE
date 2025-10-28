@@ -37,6 +37,7 @@ export class ActivityDuplicateDetectionService {
 
   async findDuplicateActivities(
     documentId: string,
+    transaction?: Transaction,
   ): Promise<DuplicateCheckResponse> {
     const currentPlan = await this.operationPlanRepository.findOne(documentId);
     if (
@@ -75,11 +76,31 @@ export class ActivityDuplicateDetectionService {
               },
             });
 
+            // check if duplicate group is of the same year
+            if (activityDuplicate) {
+              const dupGroup = await this.activityDuplicationGroupModel.findOne(
+                {
+                  where: {
+                    activityDuplicateId: activityDuplicate?.id,
+                  },
+                },
+              );
+              const testOpPlan = await this.operationPlanRepository.findOne(
+                dupGroup.documentId,
+              );
+              if (testOpPlan?.year !== currentPlan.year) {
+                activityDuplicate = null;
+              }
+            }
+
             if (!activityDuplicate) {
-              activityDuplicate = await this.activityDuplicateModel.create({
-                keyActivityName: currentStep.activityName,
-                stepDescription: currentStep.description,
-              });
+              activityDuplicate = await this.activityDuplicateModel.create(
+                {
+                  keyActivityName: currentStep.activityName,
+                  stepDescription: currentStep.description,
+                },
+                { transaction },
+              );
             }
 
             // Create or update group entries for both steps
@@ -87,11 +108,13 @@ export class ActivityDuplicateDetectionService {
               activityDuplicateId: activityDuplicate.id,
               documentId: documentId,
               stepId: currentStep.id,
+              transaction,
             });
             await this.processDuplicationGroupMatch({
               activityDuplicateId: activityDuplicate.id,
               documentId: otherPlan._id.toString(),
               stepId: otherStep.id,
+              transaction,
             });
 
             const stepInfo: CompleteDuplicateActivityInfo = {
@@ -123,10 +146,12 @@ export class ActivityDuplicateDetectionService {
     activityDuplicateId,
     documentId,
     stepId,
+    transaction,
   }: {
     activityDuplicateId: number;
     documentId: string;
     stepId: number;
+    transaction?: Transaction;
   }) {
     if (!activityDuplicateId || !documentId || !stepId) {
       logger.error(
@@ -143,11 +168,14 @@ export class ActivityDuplicateDetectionService {
         });
 
       if (!existedStepDuplicate) {
-        return this.activityDuplicationGroupModel.create({
-          activityDuplicateId,
-          documentId,
-          stepId,
-        });
+        return this.activityDuplicationGroupModel.create(
+          {
+            activityDuplicateId,
+            documentId,
+            stepId,
+          },
+          { transaction },
+        );
       } else if (
         !existedStepDuplicate?.isResolved ||
         existedStepDuplicate.activityDuplicateId !== activityDuplicateId
@@ -162,6 +190,7 @@ export class ActivityDuplicateDetectionService {
             where: {
               stepId,
             },
+            transaction,
           },
         );
       } else if (
@@ -175,23 +204,6 @@ export class ActivityDuplicateDetectionService {
         `Error persisting activity duplicate for document ${documentId}: ${error.message}`,
       );
     }
-  }
-
-  private async upsertDuplicationGroup(
-    activityDuplicateId: number,
-    documentId: string,
-    stepId: number,
-  ) {
-    await this.activityDuplicationGroupModel.findOrCreate({
-      where: {
-        activityDuplicateId,
-        documentId,
-        stepId,
-      },
-      defaults: {
-        isResolved: false,
-      },
-    });
   }
 
   private handleEmptyResponses(group) {
@@ -333,116 +345,6 @@ export class ActivityDuplicateDetectionService {
     await this.activityDuplicationGroupRepository.delete(deleteOptions);
   }
 
-  // @TODO: Deprecated. Remove when not used.
-  async deleteDuplicatesByDocumentId({
-    documentId,
-    transaction,
-  }: {
-    documentId: string;
-    transaction?: Transaction;
-  }): Promise<void> {
-    const deleteOptions: {
-      where: {
-        documentId: string;
-      };
-      transaction?: Transaction;
-    } = {
-      where: {
-        documentId,
-      },
-    };
-
-    if (transaction) {
-      deleteOptions.transaction = transaction;
-    }
-
-    await this.activityDuplicationGroupRepository.delete(deleteOptions);
-  }
-
-  // @TODO: Deprecated. Remove when not used.
-  async deleteDuplicatesByOp({
-    documentId,
-    transaction,
-  }: {
-    documentId: string;
-    transaction?: Transaction;
-  }): Promise<void> {
-    let deleteOptions: {
-      where:
-        | {
-            documentId: string;
-          }
-        | {
-            stepId: { [Op.in]: number[] };
-          };
-      transaction?: Transaction;
-    };
-
-    const subActivityDuplicationGroup =
-      await this.activityDuplicationGroupRepository.findGroupsByDocument(
-        documentId,
-      );
-
-    const stepIdsToDelete = [];
-
-    //calculating one-to-one duplicates
-    await Promise.all(
-      subActivityDuplicationGroup.map(async (activityRecord) => {
-        const duplicatedActivities =
-          await this.activityDuplicationGroupModel.findAll({
-            where: {
-              activityDuplicateId: activityRecord.activityDuplicateId,
-              isResolved: false,
-              stepId: {
-                [Op.notIn]: subActivityDuplicationGroup.map(
-                  (record) => record.stepId,
-                ),
-              },
-            },
-          });
-        if (
-          duplicatedActivities?.length > 1 ||
-          duplicatedActivities?.length === 0 ||
-          !duplicatedActivities
-        ) {
-          return;
-        }
-        duplicatedActivities.map((oneToOneDuplicate) => {
-          stepIdsToDelete.push(oneToOneDuplicate.stepId);
-        });
-      }),
-    );
-
-    if (stepIdsToDelete?.length > 0) {
-      subActivityDuplicationGroup.map((record) =>
-        stepIdsToDelete.push(record.stepId),
-      );
-
-      deleteOptions = {
-        where: {
-          stepId: { [Op.in]: stepIdsToDelete },
-        },
-      };
-      if (transaction) {
-        deleteOptions.transaction = transaction;
-      }
-
-      await this.activityDuplicationGroupRepository.delete(deleteOptions);
-      return;
-    }
-
-    deleteOptions = {
-      where: {
-        documentId,
-      },
-    };
-    if (transaction) {
-      deleteOptions.transaction = transaction;
-    }
-
-    await this.activityDuplicationGroupRepository.delete(deleteOptions);
-  }
-
   private extractSteps(plan: OperationPlan): Step[] {
     const steps: Step[] = [];
 
@@ -482,84 +384,96 @@ export class ActivityDuplicateDetectionService {
   }
 
   async handleActivityNameChanges(
-    documentId: string,
-    previousOperationPlan: OperationPlan | null,
-    currentOperationPlan: OperationPlan,
+    prevOperationPlan: OperationPlan | null,
+    currOperationPlan: OperationPlan,
+    transaction?: Transaction,
   ): Promise<void> {
     // Only process if we have a previous plan to compare with and the current plan is in PLATFORM_ADMINISTRATOR_REVIEW
-    if (!previousOperationPlan) {
+    if (!prevOperationPlan) {
       return;
     }
 
-    const previousSteps = previousOperationPlan
-      ? this.extractSteps(previousOperationPlan)
+    const prevSteps = prevOperationPlan
+      ? this.extractSteps(prevOperationPlan)
       : [];
-    const currentSteps = this.extractSteps(currentOperationPlan);
+    const currSteps = this.extractSteps(currOperationPlan);
 
     // Map previous step IDs to their activity names for easy lookup
-    const previousStepMap = new Map<
+    const prevStepMap = new Map<
       number,
       { activityName: string; description: string }
     >();
-    previousSteps.forEach((step) => {
-      previousStepMap.set(step.id, {
+    prevSteps.forEach((step) => {
+      prevStepMap.set(step.id, {
         activityName: step.activityName,
         description: step.description,
       });
     });
 
+    // handle deleted steps
+    const currIdsSet = new Set(currSteps.map((step) => step.id));
+    const deletedStepIds = prevSteps
+      .map((step) => step.id)
+      .filter((id) => !currIdsSet.has(id));
+
     // Find steps where the activity name changed
-    const stepIdsWithChangedNames: number[] = [];
-    const transaction = await ActivityDuplicationGroup.sequelize.transaction();
+    for (const currStep of currSteps) {
+      const prevStep = prevStepMap.get(currStep.id);
 
-    try {
-      for (const currentStep of currentSteps) {
-        const previousStep = previousStepMap.get(currentStep.id);
+      // If this step exists in the previous plan but with a different activity name or description
+      if (
+        prevStep &&
+        (prevStep.activityName !== currStep.activityName ||
+          prevStep.description !== currStep.description)
+      ) {
+        // find duplication group for current step
+        const dupGroups =
+          await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
+            currStep.id,
+          );
 
-        // If this step exists in the previous plan but with a different activity name or description
-        if (
-          previousStep &&
-          (previousStep.activityName !== currentStep.activityName ||
-            previousStep.description !== currentStep.description)
-        ) {
-          stepIdsWithChangedNames.push(currentStep.id);
+        // delete current step from duplication group
+        await this.activityDuplicationGroupModel.destroy({
+          where: { stepId: currStep.id },
+          transaction,
+        });
 
-          // new flow
-          // find duplication group for current step
-          const duplicateGroups =
-            await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
-              currentStep.id,
-            );
-
-          // delete current step from duplication group
-          await this.activityDuplicationGroupModel.destroy({
-            where: { stepId: currentStep.id },
-            transaction,
-          });
-
-          // handle other duplicates in the group
-          if (duplicateGroups?.length === 1) {
-            // if there is only one duplicate left in the group, destroy it and ActivityDuplicate record
-            const activityDuplicateId = duplicateGroups[0].activityDuplicateId;
-            await this.activityDuplicationGroupModel.destroy({
-              where: { activityDuplicateId: activityDuplicateId },
-              transaction,
-            });
-            await this.activityDuplicateModel.destroy({
-              where: { id: activityDuplicateId },
-              transaction,
-            });
-          }
-        }
+        // if there is only one duplicate left in the group, destroy it and ActivityDuplicate record
+        await this.cleanUpDuplicatesRecords(dupGroups, transaction);
       }
-
-      await transaction.commit();
-    } catch (error) {
-      await transaction.rollback();
-      logger.error(
-        `Error handling activity name changes for document ${documentId}: ${error.message}`,
-      );
-      throw error;
     }
+
+    // handle deleted steps
+    for (const stepId of deletedStepIds) {
+      const dupGroups =
+        await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
+          stepId,
+        );
+      if (!dupGroups?.length) continue;
+      await this.activityDuplicationGroupModel.destroy({
+        where: { stepId },
+        transaction,
+      });
+
+      // if there is only one duplicate left in the group, destroy it and ActivityDuplicate record
+      await this.cleanUpDuplicatesRecords(dupGroups, transaction);
+    }
+  }
+
+  private async cleanUpDuplicatesRecords(
+    dupGroups: ActivityDuplicationGroup[],
+    transaction: Transaction,
+  ): Promise<void> {
+    if (dupGroups?.length !== 1) return;
+    const activityDuplicateId = dupGroups[0]?.activityDuplicateId;
+    if (!activityDuplicateId) return;
+    await this.activityDuplicationGroupModel.destroy({
+      where: { activityDuplicateId: activityDuplicateId },
+      transaction,
+    });
+    await this.activityDuplicateModel.destroy({
+      where: { id: activityDuplicateId },
+      transaction,
+    });
   }
 }

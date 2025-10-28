@@ -2775,12 +2775,6 @@ export class OperationPlanService {
         },
         transaction,
       );
-      if (stepsToDelete?.length) {
-        await this.activityDuplicateDetectionService.deleteDuplicatesByStepIds({
-          stepIds: stepsToDelete,
-          transaction,
-        });
-      }
     }
 
     const modifiedEntities = [];
@@ -3191,43 +3185,6 @@ export class OperationPlanService {
     } as TOperationPlanCopyWithEntity;
   }
 
-  async updateActivitiesDuplicatesCount(
-    operationPlanId: string,
-    operationPlan: OperationPlan,
-    changedByUser: number | CreatedByUser,
-  ) {
-    if (
-      operationPlan.sections &&
-      operationPlan.sections['section4']?.entities
-    ) {
-      try {
-        const entities = operationPlan.sections['section4'].entities;
-
-        const entitiesWithDuplicates =
-          await this.activityDuplicateService.markActivitiesWithDuplicateCounts(
-            entities,
-            operationPlanId,
-          );
-
-        // Update the section4 entities with the marked duplicates
-        const sections = operationPlan.sections;
-        sections['section4'].entities = entitiesWithDuplicates;
-        operationPlan.sections = sections;
-
-        await this.updateOpAndRelatedEntity(
-          operationPlanId,
-          operationPlan,
-          changedByUser,
-        );
-      } catch (error) {
-        this.logger.error('Failed to mark activities with duplicate counts', {
-          opId: operationPlan._id.toString(),
-          error,
-        });
-      }
-    }
-  }
-
   async getChanges(
     operationPlanCopyId: string,
     user: User,
@@ -3497,30 +3454,26 @@ export class OperationPlanService {
         new Types.ObjectId(id),
       );
       await this.operationPlanCopyRepository.delete(id);
-      await transaction.commit();
 
       if (activitiesChanged) {
         // Handle activity name changes for duplicate detection
         await this.activityDuplicateDetectionService.handleActivityNameChanges(
-          mainOperationPlanId,
           previousOpPlan as OperationPlan,
           updatedOpPlan as OperationPlan,
+          transaction,
         );
       }
       // Re-run the duplicate detection
       await this.activityDuplicateDetectionService.findDuplicateActivities(
         mainOperationPlanId,
-      );
-
-      await this.updateActivitiesDuplicatesCount(
-        mainOperationPlanId,
-        updatedOpPlan as OperationPlan,
-        user.id,
+        transaction,
       );
 
       const operationPlanWithImages =
         await this.fileService.processObjectAndDownloadImages(updatedOpPlan);
       updatedOpPlan = operationPlanWithImages.updatedOpPlan;
+
+      await transaction.commit();
 
       return {
         id: mainOperationPlanId,
