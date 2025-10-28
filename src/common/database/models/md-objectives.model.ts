@@ -54,4 +54,8 @@ export class MdObjectiveModel extends Model<MdObjectiveModel> {
   @AllowNull
   @Column(DataType.INTEGER)
   child_objective_activities_count?: number;
+
+  @AllowNull
+  @Column(DataType.INTEGER)
+  child_objective_projects?: number;
 }

@@ -41,4 +41,5 @@ export type TWorkEntityFullRow = TWithParentId<IWorkEntityRowBase> &
     responsibleDivision?: TResponsibleDivisionLite | null;
     responsibleDepartment?: TResponsibleDepartmentLite | null;
     workEntitiesToOperationPlans?: WorkEntitiesToOperationPlans | null;
+    createdAt: Date;
   }>;

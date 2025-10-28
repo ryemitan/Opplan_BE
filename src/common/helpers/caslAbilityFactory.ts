@@ -1048,6 +1048,7 @@ export class CaslAbilityFactory {
         );
         if (hasStandardUser) {
           can(EPermissionAction.CREATE, WorkEntityPermissionEntity);
+          can(EPermissionAction.VIEW, WorkEntityPermissionEntity);
         }
 
         const adminRolesWorkEntities = this.getUserRolesWithAccessToEntity(

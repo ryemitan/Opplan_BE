@@ -34,6 +34,7 @@ import { GetByTypeDto } from './dto/get-work-entities.dto';
 import { PaginationDto } from '@common/validation/common.dto';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { GetAllWorkEntitiesDto } from './dto/get-all-work-entities-dto';
 
 @Injectable()
 export class WorkEntityService {
@@ -317,7 +318,7 @@ export class WorkEntityService {
   }
 
   async getTree(
-    dto: PaginationDto,
+    dto: GetAllWorkEntitiesDto,
     user: User,
     rootId?: number,
   ): Promise<IPaginationOutput<WorkEntityEntity>> {
@@ -327,11 +328,12 @@ export class WorkEntityService {
     const { roots, byId, effVisible } = this.buildPermittedTree(
       rows,
       permissions,
+      dto.showStandaloneKeyActivities,
     );
-    roots.sort(this.sortByName);
 
     const { page, limit } = dto;
     const offset = (page - 1) * limit;
+
     if (rootId == null) {
       const pageSlice = roots.slice(offset, offset + limit);
       return { count: roots.length, rows: pageSlice };
@@ -355,6 +357,7 @@ export class WorkEntityService {
   private buildPermittedTree(
     rows: TWorkEntityFullRow[],
     permissions: TPermissionScope,
+    showStandaloneKeyActivities?: boolean,
   ): {
     roots: WorkEntityEntity[];
     byId: Map<number, WorkEntityEntity>;
@@ -389,7 +392,26 @@ export class WorkEntityService {
     // Create nodes only for effectively visible rows
     const byId = new Map<number, WorkEntityEntity>();
     for (const r of rows) {
-      if (!effVisible.get(r.id)) continue;
+      const rowVisible = effVisible.get(r.id);
+      if (!rowVisible) continue;
+
+      const parentVisible =
+        r.parentId != null ? effVisible.get(r.parentId) : null;
+
+      if (showStandaloneKeyActivities === true) {
+        // include only orphaned or standalone key activities
+        const include =
+          r.type === 'KEY-ACTIVITY' &&
+          (r.parentId === null || parentVisible === false);
+        if (!include) continue;
+      } else if (showStandaloneKeyActivities === false) {
+        // exclude all key activities without visible parent
+        const exclude =
+          r.type === 'KEY-ACTIVITY' &&
+          (r.parentId === null || parentVisible === false);
+        if (exclude) continue;
+      }
+
       byId.set(r.id, {
         id: r.id,
         name: r.name,
@@ -398,24 +420,52 @@ export class WorkEntityService {
         responsibleDepartment: r.responsibleDepartment ?? null,
         responsibleDivision: r.responsibleDivision ?? null,
         children: [],
+        createdAt: r.createdAt,
       });
     }
 
+    // build tree
     const roots: WorkEntityEntity[] = [];
     for (const r of rows) {
-      if (!effVisible.get(r.id)) continue;
+      if (!byId.has(r.id)) continue;
+
       const node = byId.get(r.id)!;
       const p = r.parentId ?? null;
 
-      if (p === null) {
+      if (p === null || !byId.has(p)) {
         roots.push(node);
       } else {
         const parentNode = byId.get(p);
         if (parentNode) parentNode.children.push(node);
-        else roots.push(node); // fallback
       }
     }
 
+    // sorting
+    const typePriority: Record<string, number> = {
+      INITIATIVE: 1,
+      PROGRAMME: 2,
+      PROJECT: 3,
+      'KEY-ACTIVITY': 4,
+    };
+
+    const sortRecursively = (nodes: WorkEntityEntity[]) => {
+      nodes.sort((a, b) => {
+        const typeDiff =
+          (typePriority[a.type] ?? 99) - (typePriority[b.type] ?? 99);
+        if (typeDiff !== 0) return typeDiff;
+        return (
+          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+        );
+      });
+
+      for (const node of nodes) {
+        if (node.children?.length) {
+          sortRecursively(node.children);
+        }
+      }
+    };
+
+    sortRecursively(roots);
     return { roots, byId, effVisible };
   }
 
@@ -432,13 +482,6 @@ export class WorkEntityService {
       (depId != null && permissions.departments.has(depId))
     );
   }
-
-  private nameCollator = new Intl.Collator('en', {
-    sensitivity: 'base',
-    numeric: true,
-  });
-  private sortByName = (a: WorkEntityEntity, b: WorkEntityEntity) =>
-    this.nameCollator.compare(a.name, b.name);
 
   async update(
     id: number,
@@ -542,6 +585,7 @@ export class WorkEntityService {
                 null,
               tx,
               dto.parentId || null,
+              id, // exclude self ID
             );
 
             this.validatePermissions(permissions, newParent);
@@ -689,7 +733,8 @@ export class WorkEntityService {
                 childEntity.responsibleDivisionId ?? null,
                 childEntity.responsibleDepartmentId ?? null,
                 tx,
-                id ?? null,
+                id,
+                childEntity.id, // exclude self ID
               );
 
               await this.workEntityRepository.attachChild(
@@ -798,11 +843,13 @@ export class WorkEntityService {
     responsibleDepartmentId: number | null,
     tx: Transaction,
     parentId?: number | null,
+    excludedId?: number | null,
   ) {
     // Validation: for types 1 and 2 - unique name across application
     if ([1, 2].includes(typeId)) {
       const exists = await this.workEntityRepository.existsByTypeAndName(
         name,
+        excludedId,
         tx,
       );
       if (exists) {
@@ -825,6 +872,7 @@ export class WorkEntityService {
         name,
         divisionId,
         departmentIds,
+        excludedId,
         tx,
       );
     if (exists) {
@@ -858,7 +906,14 @@ export class WorkEntityService {
       );
     }
 
-    const permissions = await this.getPermissions(user, true);
+    const permissions = await this.getPermissions(
+      user,
+      true,
+      undefined,
+      this.isStandardUserOnly(user) && dto.operationPlanId
+        ? { operationPlanId: dto.operationPlanId }
+        : undefined,
+    );
     const { count, rows } = await this.workEntityRepository.findByTypeMinimal(
       typeId,
       dto,

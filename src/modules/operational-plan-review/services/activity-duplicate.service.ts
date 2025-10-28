@@ -104,6 +104,7 @@ export class ActivityDuplicateService {
         id: string;
         name: string;
         entityType: string;
+        status: string;
       };
       stepsToParse: Array<{
         type: string;
@@ -230,6 +231,7 @@ export class ActivityDuplicateService {
         id: fetchedDuplicate.opplanInfo.id,
         name: fetchedDuplicate.opplanInfo.name,
         entityType: fetchedDuplicate.opplanInfo.entityType,
+        status: fetchedDuplicate.opplanInfo.status,
         entityShortName,
       };
 

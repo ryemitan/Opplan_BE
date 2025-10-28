@@ -18,6 +18,10 @@ import { ReviewFeedbackService } from '@modules/review-feedback/review-feedback.
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { UserRepository } from '@modules/user/user.repository';
 import {
+  RECALL_PERMISSIONS_CONFIG,
+  ERecallPermissionType,
+} from '@modules/operational-plan-review/enums/recall-permissions.enum';
+import {
   BadRequestException,
   forwardRef,
   HttpException,
@@ -39,6 +43,7 @@ import { INextStage } from '@modules/operational-plan-review/interfaces/next-sta
 import { OperationPlanValidationService } from '@modules/operation-plan/operation-plan-validation.service';
 import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
 import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
+import { IRecallStageConfig } from '@modules/operational-plan-review/interfaces/recall-permissions-interface';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -612,45 +617,137 @@ export class OperationalPlanReviewService {
     );
     const { divisionId, departmentId } = await this.getOrgStructure(document);
 
-    switch (review.reviewStage) {
-      case EOperationalPlanReviewStage.DEPARTMENT_REVIEW:
-        return user.roles.some(
-          (role) =>
-            role.role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT &&
-            role.roleAssignments.some(
-              (assignment) =>
-                assignment.entityId === departmentId &&
-                assignment.entityType === EUserAssignment.DEPARTMENT,
-            ),
-        );
-
-      case EOperationalPlanReviewStage.DIVISION_REVIEW:
-        return user.roles.some(
-          (role) =>
-            role.role === ERole.MANAGING_DIRECTOR &&
-            role.roleAssignments.some(
-              (assignment) =>
-                assignment.entityId === divisionId &&
-                assignment.entityType === EUserAssignment.DIVISION,
-            ),
-        );
-
-      case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
-        return user.roles.some(
-          (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
-        );
-
-      case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
-        return user.roles.some(
-          (role) =>
-            role.role === ERole.EXECUTIVE ||
-            role.role === ERole.DELEGATED_AUTHORITY ||
-            role.role === ERole.PLATFORM_ADMINISTRATOR,
-        );
-
-      default:
-        return false;
+    const stageConfig = RECALL_PERMISSIONS_CONFIG[review.reviewStage];
+    if (!stageConfig) {
+      return false;
     }
+
+    if (
+      review.reviewStage ===
+      EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+    ) {
+      return this.checkPlatformAdminRecallPermissions(user, document, {
+        departmentId,
+        divisionId,
+      });
+    }
+
+    return this.checkRecallPermissions(user, stageConfig, {
+      departmentId,
+      divisionId,
+    });
+  }
+
+  private checkPlatformAdminRecallPermissions(
+    user: User,
+    document: OperationPlan,
+    entityIds: { departmentId: number; divisionId: number },
+  ): boolean {
+    // 3.1 For Department OP plans NOT under Division → back to Department Review
+    // Who can recall: HOD
+    if (
+      document.entityType === EOperationPlanEntityType.DEPARTMENT &&
+      !entityIds.divisionId
+    ) {
+      return this.hasRoleWithAssignment(
+        user,
+        [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT],
+        entityIds.departmentId,
+        EUserAssignment.DEPARTMENT,
+      );
+    }
+
+    // 3.2 For Department OP plans under Division → back to Division Review
+    // Who can recall: MD
+    if (
+      document.entityType === EOperationPlanEntityType.DEPARTMENT &&
+      entityIds.divisionId
+    ) {
+      return this.hasRoleWithAssignment(
+        user,
+        [ERole.MANAGING_DIRECTOR],
+        entityIds.divisionId,
+        EUserAssignment.DIVISION,
+      );
+    }
+
+    // 3.3 For Division OP plans → back to Division Review
+    // Who can recall: MD
+    if (document.entityType === EOperationPlanEntityType.DIVISION) {
+      return this.hasRoleWithAssignment(
+        user,
+        [ERole.MANAGING_DIRECTOR],
+        entityIds.divisionId,
+        EUserAssignment.DIVISION,
+      );
+    }
+
+    return false;
+  }
+
+  private checkRecallPermissions(
+    user: User,
+    stageConfig: IRecallStageConfig,
+    entityIds: { departmentId: number; divisionId: number },
+  ): boolean {
+    // Check global roles first (no entity assignment needed)
+    if (stageConfig[ERecallPermissionType.GLOBAL_ROLES]) {
+      const globalConfig = stageConfig[ERecallPermissionType.GLOBAL_ROLES];
+      if (this.hasRole(user, globalConfig.roles)) {
+        return true;
+      }
+    }
+
+    if (stageConfig[ERecallPermissionType.DEPARTMENT_ROLES]) {
+      const deptConfig = stageConfig[ERecallPermissionType.DEPARTMENT_ROLES];
+      if (
+        this.hasRoleWithAssignment(
+          user,
+          deptConfig.roles,
+          entityIds.departmentId,
+          EUserAssignment.DEPARTMENT,
+        )
+      ) {
+        return true;
+      }
+    }
+
+    if (stageConfig[ERecallPermissionType.DIVISION_ROLES]) {
+      const divConfig = stageConfig[ERecallPermissionType.DIVISION_ROLES];
+      if (
+        this.hasRoleWithAssignment(
+          user,
+          divConfig.roles,
+          entityIds.divisionId,
+          EUserAssignment.DIVISION,
+        )
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private hasRole(user: User, roles: ERole[]): boolean {
+    return user.roles.some((role) => roles.includes(role.role));
+  }
+
+  private hasRoleWithAssignment(
+    user: User,
+    roles: ERole[],
+    entityId: number,
+    entityType: EUserAssignment,
+  ): boolean {
+    return user.roles.some(
+      (role) =>
+        roles.includes(role.role) &&
+        role.roleAssignments.some(
+          (assignment) =>
+            assignment.entityId === entityId &&
+            assignment.entityType === entityType,
+        ),
+    );
   }
 
   async checkIfUserCanRequestExecutiveReview(
@@ -1498,58 +1595,86 @@ export class OperationalPlanReviewService {
   }
 
   async recallDocument(documentId: string, user: User) {
-    const document = await this.operationPlanRepository.findOne(documentId);
-    if (!document) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
-      );
-    }
+    const tx = await this.sequelize.transaction();
+    try {
+      const document = await this.operationPlanRepository.findOne(documentId);
+      if (!document) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+        );
+      }
 
-    const existedReview = await this.operationalPlanReviewRepository.findAll(
-      null,
-      {
-        documentId: documentId,
-        isClosed: false,
-        requesterId: user.id,
-        status: {
-          [Op.notIn]: [
-            EOperationalPlanReviewStatus.APPROVED,
-            EOperationalPlanReviewStatus.REJECTED,
-            EOperationalPlanReviewStatus.ALTERED,
-          ],
+      const existedReview = await this.operationalPlanReviewRepository.findAll(
+        null,
+        {
+          documentId: documentId,
+          isClosed: false,
+          requesterId: user.id,
+          status: {
+            [Op.notIn]: [
+              EOperationalPlanReviewStatus.APPROVED,
+              EOperationalPlanReviewStatus.REJECTED,
+              EOperationalPlanReviewStatus.ALTERED,
+            ],
+          },
         },
-      },
-    );
+      );
 
-    const unreachableStatus =
-      await this.operationPlanRepository.findOne(documentId);
+      const unreachableStatus =
+        await this.operationPlanRepository.findOne(documentId);
 
-    if (existedReview.length === 0) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILIBLE,
+      if (existedReview.length === 0) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILIBLE,
+        );
+      }
+      if (
+        unreachableStatus.status === EOperationPlanStatus.CLEARED ||
+        unreachableStatus.status === EOperationPlanStatus.EXECUTIVE_REVIEW
+      ) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_REACHABLE,
+        );
+      }
+
+      const currentStatus = document.status;
+      const previousStatus = await this.getPreviousStatusForRecall(document);
+      await this.operationPlanRepository.update(document._id, {
+        status: previousStatus,
+      } as unknown as OperationPlan);
+
+      const reviewStageToDelete = currentStatus;
+      await this.operationalPlanReviewRepository.deleteByDocumentId(
+        documentId,
+        reviewStageToDelete,
+        tx,
+      );
+
+      if (
+        [
+          EOperationPlanStatus.DIVISION_REVIEW,
+          EOperationPlanStatus.DEPARTMENT_REVIEW,
+        ].includes(previousStatus)
+      ) {
+        const reviewStageToUpdate =
+          previousStatus === EOperationPlanStatus.DIVISION_REVIEW
+            ? EOperationalPlanReviewStage.DIVISION_REVIEW
+            : EOperationalPlanReviewStage.DEPARTMENT_REVIEW;
+        await this.operationalPlanReviewRepository.updateByDocumentId(
+          documentId,
+          reviewStageToUpdate,
+          { status: EOperationalPlanReviewStatus.PENDING },
+          tx,
+        );
+      }
+      await tx.commit();
+    } catch (error) {
+      await tx.rollback();
+      throw new HttpException(
+        error?.response || error?.message,
+        error?.status || 500,
       );
     }
-    if (
-      unreachableStatus.status === EOperationPlanStatus.CLEARED ||
-      unreachableStatus.status === EOperationPlanStatus.EXECUTIVE_REVIEW
-    ) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_REACHABLE,
-      );
-    }
-
-    const currentStatus = document.status;
-    const previousStatus = await this.getPreviousStatusForRecall(document);
-    await this.operationPlanRepository.update(document._id, {
-      status: previousStatus,
-    } as unknown as OperationPlan);
-
-    const reviewStageToDelete = currentStatus;
-
-    await this.operationalPlanReviewRepository.deleteByDocumentId(
-      documentId,
-      reviewStageToDelete,
-    );
   }
 
   async reviewerEditedDocument(documentId: string, user: User) {

@@ -8,6 +8,11 @@ export enum EOperationPlanFilter {
   PREVIOUS = 'previous',
 }
 
+export enum EOperationPlanAdminTab {
+  MY_OP_PLANS = 'my_op_plans',
+  OTHER_OP_PLANS = 'other_op_plans',
+}
+
 export enum EOperationPlanSubsectionEntityType {
   INITIATIVE = 1, //'INITIATIVE',
   PROGRAMME = 2, //'PROGRAMME',

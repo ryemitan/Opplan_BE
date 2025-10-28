@@ -49,6 +49,7 @@ export class ActivityDuplicateDetectionService {
       return { rows: [], count: 0 };
     }
 
+    // @TODO: Look for other plans with the same year (ignore status)
     const otherPlans =
       await this.operationPlanRepository.findPlatformAdministratorReview(
         documentId,
@@ -104,6 +105,7 @@ export class ActivityDuplicateDetectionService {
                 id: otherPlan._id.toString(),
                 name: otherPlan.title,
                 entityType: otherPlan.entityType,
+                status: otherPlan.status,
               },
             };
 
@@ -422,7 +424,7 @@ export class ActivityDuplicateDetectionService {
         });
       }
 
-      if (entity.type === 'ACTIVITY' && entity?.item?.name) {
+      if (['ACTIVITY', 4].includes(entity.type) && entity?.item?.name) {
         const activityName = entity?.item?.name;
         if (entity.children) {
           entity.children.forEach((child) =>

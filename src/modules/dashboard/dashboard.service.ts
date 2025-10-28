@@ -3,9 +3,6 @@ import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { GenerateImageDto } from '@modules/dashboard/dto/generate-image.dto';
 import { PdfService } from '@modules/pdf/pdf.service';
-import { Readable } from 'stream';
-import { ENodeEnv } from '@common/enums/node-env.enum';
-import * as fs from 'fs';
 import { User } from '@common/database/models/user.model';
 
 @Injectable()
@@ -47,13 +44,6 @@ export class DashboardService {
       headers: myHeaders,
     });
 
-    this.logger.log('DEBUG getCSRFToken response status', {
-      status: response?.status,
-      statusText: response?.statusText,
-      url: (response as any)?.url,
-      headers: response?.headers ? Object.fromEntries(response.headers) : null,
-    });
-
     return {
       cookie: response.headers.get('set-cookie')?.split(';')[0],
       csrfToken: (await response.json()).result,
@@ -77,11 +67,6 @@ export class DashboardService {
 
     const username = email.split('@')[0];
 
-    // DEBUG
-    this.logger.log('DEBUG: getGuestToken headers', myHeaders);
-    this.logger.log('DEBUG: getGuestToken username', username);
-    this.logger.log('DEBUG: getGuestToken resources', resources);
-
     const response = await fetch(`${url}/api/v1/security/guest_token/`, {
       method: 'POST',
       headers: myHeaders,
@@ -93,13 +78,6 @@ export class DashboardService {
           email,
         },
       }),
-    });
-
-    // DEBUG
-    this.logger.log('DEBUG getGuestToken response status', {
-      status: response?.status,
-      statusText: response?.statusText,
-      url: (response as any)?.url,
     });
 
     return (await response.json()).token;

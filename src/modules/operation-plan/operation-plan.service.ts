@@ -131,6 +131,7 @@ import {
 import { WorkEntityService } from '@modules/work-entity/work-entity.service';
 import { WorkEntityStepRepository } from '@modules/work-entity/repositories/work-entity-step.repository';
 import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto';
+import { Content } from '@common/database/schemas/content.schema';
 
 @Injectable()
 export class OperationPlanService {
@@ -236,6 +237,18 @@ export class OperationPlanService {
     );
   }
 
+  async getOPByStatusesAndEntityId(
+    statuses: EOperationPlanStatus[],
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+  ) {
+    return this.operationPlanRepository.getOPByStatusesAndEntityId(
+      statuses,
+      entityId,
+      entityType,
+    );
+  }
+
   //list should match cleared, executive review, or approved statuses
   async getOPPlanListForEntity(
     entityType: EOperationPlanEntityType,
@@ -295,6 +308,7 @@ export class OperationPlanService {
     // Clear specific sections
 
     opCopyData.sections.delete('section5');
+    delete opCopyData.pdfFilename;
 
     const { result, sectionFourTitle } = await this.getTitleForOP(
       opOriginal,
@@ -563,8 +577,12 @@ export class OperationPlanService {
             );
 
           if (hasAnOpPlan) {
-            const op = await this.getOPByStatusAndEntityId(
-              EOperationPlanStatus.DRAFT,
+            // Check for OP Plans that can be sent for review (DRAFT or DEPARTMENT_REVIEW for recall)
+            const op = await this.getOPByStatusesAndEntityId(
+              [
+                EOperationPlanStatus.DRAFT,
+                EOperationPlanStatus.DEPARTMENT_REVIEW,
+              ],
               assignment.entityId,
               EOperationPlanEntityType.DEPARTMENT,
             );
@@ -577,8 +595,12 @@ export class OperationPlanService {
               await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
 
             if (divisionHasOP) {
-              const op = await this.getOPByStatusAndEntityId(
-                EOperationPlanStatus.DRAFT,
+              // Check for OP Plans that can be sent for review (DRAFT or DIVISION_REVIEW for recall)
+              const op = await this.getOPByStatusesAndEntityId(
+                [
+                  EOperationPlanStatus.DRAFT,
+                  EOperationPlanStatus.DIVISION_REVIEW,
+                ],
                 divisionId,
                 EOperationPlanEntityType.DIVISION,
               );
@@ -596,8 +618,12 @@ export class OperationPlanService {
             );
 
           if (divisionHasOP) {
-            const op = await this.getOPByStatusAndEntityId(
-              EOperationPlanStatus.DRAFT,
+            // Check for OP Plans that can be sent for review (DRAFT or DIVISION_REVIEW for recall)
+            const op = await this.getOPByStatusesAndEntityId(
+              [
+                EOperationPlanStatus.DRAFT,
+                EOperationPlanStatus.DIVISION_REVIEW,
+              ],
               assignment.entityId,
               EOperationPlanEntityType.DIVISION,
             );
@@ -1889,7 +1915,7 @@ export class OperationPlanService {
           workPrograms: null,
         },
         section8: {
-          title: 'Risks and mitigants',
+          title: 'Risks and Mitigants',
           table: sectionRisksTable,
           entities: null,
           objectives: null,
@@ -2134,7 +2160,7 @@ export class OperationPlanService {
 
   async findAll(operationalPlanListDto: GetOperationPlanListDto, user: User) {
     try {
-      const { opPlanFilter } = operationalPlanListDto;
+      const { opPlanFilter, adminTabType } = operationalPlanListDto;
 
       let opPlanEntityIds;
       try {
@@ -2159,9 +2185,10 @@ export class OperationPlanService {
         ({ rows, count } =
           await this.operationPlanRepository.findAndCountAllOpPlans(
             opPlanFilter,
+            adminTabType,
             opPlanEntityIds,
             { sort: { title: 1 } },
-            user.id,
+            user,
           ));
       } catch (error) {
         this.logger.error('Failed to fetch operation plans:', error);
@@ -2591,6 +2618,9 @@ export class OperationPlanService {
     changedByUser: number | CreatedByUser,
     isCopy = false,
   ): Promise<OperationPlan> {
+    if (updatedOpPlan.sections) {
+      this.cleanNullValuesFromContent(updatedOpPlan);
+    }
     const operationPlanFields = {
       ...updatedOpPlan,
       changedByUser,
@@ -2609,6 +2639,27 @@ export class OperationPlanService {
     } as unknown as OperationPlan);
 
     return (await this.operationPlanRepository.findOne(id)) as OperationPlan;
+  }
+
+  private cleanNullValuesFromContent(
+    operationPlan:
+      | OperationPlan
+      | Partial<OperationPlan>
+      | Partial<OperationPlanCopy>,
+  ): void {
+    if (!operationPlan.sections) {
+      return;
+    }
+
+    for (const sectionKey in operationPlan.sections) {
+      const section = operationPlan.sections[sectionKey];
+      if (section && section.content && Array.isArray(section.content)) {
+        section.content = section.content.filter(
+          (item: Content): item is Content =>
+            item !== null && item !== undefined,
+        );
+      }
+    }
   }
 
   async updateOpPlan(
@@ -2633,6 +2684,8 @@ export class OperationPlanService {
         entityType,
         EPermissionAction.UPDATE_OP_PLAN,
       );
+
+      this.cleanNullValuesFromContent(data);
 
       const processObjectAndUploadImagesResp =
         await this.fileService.processObjectAndUploadImages(data);
@@ -3301,11 +3354,46 @@ export class OperationPlanService {
     });
   }
 
+  async editClose(id: string, user: User): Promise<void> {
+    const copy = await this.getOpCopyById(id, user.id, true);
+    if (copy.createdByUser !== user.id) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+      );
+    }
+    const { entityType, entityId } = copy;
+    await this.checkOPermissions(
+      user,
+      entityId,
+      entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+    );
+
+    const mainOperationPlanId = copy.mainOpPlanId.toString();
+    const main = await this.getOPById(mainOperationPlanId, true);
+    const differences = compareObjects(main, copy);
+
+    if (!differences?.length) {
+      await this.operationPlanEventService.removeUserFromEditList(
+        mainOperationPlanId,
+        user.id,
+      );
+      await this.operationPlanRepository.pullCopyIdFromOPCopies(
+        mainOperationPlanId,
+        new Types.ObjectId(id),
+      );
+      await this.operationPlanCopyRepository.delete(id);
+    }
+  }
+
   async getCopiesByOpId(id: string) {
     return this.operationPlanCopyRepository.getCopiesByDocumentId(id);
   }
 
-  async publishEditResult(id: string, user: User): Promise<OperationPlan> {
+  async publishEditResult(
+    id: string,
+    user: User,
+  ): Promise<OperationPlan & { generatePDF: boolean }> {
     const transaction = await this.sequelize.transaction();
     try {
       const copy = await this.getOpCopyById(id, user.id, true);
@@ -3334,6 +3422,23 @@ export class OperationPlanService {
         throw new BadRequestException(
           OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
         );
+      }
+
+      const changesInMainOp = compareObjects(mainOp, copy);
+      if (!changesInMainOp?.length) {
+        await this.operationPlanEventService.removeUserFromEditList(
+          mainOperationPlanId,
+          user.id,
+        );
+        await this.operationPlanRepository.pullCopyIdFromOPCopies(
+          mainOperationPlanId,
+          new Types.ObjectId(id),
+        );
+        await this.operationPlanCopyRepository.delete(id);
+        await transaction.rollback();
+        return { ...mainOp, generatePDF: false } as OperationPlan & {
+          generatePDF: boolean;
+        };
       }
 
       const processObjectAndUploadImagesResp =
@@ -3413,7 +3518,6 @@ export class OperationPlanService {
         );
       }
 
-      // @TODO: Build objectives-activities hierarchy
       await this.upsertObjectivesActivitiesHierarchy(
         mainOperationPlanId,
         updatedOpPlan,
@@ -3432,6 +3536,7 @@ export class OperationPlanService {
         mainOperationPlanId,
         user.id,
       );
+
       this.operationPlanEventService.emitDocumentUpdate(
         getOPOnEditEventKey(mainOperationPlanId),
         {
@@ -3476,7 +3581,8 @@ export class OperationPlanService {
       return {
         id: mainOperationPlanId,
         ...updatedOpPlan,
-      } as OperationPlan;
+        generatePDF: true,
+      } as OperationPlan & { generatePDF: boolean };
     } catch (error) {
       await transaction.rollback();
       this.logger.error('PUBLISH_FAILED', error);
@@ -3550,6 +3656,24 @@ export class OperationPlanService {
         } else if (i.entity_type === EOperationPlanEntityType.DEPARTMENT) {
           departmentId = i.department_id || i.entity_id;
         }
+        // map types
+        let mappedType: 'INITIATIVE' | 'PROGRAMME' | 'PROJECT' | 'ACTIVITY';
+        switch (i.type) {
+          case 1:
+            mappedType = 'INITIATIVE';
+            break;
+          case 2:
+            mappedType = 'PROGRAMME';
+            break;
+          case 3:
+            mappedType = 'PROJECT';
+            break;
+          case 4:
+            mappedType = 'ACTIVITY';
+            break;
+          default:
+            mappedType = i.type;
+        }
 
         return {
           status: i.status,
@@ -3565,7 +3689,7 @@ export class OperationPlanService {
           object_budget: i.object_budget,
           object_status: i.object_status,
           step_count: i.step_count,
-          type: i.type,
+          type: mappedType,
           tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
           tier_175: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_175),
           tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
@@ -3611,6 +3735,7 @@ export class OperationPlanService {
             o.child_objective_initiatives_count,
           child_objective_programmes_count: o.child_objective_programmes_count,
           child_objective_activities_count: o.child_objective_activities_count,
+          child_objective_projects: o.child_objective_projects,
         };
       }),
     );

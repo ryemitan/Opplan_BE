@@ -154,6 +154,7 @@ export class WorkEntityRepository {
             w."typeId",
             wet.name AS "type",
             w.name,
+            w."createdAt",
             nlevel(w.path) AS depth,
             w.path::text AS path,
             p.id AS "parentId",
@@ -192,6 +193,7 @@ export class WorkEntityRepository {
             w."typeId",
             wet.name AS "type",
             w.name,
+            w."createdAt",
             nlevel(w.path) AS depth,
             w.path::text AS path,
             p.id AS "parentId",
@@ -354,13 +356,21 @@ export class WorkEntityRepository {
     });
   }
 
-  async existsByTypeAndName(name: string, tx?: Transaction): Promise<boolean> {
+  async existsByTypeAndName(
+    name: string,
+    excludedId?: number,
+    tx?: Transaction,
+  ): Promise<boolean> {
     const trimmedName = name.trim().toLowerCase();
+    const whereAnd: any[] = [
+      where(fn('lower', col('name')), trimmedName),
+      { typeId: { [Op.in]: [1, 2] } },
+    ];
+    if (excludedId != null) whereAnd.push({ id: { [Op.ne]: excludedId } });
     const exists = await WorkEntity.findOne({
       attributes: ['id'],
       where: {
-        typeId: { [Op.in]: [1, 2] },
-        [Op.and]: where(fn('lower', col('name')), trimmedName),
+        [Op.and]: whereAnd,
       },
       transaction: tx,
       limit: 1,
@@ -495,6 +505,7 @@ export class WorkEntityRepository {
     name: string,
     divisionId: number,
     departmentIds: number[],
+    excludedId?: number,
     tx?: Transaction,
   ) {
     const lowered = name.trim().toLowerCase();
@@ -508,7 +519,9 @@ export class WorkEntityRepository {
     const whereAnd: any[] = [
       where(fn('lower', col('name')), lowered),
       { [Op.or]: orScope },
+      { typeId: { [Op.in]: [3, 4] } },
     ];
+    if (excludedId != null) whereAnd.push({ id: { [Op.ne]: excludedId } });
 
     const row = await WorkEntity.findOne({
       attributes: ['id'],
