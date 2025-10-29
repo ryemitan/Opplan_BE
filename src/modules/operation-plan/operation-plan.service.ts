@@ -2111,10 +2111,7 @@ export class OperationPlanService {
     }
 
     if (
-      this.checkIfOpNeedsDuplicatesCounter({
-        user,
-        operationalPlanStatus: operationPlan.status,
-      }) &&
+      this.checkIfOpNeedsDuplicatesCounter(user) &&
       includeDuplicatedActivitiesCount
     ) {
       formatedOpResponse['duplicatedActivitiesCount'] =
@@ -2287,12 +2284,7 @@ export class OperationPlanService {
               [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
             };
 
-            if (
-              this.checkIfOpNeedsDuplicatesCounter({
-                user,
-                operationalPlanStatus: opPlan.status,
-              })
-            ) {
+            if (this.checkIfOpNeedsDuplicatesCounter(user)) {
               formatedResponse['duplicatedActivitiesCount'] =
                 await this.activityDuplicateService.countRelativeOpDuplicates(
                   opPlan._id.toString(),
@@ -2553,37 +2545,29 @@ export class OperationPlanService {
     return activityIds;
   }
 
-  getObjectiveItemsId(data: OperationPlan | OperationPlanCopy) {
-    const ids: number[] = [];
+  getObjectiveItemsId(document: OperationPlan | OperationPlanCopy) {
+    const section4 = document.sections?.['section4'];
+    if (!section4 || !section4.objectviesActivitiesHierarchy) {
+      return [];
+    }
+    const root = section4?.objectviesActivitiesHierarchy;
+    const ids = new Set<number>();
 
-    function recurse(obj) {
-      if (Array.isArray(obj)) {
-        obj.forEach((item) => recurse(item));
-      } else if (typeof obj === 'object' && obj !== null) {
-        if (obj.objectives && Array.isArray(obj.objectives)) {
-          obj.objectives.forEach((objective) => {
-            if (objective.item && objective.item.id) {
-              ids.push(objective.item.id);
-            }
-            if (objective.children && Array.isArray(objective.children)) {
-              objective.children.forEach((child) => {
-                if (child && child.item && child.item.id) {
-                  ids.push(child.item.id);
-                }
-              });
-            }
-            recurse(objective.children);
-          });
+    function recurse(node: any) {
+      if (Array.isArray(node)) {
+        node.forEach(recurse);
+      } else if (typeof node === 'object' && node !== null) {
+        if (node.id != null && node.tierId != null) {
+          ids.add(Number(node.id));
         }
-
-        Object.keys(obj).forEach((key) => {
-          recurse(obj[key]);
-        });
+        if (node.children && Array.isArray(node.children)) {
+          node.children.forEach(recurse);
+        }
       }
     }
 
-    recurse(data);
-    return ids;
+    recurse(root);
+    return Array.from(new Set(ids)) ?? [];
   }
 
   collectMeasureIds(obj) {
@@ -2731,15 +2715,6 @@ export class OperationPlanService {
 
       await transaction.commit();
 
-      if (
-        updatedOpPlan.status ===
-        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
-        await this.activityDuplicateDetectionService.findDuplicateActivities(
-          id,
-        );
-      }
-
       return {
         id,
         ...updatedOpPlan,
@@ -2800,12 +2775,6 @@ export class OperationPlanService {
         },
         transaction,
       );
-      if (stepsToDelete?.length) {
-        await this.activityDuplicateDetectionService.deleteDuplicatesByStepIds({
-          stepIds: stepsToDelete,
-          transaction,
-        });
-      }
     }
 
     const modifiedEntities = [];
@@ -2826,15 +2795,6 @@ export class OperationPlanService {
           modifiedEntities,
         );
       operationPlan.sections.get('section4').entities = result as any;
-
-      if (
-        operationPlan.status ===
-        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
-        await this.activityDuplicateDetectionService.findDuplicateActivities(
-          operationPlan.id.toString(),
-        );
-      }
     }
 
     return operationPlan.sections;
@@ -3173,22 +3133,6 @@ export class OperationPlanService {
       previouslyCreatedCopy =
         operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
-      // Mark activities with duplicate counts if we have section4 entities
-      if (
-        this.checkIfOpNeedsDuplicatesCounter({
-          user,
-          operationalPlanStatus: previouslyCreatedCopy.status,
-        })
-      ) {
-        await this.activityDuplicateDetectionService.findDuplicateActivities(
-          id,
-        );
-        previouslyCreatedCopy = await this.formatActivityDuplicatesBatch(
-          previouslyCreatedCopy,
-          id,
-        );
-      }
-
       return {
         id: previouslyCreatedCopy._id,
         ...previouslyCreatedCopy,
@@ -3234,55 +3178,11 @@ export class OperationPlanService {
       await this.fileService.processObjectAndDownloadImages(newCopy);
     newCopy = operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
-    // Mark activities with duplicate counts if we have section4 entities
-    if (
-      this.checkIfOpNeedsDuplicatesCounter({
-        user,
-        operationalPlanStatus: newCopy.status,
-      })
-    ) {
-      await this.activityDuplicateDetectionService.findDuplicateActivities(id);
-      newCopy = await this.formatActivityDuplicatesBatch(newCopy, id);
-    }
-
     return {
       id: newCopy._id,
       ...newCopy,
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
     } as TOperationPlanCopyWithEntity;
-  }
-
-  async formatActivityDuplicatesBatch(
-    operationPlan: OperationPlanCopy,
-    mainOpPlanId: string,
-  ) {
-    if (
-      operationPlan.sections &&
-      operationPlan.sections['section4'] &&
-      operationPlan.sections['section4']?.entities
-    ) {
-      try {
-        const entities = operationPlan.sections['section4'].entities;
-        const entitiesWithDuplicates =
-          await this.activityDuplicateService.markActivitiesWithDuplicateCounts(
-            entities,
-            mainOpPlanId,
-          );
-
-        // Update the section4 entities with the marked duplicates
-        const sections = operationPlan.sections;
-        sections['section4'].entities = entitiesWithDuplicates;
-        operationPlan.sections = sections;
-
-        return operationPlan;
-      } catch (error) {
-        this.logger.error('Failed to mark activities with duplicate counts', {
-          opId: operationPlan._id.toString(),
-          error,
-        });
-      }
-    }
-    return operationPlan;
   }
 
   async getChanges(
@@ -3485,6 +3385,12 @@ export class OperationPlanService {
           transaction,
         );
         activitiesChanged = true;
+      } else {
+        // handle deleted work entities
+        const existingWorkEntities = this.findWorkEntityIds(mainOp);
+        if (existingWorkEntities.length) {
+          activitiesChanged = true;
+        }
       }
 
       await this.objectiveService.unAssignObjectiveFromOP(
@@ -3525,7 +3431,6 @@ export class OperationPlanService {
         transaction,
       );
 
-      // TODO ask about dashboard
       try {
         await this.updateDashBoardData();
       } catch (error) {
@@ -3555,28 +3460,26 @@ export class OperationPlanService {
         new Types.ObjectId(id),
       );
       await this.operationPlanCopyRepository.delete(id);
-      await transaction.commit();
 
-      if (
-        activitiesChanged &&
-        mainOp.status === EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
+      if (activitiesChanged) {
         // Handle activity name changes for duplicate detection
         await this.activityDuplicateDetectionService.handleActivityNameChanges(
-          mainOperationPlanId,
           previousOpPlan as OperationPlan,
           updatedOpPlan as OperationPlan,
-        );
-
-        // Re-run the duplicate detection
-        await this.activityDuplicateDetectionService.findDuplicateActivities(
-          mainOperationPlanId,
+          transaction,
         );
       }
+      // Re-run the duplicate detection
+      await this.activityDuplicateDetectionService.findDuplicateActivities(
+        mainOperationPlanId,
+        transaction,
+      );
 
       const operationPlanWithImages =
         await this.fileService.processObjectAndDownloadImages(updatedOpPlan);
       updatedOpPlan = operationPlanWithImages.updatedOpPlan;
+
+      await transaction.commit();
 
       return {
         id: mainOperationPlanId,
@@ -4157,18 +4060,8 @@ export class OperationPlanService {
     );
   }
 
-  private checkIfOpNeedsDuplicatesCounter({
-    user,
-    operationalPlanStatus,
-  }: {
-    user: User;
-    operationalPlanStatus: EOperationPlanStatus;
-  }) {
-    if (
-      operationalPlanStatus ===
-        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW &&
-      user.roles.find(({ role }) => role === ERole.PLATFORM_ADMINISTRATOR)
-    ) {
+  private checkIfOpNeedsDuplicatesCounter(user: User): boolean {
+    if (user.roles.find(({ role }) => role === ERole.PLATFORM_ADMINISTRATOR)) {
       return true;
     }
     return false;
