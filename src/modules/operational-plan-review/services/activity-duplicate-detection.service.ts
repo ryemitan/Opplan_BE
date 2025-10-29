@@ -306,6 +306,7 @@ export class ActivityDuplicateDetectionService {
     );
   }
 
+  // @TODO: Remove if deprecated
   async markAsNonDuplicatesByOp(
     documentId: string,
     throwException = false,
@@ -322,6 +323,7 @@ export class ActivityDuplicateDetectionService {
     );
   }
 
+  // @TODO: Remove if deprecated
   async deleteDuplicatesByStepIds({
     stepIds,
     transaction,

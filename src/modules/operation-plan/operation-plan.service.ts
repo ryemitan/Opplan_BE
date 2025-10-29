@@ -3385,6 +3385,12 @@ export class OperationPlanService {
           transaction,
         );
         activitiesChanged = true;
+      } else {
+        // handle deleted work entities
+        const existingWorkEntities = this.findWorkEntityIds(mainOp);
+        if (existingWorkEntities.length) {
+          activitiesChanged = true;
+        }
       }
 
       await this.objectiveService.unAssignObjectiveFromOP(
