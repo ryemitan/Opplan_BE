@@ -1,0 +1,65 @@
+name: PR Merged to Production Notification
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [ production ]
+
+jobs:
+  notify-slack:
+    if: github.event.pull_request.merged == true && (github.event.pull_request.base.ref == 'production')
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Notify Slack on PR merge to production
+        uses: 8398a7/action-slack@v3
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        with:
+          status: custom
+          custom_payload: |
+            {
+              "text": "🎉 *PRODUCTION DEPLOYMENT* - PR Merged to Production!",
+              "attachments": [
+                {
+                  "color": "#36a64f",
+                  "fields": [
+                    {
+                      "title": "Environment",
+                      "value": "PRODUCTION 🚀",
+                      "short": true
+                    },
+                    {
+                      "title": "Repository",
+                      "value": "${{ github.repository }}",
+                      "short": true
+                    },
+                    {
+                      "title": "PR Title",
+                      "value": "${{ github.event.pull_request.title }}",
+                      "short": true
+                    },
+                    {
+                      "title": "Author",
+                      "value": "${{ github.event.pull_request.user.login }}",
+                      "short": true
+                    },
+                    {
+                      "title": "Merged by",
+                      "value": "${{ github.event.pull_request.merged_by.login }}",
+                      "short": true
+                    },
+                    {
+                      "title": "Target Branch",
+                      "value": "${{ github.event.pull_request.base.ref }}",
+                      "short": true
+                    },
+                    {
+                      "title": "View Production PR",
+                      "value": "<${{ github.event.pull_request.html_url }}|Click to review>",
+                      "short": false
+                    }
+                  ]
+                }
+              ]
+            }
