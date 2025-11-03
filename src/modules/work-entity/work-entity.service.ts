@@ -331,12 +331,38 @@ export class WorkEntityService {
       dto.showStandaloneKeyActivities,
     );
 
+    // filter by responsible
+    const hasRespFilter =
+      (dto.responsibleDepartments?.length ?? 0) > 0 ||
+      (dto.responsibleDivisions?.length ?? 0) > 0;
+    const matchFilter = (node: WorkEntityEntity): boolean => {
+      const isRespType = node.typeId === 3 || node.typeId === 4;
+      const divOk =
+        (dto.responsibleDivisions?.length ?? 0) > 0 &&
+        node.responsibleDivision?.id != null &&
+        dto.responsibleDivisions!.includes(node.responsibleDivision.id);
+      const depOk =
+        (dto.responsibleDepartments?.length ?? 0) > 0 &&
+        node.responsibleDepartment?.id != null &&
+        dto.responsibleDepartments!.includes(node.responsibleDepartment.id);
+      const selfOk = isRespType && (divOk || depOk);
+
+      if (selfOk) return true;
+      if (!node.children?.length) return false;
+      for (const c of node.children) {
+        if (matchFilter(c)) return true;
+      }
+      return false;
+    };
+
+    const filteredRoots = hasRespFilter ? roots.filter(matchFilter) : roots;
+
     const { page, limit } = dto;
     const offset = (page - 1) * limit;
 
     if (rootId == null) {
-      const pageSlice = roots.slice(offset, offset + limit);
-      return { count: roots.length, rows: pageSlice };
+      const pageSlice = filteredRoots.slice(offset, offset + limit);
+      return { count: filteredRoots.length, rows: pageSlice };
     }
 
     if (!effVisible.get(rootId)) {

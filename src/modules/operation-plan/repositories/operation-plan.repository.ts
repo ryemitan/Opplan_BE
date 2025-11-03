@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 import { Model, ObjectId, Types } from 'mongoose';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -12,8 +11,6 @@ import {
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
-import { ERole } from '@modules/user-role/enums/role.enum';
-import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { User } from '@common/database/models/user.model';
 
 @Injectable()
@@ -276,11 +273,11 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec();
   }
 
-  async findPlatformAdministratorReview(planId: string) {
+  async findAllByYear(planId: string, year: number) {
     return await this.operationPlanModel
       .find({
         _id: { $ne: planId },
-        status: EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
+        year,
       })
       .lean()
       .exec();
@@ -2846,7 +2843,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
         {
           $match: {
-            'sections.section4.entities.type': 'ACTIVITY',
+            'sections.section4.entities.type': 4,
             'sections.section4.entities.children.type': 'STEP',
             'sections.section4.entities.children.description': {
               $exists: true,
@@ -2915,7 +2912,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
         {
           $match: {
-            'sections.section4.entities.children.type': 'ACTIVITY',
+            'sections.section4.entities.children.type': 4,
             'sections.section4.entities.children.children.type': 'STEP',
             'sections.section4.entities.children.children.description': {
               $exists: true,
@@ -2962,6 +2959,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               id: '$_id',
               name: '$title',
               entityType: '$entityType',
+              status: '$status',
             },
             stepsToParse: '$sections.section4.entities.children.children',
           },
@@ -2992,7 +2990,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
         {
           $match: {
-            'sections.section4.entities.children.children.type': 'ACTIVITY',
+            'sections.section4.entities.children.children.type': 4,
             'sections.section4.entities.children.children.children.type':
               'STEP',
             'sections.section4.entities.children.children.children.description':
@@ -3043,6 +3041,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               id: '$_id',
               name: '$title',
               entityType: '$entityType',
+              status: '$status',
             },
             stepsToParse:
               '$sections.section4.entities.children.children.children',
@@ -3080,8 +3079,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
         {
           $match: {
-            'sections.section4.entities.children.children.children.type':
-              'ACTIVITY',
+            'sections.section4.entities.children.children.children.type': 4,
             'sections.section4.entities.children.children.children.children.type':
               'STEP',
             'sections.section4.entities.children.children.children.children.description':
@@ -3133,6 +3131,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               id: '$_id',
               name: '$title',
               entityType: '$entityType',
+              status: '$status',
             },
             stepsToParse:
               '$sections.section4.entities.children.children.children.children',

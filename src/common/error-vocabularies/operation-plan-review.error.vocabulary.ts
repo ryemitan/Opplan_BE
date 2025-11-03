@@ -89,4 +89,13 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     error_code: 130,
     message: 'Cannot find duplicate',
   },
+  DUPLICATE_CANNOT_BE_HANDLED_WRONG_OP_STATUS: {
+    error_code: 142,
+    message:
+      'Duplicate cannot be handled because OP is not in plartform admin review status',
+  },
+  UNRESOLVED_DUPLICATES_EXIST: {
+    error_code: 143,
+    message: 'Operation Plan has unresolved duplicates',
+  },
 } as const satisfies IErrorVocabulary;
