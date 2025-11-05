@@ -64,6 +64,20 @@ export class OperationalPlanReviewRepository extends PostgresAbstractRepository<
     });
   }
 
+  async bulkDeleteByDocumentId(
+    documentId: string,
+    reviewStages?: EOperationalPlanReviewStage[],
+    transaction?: Transaction,
+  ): Promise<void> {
+    await this.operationalPlanReviewModel.destroy({
+      where: {
+        documentId,
+        reviewStage: reviewStages,
+      },
+      transaction,
+    });
+  }
+
   async updateByDocumentId(
     documentId: string,
     reviewStage: EOperationalPlanReviewStage,
