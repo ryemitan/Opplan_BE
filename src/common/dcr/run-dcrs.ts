@@ -1,5 +1,5 @@
 // scripts/run-dcrs.ts
-// locally: npx ts-node -r tsconfig-paths/register scripts/dcr/run-dcrs.ts
+// locally: npx ts-node -r tsconfig-paths/register src/common/dcr/run-dcrs.ts
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '@modules/app.module';
 import { DataChangeRequestRepository } from '@modules/data-change-request/data-change-request.repository';

@@ -23,8 +23,7 @@
     "migrate:down:local": "npm run build && node dist/common/database/migrate-down.js --name",
     "migrate:down-all": "ts-node -r tsconfig-paths/register src/common/database/migrate-down-all.ts",
     "prepush": "concurrently --kill-others-on-fail \"npm run lint\" \"npm run format\" \"npm run compile-check\"",
-    "prepare": "husky",
-    "dcr:run-all": "node dist/scripts/dcr/run-dcrs.ts"
+    "prepare": "husky"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.779.0",
