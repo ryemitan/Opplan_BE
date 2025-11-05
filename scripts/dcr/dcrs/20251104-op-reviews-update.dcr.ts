@@ -37,7 +37,7 @@ export const DCR_20251104_OP_REVIEWS_UPDATE = {
         const documentId =
           typeof doc._id === 'string' ? doc._id : doc._id.toString();
         const status = doc.status;
-        const requesterId = doc.createdByUser || doc.changedByUser;
+        const requesterId = doc.changedByUser || doc.createdByUser;
         const docReviews = reviews.filter((r) => r.documentId === documentId);
 
         if (docReviews.length === 0 && status === EOperationPlanStatus.DRAFT) {
@@ -194,6 +194,49 @@ export const DCR_20251104_OP_REVIEWS_UPDATE = {
             break;
           }
 
+          case EOperationPlanStatus.CLEARED: {
+            // 1. Cleanup reviews
+            await operationalPlanReviewRepository.bulkDeleteByDocumentId(
+              documentId,
+              [EOperationalPlanReviewStage.EXECUTIVE_REVIEW],
+              transaction,
+            );
+            // 2. Set status
+            const r = docReviews.find(
+              (r) =>
+                r.reviewStage ===
+                EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW,
+            );
+            if (!r) {
+              if (!requesterId) {
+                failed.push(documentId);
+                logger.warn(
+                  'DCR',
+                  `Document ${documentId} skipped: requesterId is missing.`,
+                );
+                break;
+              }
+              await operationalPlanReviewRepository.create(
+                {
+                  documentId,
+                  reviewStage:
+                    EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW,
+                  requesterId,
+                  status: EOperationalPlanReviewStatus.APPROVED,
+                },
+                transaction,
+              );
+              created.push(documentId);
+            } else if (r.status !== EOperationalPlanReviewStatus.APPROVED) {
+              await operationalPlanReviewRepository.update(
+                { status: EOperationalPlanReviewStatus.APPROVED },
+                { where: { id: r.id }, transaction },
+              );
+              updated.push(documentId);
+            }
+            break;
+          }
+
           case EOperationPlanStatus.EXECUTIVE_REVIEW: {
             const r = docReviews.find(
               (r) =>
@@ -222,6 +265,41 @@ export const DCR_20251104_OP_REVIEWS_UPDATE = {
             } else if (r.status !== EOperationalPlanReviewStatus.PENDING) {
               await operationalPlanReviewRepository.update(
                 { status: EOperationalPlanReviewStatus.PENDING },
+                { where: { id: r.id }, transaction },
+              );
+              updated.push(documentId);
+            }
+            break;
+          }
+
+          case EOperationPlanStatus.APPROVED: {
+            const r = docReviews.find(
+              (r) =>
+                r.reviewStage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW,
+            );
+            // 1. Set status
+            if (!r) {
+              if (!requesterId) {
+                failed.push(documentId);
+                logger.warn(
+                  'DCR',
+                  `Document ${documentId} skipped: requesterId is missing.`,
+                );
+                break;
+              }
+              await operationalPlanReviewRepository.create(
+                {
+                  documentId,
+                  reviewStage: EOperationalPlanReviewStage.EXECUTIVE_REVIEW,
+                  requesterId,
+                  status: EOperationalPlanReviewStatus.APPROVED,
+                },
+                transaction,
+              );
+              created.push(documentId);
+            } else if (r.status !== EOperationalPlanReviewStatus.APPROVED) {
+              await operationalPlanReviewRepository.update(
+                { status: EOperationalPlanReviewStatus.APPROVED },
                 { where: { id: r.id }, transaction },
               );
               updated.push(documentId);
