@@ -2319,6 +2319,10 @@ export class OperationPlanService {
     return this.operationPlanRepository.findAllByIdsArr(opIdsArr); //- test
   }
 
+  async findAllForDCR() {
+    return this.operationPlanRepository.findAll();
+  }
+
   async getAvailableObjectivesByOP(
     opId: string,
     getObjectivesByOpDto: GetObjectivesByOpDto,

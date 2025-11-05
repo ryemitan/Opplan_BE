@@ -17,6 +17,7 @@ import { OperationPlanRepository } from '@modules/operation-plan/repositories/op
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { ReviewFeedback } from '@common/database/models/review-feedback.model';
 import { UserService } from '@modules/user/user.service';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @Injectable()
 export class ReviewFeedbackService {
@@ -27,6 +28,7 @@ export class ReviewFeedbackService {
     private readonly operationPlanRepository: OperationPlanRepository,
     private readonly reviewFeedbackRepository: ReviewFeedbackRepository,
     private readonly reviewFeedbackResponseRepository: ReviewFeedbackResponseRepository,
+    private readonly logger: AppLogger,
   ) {}
 
   async addFeedback(data: IAddFeedbackParams) {
@@ -135,18 +137,22 @@ export class ReviewFeedbackService {
     const ccEmails = await this.userService.getExecutiveOrDelegatedByUser(
       feedback.userId,
     );
-    await this.emailService.sendEmail(
-      [feedback.user.email],
-      {
-        type: EmailTemplateType.RESPONSE_TO_FEEDBACK,
-        data: {
-          response: response.content,
-          feedbackCreatedAt: feedback.createdAt,
-          operationPlanName: operationalPlan.title,
-          linkToResponse: `${this.config.clientUrl}/operational-plans/${operationalPlan._id}/review?show_feedback=true&response_id=${response.id}`,
+    try {
+      await this.emailService.sendEmail(
+        [feedback.user.email],
+        {
+          type: EmailTemplateType.RESPONSE_TO_FEEDBACK,
+          data: {
+            response: response.content,
+            feedbackCreatedAt: feedback.createdAt,
+            operationPlanName: operationalPlan.title,
+            linkToResponse: `${this.config.clientUrl}/operational-plans/${operationalPlan._id}/review?show_feedback=true&response_id=${response.id}`,
+          },
         },
-      },
-      ccEmails,
-    );
+        ccEmails,
+      );
+    } catch (err) {
+      this.logger.error('Error sending email:', err);
+    }
   }
 }
