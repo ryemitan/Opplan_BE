@@ -11,6 +11,7 @@ import { UserRole } from '@common/database/models/user-role.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { User } from '@common/database/models/user.model';
 import { IFindAndCountAllDepartmentsOptions } from './interfaces/department.interface';
+import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 
 @Injectable()
 export class DepartmentRepository extends PostgresAbstractRepository<Department> {
@@ -99,6 +100,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       clusters,
       divisions,
       canHasAnOpPlan,
+      tierId,
     } = params;
     const offset = (page - 1) * limit;
     const and: WhereOptions[] = [];
@@ -123,6 +125,17 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
           },
         ],
       });
+    }
+
+    // Filter by tier: Tier 2 = standalone departments (no division), Tier 2.5 = departments with division
+    if (tierId) {
+      if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+        // Tier 2: only standalone departments
+        and.push({ divisionId: { [Op.is]: null } });
+      } else if (tierId === EAssessmentLevelIdObjective.TIER_2_5) {
+        // Tier 2.5: only departments with division
+        and.push({ divisionId: { [Op.ne]: null } });
+      }
     }
 
     if (idsArr && idsArr.length && !canGetAllDepartments) {

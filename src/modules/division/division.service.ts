@@ -26,7 +26,6 @@ import { UserRoleService } from '@modules/user-role/user-role.service';
 import { User } from '@common/database/models/user.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
-import { Division } from '@common/database/models/division.model';
 
 @Injectable()
 export class DivisionService {
@@ -140,9 +139,7 @@ export class DivisionService {
           for (const assignment of role.roleAssignments) {
             switch (assignment.entityType) {
               case EUserAssignment.DIVISION:
-                if (
-                  assessmentLevel.id === EAssessmentLevelIdObjective.TIER_175
-                ) {
+                if (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2) {
                   divisionIds.push(assignment.entityId);
                 }
                 break;

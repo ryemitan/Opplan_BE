@@ -31,11 +31,11 @@ export class AssessmentLevelService {
     const tierOne = assessmentLevels.find(
       (level) => level.id === EAssessmentLevelIdObjective.TIER_1,
     );
-    const tierOnePointSeventyFive = assessmentLevels.find(
-      (level) => level.id === EAssessmentLevelIdObjective.TIER_175,
-    );
     const tierTwo = assessmentLevels.find(
       (level) => level.id === EAssessmentLevelIdObjective.TIER_2,
+    );
+    const tierTwoPointFive = assessmentLevels.find(
+      (level) => level.id === EAssessmentLevelIdObjective.TIER_2_5,
     );
 
     for (const role of user.roles) {
@@ -46,11 +46,7 @@ export class AssessmentLevelService {
           ERole.DELEGATED_AUTHORITY,
         ].includes(role.role)
       ) {
-        accessToAssessmentLevels.push(
-          tierOne,
-          tierTwo,
-          tierOnePointSeventyFive,
-        );
+        accessToAssessmentLevels.push(tierOne, tierTwo, tierTwoPointFive);
         break;
       }
 
@@ -59,7 +55,8 @@ export class AssessmentLevelService {
           role.role,
         )
       ) {
-        accessToAssessmentLevels.push(tierTwo, tierOnePointSeventyFive);
+        // Division can create Tier 2 objectives and manage Tier 2.5 (departments under them)
+        accessToAssessmentLevels.push(tierTwo, tierTwoPointFive);
       }
 
       if (
@@ -68,7 +65,8 @@ export class AssessmentLevelService {
           ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
         ].includes(role.role)
       ) {
-        accessToAssessmentLevels.push(tierTwo);
+        // Department can create Tier 2 (if directly under cluster) or Tier 2.5 (if under division)
+        accessToAssessmentLevels.push(tierTwo, tierTwoPointFive);
       }
 
       if (role.role === ERole.PERSONAL_ASSISTANT) {
@@ -80,11 +78,13 @@ export class AssessmentLevelService {
         );
 
         if (personalAssistantInDivision) {
-          accessToAssessmentLevels.push(tierTwo, tierOnePointSeventyFive);
+          // PA in Division can manage Tier 2 (division level) and Tier 2.5 (departments under division)
+          accessToAssessmentLevels.push(tierTwo, tierTwoPointFive);
         }
 
         if (personalAssistantInDepartment) {
-          accessToAssessmentLevels.push(tierTwo);
+          // PA in Department can manage Tier 2 (if dept directly under cluster) or Tier 2.5 (if dept under division)
+          accessToAssessmentLevels.push(tierTwo, tierTwoPointFive);
         }
       }
     }
