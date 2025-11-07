@@ -504,6 +504,13 @@ export class DepartmentService {
 
     // @TODO: Add additional validation for parents - confirm parent obejctives correspond to the tierId of department's parent
 
+    // Determine the correct tierId based on department structure:
+    // - Tier 2: standalone Department (no divisionId) → Cluster
+    // - Tier 2.5: Department → Division → Cluster
+    const tierId = divisionId
+      ? EAssessmentLevelIdObjective.TIER_2_5
+      : EAssessmentLevelIdObjective.TIER_2;
+
     // Reassign each objective in the map
     for (const objective of objectivesMap) {
       const name = departmentObjectives.find(
@@ -516,7 +523,7 @@ export class DepartmentService {
       await this.objectiveRepository.update(
         objective.objectiveId,
         {
-          tierId: EAssessmentLevelIdObjective.TIER_2,
+          tierId,
           name,
           departmentId: id,
           parentIds: objective.parentIds,
