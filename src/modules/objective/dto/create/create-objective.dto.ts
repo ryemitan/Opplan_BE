@@ -5,14 +5,20 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  ValidateIf,
 } from 'class-validator';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
-import { CreateObjectiveTier1Dto } from '@modules/objective/dto/create/create-objective-tier-1.dto';
-import { plainToInstance, Type } from 'class-transformer';
-import { CreateObjectiveTier175Dto } from '@modules/objective/dto/create/create-objective-tier-1-75.dto';
-import { CreateObjectiveTier2Dto } from '@modules/objective/dto/create/create-objective-tier-2.dto';
+import { Type } from 'class-transformer';
+import {
+  ICreateObjectiveFromTier1Params,
+  ICreateObjectiveFromTier25Params,
+  ICreateObjectiveFromTier2DepartmentParams,
+  ICreateObjectiveFromTier2DivisionParams,
+  ICreateObjectiveParams,
+} from '@modules/objective/interfaces/manipulate-objective.interface';
+import { IsTier2Valid } from '@common/validation/custom-validation-functions';
 
-export class CreateObjectiveDto {
+export class CreateObjectiveDto implements ICreateObjectiveParams {
   @ApiProperty({
     type: 'number',
     enum: Object.values(EAssessmentLevelIdObjective).filter(
@@ -20,48 +26,85 @@ export class CreateObjectiveDto {
     ),
   })
   @IsInt()
+  @IsTier2Valid()
   tierId: EAssessmentLevelIdObjective;
 
   @IsNotEmpty()
   @IsString()
-  name: string; // Must for all tiers
+  name: string;
 
+  @ValidateIf(
+    (obj: CreateObjectiveDto) =>
+      obj.tierId === EAssessmentLevelIdObjective.TIER_2,
+  )
   @IsOptional()
   @IsInt()
-  divisionId?: number; // Must only for tier 1.75
+  divisionId?: number; // For Tier 2 Division → Cluster
 
+  @ValidateIf(
+    (obj: CreateObjectiveDto) =>
+      obj.tierId === EAssessmentLevelIdObjective.TIER_2 ||
+      obj.tierId === EAssessmentLevelIdObjective.TIER_2_5,
+  )
   @IsOptional()
   @IsInt()
-  departmentId?: number; // Must only for tier 2
+  departmentId?: number; // For Tier 2 Department → Cluster or Tier 2.5 Department → Division → Cluster
 
-  @IsOptional()
-  @IsInt({ each: true })
+  @ValidateIf(
+    (obj: CreateObjectiveDto) =>
+      obj.tierId === EAssessmentLevelIdObjective.TIER_2 ||
+      obj.tierId === EAssessmentLevelIdObjective.TIER_2_5,
+  )
+  @IsNotEmpty({
+    message: 'parentIds are required for Tier 2 and Tier 2.5 objectives',
+  })
   @IsArray()
+  @IsInt({ each: true })
   @Type(() => Number)
-  parentIds?: number[]; // Must only for tier 1.75 and 2
+  parentIds?: number[]; // Required for Tier 2 and 2.5
 
-  static fromTier1Dto(dto: CreateObjectiveTier1Dto): CreateObjectiveDto {
-    return plainToInstance(CreateObjectiveDto, {
+  static fromTier1(
+    params: ICreateObjectiveFromTier1Params,
+  ): ICreateObjectiveParams {
+    return {
       tierId: EAssessmentLevelIdObjective.TIER_1,
-      name: dto.name,
-    } satisfies CreateObjectiveDto);
+      name: params.name,
+    };
   }
 
-  static fromTier175Dto(dto: CreateObjectiveTier175Dto): CreateObjectiveDto {
-    return plainToInstance(CreateObjectiveDto, {
-      tierId: EAssessmentLevelIdObjective.TIER_175,
-      name: dto.name,
-      divisionId: dto.divisionId,
-      parentIds: dto.parentIds,
-    } satisfies CreateObjectiveDto);
-  }
-
-  static fromTier2Dto(dto: CreateObjectiveTier2Dto): CreateObjectiveDto {
-    return plainToInstance(CreateObjectiveDto, {
+  static fromTier2Division(
+    params: ICreateObjectiveFromTier2DivisionParams,
+  ): CreateObjectiveDto {
+    // Division → Cluster (Tier 2)
+    return {
       tierId: EAssessmentLevelIdObjective.TIER_2,
-      name: dto.name,
-      departmentId: dto.departmentId,
-      parentIds: dto.parentIds,
-    } satisfies CreateObjectiveDto);
+      name: params.name,
+      divisionId: params.divisionId,
+      parentIds: params.parentIds,
+    };
+  }
+
+  static fromTier2Department(
+    params: ICreateObjectiveFromTier2DepartmentParams,
+  ): CreateObjectiveDto {
+    // Department → Cluster (Tier 2)
+    return {
+      tierId: EAssessmentLevelIdObjective.TIER_2,
+      name: params.name,
+      departmentId: params.departmentId,
+      parentIds: params.parentIds,
+    };
+  }
+
+  static fromTier25(
+    params: ICreateObjectiveFromTier25Params,
+  ): CreateObjectiveDto {
+    // Department → Division → Cluster (Tier 2.5)
+    return {
+      tierId: EAssessmentLevelIdObjective.TIER_2_5,
+      name: params.name,
+      departmentId: params.departmentId,
+      parentIds: params.parentIds,
+    };
   }
 }
