@@ -7,13 +7,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Transaction } from 'sequelize';
-import { UpdateObjectiveDto } from './dto/update/update-objective.dto';
+import { UpdateObjectiveDto } from './dto/update-objective.dto';
 import { UserRole } from '@common/database/models/user-role.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { DivisionService } from '@modules/division/division.service';
 import { ObjectiveRepository } from '@modules/objective/repositories/objective.repository';
-import { CreateObjectiveDto } from '@modules/objective/dto/create/create-objective.dto';
+import { CreateObjectiveDto } from '@modules/objective/dto/create-objective.dto';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import {
   ObjectiveBriefDto,

@@ -12,8 +12,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ObjectiveService } from './objective.service';
-import { CreateObjectiveDto } from './dto/create/create-objective.dto';
-import { UpdateObjectiveDto } from './dto/update/update-objective.dto';
+import { CreateObjectiveDto } from './dto/create-objective.dto';
+import { UpdateObjectiveDto } from './dto/update-objective.dto';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { CheckPermission } from '@common/decorators/permission.decorator';

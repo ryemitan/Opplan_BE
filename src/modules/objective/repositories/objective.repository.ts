@@ -1,7 +1,7 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Objective } from '@common/database/models/objective.model';
-import { CreateObjectiveDto } from '@modules/objective/dto/create/create-objective.dto';
+import { CreateObjectiveDto } from '@modules/objective/dto/create-objective.dto';
 import {
   col,
   fn,

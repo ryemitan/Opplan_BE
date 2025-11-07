@@ -5,7 +5,7 @@ import {
 } from 'class-validator';
 import { Types } from 'mongoose';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
-import { CreateObjectiveDto } from '@modules/objective/dto/create/create-objective.dto';
+import { CreateObjectiveDto } from '@modules/objective/dto/create-objective.dto';
 
 export function IsNextYear(validationOptions?: ValidationOptions) {
   return function (object: object, propertyName: string) {
