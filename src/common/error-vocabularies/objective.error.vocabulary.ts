@@ -57,9 +57,9 @@ export const OBJECTIVE_ERROR_VOCABULARY = {
     error_code: 62,
     message: 'Forbidden to update Tier 1 Objective',
   },
-  FORBIDDEN_TO_UPDATE_TIER_1_75_OBJECTIVE: {
+  FORBIDDEN_TO_UPDATE_TIER_2_5_OBJECTIVE: {
     error_code: 63,
-    message: 'Forbidden to update Tier 1.75 Objective',
+    message: 'Forbidden to update Tier 2.5 Objective',
   },
   FORBIDDEN_TO_UPDATE_TIER_2_OBJECTIVE: {
     error_code: 64,
