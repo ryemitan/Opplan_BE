@@ -542,4 +542,18 @@ export class DepartmentService {
       departmentIds,
     );
   }
+
+  async countAllDepartments(
+    search: string,
+    tierId: EAssessmentLevelIdObjective,
+    idsArr: number[],
+    canGetAllDepartments: boolean,
+  ): Promise<number> {
+    return this.departmentRepository.countAllDepartments({
+      search,
+      idsArr,
+      canGetAllDepartments,
+      tierId,
+    });
+  }
 }
