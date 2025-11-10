@@ -6,10 +6,12 @@ import { DataChangeRequestRepository } from '@modules/data-change-request/data-c
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 // dcrs
 import { DCR_20251104_OP_REVIEWS_UPDATE } from './dcrs/20251104-op-reviews-update.dcr';
+import { DCR_20251106_OBJECTIVES_UPDATE_IN_OP } from './dcrs/20251106-objectives-update-in-op.dcr';
 
-const DCRS = [DCR_20251104_OP_REVIEWS_UPDATE].sort((a, b) =>
-  a.key.localeCompare(b.key),
-);
+const DCRS = [
+  DCR_20251104_OP_REVIEWS_UPDATE,
+  DCR_20251106_OBJECTIVES_UPDATE_IN_OP,
+].sort((a, b) => a.key.localeCompare(b.key));
 
 async function run() {
   const app = await NestFactory.createApplicationContext(AppModule);
