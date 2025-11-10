@@ -12,6 +12,7 @@ import { UserRole } from '@common/database/models/user-role.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { DivisionService } from '@modules/division/division.service';
+import { DivisionRepository } from '@modules/division/division.repository';
 import { ObjectiveRepository } from '@modules/objective/repositories/objective.repository';
 import { CreateObjectiveDto } from '@modules/objective/dto/create-objective.dto';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
@@ -40,12 +41,16 @@ import {
   ICreateObjectiveFromTier2DivisionParams,
   ICreateObjectiveParams,
   IGetObjectiveByTier,
+  IGetObjectiveEntitiesParams,
+  IGetObjectiveEntitiesResult,
   IUpdateObjectiveFromTier1Params,
   IUpdateObjectiveFromTier25Params,
   IUpdateObjectiveFromTier2DepartmentParams,
   IUpdateObjectiveFromTier2DivisionParams,
   IUpdateObjectiveParams,
 } from '@modules/objective/interfaces/manipulate-objective.interface';
+import { Division } from '@common/database/models/division.model';
+import { Department } from '@common/database/models/department.model';
 
 @Injectable()
 export class ObjectiveService {
@@ -54,6 +59,7 @@ export class ObjectiveService {
     private divisionService: DivisionService,
     private departmentService: DepartmentService,
     private readonly departmentRepository: DepartmentRepository,
+    private readonly divisionRepository: DivisionRepository,
     private readonly objectivesToOperationPlansRepository: ObjectivesToOperationPlansRepository,
     private readonly operationPlanComponentService: OperationPlanComponentService,
   ) {}
@@ -1201,5 +1207,234 @@ export class ObjectiveService {
           OBJECTIVE_ERROR_VOCABULARY.WRONG_OBJECTIVE_ENTITY_TYPE,
         );
     }
+  }
+
+  public async findObjectiveEntitiesByTier(
+    tierId: EAssessmentLevelIdObjective,
+    params: IGetObjectiveEntitiesParams,
+    userRoles: UserRole[],
+  ): Promise<IGetObjectiveEntitiesResult> {
+    const hasAdminAccess =
+      this.checkIfExecutiveOrPlatformAdministrator(userRoles);
+
+    const allowedDivisionIds: number[] = [];
+    const allowedDepartmentIds: number[] = [];
+
+    if (!hasAdminAccess) {
+      if (tierId !== EAssessmentLevelIdObjective.TIER_2_5) {
+        allowedDivisionIds.push(...this.getAllowedDivisionIds(userRoles));
+      }
+
+      allowedDepartmentIds.push(
+        ...(await this.getAllowedDepartmentIds(userRoles)),
+      );
+    }
+
+    const page = params.page || 1;
+    const limit = params.limit || 10;
+    const search = params.search;
+
+    if (
+      !allowedDivisionIds.length &&
+      !allowedDepartmentIds.length &&
+      !hasAdminAccess
+    ) {
+      return { count: 0, divisions: [], departments: [] };
+    }
+
+    const { divisionsCount, departmentsCount, totalCount } =
+      await this.getAccessibleCounts({
+        search,
+        tierId,
+        allowedDivisionIds,
+        allowedDepartmentIds,
+        hasAdminAccess,
+      });
+
+    const divLimit = Math.ceil(limit / 2);
+    const depLimit = limit - divLimit;
+
+    const [divisionsPage, departmentsPage] = await Promise.all([
+      this.fetchDivisionsPage({
+        page,
+        limit: divLimit,
+        search,
+        allowedDivisionIds,
+        divisionsCount,
+        hasAdminAccess,
+      }),
+      this.fetchDepartmentsPage({
+        page,
+        limit: depLimit,
+        search,
+        tierId,
+        allowedDepartmentIds,
+        departmentsCount,
+        hasAdminAccess,
+      }),
+    ]);
+
+    let resultDivisions = divisionsPage;
+    let resultDepartments = departmentsPage;
+
+    const got = resultDivisions.length + resultDepartments.length;
+    if (got < limit) {
+      const needMore = limit - got;
+
+      const divAlreadyFetched = (page - 1) * divLimit + resultDivisions.length;
+      const depAlreadyFetched =
+        (page - 1) * depLimit + resultDepartments.length;
+
+      const canFetchMoreDivs = divisionsCount > divAlreadyFetched;
+      const canFetchMoreDeps = departmentsCount > depAlreadyFetched;
+
+      if (canFetchMoreDivs) {
+        const extraDivs = await this.fetchDivisionsPage({
+          page: page + 1,
+          limit: needMore,
+          search,
+          allowedDivisionIds,
+          divisionsCount,
+          hasAdminAccess,
+        });
+        resultDivisions = [...resultDivisions, ...extraDivs];
+      } else if (canFetchMoreDeps) {
+        const extraDeps = await this.fetchDepartmentsPage({
+          page: page + 1,
+          limit: needMore,
+          search,
+          tierId,
+          allowedDepartmentIds,
+          departmentsCount,
+          hasAdminAccess,
+        });
+        resultDepartments = [...resultDepartments, ...extraDeps];
+      }
+    }
+
+    return {
+      count: totalCount,
+      divisions: resultDivisions,
+      departments: resultDepartments,
+    };
+  }
+
+  private async getAccessibleCounts(args: {
+    search?: string;
+    tierId: EAssessmentLevelIdObjective;
+    allowedDivisionIds: number[];
+    allowedDepartmentIds: number[];
+    hasAdminAccess: boolean;
+  }): Promise<{
+    divisionsCount: number;
+    departmentsCount: number;
+    totalCount: number;
+  }> {
+    const {
+      search,
+      tierId,
+      allowedDivisionIds,
+      allowedDepartmentIds,
+      hasAdminAccess,
+    } = args;
+
+    const [divisionsCount, departmentsCount] = await Promise.all([
+      allowedDivisionIds.length || hasAdminAccess
+        ? this.divisionService.countAllDivisions(
+            search,
+            allowedDivisionIds,
+            hasAdminAccess,
+          )
+        : Promise.resolve(0),
+      allowedDepartmentIds.length || hasAdminAccess
+        ? this.departmentService.countAllDepartments(
+            search,
+            tierId,
+            allowedDepartmentIds,
+            hasAdminAccess,
+          )
+        : Promise.resolve(0),
+    ]);
+
+    return {
+      divisionsCount,
+      departmentsCount,
+      totalCount: divisionsCount + departmentsCount,
+    };
+  }
+
+  private async fetchDivisionsPage(args: {
+    page: number;
+    limit: number;
+    search?: string;
+    allowedDivisionIds: number[];
+    divisionsCount: number;
+    hasAdminAccess: boolean;
+  }): Promise<Division[]> {
+    const {
+      page,
+      limit,
+      search,
+      allowedDivisionIds,
+      divisionsCount,
+      hasAdminAccess,
+    } = args;
+
+    if (
+      (!divisionsCount || !allowedDivisionIds.length || !limit) &&
+      !hasAdminAccess
+    ) {
+      return [];
+    }
+
+    const res = await this.divisionRepository.findAndCountAllDivisions({
+      page,
+      limit,
+      search,
+      idsArr: allowedDivisionIds,
+      canGetAllDivisions: hasAdminAccess,
+      excludeRelations: true,
+    });
+
+    return res.rows;
+  }
+
+  private async fetchDepartmentsPage(args: {
+    page: number;
+    limit: number;
+    search?: string;
+    tierId: EAssessmentLevelIdObjective;
+    allowedDepartmentIds: number[];
+    departmentsCount: number;
+    hasAdminAccess: boolean;
+  }): Promise<Department[]> {
+    const {
+      page,
+      limit,
+      search,
+      tierId,
+      allowedDepartmentIds,
+      departmentsCount,
+      hasAdminAccess,
+    } = args;
+
+    if (
+      (!departmentsCount || !allowedDepartmentIds.length || !limit) &&
+      !hasAdminAccess
+    ) {
+      return [];
+    }
+
+    const res = await this.departmentRepository.findAndCountAllDepartments({
+      page,
+      limit,
+      search,
+      idsArr: allowedDepartmentIds,
+      canGetAllDepartments: hasAdminAccess,
+      tierId,
+      excludeRelations: true,
+    });
+
+    return res.rows;
   }
 }

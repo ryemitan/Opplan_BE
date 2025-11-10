@@ -1,6 +1,8 @@
 import { IPagination } from '@common/interfaces/pagination.interface';
 import { EObjectiveAssignmentEntityType } from '@common/enums/objective-enum';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { Division } from '@common/database/models/division.model';
+import { Department } from '@common/database/models/department.model';
 
 export interface ICreateObjectiveFromTier1Params {
   name: string;
@@ -54,3 +56,13 @@ export interface IUpdateObjectiveFromTier25Params
   extends ICreateObjectiveFromTier25Params {}
 
 export interface IUpdateObjectiveParams extends ICreateObjectiveParams {}
+
+export interface IGetObjectiveEntitiesResult {
+  count: number;
+  divisions: Division[];
+  departments: Department[];
+}
+
+export interface IGetObjectiveEntitiesParams extends IPagination {
+  search?: string;
+}

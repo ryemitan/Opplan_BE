@@ -18,7 +18,7 @@ import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import {
   ObjectiveBriefDto,
@@ -32,6 +32,9 @@ import { ObjectivePermissionEntity } from '@common/permissions/entities';
 import { GetObjectiveByTierDto } from './dto/get.objective.by-tier.dto';
 import { ObjectiveAssessmentLevelDto } from '@modules/objective/dto/objective-assessment-level.dto';
 import { IdDtoPG } from '@common/validation/common.dto';
+import { GetAllEntitiesDto } from '@modules/objective/dto/get-all-entities.dto';
+import { IGetObjectiveEntitiesResult } from '@modules/objective/interfaces/manipulate-objective.interface';
+import { getObjectiveEntitiesResponse } from '@common/response-samples/objective.response';
 
 @ApiTags('Objective')
 @Controller('objective')
@@ -146,6 +149,25 @@ export class ObjectiveController {
     return this.objectiveService.findObjectivesByAssessmentLevel(
       params.tierId,
       dto,
+      user.roles,
+    );
+  }
+
+  @Get('/entities/:tierId')
+  @ApiHttpExceptionRes(
+    ForbiddenException,
+    OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
+  )
+  @ApiResponse(getObjectiveEntitiesResponse)
+  @CheckPermission(EPermissionAction.CREATE, ObjectivePermissionEntity)
+  async findObjectiveEntitiesByTier(
+    @GetUser() user: User,
+    @Param() params: ObjectiveAssessmentLevelDto,
+    @Query() paginationDto: GetAllEntitiesDto,
+  ): Promise<IGetObjectiveEntitiesResult> {
+    return this.objectiveService.findObjectiveEntitiesByTier(
+      params.tierId,
+      paginationDto,
       user.roles,
     );
   }
