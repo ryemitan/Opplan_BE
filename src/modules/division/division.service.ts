@@ -26,7 +26,6 @@ import { UserRoleService } from '@modules/user-role/user-role.service';
 import { User } from '@common/database/models/user.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
-import { Division } from '@common/database/models/division.model';
 
 @Injectable()
 export class DivisionService {
@@ -140,9 +139,7 @@ export class DivisionService {
           for (const assignment of role.roleAssignments) {
             switch (assignment.entityType) {
               case EUserAssignment.DIVISION:
-                if (
-                  assessmentLevel.id === EAssessmentLevelIdObjective.TIER_175
-                ) {
+                if (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2) {
                   divisionIds.push(assignment.entityId);
                 }
                 break;
@@ -361,22 +358,6 @@ export class DivisionService {
     return this.divisionRepository.findByShortNames(shortNamesArr, transaction);
   }
 
-  async findAllByIdsArr(
-    paginationDto: GetAllDivisionsDto,
-    idsArr: number[],
-  ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    const result = null;
-    // await this.divisionRepository.findAndCountAllDivisions({
-    //   ...paginationDto,
-    //   idsArr,
-    // });
-
-    return {
-      rows: divisionMapper(result.rows),
-      count: result.count,
-    };
-  }
-
   async findAllDepartmentIdsForDivisions(
     divisionIds: number[],
   ): Promise<number[]> {
@@ -419,6 +400,18 @@ export class DivisionService {
       id: {
         [Op.in]: ids,
       },
+    });
+  }
+
+  async countAllDivisions(
+    search: string,
+    idsArr: number[],
+    canGetAllDivisions: boolean,
+  ): Promise<number> {
+    return this.divisionRepository.countAllDivisions({
+      search,
+      idsArr,
+      canGetAllDivisions,
     });
   }
 }
