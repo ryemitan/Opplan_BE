@@ -7,10 +7,10 @@ import {
   Op,
   QueryTypes,
   Transaction,
+  where,
   WhereOptions,
 } from 'sequelize';
 import {
-  ICountAllDivisionsOptions,
   IDivisionByShortName,
   IGetDivisionOPPlanColumnResponse,
 } from '@common/interfaces/division.interface';
@@ -132,7 +132,6 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     canGetAllDivisions?: boolean;
     clusters?: number[];
     canHasAnOpPlan?: boolean;
-    excludeRelations?: boolean;
   }): Promise<{ rows: Division[]; count: number }> {
     const {
       page = 1,
@@ -144,7 +143,6 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       canGetAllDivisions,
       clusters,
       canHasAnOpPlan,
-      excludeRelations,
     } = data;
     const offset = (page - 1) * limit;
 
@@ -169,10 +167,10 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     }
 
     if (search) {
-      const additionalSearch = [];
-
-      if (!excludeRelations) {
-        additionalSearch.push(
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
           { '$cluster.shortName$': { [Op.iLike]: `%${search}%` } },
           {
             '$roleAssignments.userRole.user.firstName$': {
@@ -184,22 +182,14 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
               [Op.iLike]: `%${search}%`,
             },
           },
-        );
-      }
-
-      and.push({
-        [Op.or]: [
-          { shortName: { [Op.iLike]: `%${search}%` } },
-          { fullName: { [Op.iLike]: `%${search}%` } },
-          ...additionalSearch,
         ],
       });
     }
 
     const whereClause = and.length ? { [Op.and]: and } : {};
-    const filterIncludes = [];
 
-    if (search && !excludeRelations) {
+    const filterIncludes = [];
+    if (search) {
       filterIncludes.push(
         { model: Cluster, as: 'cluster', required: false },
         {
@@ -260,73 +250,43 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       where: { id: { [Op.in]: pageIds } },
       order: [['createdAt', 'DESC']],
       transaction,
-      include: excludeRelations
-        ? []
-        : [
-            ...DIVISION_RELATIONS,
+      include: [
+        ...DIVISION_RELATIONS,
+        {
+          model: RoleAssignment,
+          as: 'roleAssignments',
+          required: false,
+          where: { entityType: EUserAssignment.DIVISION },
+          include: [
             {
-              model: RoleAssignment,
-              as: 'roleAssignments',
+              model: UserRole,
+              as: 'userRole',
               required: false,
-              where: { entityType: EUserAssignment.DIVISION },
+              where: {
+                role: {
+                  [Op.in]: [ERole.MANAGING_DIRECTOR, ERole.PERSONAL_ASSISTANT],
+                },
+              },
               include: [
                 {
-                  model: UserRole,
-                  as: 'userRole',
+                  model: User,
+                  as: 'user',
                   required: false,
-                  where: {
-                    role: {
-                      [Op.in]: [
-                        ERole.MANAGING_DIRECTOR,
-                        ERole.PERSONAL_ASSISTANT,
-                      ],
-                    },
-                  },
-                  include: [
-                    {
-                      model: User,
-                      as: 'user',
-                      required: false,
-                      where: { isActive: true },
-                    },
-                  ],
+                  where: { isActive: true },
                 },
               ],
             },
           ],
+        },
+      ],
     });
 
     return { rows, count: total };
   }
 
-  async countAllDivisions(params: ICountAllDivisionsOptions): Promise<number> {
-    const { transaction, search, idsArr, canGetAllDivisions } = params;
-
-    const and: WhereOptions[] = [];
-    if (idsArr?.length && !canGetAllDivisions) {
-      and.push({ id: { [Op.in]: idsArr } });
-    }
-
-    const orFilters: WhereOptions[] = [];
-
-    if (orFilters.length) {
-      and.push({ [Op.or]: orFilters });
-    }
-
-    if (search) {
-      and.push({
-        [Op.or]: [
-          { shortName: { [Op.iLike]: `%${search}%` } },
-          { fullName: { [Op.iLike]: `%${search}%` } },
-        ],
-      });
-    }
-
-    const whereClause = and.length ? { [Op.and]: and } : {};
-
-    return this.divisionModel.count({
-      where: whereClause,
-      transaction,
-    });
+  async getAllIds(): Promise<number[]> {
+    return (await this.divisionModel.findAll({ attributes: ['id'] })).map(
+      (division) => division.id,
+    );
   }
 }

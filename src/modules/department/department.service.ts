@@ -131,21 +131,18 @@ export class DepartmentService {
       );
 
       for (const role of user.roles) {
-        // Executive roles can see all departments for Tier 2 and Tier 2.5
         if (
           [
             ERole.EXECUTIVE,
             ERole.DELEGATED_AUTHORITY,
             ERole.PLATFORM_ADMINISTRATOR,
           ].includes(role.role) &&
-          (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2 ||
-            assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2_5)
+          assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2
         ) {
           canGetAllDepartments = true;
           break;
         }
 
-        // Department roles - can see their departments
         if (
           [
             ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
@@ -153,10 +150,7 @@ export class DepartmentService {
             ERole.PERSONAL_ASSISTANT,
           ].includes(role.role)
         ) {
-          if (
-            assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2 ||
-            assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2_5
-          ) {
+          if (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2) {
             role.roleAssignments.forEach((assignment) => {
               switch (assignment.entityType) {
                 case EUserAssignment.DEPARTMENT:
@@ -169,9 +163,6 @@ export class DepartmentService {
           }
         }
 
-        // Division roles - can see departments under their divisions
-        // For Tier 2: Division roles don't see departments (Tier 2 is for standalone departments)
-        // For Tier 2.5: Division roles see departments under their divisions
         if (
           [
             ERole.MANAGING_DIRECTOR,
@@ -182,10 +173,7 @@ export class DepartmentService {
           for (const assignment of role.roleAssignments) {
             switch (assignment.entityType) {
               case EUserAssignment.DIVISION:
-                // Only for Tier 2.5: show departments under division
-                if (
-                  assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2_5
-                ) {
+                if (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2) {
                   const childDepartmentIds =
                     await this.divisionService.findAllDepartmentIdsForDivisions(
                       [assignment.entityId],
@@ -504,13 +492,6 @@ export class DepartmentService {
 
     // @TODO: Add additional validation for parents - confirm parent obejctives correspond to the tierId of department's parent
 
-    // Determine the correct tierId based on department structure:
-    // - Tier 2: standalone Department (no divisionId) → Cluster
-    // - Tier 2.5: Department → Division → Cluster
-    const tierId = divisionId
-      ? EAssessmentLevelIdObjective.TIER_2_5
-      : EAssessmentLevelIdObjective.TIER_2;
-
     // Reassign each objective in the map
     for (const objective of objectivesMap) {
       const name = departmentObjectives.find(
@@ -523,7 +504,7 @@ export class DepartmentService {
       await this.objectiveRepository.update(
         objective.objectiveId,
         {
-          tierId,
+          tierId: EAssessmentLevelIdObjective.TIER_2,
           name,
           departmentId: id,
           parentIds: objective.parentIds,
@@ -541,19 +522,5 @@ export class DepartmentService {
     return this.departmentRepository.findAllDivisionIdsForDepartments(
       departmentIds,
     );
-  }
-
-  async countAllDepartments(
-    search: string,
-    tierId: EAssessmentLevelIdObjective,
-    idsArr: number[],
-    canGetAllDepartments: boolean,
-  ): Promise<number> {
-    return this.departmentRepository.countAllDepartments({
-      search,
-      idsArr,
-      canGetAllDepartments,
-      tierId,
-    });
   }
 }
