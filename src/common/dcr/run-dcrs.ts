@@ -49,4 +49,13 @@ async function run() {
   }
 }
 
-run();
+run()
+  .then(() => {
+    const code = process.exitCode ?? 0;
+    process.exit(code);
+  })
+  .catch((error) => {
+    // eslint-disable-next-line no-console
+    console.error('DCR Top level error:', error);
+    process.exit(1);
+  });
