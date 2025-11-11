@@ -7,16 +7,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Transaction } from 'sequelize';
-import { UpdateObjectiveDto } from './dto/update/update-objective.dto';
+import { UpdateObjectiveDto } from './dto/update-objective.dto';
 import { UserRole } from '@common/database/models/user-role.model';
-import { CreateObjectiveTier1Dto } from '@modules/objective/dto/create/create-objective-tier-1.dto';
-import { CreateObjectiveTier175Dto } from '@modules/objective/dto/create/create-objective-tier-1-75.dto';
-import { CreateObjectiveTier2Dto } from '@modules/objective/dto/create/create-objective-tier-2.dto';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { DivisionService } from '@modules/division/division.service';
+import { DivisionRepository } from '@modules/division/division.repository';
 import { ObjectiveRepository } from '@modules/objective/repositories/objective.repository';
-import { CreateObjectiveDto } from '@modules/objective/dto/create/create-objective.dto';
+import { CreateObjectiveDto } from '@modules/objective/dto/create-objective.dto';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import {
   ObjectiveBriefDto,
@@ -30,13 +28,29 @@ import {
   ObjectiveForObjectivesActivitiesHierarchy,
   ObjectivNameLookupPayload,
 } from '@modules/objective/interfaces/db-objective.interface';
-import { UpdateObjectiveTier1Dto } from '@modules/objective/dto/update/create-objective-tier-1.dto';
 import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.dto';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { ObjectivesToOperationPlansRepository } from '@modules/objective/repositories/objectives-to-operation-plans.repository';
 import { Objective } from '@common/database/models/objective.model';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
-import { GetObjectiveByTierDto } from './dto/get.objective.by-tier.dto';
+import { EObjectiveAssignmentEntityType } from '@common/enums/objective-enum';
+import {
+  ICreateObjectiveFromTier1Params,
+  ICreateObjectiveFromTier25Params,
+  ICreateObjectiveFromTier2DepartmentParams,
+  ICreateObjectiveFromTier2DivisionParams,
+  ICreateObjectiveParams,
+  IGetObjectiveByTier,
+  IGetObjectiveEntitiesParams,
+  IGetObjectiveEntitiesResult,
+  IUpdateObjectiveFromTier1Params,
+  IUpdateObjectiveFromTier25Params,
+  IUpdateObjectiveFromTier2DepartmentParams,
+  IUpdateObjectiveFromTier2DivisionParams,
+  IUpdateObjectiveParams,
+} from '@modules/objective/interfaces/manipulate-objective.interface';
+import { Division } from '@common/database/models/division.model';
+import { Department } from '@common/database/models/department.model';
 
 @Injectable()
 export class ObjectiveService {
@@ -45,25 +59,101 @@ export class ObjectiveService {
     private divisionService: DivisionService,
     private departmentService: DepartmentService,
     private readonly departmentRepository: DepartmentRepository,
+    private readonly divisionRepository: DivisionRepository,
     private readonly objectivesToOperationPlansRepository: ObjectivesToOperationPlansRepository,
     private readonly operationPlanComponentService: OperationPlanComponentService,
   ) {}
+
+  private isTier1Params({ tierId }: ICreateObjectiveParams): boolean {
+    return tierId === EAssessmentLevelIdObjective.TIER_1;
+  }
+
+  private isTier2DivisionParams({
+    tierId,
+    divisionId,
+    departmentId,
+  }: ICreateObjectiveParams): boolean {
+    return (
+      tierId === EAssessmentLevelIdObjective.TIER_2 &&
+      divisionId &&
+      !departmentId
+    );
+  }
+
+  private isTier2DepartmentParams({
+    tierId,
+    departmentId,
+    divisionId,
+  }: ICreateObjectiveParams): boolean {
+    return (
+      tierId === EAssessmentLevelIdObjective.TIER_2 &&
+      departmentId &&
+      !divisionId
+    );
+  }
+
+  private isTier25Params({ tierId }: ICreateObjectiveParams): boolean {
+    return tierId === EAssessmentLevelIdObjective.TIER_2_5;
+  }
+
+  async createObjective(
+    createObjectiveParams: ICreateObjectiveParams,
+  ): Promise<void> {
+    const params: ICreateObjectiveParams = createObjectiveParams;
+
+    if (this.isTier1Params(params)) {
+      return this.createTier1({
+        name: params.name,
+      });
+    }
+
+    if (this.isTier2DivisionParams(params)) {
+      // Division → Cluster
+      return this.createTier2DivisionObjective({
+        name: params.name,
+        divisionId: params.divisionId!,
+        parentIds: params.parentIds!,
+      });
+    }
+
+    if (this.isTier2DepartmentParams(params)) {
+      // Department → Cluster
+      return this.createTier2DepartmentObjective({
+        name: params.name,
+        departmentId: params.departmentId!,
+        parentIds: params.parentIds!,
+      });
+    }
+
+    if (this.isTier25Params(params)) {
+      // Department → Division → Cluster
+      return this.createTier25DepartmentObjective({
+        name: params.name,
+        departmentId: params.departmentId!,
+        parentIds: params.parentIds!,
+      });
+    }
+
+    throw new BadRequestException(
+      OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+    );
+  }
 
   async findManyByIds(ids: number[]) {
     return this.objectiveRepository.findAllByIds(ids);
   }
 
   async findManyByDepartmentId(
-    dto: GetObjectiveByTierDto,
+    params: IGetObjectiveByTier,
     userRoles: UserRole[],
   ): Promise<PaginationOutputEntity<ObjectiveBriefDto>> {
-    const { entityId: departmentId } = dto;
+    const { entityId: departmentId } = params;
     const isExecutiveOrPlatformAdmin =
       this.checkIfExecutiveOrPlatformAdministrator(userRoles);
 
     if (isExecutiveOrPlatformAdmin) {
       return await this.objectiveRepository
-        .findObjectivesByDepartmentId(dto)
+        .findObjectivesByDepartmentId(params)
         .then(({ count, rows }) => ({
           count,
           rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
@@ -77,7 +167,7 @@ export class ObjectiveService {
         );
       }
       return await this.objectiveRepository
-        .findObjectivesByDepartmentId(dto)
+        .findObjectivesByDepartmentId(params)
         .then(({ count, rows }) => ({
           count,
           rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
@@ -86,16 +176,16 @@ export class ObjectiveService {
   }
 
   async findManyByDivisionId(
-    dto: GetObjectiveByTierDto,
+    params: IGetObjectiveByTier,
     userRoles: UserRole[],
   ): Promise<PaginationOutputEntity<ObjectiveBriefDto>> {
-    const { entityId: divisionId } = dto;
+    const { entityId: divisionId } = params;
     const isExecutiveOrPlatformAdmin =
       this.checkIfExecutiveOrPlatformAdministrator(userRoles);
 
     if (isExecutiveOrPlatformAdmin) {
       return await this.objectiveRepository
-        .findObjectivesByDivisionId(dto)
+        .findObjectivesByDivisionId(params)
         .then(({ count, rows }) => ({
           count,
           rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
@@ -112,7 +202,7 @@ export class ObjectiveService {
         );
       }
       return await this.objectiveRepository
-        .findObjectivesByDivisionId(dto)
+        .findObjectivesByDivisionId(params)
         .then(({ count, rows }) => ({
           count,
           rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
@@ -121,7 +211,7 @@ export class ObjectiveService {
   }
 
   async findManyByTierId(
-    dto: GetObjectiveByTierDto,
+    params: IGetObjectiveByTier,
     tierId: EAssessmentLevelIdObjective,
     userRoles: UserRole[],
   ): Promise<PaginationOutputEntity<ObjectiveBriefDto>> {
@@ -130,7 +220,7 @@ export class ObjectiveService {
 
     if (isExecutiveOrPlatformAdmin) {
       return await this.objectiveRepository
-        .findManyBrief(tierId, dto)
+        .findManyBrief(tierId, params)
         .then(({ count, rows }) => ({
           count,
           rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
@@ -139,11 +229,18 @@ export class ObjectiveService {
       let allowedEntities: Set<number>;
       let entityFilter = {} as { [x: string]: number[] };
       switch (tierId) {
-        case EAssessmentLevelIdObjective.TIER_175:
-          allowedEntities = this.getAllowedDivisionIds(userRoles);
-          entityFilter = { divisionIds: [...allowedEntities] };
-          break;
         case EAssessmentLevelIdObjective.TIER_2:
+          // Tier 2 can be Division OR Department (directly under Cluster)
+          const allowedDivisions = this.getAllowedDivisionIds(userRoles);
+          const allowedDepartments =
+            await this.getAllowedDepartmentIds(userRoles);
+          entityFilter = {
+            divisionIds: [...allowedDivisions],
+            departmentIds: [...allowedDepartments],
+          };
+          break;
+        case EAssessmentLevelIdObjective.TIER_2_5:
+          // Tier 2.5 is for Department → Division → Cluster
           allowedEntities = await this.getAllowedDepartmentIds(userRoles);
           entityFilter = { departmentIds: [...allowedEntities] };
           break;
@@ -160,7 +257,7 @@ export class ObjectiveService {
             (isDepartmentLevelManagement && isStandaLoneDepartment)
           ) {
             return await this.objectiveRepository
-              .findManyBrief(tierId, dto)
+              .findManyBrief(tierId, params)
               .then(({ count, rows }) => ({
                 count,
                 rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
@@ -175,7 +272,7 @@ export class ObjectiveService {
       }
 
       return await this.objectiveRepository
-        .findManyBrief(tierId, dto, entityFilter)
+        .findManyBrief(tierId, params, entityFilter)
         .then(({ count, rows }) => ({
           count,
           rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
@@ -216,18 +313,25 @@ export class ObjectiveService {
     }
   }
 
-  async updateObjective(id: number, updateObjectiveDto: UpdateObjectiveDto) {
-    const { tierId, name, divisionId, departmentId, parentIds } =
-      updateObjectiveDto;
-
-    const objective = await this.objectiveRepository.findById(id);
+  async updateObjective(
+    objectiveId: number,
+    {
+      name,
+      departmentId,
+      parentIds,
+      divisionId,
+      tierId,
+    }: IUpdateObjectiveParams,
+  ) {
+    const objective = await this.objectiveRepository.findById(objectiveId);
 
     if (!objective) {
       throw new BadRequestException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND);
     }
 
-    if (objective?.tierId && objective?.tierId !== tierId) {
-      const hasChildren = await this.objectiveRepository.hasChildren(id);
+    if (objective.tierId !== tierId) {
+      const hasChildren =
+        await this.objectiveRepository.hasChildren(objectiveId);
       if (hasChildren) {
         throw new BadRequestException(
           OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CAN_NOT_BE_EDITED_HAS_CHILDREN,
@@ -235,17 +339,16 @@ export class ObjectiveService {
       }
     }
 
-    // @TODO: Refactor this to check for one department or division only
     const objectiveInOPs =
       await this.objectivesToOperationPlansRepository.findAllCombinationsByObjectiveId(
-        id,
+        objectiveId,
       );
 
     if (objectiveInOPs.length) {
-      const objectiveDepartmentIds = objective.departments.map(
+      const objectiveDepartmentIds: number[] = objective.departments.map(
         (department) => department.id,
       );
-      const objectiveDivisionIds = objective.divisions.map(
+      const objectiveDivisionIds: number[] = objective.divisions.map(
         (division) => division.id,
       );
 
@@ -266,57 +369,35 @@ export class ObjectiveService {
       }
     }
 
-    if (tierId === EAssessmentLevelIdObjective.TIER_1) {
-      return this.updateTier1(id, new CreateObjectiveTier1Dto(name), objective);
-    }
-
-    if (tierId === EAssessmentLevelIdObjective.TIER_175) {
-      if (!divisionId) {
-        throw new BadRequestException(
-          OBJECTIVE_ERROR_VOCABULARY.DIVISION_ID_SHOULD_BE_SET_FOR_TIER_1_75.message,
-        );
-      }
-
-      if (!parentIds?.length) {
-        throw new BadRequestException(
-          OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_SHOULD_BE_SET_FOR_TIER_1_75.message,
-        );
-      }
-
-      if (divisionId && parentIds?.length) {
-        return this.updateTier175(
-          id,
-          new CreateObjectiveTier175Dto(name, divisionId, parentIds),
+    switch (tierId) {
+      case EAssessmentLevelIdObjective.TIER_1:
+        return this.updateTier1Objective(objectiveId, { name }, objective);
+      case EAssessmentLevelIdObjective.TIER_2:
+        if (divisionId && !departmentId) {
+          // Division → Cluster
+          return this.updateTier2DivisionObjective(
+            objectiveId,
+            { name, divisionId, parentIds: parentIds! },
+            objective,
+          );
+        } else {
+          return this.updateTier2DepartmentObjective(
+            objectiveId,
+            { name, departmentId, parentIds: parentIds! },
+            objective,
+          );
+        }
+      case EAssessmentLevelIdObjective.TIER_2_5:
+        return this.updateTier25DepartmentObjective(
+          objectiveId,
+          { name, departmentId: departmentId!, parentIds: parentIds! },
           objective,
         );
-      }
-    }
-
-    if (tierId === EAssessmentLevelIdObjective.TIER_2) {
-      if (!departmentId) {
+      default:
         throw new BadRequestException(
-          OBJECTIVE_ERROR_VOCABULARY.DEPARTMENT_ID_SHOULD_BE_SET_FOR_TIER_2.message,
+          OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
         );
-      }
-
-      if (!parentIds?.length) {
-        throw new BadRequestException(
-          OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_SHOULD_BE_SET_FOR_TIER_2.message,
-        );
-      }
-
-      if (departmentId && parentIds?.length) {
-        return this.updateTier2(
-          id,
-          new CreateObjectiveTier2Dto(name, departmentId, parentIds),
-          objective,
-        );
-      }
     }
-
-    throw new BadRequestException(
-      OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
-    );
   }
 
   async unAssignObjectiveFromOP(
@@ -344,45 +425,84 @@ export class ObjectiveService {
     return !!assignedObjective;
   }
 
-  async createTier1(dto: CreateObjectiveTier1Dto): Promise<void> {
+  async createTier1({ name }: ICreateObjectiveFromTier1Params): Promise<void> {
     await this.validateNameUniqueForCreate({
-      name: dto.name,
+      name,
       entityAssessmentLevel: EAssessmentLevelIdObjective.TIER_1,
     });
-    await this.objectiveRepository.create(CreateObjectiveDto.fromTier1Dto(dto));
+
+    await this.objectiveRepository.create(
+      CreateObjectiveDto.fromTier1({ name }),
+    );
   }
 
-  async createTier175(dto: CreateObjectiveTier175Dto): Promise<void> {
-    const { divisionId, name, parentIds } = dto;
-    const objectiveTier = EAssessmentLevelIdObjective.TIER_175;
+  async createTier2DivisionObjective({
+    divisionId,
+    name,
+    parentIds,
+  }: ICreateObjectiveFromTier2DivisionParams): Promise<void> {
+    const objectiveTier = EAssessmentLevelIdObjective.TIER_2;
 
     await this.validateNameUniqueForCreate({
       name,
       entityAssessmentLevel: objectiveTier,
       entityId: divisionId,
+      entityType: EObjectiveAssignmentEntityType.DIVISION,
     });
     await this.validateDivisionExistence([divisionId]);
     await this.validateParents(parentIds, objectiveTier);
 
     await this.objectiveRepository.create(
-      CreateObjectiveDto.fromTier175Dto(dto),
+      CreateObjectiveDto.fromTier2Division({ divisionId, name, parentIds }),
     );
   }
 
-  async createTier2(dto: CreateObjectiveTier2Dto): Promise<void> {
-    const { departmentId, name, parentIds } = dto;
+  async createTier2DepartmentObjective({
+    departmentId,
+    parentIds,
+    name,
+  }: ICreateObjectiveFromTier2DepartmentParams): Promise<void> {
     const objectiveTier = EAssessmentLevelIdObjective.TIER_2;
 
     await this.validateNameUniqueForCreate({
       name,
       entityAssessmentLevel: objectiveTier,
       entityId: departmentId,
+      entityType: EObjectiveAssignmentEntityType.DEPARTMENT,
     });
 
     await this.validateDepartmentsExistence([departmentId]);
     await this.validateParents(parentIds, objectiveTier, departmentId);
 
-    await this.objectiveRepository.create(CreateObjectiveDto.fromTier2Dto(dto));
+    await this.objectiveRepository.create(
+      CreateObjectiveDto.fromTier2Department({
+        departmentId,
+        parentIds,
+        name,
+      }),
+    );
+  }
+
+  async createTier25DepartmentObjective({
+    departmentId,
+    name,
+    parentIds,
+  }: ICreateObjectiveFromTier25Params): Promise<void> {
+    const objectiveTier = EAssessmentLevelIdObjective.TIER_2_5;
+
+    await this.validateNameUniqueForCreate({
+      name,
+      entityAssessmentLevel: objectiveTier,
+      entityId: departmentId,
+      entityType: EObjectiveAssignmentEntityType.DEPARTMENT,
+    });
+
+    await this.validateDepartmentsExistence([departmentId]);
+    await this.validateParents(parentIds, objectiveTier, departmentId);
+
+    await this.objectiveRepository.create(
+      CreateObjectiveDto.fromTier25({ departmentId, name, parentIds }),
+    );
   }
 
   async findAllWithoutRestrictions(
@@ -514,13 +634,13 @@ export class ObjectiveService {
   }
 
   async updateObjectiveInOP(
-    dto:
-      | UpdateObjectiveTier1Dto
-      | CreateObjectiveTier175Dto
-      | CreateObjectiveTier2Dto,
+    params:
+      | IUpdateObjectiveFromTier1Params
+      | IUpdateObjectiveFromTier25Params
+      | IUpdateObjectiveFromTier2DivisionParams,
     objective: Objective,
   ) {
-    if (dto.name && objective.name !== dto.name) {
+    if (params.name && objective.name !== params.name) {
       const objectiveInOP =
         await this.objectivesToOperationPlansRepository.findAllCombinationsByObjectiveId(
           objective.id,
@@ -538,32 +658,30 @@ export class ObjectiveService {
     }
   }
 
-  async updateTier1(
+  async updateTier1Objective(
     id: number,
-    dto: UpdateObjectiveTier1Dto,
+    { name }: IUpdateObjectiveFromTier1Params,
     objective: Objective,
   ): Promise<void> {
     await this.validateNameUniqueForUpdate({
-      name: dto.name,
+      name,
       entityAssessmentLevel: EAssessmentLevelIdObjective.TIER_1,
       id,
     });
     await this.objectiveRepository.update(
       id,
-      UpdateObjectiveDto.fromTier1Dto(dto),
+      UpdateObjectiveDto.fromTier1({ name }),
     );
 
-    // @TODO: Refactor if needed in AOP-3335
-    await this.updateObjectiveInOP(dto, objective);
+    await this.updateObjectiveInOP({ name }, objective);
   }
 
-  async updateTier175(
+  async updateTier2DivisionObjective(
     id: number,
-    dto: CreateObjectiveTier175Dto,
+    { divisionId, name, parentIds }: IUpdateObjectiveFromTier2DivisionParams,
     objective: Objective,
   ): Promise<void> {
-    const { divisionId, name, parentIds } = dto;
-    const objectiveTier = EAssessmentLevelIdObjective.TIER_175;
+    const objectiveTier = EAssessmentLevelIdObjective.TIER_2;
 
     await this.validateNameUniqueForUpdate({
       name,
@@ -574,21 +692,25 @@ export class ObjectiveService {
     await this.validateDivisionExistence([divisionId]);
     await this.validateParents(parentIds, objectiveTier);
 
-    await this.objectiveRepository.update(
-      id,
-      UpdateObjectiveDto.fromTier175Dto(dto),
-    );
+    await this.objectiveRepository.update(id, {
+      divisionId,
+      name,
+      parentIds,
+      tierId: objectiveTier,
+    });
 
-    // @TODO: Refactor if needed in AOP-3335
-    await this.updateObjectiveInOP(dto, objective);
+    await this.updateObjectiveInOP({ divisionId, name, parentIds }, objective);
   }
 
-  async updateTier2(
+  async updateTier2DepartmentObjective(
     id: number,
-    dto: CreateObjectiveTier2Dto,
+    {
+      departmentId,
+      name,
+      parentIds,
+    }: IUpdateObjectiveFromTier2DepartmentParams,
     objective: Objective,
   ): Promise<void> {
-    const { departmentId, name, parentIds } = dto;
     const objectiveTier = EAssessmentLevelIdObjective.TIER_2;
 
     await this.validateNameUniqueForUpdate({
@@ -602,15 +724,43 @@ export class ObjectiveService {
 
     await this.objectiveRepository.update(
       id,
-      UpdateObjectiveDto.fromTier2Dto(dto),
+      UpdateObjectiveDto.fromTier2Department({ departmentId, name, parentIds }),
     );
 
-    // @TODO: Refactor if needed in AOP-3335
-    await this.updateObjectiveInOP(dto, objective);
+    await this.updateObjectiveInOP(
+      { departmentId, name, parentIds },
+      objective,
+    );
+  }
+
+  async updateTier25DepartmentObjective(
+    id: number,
+    { departmentId, name, parentIds }: IUpdateObjectiveFromTier25Params,
+    objective: Objective,
+  ): Promise<void> {
+    const objectiveTier = EAssessmentLevelIdObjective.TIER_2_5;
+
+    await this.validateNameUniqueForUpdate({
+      name,
+      entityAssessmentLevel: objectiveTier,
+      entityId: departmentId,
+      id,
+    });
+    await this.validateDepartmentsExistence([departmentId]);
+    await this.validateParents(parentIds, objectiveTier, departmentId);
+
+    await this.objectiveRepository.update(
+      id,
+      UpdateObjectiveDto.fromTier25({ departmentId, name, parentIds }),
+    );
+
+    await this.updateObjectiveInOP(
+      { departmentId, name, parentIds },
+      objective,
+    );
   }
 
   async delete(id: number, userRoles: UserRole[]): Promise<void> {
-    // Check if exists
     await this.findOne(id, userRoles);
 
     const isAssigned = await this.checkIsObjectiveAssignedToOP(id);
@@ -920,7 +1070,7 @@ export class ObjectiveService {
         departmentIds,
       );
 
-    return departments?.length > 0 ? true : false;
+    return departments?.length > 0;
   }
 
   private getDepartmentIdsFromUserRoles(userRoles: UserRole[]): number[] {
@@ -946,8 +1096,8 @@ export class ObjectiveService {
   private async validateParents(
     parentIds: number[],
     objectiveTier:
-      | EAssessmentLevelIdObjective.TIER_175
-      | EAssessmentLevelIdObjective.TIER_2,
+      | EAssessmentLevelIdObjective.TIER_2
+      | EAssessmentLevelIdObjective.TIER_2_5,
     departmentId?: number,
   ): Promise<boolean> {
     const newParentObjectives =
@@ -968,9 +1118,9 @@ export class ObjectiveService {
       }
     });
 
-    // Validation rules for Tier 1.75 objectives:
+    // Validation rules for Tier 2 objectives (Division level):
     // can select parent(-s) from Tier 1 Objectives
-    if (objectiveTier === EAssessmentLevelIdObjective.TIER_175) {
+    if (objectiveTier === EAssessmentLevelIdObjective.TIER_2) {
       newParentObjectives.forEach((parentObjective) => {
         if (parentObjective.tierId !== EAssessmentLevelIdObjective.TIER_1) {
           throw new BadRequestException(
@@ -980,10 +1130,12 @@ export class ObjectiveService {
       });
     }
 
-    // Validation rules for Tier 2 objectives:
-    // If Department reports to a Division - can select parent(-s) from Tier 1.75 Objectives of parent Division
-    // If Department doesn’t report to a Division - can select parent(-s) from Tier 1 Objectives
-    if (objectiveTier === EAssessmentLevelIdObjective.TIER_2 && departmentId) {
+    // Validation rules for Tier 2.5 objectives (Department via Division):
+    // Department reports to a Division - can select parent(-s) from Tier 2 Objectives of parent Division
+    if (
+      objectiveTier === EAssessmentLevelIdObjective.TIER_2_5 &&
+      departmentId
+    ) {
       const department = await this.departmentRepository.findOne(departmentId);
       if (department?.divisionId) {
         const divisionObjectives =
@@ -997,7 +1149,18 @@ export class ObjectiveService {
             );
           }
         });
-      } else if (department?.clusterId) {
+      } else {
+        throw new BadRequestException(
+          'Tier 2.5 objectives require a department that reports to a division',
+        );
+      }
+    }
+
+    // Additional validation for Tier 2 Department objectives (Department directly under Cluster):
+    // If Department doesn't report to a Division - can select parent(-s) from Tier 1 Objectives
+    if (objectiveTier === EAssessmentLevelIdObjective.TIER_2 && departmentId) {
+      const department = await this.departmentRepository.findOne(departmentId);
+      if (department?.clusterId && !department?.divisionId) {
         newParentObjectives.forEach((parentObjective) => {
           if (parentObjective.tierId !== EAssessmentLevelIdObjective.TIER_1) {
             throw new BadRequestException(
@@ -1021,5 +1184,257 @@ export class ObjectiveService {
       direction,
       transaction,
     );
+  }
+
+  public async findObjectivesByAssessmentLevel(
+    tierId: EAssessmentLevelIdObjective,
+    params: IGetObjectiveByTier,
+    userRoles: UserRole[],
+  ) {
+    const { entityId, entityType } = params;
+
+    if (!entityId || !entityType) {
+      return this.findManyByTierId(params, tierId, userRoles);
+    }
+
+    switch (entityType) {
+      case EObjectiveAssignmentEntityType.DIVISION:
+        return this.findManyByDivisionId(params, userRoles);
+      case EObjectiveAssignmentEntityType.DEPARTMENT:
+        return this.findManyByDepartmentId(params, userRoles);
+      default:
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.WRONG_OBJECTIVE_ENTITY_TYPE,
+        );
+    }
+  }
+
+  public async findObjectiveEntitiesByTier(
+    tierId: EAssessmentLevelIdObjective,
+    params: IGetObjectiveEntitiesParams,
+    userRoles: UserRole[],
+  ): Promise<IGetObjectiveEntitiesResult> {
+    const hasAdminAccess =
+      this.checkIfExecutiveOrPlatformAdministrator(userRoles);
+
+    const allowedDivisionIds: number[] = [];
+    const allowedDepartmentIds: number[] = [];
+
+    if (!hasAdminAccess) {
+      if (tierId !== EAssessmentLevelIdObjective.TIER_2_5) {
+        allowedDivisionIds.push(...this.getAllowedDivisionIds(userRoles));
+      }
+
+      allowedDepartmentIds.push(
+        ...(await this.getAllowedDepartmentIds(userRoles)),
+      );
+    }
+
+    const page = params.page || 1;
+    const limit = params.limit || 10;
+    const search = params.search;
+
+    if (
+      !allowedDivisionIds.length &&
+      !allowedDepartmentIds.length &&
+      !hasAdminAccess
+    ) {
+      return { count: 0, divisions: [], departments: [] };
+    }
+
+    const { divisionsCount, departmentsCount, totalCount } =
+      await this.getAccessibleCounts({
+        search,
+        tierId,
+        allowedDivisionIds,
+        allowedDepartmentIds,
+        hasAdminAccess,
+      });
+
+    const divLimit = Math.ceil(limit / 2);
+    const depLimit = limit - divLimit;
+
+    const [divisionsPage, departmentsPage] = await Promise.all([
+      this.fetchDivisionsPage({
+        page,
+        limit: divLimit,
+        search,
+        allowedDivisionIds,
+        divisionsCount,
+        hasAdminAccess,
+      }),
+      this.fetchDepartmentsPage({
+        page,
+        limit: depLimit,
+        search,
+        tierId,
+        allowedDepartmentIds,
+        departmentsCount,
+        hasAdminAccess,
+      }),
+    ]);
+
+    let resultDivisions = divisionsPage;
+    let resultDepartments = departmentsPage;
+
+    const got = resultDivisions.length + resultDepartments.length;
+    if (got < limit) {
+      const needMore = limit - got;
+
+      const divAlreadyFetched = (page - 1) * divLimit + resultDivisions.length;
+      const depAlreadyFetched =
+        (page - 1) * depLimit + resultDepartments.length;
+
+      const canFetchMoreDivs = divisionsCount > divAlreadyFetched;
+      const canFetchMoreDeps = departmentsCount > depAlreadyFetched;
+
+      if (canFetchMoreDivs) {
+        const extraDivs = await this.fetchDivisionsPage({
+          page: page + 1,
+          limit: needMore,
+          search,
+          allowedDivisionIds,
+          divisionsCount,
+          hasAdminAccess,
+        });
+        resultDivisions = [...resultDivisions, ...extraDivs];
+      } else if (canFetchMoreDeps) {
+        const extraDeps = await this.fetchDepartmentsPage({
+          page: page + 1,
+          limit: needMore,
+          search,
+          tierId,
+          allowedDepartmentIds,
+          departmentsCount,
+          hasAdminAccess,
+        });
+        resultDepartments = [...resultDepartments, ...extraDeps];
+      }
+    }
+
+    return {
+      count: totalCount,
+      divisions: resultDivisions,
+      departments: resultDepartments,
+    };
+  }
+
+  private async getAccessibleCounts(args: {
+    search?: string;
+    tierId: EAssessmentLevelIdObjective;
+    allowedDivisionIds: number[];
+    allowedDepartmentIds: number[];
+    hasAdminAccess: boolean;
+  }): Promise<{
+    divisionsCount: number;
+    departmentsCount: number;
+    totalCount: number;
+  }> {
+    const {
+      search,
+      tierId,
+      allowedDivisionIds,
+      allowedDepartmentIds,
+      hasAdminAccess,
+    } = args;
+
+    const [divisionsCount, departmentsCount] = await Promise.all([
+      allowedDivisionIds.length || hasAdminAccess
+        ? this.divisionService.countAllDivisions(
+            search,
+            allowedDivisionIds,
+            hasAdminAccess,
+          )
+        : Promise.resolve(0),
+      allowedDepartmentIds.length || hasAdminAccess
+        ? this.departmentService.countAllDepartments(
+            search,
+            tierId,
+            allowedDepartmentIds,
+            hasAdminAccess,
+          )
+        : Promise.resolve(0),
+    ]);
+
+    return {
+      divisionsCount,
+      departmentsCount,
+      totalCount: divisionsCount + departmentsCount,
+    };
+  }
+
+  private async fetchDivisionsPage(args: {
+    page: number;
+    limit: number;
+    search?: string;
+    allowedDivisionIds: number[];
+    divisionsCount: number;
+    hasAdminAccess: boolean;
+  }): Promise<Division[]> {
+    const {
+      page,
+      limit,
+      search,
+      allowedDivisionIds,
+      divisionsCount,
+      hasAdminAccess,
+    } = args;
+
+    if (
+      (!divisionsCount || !allowedDivisionIds.length || !limit) &&
+      !hasAdminAccess
+    ) {
+      return [];
+    }
+
+    const res = await this.divisionRepository.findAndCountAllDivisions({
+      page,
+      limit,
+      search,
+      idsArr: allowedDivisionIds,
+      canGetAllDivisions: hasAdminAccess,
+      excludeRelations: true,
+    });
+
+    return res.rows;
+  }
+
+  private async fetchDepartmentsPage(args: {
+    page: number;
+    limit: number;
+    search?: string;
+    tierId: EAssessmentLevelIdObjective;
+    allowedDepartmentIds: number[];
+    departmentsCount: number;
+    hasAdminAccess: boolean;
+  }): Promise<Department[]> {
+    const {
+      page,
+      limit,
+      search,
+      tierId,
+      allowedDepartmentIds,
+      departmentsCount,
+      hasAdminAccess,
+    } = args;
+
+    if (
+      (!departmentsCount || !allowedDepartmentIds.length || !limit) &&
+      !hasAdminAccess
+    ) {
+      return [];
+    }
+
+    const res = await this.departmentRepository.findAndCountAllDepartments({
+      page,
+      limit,
+      search,
+      idsArr: allowedDepartmentIds,
+      canGetAllDepartments: hasAdminAccess,
+      tierId,
+      excludeRelations: true,
+    });
+
+    return res.rows;
   }
 }
