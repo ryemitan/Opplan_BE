@@ -5,6 +5,6 @@ set -e
 node /app/dist/common/database/migrate-up.js > /var/log/migrstions-output.txt
 
 # Run DCR scripts
-node /app/dist/common/dcr/run-dcrs.js > /var/log/dcrs-output.txt
+node /app/dist/common/dcr/run-dcrs.js
 
 exec "$@"
