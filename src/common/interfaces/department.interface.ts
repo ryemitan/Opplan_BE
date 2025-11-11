@@ -2,7 +2,6 @@ import { IClusterBaseResponse } from '@common/interfaces/cluster.interface';
 import { EDepartmentType } from '@common/enums/department';
 import { IDivisionWithoutJoins } from '@common/interfaces/division.interface';
 import { IUserWithoutJoinsResponse } from '@common/interfaces/user.interface';
-import { Transaction } from 'sequelize';
 
 export interface IDepartmentBaseResponseWithoutJoins {
   id: number;
@@ -37,12 +36,4 @@ export interface IChangeDepartmentRoleAssignment {
 export interface IDepartmentByShortName {
   id: number;
   shortName: string;
-}
-
-export interface ICountAllDepartmentsOptions {
-  transaction?: Transaction;
-  search?: string;
-  idsArr?: number[];
-  tierId?: number;
-  canGetAllDepartments: boolean;
 }

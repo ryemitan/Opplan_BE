@@ -4,7 +4,6 @@ import {
 } from '@common/enums/assessment-level.enum';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 import { ObjectiveBriefDto } from '../entities/objective.entity';
-import { EObjectiveAssignmentEntityType } from '@common/enums/objective-enum';
 
 export interface IDbObjective {
   id: number;
@@ -38,7 +37,6 @@ export interface ObjectivNameLookupPayload {
   name: string;
   entityAssessmentLevel: EAssessmentLevelIdObjective;
   entityId?: number;
-  entityType?: EObjectiveAssignmentEntityType;
   id?: number;
 }
 

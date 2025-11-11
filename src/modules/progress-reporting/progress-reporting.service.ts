@@ -835,7 +835,7 @@ export class ProgressReportingService {
           step_status: d.step_status,
           manpower_ids: manPower,
           tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
-          tier_25: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2_5),
+          tier_175: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_175),
           tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
           tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
           target_date: d.target_date ? new Date(d.target_date) : undefined,
@@ -878,7 +878,7 @@ export class ProgressReportingService {
           step_count: i.step_count,
           type: i.type,
           tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
-          tier_25: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2_5),
+          tier_175: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_175),
           tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
           tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
         };
