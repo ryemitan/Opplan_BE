@@ -44,6 +44,7 @@ async function run() {
     logger.error('DCR', (error as Error).message);
     process.exitCode = 1;
   } finally {
+    logger.log('DCR', 'Exit code: ' + process.exitCode);
     await app.close();
   }
 }
