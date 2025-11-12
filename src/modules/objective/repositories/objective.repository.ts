@@ -386,7 +386,7 @@ export class ObjectiveRepository {
       ],
       where: whereCondition,
       subQuery: false,
-      offset: (page - 1) * limit,
+      offset: page != null && limit != null ? (page - 1) * limit : undefined,
       limit,
       order: [
         [{ model: AssessmentLevel, as: 'tier' }, 'title', 'ASC'],
@@ -831,5 +831,21 @@ export class ObjectiveRepository {
       where: { parentId: objectiveId },
     });
     return count > 0;
+  }
+
+  // Caution! This method ONLY updates the tierId. It does not handle validation or objectives relations
+  async bulkUpdateTiers(
+    objectiveIds: number[],
+    tierId: number,
+    transaction?: Transaction,
+  ): Promise<number> {
+    const [affectedCount] = await this.objectiveModel.update(
+      { tierId },
+      {
+        where: { id: { [Op.in]: objectiveIds } },
+        transaction,
+      },
+    );
+    return affectedCount;
   }
 }
