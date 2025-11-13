@@ -94,12 +94,12 @@ export const OBJECTIVE_ERROR_VOCABULARY = {
     message: 'Wrong objective entity type',
   },
   OBJECTIVE_CAN_NOT_BE_EDITED_HAS_CHILDREN_OR_PARENT: {
-    error_code: 109,
+    error_code: 144,
     message:
       'Objective can not be edited because it has children/parent elements',
   },
   OBJECTIVE_RESPONSIBLE_CAN_NOT_BE_UPDATED_OBJECTIVE_HAS_CHILDREN_OR_PARENT: {
-    error_code: 110,
+    error_code: 145,
     message:
       'Objective responsible can not be updated because objective has children/parent elements',
   },
