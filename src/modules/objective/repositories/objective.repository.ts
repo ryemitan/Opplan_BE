@@ -833,6 +833,15 @@ export class ObjectiveRepository {
     return count > 0;
   }
 
+  async hasChildrenOrParent(objectiveId: number): Promise<boolean> {
+    const count = await this.objectiveEdgeModel.count({
+      where: {
+        [Op.or]: [{ parentId: objectiveId }, { childId: objectiveId }],
+      },
+    });
+    return count > 0;
+  }
+
   // Caution! This method ONLY updates the tierId. It does not handle validation or objectives relations
   async bulkUpdateTiers(
     objectiveIds: number[],
