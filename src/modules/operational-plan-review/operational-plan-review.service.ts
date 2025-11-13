@@ -42,8 +42,8 @@ import { OperationalPlanVersionService } from '@modules/operational-plan-version
 import { INextStage } from '@modules/operational-plan-review/interfaces/next-stage.interface';
 import { OperationPlanValidationService } from '@modules/operation-plan/operation-plan-validation.service';
 import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
-import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 import { IRecallStageConfig } from '@modules/operational-plan-review/interfaces/recall-permissions-interface';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -62,7 +62,7 @@ export class OperationalPlanReviewService {
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
     private readonly operationPlanValidationService: OperationPlanValidationService,
     private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
-    private readonly activityDuplicateService: ActivityDuplicateService,
+    private readonly logger: AppLogger,
   ) {}
 
   async createOpReviewRequest(documentId: string, user: User) {
@@ -387,13 +387,17 @@ export class OperationalPlanReviewService {
           : false;
 
       if (!skipNotification) {
-        await this.sendRejectNotification(
-          review,
-          document,
-          feedback,
-          user,
-          transaction,
-        );
+        try {
+          await this.sendRejectNotification(
+            review,
+            document,
+            feedback,
+            user,
+            transaction,
+          );
+        } catch (err) {
+          this.logger.error('Error sending email:', err);
+        }
       }
 
       await transaction.commit();
@@ -444,13 +448,17 @@ export class OperationalPlanReviewService {
       } as unknown as OperationPlan);
 
       const emails = await this.getExecutiveAndAssistants(document);
-      await this.emailService.sendEmail(emails, {
-        type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-        data: {
-          operationPlanName: document.title,
-          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-        },
-      });
+      try {
+        await this.emailService.sendEmail(emails, {
+          type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
+          data: {
+            operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+          },
+        });
+      } catch (err) {
+        this.logger.error('Error sending email:', err);
+      }
 
       await transaction.commit();
     } catch (error) {
@@ -1416,7 +1424,11 @@ export class OperationalPlanReviewService {
       ])
     ).map((user) => user.email);
 
-    await this.emailService.sendEmail(emails, payload);
+    try {
+      await this.emailService.sendEmail(emails, payload);
+    } catch (err) {
+      this.logger.error('Error sending email:', err);
+    }
   }
 
   private async notifyManagingDirector(
@@ -1441,7 +1453,11 @@ export class OperationalPlanReviewService {
       ])
     ).map((user) => user.email);
 
-    await this.emailService.sendEmail(emails, payload);
+    try {
+      await this.emailService.sendEmail(emails, payload);
+    } catch (err) {
+      this.logger.error('Error sending email:', err);
+    }
   }
 
   private async notifyPlatformAdministrator(
@@ -1458,7 +1474,11 @@ export class OperationalPlanReviewService {
       ])
     ).map((user) => user.email);
 
-    await this.emailService.sendEmail(emails, payload);
+    try {
+      await this.emailService.sendEmail(emails, payload);
+    } catch (err) {
+      this.logger.error('Error sending email:', err);
+    }
   }
 
   async sendApproveNotification(
@@ -1486,16 +1506,20 @@ export class OperationalPlanReviewService {
         transaction,
       );
 
-      await this.emailService.sendEmail(uniqueEmails, {
-        type: EmailTemplateType.OP_IS_APPROVED,
-        data: {
-          operationPlanName: document.title,
-          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-          approvedBy: approvedBy.approvedFor
-            ? `by ${approvedBy.firstName} ${approvedBy.lastName} for ${approvedBy.approvedFor.firstName} ${approvedBy.approvedFor.lastName}`
-            : `by ${approvedBy.firstName} ${approvedBy.lastName}`,
-        },
-      });
+      try {
+        await this.emailService.sendEmail(uniqueEmails, {
+          type: EmailTemplateType.OP_IS_APPROVED,
+          data: {
+            operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+            approvedBy: approvedBy.approvedFor
+              ? `by ${approvedBy.firstName} ${approvedBy.lastName} for ${approvedBy.approvedFor.firstName} ${approvedBy.approvedFor.lastName}`
+              : `by ${approvedBy.firstName} ${approvedBy.lastName}`,
+          },
+        });
+      } catch (err) {
+        this.logger.error('Error sending email:', err);
+      }
     }
 
     switch (stage) {
@@ -1532,15 +1556,19 @@ export class OperationalPlanReviewService {
 
         const uniqueEmails = [...new Set(emails)];
 
-        await this.emailService.sendEmail(uniqueEmails, {
-          type: EmailTemplateType.OP_IS_CLEARED,
-          data: {
-            operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-            approverFirstName: user.firstName,
-            approverLastName: user.lastName,
-          },
-        });
+        try {
+          await this.emailService.sendEmail(uniqueEmails, {
+            type: EmailTemplateType.OP_IS_CLEARED,
+            data: {
+              operationPlanName: document.title,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+              approverFirstName: user.firstName,
+              approverLastName: user.lastName,
+            },
+          });
+        } catch (err) {
+          this.logger.error('Error sending email:', err);
+        }
     }
   }
 
@@ -1569,18 +1597,22 @@ export class OperationalPlanReviewService {
       .filter((elem) => elem !== user.email);
     cc.push(...platformAdministrators);
 
-    await this.emailService.sendEmail(
-      [user.email],
-      {
-        type: EmailTemplateType.OP_IS_REOPENED,
-        data: {
-          operationPlanName: document.title,
-          reopenedBy: `${user.firstName} ${user.lastName}`,
-          linkToOp: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+    try {
+      await this.emailService.sendEmail(
+        [user.email],
+        {
+          type: EmailTemplateType.OP_IS_REOPENED,
+          data: {
+            operationPlanName: document.title,
+            reopenedBy: `${user.firstName} ${user.lastName}`,
+            linkToOp: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+          },
         },
-      },
-      cc,
-    );
+        cc,
+      );
+    } catch (err) {
+      this.logger.error('Error sending email:', err);
+    }
   }
 
   async recallDocument(documentId: string, user: User) {
