@@ -13,7 +13,7 @@ RUN npm run build
 
 
 # Use an afrexim hardened node image as a runtime image
-FROM public.ecr.aws/afreximbank/node-20:latest AS tooler
+FROM node:20.11.1-alpine AS tooler
 
 # Set the working directory in the container
 WORKDIR /app
