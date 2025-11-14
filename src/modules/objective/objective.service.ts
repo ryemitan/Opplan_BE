@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Transaction } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { UpdateObjectiveDto } from './dto/update-objective.dto';
 import { UserRole } from '@common/database/models/user-role.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
@@ -234,9 +234,30 @@ export class ObjectiveService {
           const allowedDivisions = this.getAllowedDivisionIds(userRoles);
           const allowedDepartments =
             await this.getAllowedDepartmentIds(userRoles);
+
+          const standaloneDepartmentIds: number[] = [];
+          const parentDivisionIds: number[] = [];
+
+          if (allowedDepartments.size > 0) {
+            const departments = await this.departmentRepository.findAll(
+              undefined,
+              {
+                id: { [Op.in]: [...allowedDepartments] },
+              },
+            );
+
+            for (const dept of departments) {
+              if (dept.divisionId) {
+                parentDivisionIds.push(dept.divisionId);
+              } else {
+                standaloneDepartmentIds.push(dept.id);
+              }
+            }
+          }
+
           entityFilter = {
-            divisionIds: [...allowedDivisions],
-            departmentIds: [...allowedDepartments],
+            divisionIds: [...allowedDivisions, ...parentDivisionIds],
+            departmentIds: standaloneDepartmentIds,
           };
           break;
         case EAssessmentLevelIdObjective.TIER_2_5:
@@ -1232,22 +1253,61 @@ export class ObjectiveService {
     params: IGetObjectiveByTier,
     userRoles: UserRole[],
   ) {
-    const { entityId, entityType } = params;
+    const { entityId } = params;
 
-    if (!entityId || !entityType) {
+    if (!entityId) {
       return this.findManyByTierId(params, tierId, userRoles);
     }
 
-    switch (entityType) {
-      case EObjectiveAssignmentEntityType.DIVISION:
-        return this.findManyByDivisionId(params, userRoles);
-      case EObjectiveAssignmentEntityType.DEPARTMENT:
-        return this.findManyByDepartmentId(params, userRoles);
-      default:
-        throw new BadRequestException(
-          OBJECTIVE_ERROR_VOCABULARY.WRONG_OBJECTIVE_ENTITY_TYPE,
+    if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+      const [division, department] = await Promise.all([
+        this.divisionRepository.findOne(entityId),
+        this.departmentRepository.findOne(entityId),
+      ]);
+
+      const results: ObjectiveBriefDto[] = [];
+
+      if (division) {
+        const divisionObjectives = await this.findManyByDivisionId(
+          params,
+          userRoles,
         );
+        results.push(...divisionObjectives.rows);
+      }
+
+      if (department) {
+        if (department.divisionId) {
+          const divisionParams = { ...params, entityId: department.divisionId };
+          const divisionObjectives = await this.findManyByDivisionId(
+            divisionParams,
+            userRoles,
+          );
+          results.push(...divisionObjectives.rows);
+        } else {
+          const departmentObjectives = await this.findManyByDepartmentId(
+            params,
+            userRoles,
+          );
+          results.push(...departmentObjectives.rows);
+        }
+      }
+
+      const uniqueObjectives = Array.from(
+        new Map(results.map((obj) => [obj.id, obj])).values(),
+      );
+
+      return {
+        rows: uniqueObjectives,
+        count: uniqueObjectives.length,
+      };
     }
+
+    const division = await this.divisionRepository.findOne(entityId);
+    if (division) {
+      return this.findManyByDivisionId(params, userRoles);
+    }
+
+    return this.findManyByDepartmentId(params, userRoles);
   }
 
   public async findObjectiveEntitiesByTier(
