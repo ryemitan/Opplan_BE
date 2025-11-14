@@ -225,7 +225,9 @@ export class OperationPlanValidationService {
   }
 
   private hasText(item: any): boolean {
-    const d = item.value?.root?.children?.[0]?.children?.[0]?.children?.[0];
+    const type1 = item.value?.root?.children?.[0]?.children?.[0]?.children?.[0];
+    const type2 = item.value?.root?.children?.[0]?.children?.[0];
+    const d = type1 || type2;
     return !!(d?.type === 'text' && d.text?.trim());
   }
 
