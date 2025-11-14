@@ -88,9 +88,6 @@ export class OperationPlanValidationService {
       (c) => c.type === 'description' && this.hasText(c),
     );
 
-    console.log('subsection', subsection);
-    console.log('description', description);
-
     if (!subsection?.length || !description?.length) {
       throw new BadRequestException(
         OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_1_CONTENT_NOT_VALID,
