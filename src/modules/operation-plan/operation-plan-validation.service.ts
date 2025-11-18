@@ -225,10 +225,35 @@ export class OperationPlanValidationService {
   }
 
   private hasText(item: any): boolean {
-    const type1 = item.value?.root?.children?.[0]?.children?.[0]?.children?.[0];
-    const type2 = item.value?.root?.children?.[0]?.children?.[0];
-    const d = type1 || type2;
-    return !!(d?.type === 'text' && d.text?.trim());
+    const value = this.parseValue(item.value);
+    if (!value?.root?.children?.length) {
+      return false;
+    }
+
+    const root = value.root;
+
+    const type1 = root.children?.[0]?.children?.[0]?.children?.[0];
+    const type2 = root.children?.[0]?.children?.[0];
+
+    const node = type1 || type2;
+
+    return !!(node?.type === 'text' && node.text?.trim());
+  }
+
+  private parseValue(value: any): any | null {
+    if (typeof value === 'string') {
+      try {
+        return JSON.parse(value);
+      } catch {
+        return null;
+      }
+    }
+
+    if (value && typeof value === 'object') {
+      return value;
+    }
+
+    return null;
   }
 
   private traverseEntities(
