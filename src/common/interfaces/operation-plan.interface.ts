@@ -69,3 +69,39 @@ export interface IRemoveOPCopyResponse {
   _id: Types.ObjectId;
   mainOpPlanId: Types.ObjectId;
 }
+
+export interface IRichTextBaseItem {
+  type: string;
+  version: number;
+}
+
+export interface IRichTextTextItem extends IRichTextBaseItem {
+  type: 'text';
+  text: string;
+  detail: number;
+  format: number;
+  mode: 'normal' | string;
+  style: string;
+}
+
+export interface RichTextElementItem extends IRichTextBaseItem {
+  children?: TRichTextItem[];
+  direction?: 'ltr' | 'rtl' | '';
+  format?: string;
+  indent?: number;
+  textFormat?: number;
+  textStyle?: string;
+}
+
+export type TRichTextItem = IRichTextTextItem | RichTextElementItem;
+
+export interface IRichTextValue {
+  root: RichTextElementItem & {
+    type: 'root';
+    children?: TRichTextItem[];
+  };
+}
+
+export interface ItemWithValue {
+  value: string | IRichTextValue | null | undefined;
+}

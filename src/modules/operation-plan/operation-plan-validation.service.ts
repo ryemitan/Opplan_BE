@@ -12,6 +12,13 @@ import {
 import { DepartmentService } from '@modules/department/department.service';
 import { EOperationPlanValidationEntityType } from './enums/operation-plan-validation.enum';
 import { DivisionService } from '@modules/division/division.service';
+import {
+  ItemWithValue,
+  RichTextElementItem,
+  TRichTextItem,
+  IRichTextTextItem,
+  IRichTextValue,
+} from '@common/interfaces/operation-plan.interface';
 
 @Injectable()
 export class OperationPlanValidationService {
@@ -224,36 +231,47 @@ export class OperationPlanValidationService {
     }
   }
 
-  private hasText(item: any): boolean {
-    const value = this.parseValue(item.value);
-    if (!value?.root?.children?.length) {
-      return false;
-    }
-
-    const root = value.root;
-
-    const type1 = root.children?.[0]?.children?.[0]?.children?.[0];
-    const type2 = root.children?.[0]?.children?.[0];
-
-    const node = type1 || type2;
-
-    return !!(node?.type === 'text' && node.text?.trim());
-  }
-
-  private parseValue(value: any): any | null {
+  private parseValue(value: ItemWithValue['value']): IRichTextValue | null {
     if (typeof value === 'string') {
       try {
-        return JSON.parse(value);
+        return JSON.parse(value) as IRichTextValue;
       } catch {
         return null;
       }
     }
 
     if (value && typeof value === 'object') {
-      return value;
+      return value as IRichTextValue;
     }
 
     return null;
+  }
+
+  private hasText(item: ItemWithValue): boolean {
+    const value = this.parseValue(item.value);
+    if (!value?.root?.children?.length) {
+      return false;
+    }
+
+    return value.root.children.some((child) => this.hasTextInItem(child));
+  }
+
+  private hasTextInItem(item?: TRichTextItem): boolean {
+    if (!item) {
+      return false;
+    }
+
+    if (item.type === 'text') {
+      const textItem = item as IRichTextTextItem;
+      return !!textItem.text?.trim();
+    }
+
+    const elementItem = item as RichTextElementItem;
+    if (!elementItem.children?.length) {
+      return false;
+    }
+
+    return elementItem.children.some((child) => this.hasTextInItem(child));
   }
 
   private traverseEntities(
