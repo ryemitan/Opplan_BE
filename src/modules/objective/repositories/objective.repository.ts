@@ -697,9 +697,63 @@ export class ObjectiveRepository {
     filter?: { [x: string]: number[] },
   ): Promise<IPaginationOutput<IDbObjective>> {
     const { page, limit, search } = dto;
+
+    const hasDepartmentFilter = filter?.departmentIds?.length > 0;
+    const hasDivisionFilter = filter?.divisionIds?.length > 0;
+
+    if (hasDepartmentFilter && hasDivisionFilter) {
+      const [departmentObjectiveIds, divisionObjectiveIds] = await Promise.all([
+        this.objectiveToDepartmentModel
+          .findAll({
+            attributes: ['objectiveId'],
+            where: { departmentId: { [Op.in]: filter.departmentIds } },
+          })
+          .then((results) => results.map((r) => r.objectiveId)),
+        this.objectiveToDivisionModel
+          .findAll({
+            attributes: ['objectiveId'],
+            where: { divisionId: { [Op.in]: filter.divisionIds } },
+          })
+          .then((results) => results.map((r) => r.objectiveId)),
+      ]);
+
+      const allObjectiveIds = [
+        ...new Set([...departmentObjectiveIds, ...divisionObjectiveIds]),
+      ];
+
+      if (allObjectiveIds.length === 0) {
+        return { count: 0, rows: [] };
+      }
+
+      const nameSearch: WhereOptions = search
+        ? {
+            name: { [Op.iLike]: `%${search}%` },
+          }
+        : {};
+
+      const whereClause: WhereOptions = {
+        id: { [Op.in]: allObjectiveIds },
+        tierId,
+        ...nameSearch,
+      };
+
+      const count = await Objective.count({
+        where: whereClause,
+      });
+
+      const rows = await Objective.findAll({
+        attributes: ['id', 'name'],
+        where: whereClause,
+        offset: (page - 1) * limit,
+        limit,
+      });
+
+      return { count, rows } as IPaginationOutput<IDbObjective>;
+    }
+
     const include: Includeable[] = [];
 
-    if (filter?.departmentIds?.length) {
+    if (hasDepartmentFilter) {
       include.push({
         model: Department,
         as: 'departments',
@@ -707,7 +761,7 @@ export class ObjectiveRepository {
         attributes: ['id'],
         where: { id: { [Op.in]: filter.departmentIds } },
       });
-    } else if (filter?.divisionIds?.length) {
+    } else if (hasDivisionFilter) {
       include.push({
         model: Division,
         as: 'divisions',
