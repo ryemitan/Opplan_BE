@@ -40,6 +40,14 @@ RUN apk add --no-cache \
     ttf-dejavu \
     fontconfig
 
+RUN wget -q -O /tmp/chrome.zip https://storage.googleapis.com/chrome-for-testing-public/131.0.6778.69/linux64/chrome-linux64.zip && \
+    unzip -q /tmp/chrome.zip -d /opt && \
+    rm /tmp/chrome.zip && \
+    chmod +x /opt/chrome-linux64/chrome
+
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
+    PUPPETEER_EXECUTABLE_PATH=/opt/chrome-linux64/chrome
+
 # Copy application files from build image
 COPY --from=builder /app .
 COPY --from=builder /app/scripts/entrypoint.sh ./entrypoint.sh
