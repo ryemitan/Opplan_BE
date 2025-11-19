@@ -22,7 +22,6 @@ WORKDIR /app
 USER root
 
 RUN apk add --no-cache \
-    chromium \
     nss \
     freetype \
     harfbuzz \
