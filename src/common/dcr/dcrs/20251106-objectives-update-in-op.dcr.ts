@@ -84,7 +84,18 @@ export const DCR_20251106_OBJECTIVES_UPDATE_IN_OP = {
       };
 
       const updateTierTrackingLevel = (entities: any): boolean => {
-        const entitiesTypes = ['1', '2', '3', '4', 'STEP'];
+        const entitiesTypes = [
+          '1',
+          '2',
+          '3',
+          '4',
+          'STEP',
+          'INITIATIVE',
+          'PROGRAMME',
+          'PROJECT',
+          'KEY-ACTIVITY',
+          'ACTIVITY',
+        ];
         let changed = false;
         for (const entity of entities) {
           const typeStr = String(entity.type);
