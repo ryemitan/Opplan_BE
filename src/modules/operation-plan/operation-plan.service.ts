@@ -3397,13 +3397,6 @@ export class OperationPlanService {
         }
       }
 
-      await this.upsertObjectivesActivitiesHierarchy(
-        mainOperationPlanId,
-        updatedOpPlan,
-        user.id,
-        transaction,
-      );
-
       await this.objectiveService.unAssignObjectiveFromOP(
         mainOperationPlanId,
         null,
@@ -3419,6 +3412,13 @@ export class OperationPlanService {
           transaction,
         );
       }
+
+      await this.upsertObjectivesActivitiesHierarchy(
+        mainOperationPlanId,
+        updatedOpPlan,
+        user.id,
+        transaction,
+      );
 
       await this.operationPlanToMeasureService.unassignMeasureFromOP(
         mainOperationPlanId,
