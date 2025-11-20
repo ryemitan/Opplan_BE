@@ -2551,26 +2551,27 @@ export class OperationPlanService {
 
   getObjectiveItemsId(document: OperationPlan | OperationPlanCopy) {
     const section4 = document.sections?.['section4'];
-    if (!section4 || !section4.objectviesActivitiesHierarchy) {
-      return [];
-    }
-    const root = section4?.objectviesActivitiesHierarchy;
+    if (!Array.isArray(section4?.entities)) return [];
+
     const ids = new Set<number>();
 
     function recurse(node: any) {
       if (Array.isArray(node)) {
         node.forEach(recurse);
-      } else if (typeof node === 'object' && node !== null) {
-        if (node.id != null && node.tierId != null) {
-          ids.add(Number(node.id));
-        }
-        if (node.children && Array.isArray(node.children)) {
-          node.children.forEach(recurse);
-        }
+        return;
+      }
+      if (!node || typeof node !== 'object') return;
+
+      const obj = node.objective;
+      if (obj && typeof obj === 'object' && obj.id != null) {
+        ids.add(Number(obj.id));
+      }
+      if (Array.isArray(node.children) && node.children.length) {
+        node.children.forEach(recurse);
       }
     }
 
-    recurse(root);
+    recurse(section4?.entities);
     return Array.from(new Set(ids)) ?? [];
   }
 
@@ -3370,11 +3371,12 @@ export class OperationPlanService {
       // Save the current state of the plan before updating
       const previousOpPlan = { ...mainOp };
 
-      await this.updateOpAndRelatedEntity(
+      updatedOpPlan = await this.updateOpAndRelatedEntity(
         mainOperationPlanId,
         updatedOpPlan,
         user.id,
       );
+      delete updatedOpPlan?._id;
 
       let activitiesChanged = false;
       await this.workEntityService.unAssignWorkEntitiesFromOP(
@@ -3412,13 +3414,6 @@ export class OperationPlanService {
           transaction,
         );
       }
-
-      await this.upsertObjectivesActivitiesHierarchy(
-        mainOperationPlanId,
-        updatedOpPlan,
-        user.id,
-        transaction,
-      );
 
       await this.operationPlanToMeasureService.unassignMeasureFromOP(
         mainOperationPlanId,
@@ -3476,6 +3471,13 @@ export class OperationPlanService {
       // Re-run the duplicate detection
       await this.activityDuplicateDetectionService.findDuplicateActivities(
         mainOperationPlanId,
+        transaction,
+      );
+
+      await this.upsertObjectivesActivitiesHierarchy(
+        mainOperationPlanId,
+        updatedOpPlan,
+        user.id,
         transaction,
       );
 
