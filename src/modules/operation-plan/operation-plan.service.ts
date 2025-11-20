@@ -2551,27 +2551,26 @@ export class OperationPlanService {
 
   getObjectiveItemsId(document: OperationPlan | OperationPlanCopy) {
     const section4 = document.sections?.['section4'];
-    if (!Array.isArray(section4?.entities)) return [];
-
+    if (!section4 || !section4.objectviesActivitiesHierarchy) {
+      return [];
+    }
+    const root = section4?.objectviesActivitiesHierarchy;
     const ids = new Set<number>();
 
     function recurse(node: any) {
       if (Array.isArray(node)) {
         node.forEach(recurse);
-        return;
-      }
-      if (!node || typeof node !== 'object') return;
-
-      const obj = node.objective;
-      if (obj && typeof obj === 'object' && obj.id != null) {
-        ids.add(Number(obj.id));
-      }
-      if (Array.isArray(node.children) && node.children.length) {
-        node.children.forEach(recurse);
+      } else if (typeof node === 'object' && node !== null) {
+        if (node.id != null && node.tierId != null) {
+          ids.add(Number(node.id));
+        }
+        if (node.children && Array.isArray(node.children)) {
+          node.children.forEach(recurse);
+        }
       }
     }
 
-    recurse(section4?.entities);
+    recurse(root);
     return Array.from(new Set(ids)) ?? [];
   }
 
@@ -3378,6 +3377,14 @@ export class OperationPlanService {
       );
       delete updatedOpPlan?._id;
 
+      // update upsertObjectivesActivitiesHierarchy in section4
+      await this.upsertObjectivesActivitiesHierarchy(
+        mainOperationPlanId,
+        updatedOpPlan,
+        user.id,
+        transaction,
+      );
+
       let activitiesChanged = false;
       await this.workEntityService.unAssignWorkEntitiesFromOP(
         mainOperationPlanId,
@@ -3471,13 +3478,6 @@ export class OperationPlanService {
       // Re-run the duplicate detection
       await this.activityDuplicateDetectionService.findDuplicateActivities(
         mainOperationPlanId,
-        transaction,
-      );
-
-      await this.upsertObjectivesActivitiesHierarchy(
-        mainOperationPlanId,
-        updatedOpPlan,
-        user.id,
         transaction,
       );
 
