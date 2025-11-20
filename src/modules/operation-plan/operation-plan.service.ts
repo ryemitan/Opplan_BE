@@ -3412,7 +3412,7 @@ export class OperationPlanService {
         transaction,
       );
 
-      const usedObjectives = this.getObjectiveItemsId(copy);
+      const usedObjectives = this.getObjectiveItemsId(updatedOpPlan);
 
       if (usedObjectives.length) {
         await this.objectiveService.assignObjectiveToOP(
