@@ -349,7 +349,6 @@ export class ObjectiveRepository {
         const objectiveIdsByDepartmentIds =
           await this.getObjectiveIdsByDepartments(
             [...departmentIds, ...childDepartmentIds].filter((item) => item),
-            EAssessmentLevelIdObjective.TIER_2,
           );
 
         if (objectiveIdsByDepartmentIds.length) {
