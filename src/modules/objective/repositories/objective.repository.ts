@@ -349,7 +349,6 @@ export class ObjectiveRepository {
         const objectiveIdsByDepartmentIds =
           await this.getObjectiveIdsByDepartments(
             [...departmentIds, ...childDepartmentIds].filter((item) => item),
-            EAssessmentLevelIdObjective.TIER_2,
           );
 
         if (objectiveIdsByDepartmentIds.length) {
@@ -386,7 +385,7 @@ export class ObjectiveRepository {
       ],
       where: whereCondition,
       subQuery: false,
-      offset: (page - 1) * limit,
+      offset: page != null && limit != null ? (page - 1) * limit : undefined,
       limit,
       order: [
         [{ model: AssessmentLevel, as: 'tier' }, 'title', 'ASC'],
@@ -697,9 +696,63 @@ export class ObjectiveRepository {
     filter?: { [x: string]: number[] },
   ): Promise<IPaginationOutput<IDbObjective>> {
     const { page, limit, search } = dto;
+
+    const hasDepartmentFilter = filter?.departmentIds?.length > 0;
+    const hasDivisionFilter = filter?.divisionIds?.length > 0;
+
+    if (hasDepartmentFilter && hasDivisionFilter) {
+      const [departmentObjectiveIds, divisionObjectiveIds] = await Promise.all([
+        this.objectiveToDepartmentModel
+          .findAll({
+            attributes: ['objectiveId'],
+            where: { departmentId: { [Op.in]: filter.departmentIds } },
+          })
+          .then((results) => results.map((r) => r.objectiveId)),
+        this.objectiveToDivisionModel
+          .findAll({
+            attributes: ['objectiveId'],
+            where: { divisionId: { [Op.in]: filter.divisionIds } },
+          })
+          .then((results) => results.map((r) => r.objectiveId)),
+      ]);
+
+      const allObjectiveIds = [
+        ...new Set([...departmentObjectiveIds, ...divisionObjectiveIds]),
+      ];
+
+      if (allObjectiveIds.length === 0) {
+        return { count: 0, rows: [] };
+      }
+
+      const nameSearch: WhereOptions = search
+        ? {
+            name: { [Op.iLike]: `%${search}%` },
+          }
+        : {};
+
+      const whereClause: WhereOptions = {
+        id: { [Op.in]: allObjectiveIds },
+        tierId,
+        ...nameSearch,
+      };
+
+      const count = await Objective.count({
+        where: whereClause,
+      });
+
+      const rows = await Objective.findAll({
+        attributes: ['id', 'name'],
+        where: whereClause,
+        offset: (page - 1) * limit,
+        limit,
+      });
+
+      return { count, rows } as IPaginationOutput<IDbObjective>;
+    }
+
     const include: Includeable[] = [];
 
-    if (filter?.departmentIds?.length) {
+    if (hasDepartmentFilter) {
       include.push({
         model: Department,
         as: 'departments',
@@ -707,7 +760,7 @@ export class ObjectiveRepository {
         attributes: ['id'],
         where: { id: { [Op.in]: filter.departmentIds } },
       });
-    } else if (filter?.divisionIds?.length) {
+    } else if (hasDivisionFilter) {
       include.push({
         model: Division,
         as: 'divisions',
@@ -831,5 +884,30 @@ export class ObjectiveRepository {
       where: { parentId: objectiveId },
     });
     return count > 0;
+  }
+
+  async hasChildrenOrParent(objectiveId: number): Promise<boolean> {
+    const count = await this.objectiveEdgeModel.count({
+      where: {
+        [Op.or]: [{ parentId: objectiveId }, { childId: objectiveId }],
+      },
+    });
+    return count > 0;
+  }
+
+  // Caution! This method ONLY updates the tierId. It does not handle validation or objectives relations
+  async bulkUpdateTiers(
+    objectiveIds: number[],
+    tierId: number,
+    transaction?: Transaction,
+  ): Promise<number> {
+    const [affectedCount] = await this.objectiveModel.update(
+      { tierId },
+      {
+        where: { id: { [Op.in]: objectiveIds } },
+        transaction,
+      },
+    );
+    return affectedCount;
   }
 }
