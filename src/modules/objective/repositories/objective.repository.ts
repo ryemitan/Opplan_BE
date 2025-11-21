@@ -1,7 +1,7 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Objective } from '@common/database/models/objective.model';
-import { CreateObjectiveDto } from '@modules/objective/dto/create/create-objective.dto';
+import { CreateObjectiveDto } from '@modules/objective/dto/create-objective.dto';
 import {
   col,
   fn,
@@ -12,7 +12,6 @@ import {
   where,
   WhereOptions,
 } from 'sequelize';
-import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
 import { Sequelize } from 'sequelize-typescript';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
@@ -27,11 +26,15 @@ import {
   ObjectiveForObjectivesActivitiesHierarchy,
   ObjectivNameLookupPayload,
 } from '@modules/objective/interfaces/db-objective.interface';
-import { UpdateObjectiveDto } from '@modules/objective/dto/update/update-objective.dto';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { ObjectiveEdge } from '@common/database/models/objective-edge.model';
-import { GetObjectiveByTierDto } from '../dto/get.objective.by-tier.dto';
+import {
+  IGetObjectiveByTier,
+  IUpdateObjectiveParams,
+} from '@modules/objective/interfaces/manipulate-objective.interface';
+import { EObjectiveAssignmentEntityType } from '@common/enums/objective-enum';
+import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
 
 @Injectable()
 export class ObjectiveRepository {
@@ -114,7 +117,7 @@ export class ObjectiveRepository {
 
   async update(
     id: number,
-    dto: UpdateObjectiveDto,
+    params: IUpdateObjectiveParams,
     tx?: Transaction,
   ): Promise<void> {
     const transaction =
@@ -124,7 +127,7 @@ export class ObjectiveRepository {
       }));
 
     try {
-      const { tierId, name, departmentId, divisionId, parentIds } = dto;
+      const { tierId, name, departmentId, divisionId, parentIds } = params;
 
       await this.objectiveModel.update(
         { tierId, name },
@@ -201,26 +204,61 @@ export class ObjectiveRepository {
   async findIdByName(
     payload: ObjectivNameLookupPayload,
   ): Promise<{ id: number } | null> {
-    const { name, entityAssessmentLevel, entityId } = payload;
-
+    const { name, entityAssessmentLevel, entityId, entityType } = payload;
     let include: Includeable[] = [];
+
     if (
       entityAssessmentLevel !== EAssessmentLevelIdObjective.TIER_1 &&
       entityId
     ) {
-      include = [
-        {
-          model:
-            entityAssessmentLevel === EAssessmentLevelIdObjective.TIER_175
-              ? Division
-              : Department,
-          as:
-            entityAssessmentLevel === EAssessmentLevelIdObjective.TIER_175
-              ? 'divisions'
-              : 'departments',
-          where: { id: entityId },
-        },
-      ];
+      // For Tier 2: can be Division OR Department (only if standalone)
+      // For Tier 2.5: Department under Division
+      switch (entityAssessmentLevel) {
+        case EAssessmentLevelIdObjective.TIER_2:
+          if (entityType === EObjectiveAssignmentEntityType.DIVISION) {
+            // Division → Cluster (Division must be standalone - directly under Cluster)
+            include = [
+              {
+                model: Division,
+                as: 'divisions',
+                where: {
+                  id: entityId,
+                  // Division is standalone if it has clusterId but no parent division
+                },
+              },
+            ];
+          } else if (entityType === EObjectiveAssignmentEntityType.DEPARTMENT) {
+            // Department → Cluster (Department must be standalone - directly under Cluster)
+            include = [
+              {
+                model: Department,
+                as: 'departments',
+                where: {
+                  id: entityId,
+                  // Department is standalone if it has clusterId but no divisionId
+                  divisionId: null,
+                },
+              },
+            ];
+          }
+          break;
+        // Tier 2.5 - Department under Division
+        case EAssessmentLevelIdObjective.TIER_2_5:
+          include = [
+            {
+              model: Department,
+              as: 'departments',
+              where: {
+                id: entityId,
+                // Department must be under a Division (not standalone)
+                divisionId: { [Op.ne]: null },
+              },
+            },
+          ];
+          break;
+        default:
+          break;
+      }
     }
 
     return (await this.objectiveModel.findOne({
@@ -322,7 +360,7 @@ export class ObjectiveRepository {
       if (divisionIds.length) {
         const objectiveIdsByDivisionIds = await this.getObjectiveIdsByDivisions(
           divisionIds,
-          EAssessmentLevelIdObjective.TIER_175,
+          EAssessmentLevelIdObjective.TIER_2,
         );
 
         if (objectiveIdsByDivisionIds.length) {
@@ -591,9 +629,9 @@ export class ObjectiveRepository {
   }
 
   public async findObjectivesByDepartmentId(
-    dto: GetObjectiveByTierDto,
+    params: IGetObjectiveByTier,
   ): Promise<IPaginationOutput<IDbObjective>> {
-    const { entityId: departmentId, page, limit, search } = dto;
+    const { entityId: departmentId, page, limit, search } = params;
     const objectives = await this.objectiveToDepartmentModel.findAll({
       attributes: ['objectiveId'],
       where: {
@@ -622,9 +660,9 @@ export class ObjectiveRepository {
   }
 
   public async findObjectivesByDivisionId(
-    dto: GetObjectiveByTierDto,
+    params: IGetObjectiveByTier,
   ): Promise<IPaginationOutput<IDbObjective>> {
-    const { entityId: divisionId, page, limit, search } = dto;
+    const { entityId: divisionId, page, limit, search } = params;
 
     const objectives = await this.objectiveToDivisionModel.findAll({
       attributes: ['objectiveId'],
@@ -655,7 +693,7 @@ export class ObjectiveRepository {
 
   public async findManyBrief(
     tierId: EAssessmentLevelIdObjective,
-    dto: GetObjectiveByTierDto,
+    dto: IGetObjectiveByTier,
     filter?: { [x: string]: number[] },
   ): Promise<IPaginationOutput<IDbObjective>> {
     const { page, limit, search } = dto;
