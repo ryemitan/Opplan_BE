@@ -3,7 +3,10 @@ import { InjectModel } from '@nestjs/sequelize';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { Department } from '@common/database/models/department.model';
 import { IncludeOptions, Op, Transaction, WhereOptions } from 'sequelize';
-import { IDepartmentByShortName } from '@common/interfaces/department.interface';
+import {
+  ICountAllDepartmentsOptions,
+  IDepartmentByShortName,
+} from '@common/interfaces/department.interface';
 import { DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
@@ -11,6 +14,7 @@ import { UserRole } from '@common/database/models/user-role.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { User } from '@common/database/models/user.model';
 import { IFindAndCountAllDepartmentsOptions } from './interfaces/department.interface';
+import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 
 @Injectable()
 export class DepartmentRepository extends PostgresAbstractRepository<Department> {
@@ -99,16 +103,18 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       clusters,
       divisions,
       canHasAnOpPlan,
+      tierId,
+      excludeRelations,
     } = params;
     const offset = (page - 1) * limit;
     const and: WhereOptions[] = [];
     const orFilters: WhereOptions[] = [];
 
     if (search) {
-      and.push({
-        [Op.or]: [
-          { shortName: { [Op.iLike]: `%${search}%` } },
-          { fullName: { [Op.iLike]: `%${search}%` } },
+      const additionalSearch = [];
+
+      if (!excludeRelations) {
+        additionalSearch.push(
           { '$division.shortName$': { [Op.iLike]: `%${search}%` } },
           { '$cluster.shortName$': { [Op.iLike]: `%${search}%` } },
           {
@@ -121,8 +127,26 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
               [Op.iLike]: `%${search}%`,
             },
           },
+        );
+      }
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
+          ...additionalSearch,
         ],
       });
+    }
+
+    // Filter by tier: Tier 2 = standalone departments (no division), Tier 2.5 = departments with division
+    if (tierId) {
+      if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+        // Tier 2: only standalone departments
+        and.push({ divisionId: { [Op.is]: null } });
+      } else if (tierId === EAssessmentLevelIdObjective.TIER_2_5) {
+        // Tier 2.5: only departments with division
+        and.push({ divisionId: { [Op.ne]: null } });
+      }
     }
 
     if (idsArr && idsArr.length && !canGetAllDepartments) {
@@ -160,7 +184,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       order: [['createdAt', 'DESC']],
       ...(search ? { subQuery: false } : {}),
       transaction,
-      include,
+      include: excludeRelations ? [] : include,
     });
 
     // @TDOD: Move pagination logic to sequelize if possible
@@ -175,6 +199,48 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       rows: pagedDepartments,
       count: uniqueDepartments.length,
     };
+  }
+
+  async countAllDepartments(
+    params: ICountAllDepartmentsOptions,
+  ): Promise<number> {
+    const { search, transaction, idsArr, tierId, canGetAllDepartments } =
+      params;
+    const and: WhereOptions[] = [];
+    const orFilters: WhereOptions[] = [];
+
+    if (search) {
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
+        ],
+      });
+    }
+
+    if (tierId) {
+      if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+        and.push({ divisionId: { [Op.is]: null } });
+      } else if (tierId === EAssessmentLevelIdObjective.TIER_2_5) {
+        and.push({ divisionId: { [Op.ne]: null } });
+      }
+    }
+
+    if (idsArr && idsArr.length && !canGetAllDepartments) {
+      and.push({ id: { [Op.in]: idsArr } });
+    }
+
+    if (orFilters.length) {
+      and.push({ [Op.or]: orFilters });
+    }
+
+    const whereClause: WhereOptions = and.length ? { [Op.and]: and } : {};
+
+    return this.departmentModel.count({
+      where: whereClause,
+      ...(search ? { subQuery: false } : {}),
+      transaction,
+    });
   }
 
   private buildRoleAssignmentIncludeForSearch(
