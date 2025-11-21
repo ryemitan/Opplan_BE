@@ -1,3 +1,4 @@
+import { Transaction } from 'sequelize';
 import { IClusterWithoutJoins } from '@common/interfaces/cluster.interface';
 import { IDepartmentBaseResponseWithoutJoins } from '@common/interfaces/department.interface';
 import { IUserWithoutJoinsResponse } from '@common/interfaces/user.interface';
@@ -53,4 +54,11 @@ export interface IGetDivisionOPPlanColumnResponse {
   departments: {
     id: number;
   }[];
+}
+
+export interface ICountAllDivisionsOptions {
+  transaction?: Transaction;
+  search?: string;
+  idsArr?: number[];
+  canGetAllDivisions: boolean;
 }
