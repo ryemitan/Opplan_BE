@@ -92,7 +92,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             path: 'copies',
             model: OperationPlanCopy.name,
             select: ['_id'],
-            options: { strictPopulate: false },
+            match: {
+              createdByUser: user.id,
+            },
           })
           .skip((page - 1) * limit)
           .limit(limit)
