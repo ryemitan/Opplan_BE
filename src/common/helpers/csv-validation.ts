@@ -3,6 +3,8 @@ import { validate } from 'class-validator';
 import * as csv from 'csv-parse';
 import { BadRequestException } from '@nestjs/common';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
+import { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
+import { diskStorage, memoryStorage } from 'multer';
 
 export const hasDuplicateRecords = (recordsArray: string[]): boolean => {
   const emailSet = new Set(recordsArray);
@@ -75,3 +77,32 @@ export const validateCsvData = async <T extends object>(
     }
   }
 };
+
+export function buildCsvMulterOptions(opts?: {
+  maxFileSizeMb?: number;
+  useDisk?: boolean;
+}): MulterOptions {
+  const { maxFileSizeMb = 10, useDisk = false } = opts || {};
+  const allowed = ['text/csv'];
+
+  const fileFilter: MulterOptions['fileFilter'] = (_req, file, cb) => {
+    if (!allowed.includes(file.mimetype)) {
+      cb(
+        new BadRequestException(CONTENT_ERROR_VOCABULARY.INVALID_FILE_TYPE),
+        false,
+      );
+    } else if (file?.size > maxFileSizeMb * 1024 * 1024) {
+      cb(
+        new BadRequestException(CONTENT_ERROR_VOCABULARY.MAX_FILE_SIZE_REACHED),
+        false,
+      );
+    }
+    cb(null, true);
+  };
+
+  return {
+    storage: useDisk ? diskStorage({}) : memoryStorage(),
+    limits: { files: 1, fileSize: maxFileSizeMb * 1024 * 1024 },
+    fileFilter,
+  };
+}

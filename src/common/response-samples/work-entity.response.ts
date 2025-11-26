@@ -23,3 +23,24 @@ export const getEntitiesForWorkEntities: IBaseResponseSample = {
     },
   },
 };
+
+// not implemented yet
+// export const uploadWorkEntitiesViaCSVResponse: {
+//   status: number;
+//   description: string;
+//   schema: {
+//     example: {
+//       success: boolean;
+//       uploaded: number;
+//     };
+//   };
+// } = {
+//   status: 200,
+//   description: 'Upload work entities via csv',
+//   schema: {
+//     example: {
+//       success: true,
+//       uploaded: 10,
+//     },
+//   },
+// };
