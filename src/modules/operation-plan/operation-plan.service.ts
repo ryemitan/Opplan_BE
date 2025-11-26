@@ -3370,10 +3370,19 @@ export class OperationPlanService {
       // Save the current state of the plan before updating
       const previousOpPlan = { ...mainOp };
 
-      await this.updateOpAndRelatedEntity(
+      updatedOpPlan = await this.updateOpAndRelatedEntity(
         mainOperationPlanId,
         updatedOpPlan,
         user.id,
+      );
+      delete updatedOpPlan?._id;
+
+      // update upsertObjectivesActivitiesHierarchy in section4
+      await this.upsertObjectivesActivitiesHierarchy(
+        mainOperationPlanId,
+        updatedOpPlan,
+        user.id,
+        transaction,
       );
 
       let activitiesChanged = false;
@@ -3397,20 +3406,13 @@ export class OperationPlanService {
         }
       }
 
-      await this.upsertObjectivesActivitiesHierarchy(
-        mainOperationPlanId,
-        updatedOpPlan,
-        user.id,
-        transaction,
-      );
-
       await this.objectiveService.unAssignObjectiveFromOP(
         mainOperationPlanId,
         null,
         transaction,
       );
 
-      const usedObjectives = this.getObjectiveItemsId(copy);
+      const usedObjectives = this.getObjectiveItemsId(updatedOpPlan);
 
       if (usedObjectives.length) {
         await this.objectiveService.assignObjectiveToOP(

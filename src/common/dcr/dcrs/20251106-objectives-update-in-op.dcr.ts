@@ -84,7 +84,18 @@ export const DCR_20251106_OBJECTIVES_UPDATE_IN_OP = {
       };
 
       const updateTierTrackingLevel = (entities: any): boolean => {
-        const entitiesTypes = ['1', '2', '3', '4', 'STEP'];
+        const entitiesTypes = [
+          '1',
+          '2',
+          '3',
+          '4',
+          'STEP',
+          'INITIATIVE',
+          'PROGRAMME',
+          'PROJECT',
+          'KEY-ACTIVITY',
+          'ACTIVITY',
+        ];
         let changed = false;
         for (const entity of entities) {
           const typeStr = String(entity.type);
@@ -204,16 +215,15 @@ export const DCR_20251106_OBJECTIVES_UPDATE_IN_OP = {
 
       // warn if there are operation plans pointing to missing objectives
       if (invalidRecords.length > 0) {
-        const operationPlansWithInvalidObjectives = new Set(
-          invalidRecords.map((r) => r.operationPlanId as string),
+        const warnings = invalidRecords.map(
+          (r) =>
+            `OperationPlanId=${r.operationPlanId} points to missing ObjectiveId=${r.objectiveId}`,
         );
-
         logger.warn(
           'DCR',
-          `The following operation plans have invalid objectives that do not exist in the objectives table: ${Array.from(
-            operationPlansWithInvalidObjectives,
-          ).join(', ')}`,
+          'Found invalid objectives to operation plans links:',
         );
+        warnings.forEach((w) => logger.warn('DCR', w));
       }
 
       // recreate valid links

@@ -485,21 +485,18 @@ export class DepartmentService {
 
     // Validate objectives in dto
     const objectiveIdsFromMap = objectivesMap.map((obj) => obj.objectiveId);
-    const departmentObjectives =
-      await this.objectiveRepository.findAllByDepartmentId(id, transaction);
-    const departmentObjectiveIds = departmentObjectives.map(
+    const existingObjectives =
+      await this.objectiveRepository.findAllByIds(objectiveIdsFromMap);
+    const existingObjectiveIds: number[] = existingObjectives.map(
       (obj) => obj.id,
-    ) as number[];
-    const invalidObjectiveIds = objectiveIdsFromMap.filter(
-      (objectiveId) => !departmentObjectiveIds.includes(objectiveId),
     );
-    if (
-      invalidObjectiveIds.length ||
-      objectiveIdsFromMap.length !== departmentObjectiveIds.length
-    ) {
-      throw new BadRequestException(
-        OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CAN_NOT_BE_UPDATED_INVALID_INPUT,
-      );
+
+    const nonExistentObjectiveIds = objectiveIdsFromMap.filter(
+      (id) => !existingObjectiveIds.includes(id),
+    );
+
+    if (nonExistentObjectiveIds.length) {
+      throw new BadRequestException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND);
     }
 
     // @TODO: Add additional validation for parents - confirm parent obejctives correspond to the tierId of department's parent
@@ -513,10 +510,10 @@ export class DepartmentService {
 
     // Reassign each objective in the map
     for (const objective of objectivesMap) {
-      const name = departmentObjectives.find(
+      const existingObjective = existingObjectives.find(
         (obj) => obj.id === objective.objectiveId,
-      )?.name;
-      if (!name) {
+      );
+      if (!existingObjective?.name) {
         throw new NotFoundException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND);
       }
 
@@ -524,7 +521,7 @@ export class DepartmentService {
         objective.objectiveId,
         {
           tierId,
-          name,
+          name: existingObjective.name,
           departmentId: id,
           parentIds: objective.parentIds,
         },
