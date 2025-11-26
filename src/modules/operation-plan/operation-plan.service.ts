@@ -3370,10 +3370,19 @@ export class OperationPlanService {
       // Save the current state of the plan before updating
       const previousOpPlan = { ...mainOp };
 
-      await this.updateOpAndRelatedEntity(
+      updatedOpPlan = await this.updateOpAndRelatedEntity(
         mainOperationPlanId,
         updatedOpPlan,
         user.id,
+      );
+      delete updatedOpPlan?._id;
+
+      // update upsertObjectivesActivitiesHierarchy in section4
+      await this.upsertObjectivesActivitiesHierarchy(
+        mainOperationPlanId,
+        updatedOpPlan,
+        user.id,
+        transaction,
       );
 
       let activitiesChanged = false;
@@ -3403,7 +3412,7 @@ export class OperationPlanService {
         transaction,
       );
 
-      const usedObjectives = this.getObjectiveItemsId(copy);
+      const usedObjectives = this.getObjectiveItemsId(updatedOpPlan);
 
       if (usedObjectives.length) {
         await this.objectiveService.assignObjectiveToOP(
@@ -3427,13 +3436,6 @@ export class OperationPlanService {
           transaction,
         );
       }
-
-      await this.upsertObjectivesActivitiesHierarchy(
-        mainOperationPlanId,
-        updatedOpPlan,
-        user.id,
-        transaction,
-      );
 
       try {
         await this.updateDashBoardData();
@@ -3537,7 +3539,7 @@ export class OperationPlanService {
           step_status: d.step_status,
           manpower_ids: manPower,
           tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
-          tier_175: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_175),
+          tier_25: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2_5),
           tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
           tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
           target_date: d.target_date ? new Date(d.target_date) : undefined,
@@ -3598,7 +3600,7 @@ export class OperationPlanService {
           step_count: i.step_count,
           type: mappedType,
           tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
-          tier_175: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_175),
+          tier_25: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2_5),
           tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
           tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
         };
