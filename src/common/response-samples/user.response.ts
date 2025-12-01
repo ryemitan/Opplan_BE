@@ -7,6 +7,7 @@ import { ICreateUserResponse } from '@modules/user/interfaces/create-user-respon
 import { HttpStatus } from '@nestjs/common';
 import { divisionWithDepartments } from '@common/response-samples/division.response';
 import { departmentBaseWithoutJoins } from '@common/response-samples/department.response';
+import { TUserBase } from '@common/types/user.types';
 
 export const uploadUsersFromCSVResponse: {
   status: number;
@@ -226,4 +227,11 @@ export const userGetMeResponse: IBaseResponseSample = {
       ],
     },
   },
+};
+
+export const userBaseMinimal: TUserBase = {
+  id: 1,
+  email: 'example@example.com',
+  firstName: 'test',
+  lastName: 'test',
 };
