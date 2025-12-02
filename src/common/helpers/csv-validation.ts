@@ -1,16 +1,19 @@
 import { plainToInstance, ClassConstructor } from 'class-transformer';
 import { validate } from 'class-validator';
 import * as csv from 'csv-parse';
+import { parse as csvParse } from 'csv-parse/sync';
 import { BadRequestException } from '@nestjs/common';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
 import { diskStorage, memoryStorage } from 'multer';
+import { stringify } from 'csv-stringify/sync';
 
 export const hasDuplicateRecords = (recordsArray: string[]): boolean => {
   const emailSet = new Set(recordsArray);
   return emailSet.size !== recordsArray.length;
 };
 
+// @TODO: Should be deprecated in favor of new methods
 export const validateFileRow = async <T extends object>(
   rowData: T,
   dtoClass: ClassConstructor<T>,
@@ -28,6 +31,7 @@ export const validateFileRow = async <T extends object>(
   return errors;
 };
 
+// @TODO: Should be deprecated in favor of new methods
 export const validateCsvData = async <T extends object>(
   file: Express.Multer.File,
   dtoClass: ClassConstructor<T>,
@@ -106,3 +110,73 @@ export function buildCsvMulterOptions(opts?: {
     fileFilter,
   };
 }
+
+// new parsing methods
+export function parseCsvToRows(buf: Buffer): {
+  records: Record<string, string>[];
+  headers: string[];
+} {
+  const records = csvParse(buf, {
+    columns: true,
+    skip_empty_lines: true,
+    relax_column_count: true,
+    cast: false,
+    trim: true,
+  }) as Record<string, string>[];
+  const headers = records.length > 0 ? Object.keys(records[0]) : [];
+
+  return { records, headers };
+}
+
+export async function validateCsvRows<T extends object>(
+  records: Record<string, string>[],
+  DtoClass: ClassConstructor<T>,
+  validatorOptions = { whitelist: true, forbidNonWhitelisted: true },
+): Promise<RowValidation<T>[]> {
+  const out: RowValidation<T>[] = [];
+
+  for (const raw of records) {
+    const dto = plainToInstance(DtoClass, raw, {
+      enableImplicitConversion: false,
+    });
+    const errors = await validate(dto, validatorOptions);
+    if (errors.length) {
+      out.push({
+        raw,
+        errors: errors.flatMap((e) =>
+          Object.values(e.constraints || {}).map(
+            (msg) => `${e.property}: ${msg}`,
+          ),
+        ),
+      });
+    } else {
+      out.push({
+        raw,
+        dto,
+        errors: [],
+      });
+    }
+  }
+  return out;
+}
+
+export function buildErrorCsv(
+  rows: RowValidation<any>[],
+  headers: string[],
+  errorColumnName = 'errors',
+) {
+  const h = [...headers, errorColumnName];
+  const data = rows.map((r) => {
+    const row: Record<string, string> = {};
+    for (const key of headers) row[key] = r.raw[key] ?? '';
+    row[errorColumnName] = r.errors.join(' | ');
+    return row;
+  });
+  return stringify(data, { header: true, columns: h });
+}
+
+export type RowValidation<T> = {
+  raw: Record<string, string>;
+  dto?: T;
+  errors: string[];
+};

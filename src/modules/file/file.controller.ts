@@ -23,10 +23,7 @@ import { validateCsvData } from '@common/helpers/csv-validation';
 import { TEN_MEGA_BYTES_IN_BYTES } from '@common/constanst/constants';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { IAddUsersFromFileResponse } from '@modules/user/interfaces/user.interface';
-import {
-  invalidFileTypeResponse,
-  uploadUsersFromCSVResponse,
-} from '@common/response-samples/user.response';
+import { uploadUsersFromCSVResponse } from '@common/response-samples/user.response';
 import { UploadUserFromCsvDto } from '@modules/user/dto/upload-user-from-csv.dto';
 import { FileService } from '@modules/file/file.service';
 import { AppConfigService } from '@modules/app-config/app-config.service';
@@ -39,6 +36,7 @@ import {
 } from '@common/permissions/entities';
 import { Readable } from 'stream';
 import { ApiCsvDownload } from '@common/decorators/api.csv.decorator';
+import { invalidFileTypeResponse } from '@common/response-samples/common.response';
 
 @ApiTags('File')
 @Controller('file')

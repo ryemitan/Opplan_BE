@@ -31,18 +31,6 @@ export const uploadUsersFromCSVResponse: {
   },
 };
 
-export const invalidFileTypeResponse = {
-  status: HttpStatus.BAD_REQUEST,
-  description: 'BadRequest',
-  schema: {
-    example: {
-      statusCode: HttpStatus.BAD_REQUEST,
-      message: CONTENT_ERROR_VOCABULARY.INVALID_FILE_TYPE.message,
-      error: 'BadRequest',
-    },
-  },
-};
-
 export const userNotFoundResponse = {
   status: HttpStatus.NOT_FOUND,
   description: 'User not found',

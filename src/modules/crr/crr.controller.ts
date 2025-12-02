@@ -1,23 +1,40 @@
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import {
-  Body,
   Controller,
-  Delete,
   Get,
-  Param,
+  Header,
   Post,
-  Put,
   Query,
+  Res,
+  StreamableFile,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiOkResponse,
+  ApiResponse,
+  ApiTags,
+  ApiUnprocessableEntityResponse,
+} from '@nestjs/swagger';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { CrrService } from './crr.service';
 import { getCrrHierarchyTreeResponse } from '@common/response-samples/crr.response';
 import { CrrPermissionEntity } from '@common/permissions/entities';
 import { getCrrHierarchyTreeDto } from './dto/crr.dto';
 import { TCrrHierarchyTreeResponse } from '@common/types/crr.types';
+import {
+  ApiCsvDownload,
+  ApiCsvUpload,
+} from '@common/decorators/api.csv.decorator';
+import { invalidFileTypeResponse } from '@common/response-samples/common.response';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { buildCsvMulterOptions } from '@common/helpers/csv-validation';
+import { uploadCRRSubcategoryVersionViaCsvDto } from './dto/upload-crr-subcategory-version.dto';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
+import { Response } from 'express';
 
 @ApiTags('CRR')
 @Controller('crr')
@@ -32,5 +49,62 @@ export class CrrController {
     @Query() dto: getCrrHierarchyTreeDto,
   ): Promise<TCrrHierarchyTreeResponse> {
     return this.crrService.getCrrHierarchyTree(dto);
+  }
+
+  @ApiCsvDownload(
+    'Download CSV file from S3',
+    'CSV file successfully retrieved and returned.',
+  )
+  @Get('/import/template')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.CREATE, CrrPermissionEntity)
+  @Header('Content-Type', 'text/csv')
+  @Header(
+    'Content-Disposition',
+    'attachment; filename="CRR_Subcategory_Version_Template.csv"',
+  )
+  async downloadTemplate(): Promise<StreamableFile> {
+    const stream = await this.crrService.getImportTemplate();
+    return new StreamableFile(stream);
+  }
+
+  @Post('import/upload-versions')
+  @UseGuards(OktaAuthGuard)
+  @ApiCsvUpload('Upload CSV')
+  @ApiOkResponse({
+    description: 'All rows valid; JSON summary',
+    schema: { example: { success: true, uploaded: 10 } },
+  })
+  @ApiUnprocessableEntityResponse({
+    description: 'Validation errors — CSV with an "errors" column is returned',
+    content: { 'text/csv': { schema: { type: 'string', format: 'binary' } } },
+  })
+  @ApiResponse(invalidFileTypeResponse)
+  @UseInterceptors(
+    FileInterceptor('file', buildCsvMulterOptions({ maxFileSizeMb: 100 })),
+  )
+  async uploadCsvFile(
+    @UploadedFile() file: Express.Multer.File,
+    @GetUser() user: User,
+    @Res() res: Response,
+  ): Promise<Response> {
+    const result = await this.crrService.processUpload(
+      file,
+      uploadCRRSubcategoryVersionViaCsvDto,
+      user,
+    );
+
+    if (result.kind === 'csv-error') {
+      return res
+        .status(422)
+        .type('text/csv')
+        .setHeader(
+          'Content-Disposition',
+          `attachment; filename="${result.filename}"`,
+        )
+        .send(result.csv);
+    }
+
+    return res.json({ success: true, uploaded: result.inserted });
   }
 }

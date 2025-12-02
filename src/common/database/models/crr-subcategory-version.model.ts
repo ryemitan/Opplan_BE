@@ -3,7 +3,6 @@ import {
   Column,
   DataType,
   ForeignKey,
-  HasMany,
   Model,
   Table,
 } from 'sequelize-typescript';
@@ -35,6 +34,9 @@ export class CrrSubcategoryVersion extends Model {
 
   @Column({ allowNull: false, defaultValue: 1 })
   hashVersion: number;
+
+  @Column({ allowNull: false, type: 'text' })
+  fileName: string;
 
   // imported columns
   @Column({ allowNull: false })
@@ -85,6 +87,9 @@ export class CrrSubcategoryVersion extends Model {
 
   @Column({ allowNull: false })
   sourceSystem: string;
+
+  @Column({ allowNull: false })
+  uploadBatchId: number;
 
   @Column({ allowNull: false })
   poNumber: string;

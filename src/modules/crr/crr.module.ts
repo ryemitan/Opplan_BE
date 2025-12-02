@@ -9,6 +9,7 @@ import { CrrSubcategoryRepository } from './repositories/crr-subcategory.reposit
 import { CrrSubcategoryVersionRepository } from './repositories/crr-subcategory-version.repository';
 import { CrrController } from './crr.controller';
 import { UserModule } from '@modules/user/user.module';
+import { FileModule } from '@modules/file/file.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { UserModule } from '@modules/user/user.module';
       CrrSubcategoryVersion,
     ]),
     UserModule,
+    FileModule,
   ],
   providers: [
     CrrService,

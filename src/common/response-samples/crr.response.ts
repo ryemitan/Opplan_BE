@@ -11,6 +11,9 @@ export const crrSubcategoryVersionView: TCrrSubcategoryVersionView = {
   id: 1,
   versionNumber: 1,
   isDeleted: false,
+  fileName: 'crr_subcategory_v1.csv',
+  uploadBatchId: 1,
+
   function: ECRRSubcategoryVersionFunction.STPD,
   department: 'Finance',
   costDomain: 'Buildings and facilities',
@@ -33,7 +36,6 @@ export const crrSubcategoryVersionView: TCrrSubcategoryVersionView = {
   projectId: 'P4567',
   notes: 'Monthly office rent payment',
 
-  uploadBatchId: 1,
   createdByUser: {
     ...userBaseMinimal,
   },

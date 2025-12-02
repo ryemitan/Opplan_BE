@@ -4,6 +4,8 @@ export type TCrrSubcategoryVersionView = {
   id: number;
   versionNumber: number;
   isDeleted: boolean;
+  fileName: string;
+  uploadBatchId: number;
 
   function: string;
   department: string;
@@ -28,7 +30,6 @@ export type TCrrSubcategoryVersionView = {
   notes: string;
 
   // addtional fields
-  uploadBatchId: number;
   createdByUser: TUserBase | null;
 
   // ommitted fields

@@ -13,6 +13,8 @@ export const toSubcategoryVersion = (
   id: p.id,
   versionNumber: p.versionNumber,
   isDeleted: p.isDeleted,
+  fileName: p.fileName,
+  uploadBatchId: p.uploadBatchId,
 
   function: p.businessFunction,
   department: p.department,
@@ -37,7 +39,6 @@ export const toSubcategoryVersion = (
   notes: p.notes,
 
   // additional fields
-  uploadBatchId: p.id,
   createdByUser: p.creator
     ? ({
         id: p.creator.id,

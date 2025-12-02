@@ -115,6 +115,10 @@ module.exports = {
         allowNull: false,
         defaultValue: 1,
       },
+      fileName: {
+        type: Sequelize.TEXT,
+        allowNull: false,
+      },
       createdAt: {
         type: Sequelize.DATE,
         allowNull: false,
@@ -190,6 +194,10 @@ module.exports = {
         type: Sequelize.TEXT,
         allowNull: false,
       },
+      uploadBatchId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+      },
       poNumber: {
         type: Sequelize.TEXT,
         allowNull: false,
@@ -232,9 +240,8 @@ module.exports = {
       { id: 5, name: 'Professional Services' },
       { id: 6, name: 'Marketing & Comms' },
       { id: 7, name: 'Administration' },
-      { id: 8, name: 'Procurement/Subcon' },
-      { id: 9, name: 'Travel & Logistics' },
-      { id: 10, name: 'Compliance' },
+      { id: 8, name: 'Travel & Logistics' },
+      { id: 9, name: 'Compliance' },
     ]);
     await queryInterface.sequelize.query(`
       SELECT setval(pg_get_serial_sequence('crr_domain','id'), (SELECT COALESCE(MAX(id),0) FROM crr_domain));
@@ -258,13 +265,11 @@ module.exports = {
       { id: 15, domainId: 6, name: 'Advertising', description: 'TBD' },
       { id: 16, domainId: 6, name: 'Events', description: 'TBD' },
       { id: 17, domainId: 7, name: 'General Overheads', description: 'TBD' },
-      { id: 18, domainId: 8, name: 'Inventory', description: 'TBD' },
-      { id: 19, domainId: 8, name: 'Subcontracts', description: 'TBD' },
-      { id: 20, domainId: 9, name: 'Transport', description: 'TBD' },
-      { id: 21, domainId: 9, name: 'Accommodation', description: 'TBD' },
+      { id: 18, domainId: 8, name: 'Transport', description: 'TBD' },
+      { id: 19, domainId: 8, name: 'Accommodation', description: 'TBD' },
       {
-        id: 22,
-        domainId: 10,
+        id: 20,
+        domainId: 9,
         name: 'Regulatory & Certifications',
         description: 'TBD',
       },

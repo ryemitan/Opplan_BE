@@ -4,9 +4,8 @@ import {
   ApiNotFoundResponse,
   ApiOperation,
   ApiProduces,
-  // ApiConsumes,
-  // ApiBody,
-  // ApiResponse,
+  ApiConsumes,
+  ApiBody,
 } from '@nestjs/swagger';
 
 export function ApiCsvDownload(summary: string, okDescription: string) {
@@ -25,17 +24,17 @@ export function ApiCsvDownload(summary: string, okDescription: string) {
   );
 }
 
-// not implemented yet
-// export function ApiCsvUpload(summary = 'Upload CSV') {
-//   return applyDecorators(
-//     ApiOperation({ summary }),
-//     ApiConsumes('multipart/form-data'),
-//     ApiBody({
-//       schema: {
-//         type: 'object',
-//         properties: { file: { type: 'string', format: 'binary' } },
-//         required: ['file'],
-//       },
-//     }),
-//   );
-// }
+export function ApiCsvUpload(summary = 'Upload CSV') {
+  return applyDecorators(
+    ApiOperation({ summary }),
+    ApiConsumes('multipart/form-data'),
+    ApiProduces('application/json', 'text/csv'),
+    ApiBody({
+      schema: {
+        type: 'object',
+        properties: { file: { type: 'string', format: 'binary' } },
+        required: ['file'],
+      },
+    }),
+  );
+}
