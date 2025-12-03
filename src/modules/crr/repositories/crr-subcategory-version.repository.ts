@@ -53,4 +53,12 @@ export class CrrSubcategoryVersionRepository extends PostgresAbstractRepository<
       raw: true,
     });
   }
+
+  async softDeleteById(id: number, t?: Transaction): Promise<number> {
+    const [affectedCount] = await this.crrSubcategoryVersionModel.update(
+      { isDeleted: true },
+      { where: { id }, transaction: t },
+    );
+    return affectedCount;
+  }
 }

@@ -252,4 +252,14 @@ export class CrrService {
       throw new HttpException(error?.response, error?.status || 500);
     }
   }
+
+  async deleteCrrSubcategoryVersion(versionId: number): Promise<void> {
+    const deletedCount =
+      await this.crrSubcategoryVersionRepository.softDeleteById(versionId);
+    if (deletedCount === 0) {
+      throw new NotFoundException(
+        CRR_ERROR_VOCABULARY.CRR_SUBCATEGORY_VERSION_NOT_FOUND,
+      );
+    }
+  }
 }

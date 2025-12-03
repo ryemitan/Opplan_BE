@@ -6,6 +6,7 @@ import {
   TCrrSubcategoryVersionView,
   TCrrSubcategoryView,
 } from '@common/types/crr.types';
+import { ECurrenciesISO4217 } from '@common/enums/currencies-iso4217.enum';
 
 export const crrSubcategoryVersionView: TCrrSubcategoryVersionView = {
   id: 1,
@@ -24,7 +25,7 @@ export const crrSubcategoryVersionView: TCrrSubcategoryVersionView = {
   costCenter: 'CC67890',
   period: '2024-01',
   amount: 10000.0,
-  currency: 'USD',
+  currency: ECurrenciesISO4217.USD,
   quantity: 1.0,
   unitCost: 10000.0,
   budgetAmount: 10000.0,

@@ -1094,6 +1094,8 @@ export class CaslAbilityFactory {
         break;
       case CrrPermissionEntity:
         can(EPermissionAction.VIEW, CrrPermissionEntity);
+        can(EPermissionAction.CREATE, CrrPermissionEntity);
+        can(EPermissionAction.DELETE, CrrPermissionEntity);
         break;
       default:
         // Documents

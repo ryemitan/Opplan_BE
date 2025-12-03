@@ -2,6 +2,7 @@ import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import {
   Controller,
+  Delete,
   Get,
   Header,
   Param,
@@ -72,6 +73,7 @@ export class CrrController {
 
   @Post('import/versions/:id')
   @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.CREATE, CrrPermissionEntity)
   @ApiCsvUpload('Upload CSV')
   @ApiOkResponse({
     description: 'All rows valid; JSON summary',
@@ -110,5 +112,12 @@ export class CrrController {
     }
 
     return res.json({ success: true, uploaded: processed.inserted });
+  }
+
+  @Delete('versions/:id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.DELETE, CrrPermissionEntity)
+  async deleteCrrSubcategoryVersion(@Param() idDto: IdDtoPG): Promise<void> {
+    return this.crrService.deleteCrrSubcategoryVersion(idDto.id);
   }
 }
