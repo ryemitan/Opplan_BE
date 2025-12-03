@@ -1,4 +1,5 @@
 import { TUserBase } from './user.types';
+import { ECurrenciesISO4217 } from '@common/enums/currencies-iso4217.enum';
 
 export type TCrrSubcategoryVersionView = {
   id: number;
@@ -17,7 +18,7 @@ export type TCrrSubcategoryVersionView = {
   costCenter: string;
   period: string;
   amount: number;
-  currency: string;
+  currency: ECurrenciesISO4217;
   quantity: number;
   unitCost: number;
   budgetAmount: number;
@@ -29,15 +30,8 @@ export type TCrrSubcategoryVersionView = {
   projectId: string;
   notes: string;
 
-  // addtional fields
-  createdByUser: TUserBase | null;
-
-  // ommitted fields
-  // createdBy: number;
-  // createdBySnapshot: object;
-  // hash: string;
-  // hashVersion: number;
-  // subcategoryId: number;
+  // additional fields
+  createdByUser: TUserBase;
 };
 
 export type TCrrSubcategoryView = {
@@ -56,3 +50,16 @@ export type TCrrDomainView = {
 export type TCrrHierarchyTreeResponse = {
   domains: TCrrDomainView[];
 };
+
+export type TProcessUploadOk = {
+  result: 'ok';
+  inserted: number;
+};
+
+export type TProcessUploadCsvError = {
+  result: 'csv-error';
+  filename: string;
+  csv: string;
+};
+
+export type TProcessUploadResult = TProcessUploadOk | TProcessUploadCsvError;

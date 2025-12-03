@@ -9,6 +9,8 @@ import {
 import { CrrSubcategory } from './crr-subcategory.model';
 import { User } from './user.model';
 import { ECRRSubcategoryVersionFunction } from '@common/enums/crr-subcategory-version-function.enum';
+import { TUserBase } from '@common/types/user.types';
+import { ECurrenciesISO4217 } from '@common/enums/currencies-iso4217.enum';
 
 @Table({ tableName: 'crr_subcategory_version' })
 export class CrrSubcategoryVersion extends Model {
@@ -23,19 +25,19 @@ export class CrrSubcategoryVersion extends Model {
   @Column({ allowNull: true })
   createdBy: number;
 
-  @Column({ allowNull: false, type: 'jsonb', defaultValue: {} })
-  createdBySnapshot: object;
+  @Column({ allowNull: false, type: DataType.JSONB, defaultValue: {} })
+  createdBySnapshot: TUserBase;
 
   @Column({ allowNull: false, defaultValue: false })
   isDeleted: boolean;
 
-  @Column({ allowNull: false, type: 'text' })
+  @Column({ allowNull: false })
   hash: string;
 
   @Column({ allowNull: false, defaultValue: 1 })
   hashVersion: number;
 
-  @Column({ allowNull: false, type: 'text' })
+  @Column({ allowNull: false })
   fileName: string;
 
   // imported columns
@@ -70,8 +72,7 @@ export class CrrSubcategoryVersion extends Model {
   amount: number;
 
   @Column({ allowNull: false })
-  // maybe an enum ??
-  currency: string;
+  currency: ECurrenciesISO4217;
 
   @Column({ allowNull: false, type: DataType.DECIMAL })
   quantity: number;

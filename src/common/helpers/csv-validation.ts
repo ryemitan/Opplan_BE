@@ -13,7 +13,7 @@ export const hasDuplicateRecords = (recordsArray: string[]): boolean => {
   return emailSet.size !== recordsArray.length;
 };
 
-// @TODO: Should be deprecated in favor of new methods
+// @TODO: Should be refactored and deprecated in favor of new helpers
 export const validateFileRow = async <T extends object>(
   rowData: T,
   dtoClass: ClassConstructor<T>,
@@ -31,7 +31,7 @@ export const validateFileRow = async <T extends object>(
   return errors;
 };
 
-// @TODO: Should be deprecated in favor of new methods
+// @TODO: Should be refactored and deprecated in favor of new helpers
 export const validateCsvData = async <T extends object>(
   file: Express.Multer.File,
   dtoClass: ClassConstructor<T>,
@@ -111,7 +111,7 @@ export function buildCsvMulterOptions(opts?: {
   };
 }
 
-// new parsing methods
+// new parsing helpers
 export function parseCsvToRows(buf: Buffer): {
   records: Record<string, string>[];
   headers: string[];

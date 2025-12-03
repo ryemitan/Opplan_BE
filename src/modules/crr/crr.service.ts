@@ -1,13 +1,22 @@
-import { Transaction } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
-
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CrrDomainRepository } from './repositories/crr-domain.repository';
 import { CrrSubcategoryRepository } from './repositories/crr-subcategory.repository';
 import { CrrSubcategoryVersionRepository } from './repositories/crr-subcategory-version.repository';
 import { getCrrHierarchyTreeDto } from './dto/crr.dto';
-import { TCrrHierarchyTreeResponse } from '@common/types/crr.types';
-import { toDomainTreeView } from '@common/mappers/crr.mapper';
+import {
+  TCrrHierarchyTreeResponse,
+  TProcessUploadResult,
+} from '@common/types/crr.types';
+import {
+  toDomainTreeView,
+  toSubcategoryVersionCreate,
+} from '@common/mappers/crr.mapper';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { ENodeEnv } from '@common/enums/node-env.enum';
@@ -22,6 +31,10 @@ import {
   validateCsvRows,
 } from '@common/helpers/csv-validation';
 import { ClassConstructor } from 'class-transformer';
+import { CrrDomain } from '@common/database/models/crr-domain.model';
+import { CRR_ERROR_VOCABULARY } from '@common/error-vocabularies/crr.error.vocabulary';
+import { equalStrings } from '@common/helpers/string.helper';
+import { computeHashV1 } from './dto/hash';
 
 @Injectable()
 export class CrrService {
@@ -63,33 +76,180 @@ export class CrrService {
   }
 
   async processUpload(
+    subcategoryId: number,
     file: Express.Multer.File,
     dto: ClassConstructor<uploadCRRSubcategoryVersionViaCsvDto>,
     user: User,
     //@TODO add valid interface to the response
-  ): Promise<any> {
+  ): Promise<TProcessUploadResult> {
     // @TODO: Add user validation
     if (!file?.buffer) throw new BadRequestException('No file');
     const { records, headers } = parseCsvToRows(file.buffer);
     if (!records.length) throw new BadRequestException('Empty file');
 
+    // 1. Main validation against DTO
     const validations = await validateCsvRows(records, dto);
+
+    // 2. CRR specific validations
+    const subcategory = await this.crrSubcategoryRepository.findOne(
+      subcategoryId,
+      undefined,
+      [
+        {
+          model: CrrDomain,
+          as: 'domain',
+          required: true,
+        },
+      ],
+    );
+    if (!subcategory || !subcategory.domain) {
+      throw new NotFoundException(
+        CRR_ERROR_VOCABULARY.CRR_SUBCATEGORY_NOT_FOUND,
+      );
+    }
+
+    const expectedSubcategoryName = subcategory.name;
+    const expectedDomainName = subcategory.domain.name;
+
+    for (const v of validations) {
+      const costDomain = v.raw['Cost_Domain'];
+      const costSubcategory = v.raw['Cost_Subcategory'];
+      if (!equalStrings(costDomain, expectedDomainName)) {
+        v.errors.push(`Cost_Domain must be "${expectedDomainName}"`);
+      }
+      if (!equalStrings(costSubcategory, expectedSubcategoryName)) {
+        v.errors.push(`Cost_Subcategory must be "${expectedSubcategoryName}"`);
+      }
+    }
+
+    // Return CSV with validation 1/2 errors
     const invalid = validations.filter((v) => v.errors.length);
     if (invalid.length) {
       const csv = buildErrorCsv(validations, headers, 'errors');
       return {
-        kind: 'csv-error' as const,
+        result: 'csv-error' as const,
         filename: `crr-errors-${new Date().toISOString().slice(0, 10)}.csv`,
         csv,
       };
     }
 
-    // validate version hash uniqueness
+    // 3. Validate version hash uniqueness in file
+    const dtos = validations.map(
+      (v) => v.dto!,
+    ) as uploadCRRSubcategoryVersionViaCsvDto[];
+    const itemsWithHash = dtos.map((d) => {
+      const hash = computeHashV1(d);
+      return { dto: d, hash };
+    });
 
-    // start import process in transaction
-    //
-    //
+    const dupInFile = new Map<string, number>();
+    for (const { hash } of itemsWithHash) {
+      dupInFile.set(hash, (dupInFile.get(hash) ?? 0) + 1);
+    }
+    const hasDupes = Array.from(dupInFile.values()).some((c) => c > 1);
+    if (hasDupes) {
+      const rows = records.map((raw, i) => {
+        const hash = itemsWithHash[i].hash;
+        const errors =
+          (dupInFile.get(hash) ?? 0) > 1 ? ['Duplicate in this file'] : [];
+        return { raw, errors, dto: dtos[i] };
+      });
+      const csv = buildErrorCsv(rows, headers, 'errors');
+      return {
+        result: 'csv-error' as const,
+        filename: `crr-errors-${new Date().toISOString().slice(0, 10)}.csv`,
+        csv,
+      };
+    }
 
-    return { success: true, uploaded: records.length };
+    const transaction = await this.sequelize.transaction();
+
+    try {
+      // 4. DB actions
+      // 4a. Lock subcategory for update
+      await this.crrSubcategoryRepository.lockForUpdate(
+        subcategoryId,
+        transaction,
+      );
+
+      // 4b. Determine base for version numbering
+      const maxVersion =
+        await this.crrSubcategoryVersionRepository.getMaxVersionNumber(
+          subcategoryId,
+          transaction,
+        );
+      const versionBase = Number(maxVersion) || 0;
+
+      // 4c. Determine upload batch id
+      const maxUploadBatchId =
+        await this.crrSubcategoryVersionRepository.getMaxUploadBatchId(
+          subcategoryId,
+          transaction,
+        );
+      const uploadBatchId = (Number(maxUploadBatchId) || 0) + 1;
+
+      // 4d. Check duplicates by hash
+      const hashes = itemsWithHash.map((i) => i.hash);
+      if (hashes.length) {
+        const existingHashes =
+          await this.crrSubcategoryVersionRepository.findExistingHashes(
+            subcategoryId,
+            hashes,
+            transaction,
+          );
+        if (existingHashes.length) {
+          const set = new Set(existingHashes.map((h) => h.hash));
+          const rows = records.map((raw, i) => ({
+            raw,
+            errors: set.has(itemsWithHash[i].hash)
+              ? ['Duplicate of an existing version']
+              : [],
+            dto: dto[i],
+          }));
+          const csv = buildErrorCsv(rows, headers, 'errors');
+          return {
+            result: 'csv-error' as const,
+            filename: `crr-errors-${new Date().toISOString().slice(0, 10)}.csv`,
+            csv,
+          };
+        }
+      }
+
+      // 4e. Build insert records
+      const createdBySnapshot = {
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+      };
+
+      const insertRecords = dtos.map((d, idx) =>
+        toSubcategoryVersionCreate(d, {
+          subcategoryId,
+          versionNumber: versionBase + idx + 1,
+          uploadBatchId,
+          fileName: file.originalname,
+          createdBy: user.id ?? null,
+          createdBySnapshot,
+          hash: itemsWithHash[idx].hash,
+        }),
+      );
+
+      await this.crrSubcategoryVersionRepository.bulkCreate(
+        insertRecords,
+        transaction,
+      );
+
+      await transaction.commit();
+
+      return { result: 'ok', inserted: records.length };
+    } catch (error) {
+      await transaction.rollback();
+      this.logger.error(
+        'CRR Subcategory Version upload failed',
+        error as Error,
+      );
+      throw new HttpException(error?.response, error?.status || 500);
+    }
   }
 }

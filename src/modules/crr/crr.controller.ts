@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   Header,
+  Param,
   Post,
   Query,
   Res,
@@ -35,6 +36,7 @@ import { uploadCRRSubcategoryVersionViaCsvDto } from './dto/upload-crr-subcatego
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { Response } from 'express';
+import { IdDtoPG } from '@common/validation/common.dto';
 
 @ApiTags('CRR')
 @Controller('crr')
@@ -51,11 +53,11 @@ export class CrrController {
     return this.crrService.getCrrHierarchyTree(dto);
   }
 
+  @Get('/import/versions/template')
   @ApiCsvDownload(
     'Download CSV file from S3',
     'CSV file successfully retrieved and returned.',
   )
-  @Get('/import/template')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.CREATE, CrrPermissionEntity)
   @Header('Content-Type', 'text/csv')
@@ -68,7 +70,7 @@ export class CrrController {
     return new StreamableFile(stream);
   }
 
-  @Post('import/upload-versions')
+  @Post('import/versions/:id')
   @UseGuards(OktaAuthGuard)
   @ApiCsvUpload('Upload CSV')
   @ApiOkResponse({
@@ -84,27 +86,29 @@ export class CrrController {
     FileInterceptor('file', buildCsvMulterOptions({ maxFileSizeMb: 100 })),
   )
   async uploadCsvFile(
+    @Param() idDto: IdDtoPG,
     @UploadedFile() file: Express.Multer.File,
     @GetUser() user: User,
     @Res() res: Response,
   ): Promise<Response> {
-    const result = await this.crrService.processUpload(
+    const processed = await this.crrService.processUpload(
+      idDto.id,
       file,
       uploadCRRSubcategoryVersionViaCsvDto,
       user,
     );
 
-    if (result.kind === 'csv-error') {
+    if (processed.result === 'csv-error') {
       return res
         .status(422)
         .type('text/csv')
         .setHeader(
           'Content-Disposition',
-          `attachment; filename="${result.filename}"`,
+          `attachment; filename="${processed.filename}"`,
         )
-        .send(result.csv);
+        .send(processed.csv);
     }
 
-    return res.json({ success: true, uploaded: result.inserted });
+    return res.json({ success: true, uploaded: processed.inserted });
   }
 }
