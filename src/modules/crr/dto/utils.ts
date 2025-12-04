@@ -1,0 +1,50 @@
+import { ECRRSubcategoryVersionFunction as F } from '@common/enums/crr-subcategory-version-function.enum';
+
+// Decimal-string validator: up to 18 digits, up to 4 decimals
+export const CRR_DECIMAL_RE = /^(?:\d{1,18})(?:\.\d{1,4})?$/;
+
+// CRR Period validator: YYYY-MM or YYYY-MM-DD
+export const CRR_PERIOD_RE =
+  /^(?:\d{4})-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?$/;
+
+// CRR Function enum canonicalization
+const FUNCTION_CANON: Record<string, F> = {
+  stpd: F.STPD,
+  inte: F.INTE,
+  finance: F.FINANCE,
+  procurement: F.PROCUREMENT,
+  compliance: F.COMPLIANCE,
+  hr: F.HR,
+  marketing: F.MARKETING,
+  administration: F.ADMINISTRATION,
+};
+export function canonFunction(value: unknown): F {
+  const k = String(value ?? '')
+    .trim()
+    .toLowerCase();
+  const mapped = FUNCTION_CANON[k];
+  return mapped;
+}
+
+// normalization helpers
+// normalize "1500" -> "1500.00", "1500.7" -> "1500.70"; preserve leading minus; strip leading zeros in integer part
+export function normalizeDecimal(s: string): string {
+  const t = String(s).trim();
+  const neg = t.startsWith('-');
+  const [i0, f0 = ''] = (neg ? t.slice(1) : t).split('.');
+  const i = i0.replace(/^0+(?=\d)/, '') || '0';
+  const f = (f0 + '00').slice(0, 2);
+  return (neg ? '-' : '') + i + '.' + f;
+}
+
+// normalize YYYY-MM or YYYY-MM-DD -> YYYY-MM-01 or YYYY-MM-DD
+export function normalizeDateString(s: string): string {
+  const v = String(s).trim();
+  if (/^\d{4}-\d{2}$/.test(v)) return `${v}-01`;
+  return v;
+}
+
+// YYYY-MM -> YYYY-MM-01
+export function normalizePeriod(period: string): string {
+  return period.length === 7 ? `${period}-01` : period;
+}

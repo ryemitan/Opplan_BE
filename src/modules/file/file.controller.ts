@@ -23,19 +23,11 @@ import { validateCsvData } from '@common/helpers/csv-validation';
 import { TEN_MEGA_BYTES_IN_BYTES } from '@common/constanst/constants';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { IAddUsersFromFileResponse } from '@modules/user/interfaces/user.interface';
-import {
-  invalidFileTypeResponse,
-  uploadUsersFromCSVResponse,
-} from '@common/response-samples/user.response';
+import { uploadUsersFromCSVResponse } from '@common/response-samples/user.response';
 import { UploadUserFromCsvDto } from '@modules/user/dto/upload-user-from-csv.dto';
 import { FileService } from '@modules/file/file.service';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { ENodeEnv } from '@common/enums/node-env.enum';
-import {
-  getUsersBulkUploadTemplateNotFoundResponse,
-  getUsersBulkUploadTemplateResponse,
-  getUsersBulkUploadTemplateSummary,
-} from '@common/response-samples/file.response';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import {
@@ -43,6 +35,8 @@ import {
   UserPermissionEntity,
 } from '@common/permissions/entities';
 import { Readable } from 'stream';
+import { ApiCsvDownload } from '@common/decorators/api.csv.decorator';
+import { invalidFileTypeResponse } from '@common/response-samples/common.response';
 
 @ApiTags('File')
 @Controller('file')
@@ -140,9 +134,10 @@ export class FileController {
     return this.fileService.processFile(file);
   }
 
-  @ApiOperation(getUsersBulkUploadTemplateSummary)
-  @ApiResponse(getUsersBulkUploadTemplateResponse)
-  @ApiResponse(getUsersBulkUploadTemplateNotFoundResponse)
+  @ApiCsvDownload(
+    'Download CSV file from S3',
+    'CSV file successfully retrieved and returned.',
+  )
   @CheckPermission(EPermissionAction.MANIPULATE_USER, UserPermissionEntity)
   @Get('users/template/users-upload')
   async downloadUsersBulkUploadTemplate(@Res() res: Response): Promise<void> {

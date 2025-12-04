@@ -21,6 +21,7 @@ import {
   OPActivityDuplicatePermissionEntity,
   WorkProgramPermissionEntity,
   WorkEntityPermissionEntity,
+  CrrPermissionEntity,
 } from '@common/permissions/entities';
 import { AbilityBuilder, createMongoAbility } from '@casl/ability';
 import { User } from '@common/database/models/user.model';
@@ -1090,6 +1091,11 @@ export class CaslAbilityFactory {
           );
         }
 
+        break;
+      case CrrPermissionEntity:
+        can(EPermissionAction.VIEW, CrrPermissionEntity);
+        can(EPermissionAction.CREATE, CrrPermissionEntity);
+        can(EPermissionAction.DELETE, CrrPermissionEntity);
         break;
       default:
         // Documents

@@ -1,0 +1,66 @@
+import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
+import { userBaseMinimal } from '@common/response-samples/user.response';
+import { ECRRSubcategoryVersionFunction } from '@common/enums/crr-subcategory-version-function.enum';
+import {
+  TCrrDomainView,
+  TCrrSubcategoryVersionView,
+  TCrrSubcategoryView,
+} from '@common/types/crr.types';
+import { ECurrenciesISO4217 } from '@common/enums/currencies-iso4217.enum';
+
+export const crrSubcategoryVersionView: TCrrSubcategoryVersionView = {
+  id: 1,
+  versionNumber: 1,
+  isDeleted: false,
+  fileName: 'crr_subcategory_v1.csv',
+  uploadBatchId: 1,
+
+  function: ECRRSubcategoryVersionFunction.STPD,
+  department: 'Finance',
+  costDomain: 'Buildings and facilities',
+  costSubcategory: 'Rent',
+  costItemName: 'Office Rent - NYC',
+  vendorName: 'Landlord Inc.',
+  glAccount: 'GL12345',
+  costCenter: 'CC67890',
+  period: '2024-01',
+  amount: 10000.0,
+  currency: ECurrenciesISO4217.USD,
+  quantity: 1.0,
+  unitCost: 10000.0,
+  budgetAmount: 10000.0,
+  variance: '0%',
+  sourceSystem: 'SAP',
+  poNumber: 'PO123456',
+  assetId: 'A7890',
+  licenseSku: 'N/A',
+  projectId: 'P4567',
+  notes: 'Monthly office rent payment',
+
+  createdByUser: {
+    ...userBaseMinimal,
+  },
+};
+
+export const crrSubcategoryView: TCrrSubcategoryView = {
+  id: 1,
+  name: 'Rent',
+  description: 'Costs associated with renting office space',
+  versions: [crrSubcategoryVersionView],
+};
+
+export const crrDomainView: TCrrDomainView = {
+  id: 1,
+  name: 'Buildings and facilities',
+  subcategories: [crrSubcategoryView],
+};
+
+export const getCrrHierarchyTreeResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Get complete Cost Reference Repository hierarchy tree',
+  schema: {
+    example: {
+      domains: [crrDomainView],
+    },
+  },
+};
