@@ -7,6 +7,7 @@ import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.err
 import { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
 import { diskStorage, memoryStorage } from 'multer';
 import { stringify } from 'csv-stringify/sync';
+import { toBytes } from '@common/constanst/constants';
 
 export const hasDuplicateRecords = (recordsArray: string[]): boolean => {
   const emailSet = new Set(recordsArray);
@@ -95,7 +96,7 @@ export function buildCsvMulterOptions(opts?: {
         new BadRequestException(CONTENT_ERROR_VOCABULARY.INVALID_FILE_TYPE),
         false,
       );
-    } else if (file?.size > maxFileSizeMb * 1024 * 1024) {
+    } else if (file?.size > toBytes.mb(maxFileSizeMb)) {
       cb(
         new BadRequestException(CONTENT_ERROR_VOCABULARY.MAX_FILE_SIZE_REACHED),
         false,
@@ -106,7 +107,7 @@ export function buildCsvMulterOptions(opts?: {
 
   return {
     storage: useDisk ? diskStorage({}) : memoryStorage(),
-    limits: { files: 1, fileSize: maxFileSizeMb * 1024 * 1024 },
+    limits: { files: 1, fileSize: toBytes.mb(maxFileSizeMb) },
     fileFilter,
   };
 }

@@ -54,18 +54,20 @@ export const toSubcategoryVersionView = (
 });
 
 export const toDomainTreeView = (domains: CrrDomain[]): TCrrDomainView[] =>
-  domains.map((d) => {
-    const dp = d.get({ plain: true }) as any;
-    const subcategories: TCrrSubcategoryView[] = (dp.subcategories ?? []).map(
-      (sc: any) => ({
-        id: sc.id,
-        name: sc.name,
-        description: sc.description,
-        versions: (sc.versions ?? []).map(toSubcategoryVersionView),
-      }),
-    );
-    return { id: dp.id, name: dp.name, subcategories };
-  });
+  domains.map(
+    (d): TCrrDomainView => ({
+      id: d.id,
+      name: d.name,
+      subcategories: (d.subcategories ?? []).map(
+        (sc): TCrrSubcategoryView => ({
+          id: sc.id,
+          name: sc.name,
+          description: sc.description,
+          versions: (sc.versions ?? []).map(toSubcategoryVersionView),
+        }),
+      ),
+    }),
+  );
 
 export const toSubcategoryVersionCreate = (
   dto: uploadCRRSubcategoryVersionViaCsvDto,
