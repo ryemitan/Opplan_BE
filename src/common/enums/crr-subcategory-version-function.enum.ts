@@ -1,4 +1,4 @@
-export enum ECRRSubcategoryVersionFunction {
+export enum ECRRGlSubheadVersionFunction {
   STPD = 'STPD',
   INTE = 'INTE',
   FINANCE = 'Finance',

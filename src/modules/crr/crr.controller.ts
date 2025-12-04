@@ -33,7 +33,7 @@ import {
 import { invalidFileTypeResponse } from '@common/response-samples/common.response';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { buildCsvMulterOptions } from '@common/helpers/csv-validation';
-import { uploadCRRSubcategoryVersionViaCsvDto } from './dto/upload-crr-subcategory-version.dto';
+import { uploadCRRGlSubheadVersionViaCsvDto } from './dto/upload-crr-subcategory-version.dto';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { Response } from 'express';
@@ -96,7 +96,7 @@ export class CrrController {
     const processed = await this.crrService.processUpload(
       idDto.id,
       file,
-      uploadCRRSubcategoryVersionViaCsvDto,
+      uploadCRRGlSubheadVersionViaCsvDto,
       user,
     );
 
@@ -117,7 +117,7 @@ export class CrrController {
   @Delete('versions/:id')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.DELETE, CrrPermissionEntity)
-  async deleteCrrSubcategoryVersion(@Param() idDto: IdDtoPG): Promise<void> {
-    return this.crrService.deleteCrrSubcategoryVersion(idDto.id);
+  async deleteCrrGlSubheadVersion(@Param() idDto: IdDtoPG): Promise<void> {
+    return this.crrService.deleteCrrGlSubheadVersion(idDto.id);
   }
 }

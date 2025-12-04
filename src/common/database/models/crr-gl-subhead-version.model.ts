@@ -6,17 +6,17 @@ import {
   Model,
   Table,
 } from 'sequelize-typescript';
-import { CrrSubcategory } from './crr-subcategory.model';
 import { User } from './user.model';
-import { ECRRSubcategoryVersionFunction } from '@common/enums/crr-subcategory-version-function.enum';
+import { ECRRGlSubheadVersionFunction } from '@common/enums/crr-subcategory-version-function.enum';
 import { TUserBase } from '@common/types/user.types';
 import { ECurrenciesISO4217 } from '@common/enums/currencies-iso4217.enum';
+import { CrrGlSubhead } from './crr-gl-subhead.model';
 
-@Table({ tableName: 'crr_subcategory_version' })
-export class CrrSubcategoryVersion extends Model {
-  @ForeignKey(() => CrrSubcategory)
+@Table({ tableName: 'crr_gl_subhead_version' })
+export class CrrGlSubheadVersion extends Model {
+  @ForeignKey(() => CrrGlSubhead)
   @Column({ allowNull: false })
-  subcategoryId: number;
+  glSubheadId: number;
 
   @Column({ allowNull: false })
   versionNumber: number;
@@ -42,7 +42,7 @@ export class CrrSubcategoryVersion extends Model {
 
   // imported columns
   @Column({ allowNull: false })
-  businessFunction: ECRRSubcategoryVersionFunction;
+  businessFunction: ECRRGlSubheadVersionFunction;
 
   @Column({ allowNull: false })
   department: string;
@@ -108,11 +108,11 @@ export class CrrSubcategoryVersion extends Model {
   notes: string;
 
   // relations
-  @BelongsTo(() => CrrSubcategory, {
-    foreignKey: 'subcategoryId',
+  @BelongsTo(() => CrrGlSubhead, {
+    foreignKey: 'glSubheadId',
     onDelete: 'CASCADE',
   })
-  subcategory: CrrSubcategory;
+  glSubhead: CrrGlSubhead;
 
   @BelongsTo(() => User, {
     foreignKey: 'createdBy',

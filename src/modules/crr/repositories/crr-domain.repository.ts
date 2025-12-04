@@ -4,8 +4,9 @@ import { InjectModel } from '@nestjs/sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { CrrDomain } from '@common/database/models/crr-domain.model';
 import { CrrSubcategory } from '@common/database/models/crr-subcategory.model';
-import { CrrSubcategoryVersion } from '@common/database/models/crr-subcategory-version.model';
+import { CrrGlSubheadVersion } from '@common/database/models/crr-gl-subhead-version.model';
 import { User } from '@common/database/models/user.model';
+import { CrrGlSubhead } from '@common/database/models/crr-gl-subhead.model';
 
 @Injectable()
 export class CrrDomainRepository extends PostgresAbstractRepository<CrrDomain> {
@@ -28,16 +29,22 @@ export class CrrDomainRepository extends PostgresAbstractRepository<CrrDomain> {
           as: 'subcategories',
           include: [
             {
-              model: CrrSubcategoryVersion,
-              as: 'versions',
-              ...(includeDeleted ? {} : { where: { isDeleted: false } }),
-              required: false,
+              model: CrrGlSubhead,
+              as: 'glSubheads',
               include: [
                 {
-                  model: User,
-                  as: 'creator',
-                  attributes: ['id', 'firstName', 'lastName', 'email'],
+                  model: CrrGlSubheadVersion,
+                  as: 'versions',
+                  ...(includeDeleted ? {} : { where: { isDeleted: false } }),
                   required: false,
+                  include: [
+                    {
+                      model: User,
+                      as: 'creator',
+                      attributes: ['id', 'firstName', 'lastName', 'email'],
+                      required: false,
+                    },
+                  ],
                 },
               ],
             },
@@ -49,7 +56,14 @@ export class CrrDomainRepository extends PostgresAbstractRepository<CrrDomain> {
         [{ model: CrrSubcategory, as: 'subcategories' }, 'id', 'ASC'],
         [
           { model: CrrSubcategory, as: 'subcategories' },
-          { model: CrrSubcategoryVersion, as: 'versions' },
+          { model: CrrGlSubhead, as: 'glSubheads' },
+          'id',
+          'ASC',
+        ],
+        [
+          { model: CrrSubcategory, as: 'subcategories' },
+          { model: CrrGlSubhead, as: 'glSubheads' },
+          { model: CrrGlSubheadVersion, as: 'versions' },
           'id',
           'ASC',
         ],

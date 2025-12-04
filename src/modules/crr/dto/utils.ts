@@ -1,4 +1,4 @@
-import { ECRRSubcategoryVersionFunction as F } from '@common/enums/crr-subcategory-version-function.enum';
+import { ECRRGlSubheadVersionFunction as F } from '@common/enums/crr-subcategory-version-function.enum';
 
 // Decimal-string validator: up to 18 digits, up to 4 decimals
 export const CRR_DECIMAL_RE = /^(?:\d{1,18})(?:\.\d{1,4})?$/;

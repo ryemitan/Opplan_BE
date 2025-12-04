@@ -59,7 +59,8 @@ import { WorkEntityStep } from './work-entity-step.model';
 import { WorkEntityStepInfo } from './work-entity-step-info.model';
 import { CrrDomain } from './crr-domain.model';
 import { CrrSubcategory } from './crr-subcategory.model';
-import { CrrSubcategoryVersion } from './crr-subcategory-version.model';
+import { CrrGlSubheadVersion } from './crr-gl-subhead-version.model';
+import { CrrGlSubhead } from './crr-gl-subhead.model';
 
 export const databaseModels = [
   User,
@@ -123,5 +124,6 @@ export const databaseModels = [
   WorkEntityStepInfo,
   CrrDomain,
   CrrSubcategory,
-  CrrSubcategoryVersion,
+  CrrGlSubhead,
+  CrrGlSubheadVersion,
 ];

@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { CrrDomainRepository } from './repositories/crr-domain.repository';
 import { CrrSubcategoryRepository } from './repositories/crr-subcategory.repository';
-import { CrrSubcategoryVersionRepository } from './repositories/crr-subcategory-version.repository';
+import { CrrGlSubheadVersionRepository } from './repositories/crr-gl-subhead-version.repository';
 import { getCrrHierarchyTreeDto } from './dto/crr.dto';
 import {
   TCrrHierarchyTreeResponse,
@@ -15,7 +15,7 @@ import {
 } from '@common/types/crr.types';
 import {
   toDomainTreeView,
-  toSubcategoryVersionCreate,
+  toGlSubheadVersionCreate,
 } from '@common/mappers/crr.mapper';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
@@ -23,7 +23,7 @@ import { ENodeEnv } from '@common/enums/node-env.enum';
 import { createReadStream } from 'fs';
 import { FileService } from '@modules/file/file.service';
 import * as path from 'path';
-import { uploadCRRSubcategoryVersionViaCsvDto } from './dto/upload-crr-subcategory-version.dto';
+import { uploadCRRGlSubheadVersionViaCsvDto } from './dto/upload-crr-subcategory-version.dto';
 import { User } from '@common/database/models/user.model';
 import {
   buildErrorCsv,
@@ -35,13 +35,16 @@ import { CrrDomain } from '@common/database/models/crr-domain.model';
 import { CRR_ERROR_VOCABULARY } from '@common/error-vocabularies/crr.error.vocabulary';
 import { equalStrings } from '@common/helpers/string.helper';
 import { computeHashV1 } from './dto/hash';
+import { CrrGlSubheadRepository } from './repositories/crr-gl-subhead.repository';
+import { CrrSubcategory } from '@common/database/models/crr-subcategory.model';
 
 @Injectable()
 export class CrrService {
   constructor(
     private readonly crrDomainRepository: CrrDomainRepository,
     private readonly crrSubcategoryRepository: CrrSubcategoryRepository,
-    private readonly crrSubcategoryVersionRepository: CrrSubcategoryVersionRepository,
+    private readonly crrGlSubheadRepository: CrrGlSubheadRepository,
+    private readonly crrGlSubheadVersionRepository: CrrGlSubheadVersionRepository,
     private readonly sequelize: Sequelize,
     private readonly appConfigService: AppConfigService,
     private readonly fileService: FileService,
@@ -76,9 +79,9 @@ export class CrrService {
   }
 
   async processUpload(
-    subcategoryId: number,
+    glSubheadId: number,
     file: Express.Multer.File,
-    dto: ClassConstructor<uploadCRRSubcategoryVersionViaCsvDto>,
+    dto: ClassConstructor<uploadCRRGlSubheadVersionViaCsvDto>,
     user: User,
     //@TODO add valid interface to the response
   ): Promise<TProcessUploadResult> {
@@ -91,25 +94,33 @@ export class CrrService {
     const validations = await validateCsvRows(records, dto);
 
     // 2. CRR specific validations
-    const subcategory = await this.crrSubcategoryRepository.findOne(
-      subcategoryId,
+    const glSubhead = await this.crrGlSubheadRepository.findOne(
+      glSubheadId,
       undefined,
       [
         {
-          model: CrrDomain,
-          as: 'domain',
+          model: CrrSubcategory,
+          as: 'subcategory',
           required: true,
+          include: [
+            {
+              model: CrrDomain,
+              as: 'domain',
+              required: true,
+            },
+          ],
         },
       ],
     );
-    if (!subcategory || !subcategory.domain) {
+
+    if (!glSubhead || !glSubhead.subcategory || !glSubhead.subcategory.domain) {
       throw new NotFoundException(
-        CRR_ERROR_VOCABULARY.CRR_SUBCATEGORY_NOT_FOUND,
+        CRR_ERROR_VOCABULARY.CRR_GL_SUBHEAD_NOT_FOUND,
       );
     }
 
-    const expectedSubcategoryName = subcategory.name;
-    const expectedDomainName = subcategory.domain.name;
+    const expectedSubcategoryName = glSubhead?.subcategory?.name;
+    const expectedDomainName = glSubhead?.subcategory?.domain?.name;
 
     for (const v of validations) {
       const costDomain = v.raw['Cost_Domain'];
@@ -136,7 +147,7 @@ export class CrrService {
     // 3. Validate version hash uniqueness in file
     const dtos = validations.map(
       (v) => v.dto!,
-    ) as uploadCRRSubcategoryVersionViaCsvDto[];
+    ) as uploadCRRGlSubheadVersionViaCsvDto[];
     const itemsWithHash = dtos.map((d) => {
       const hash = computeHashV1(d);
       return { dto: d, hash };
@@ -166,24 +177,21 @@ export class CrrService {
 
     try {
       // 4. DB actions
-      // 4a. Lock subcategory for update
-      await this.crrSubcategoryRepository.lockForUpdate(
-        subcategoryId,
-        transaction,
-      );
+      // 4a. Lock GL Subhead for update
+      await this.crrGlSubheadRepository.lockForUpdate(glSubheadId, transaction);
 
       // 4b. Determine base for version numbering
       const maxVersion =
-        await this.crrSubcategoryVersionRepository.getMaxVersionNumber(
-          subcategoryId,
+        await this.crrGlSubheadVersionRepository.getMaxVersionNumber(
+          glSubheadId,
           transaction,
         );
       const versionBase = Number(maxVersion) || 0;
 
       // 4c. Determine upload batch id
       const maxUploadBatchId =
-        await this.crrSubcategoryVersionRepository.getMaxUploadBatchId(
-          subcategoryId,
+        await this.crrGlSubheadVersionRepository.getMaxUploadBatchId(
+          glSubheadId,
           transaction,
         );
       const uploadBatchId = (Number(maxUploadBatchId) || 0) + 1;
@@ -192,8 +200,8 @@ export class CrrService {
       const hashes = itemsWithHash.map((i) => i.hash);
       if (hashes.length) {
         const existingHashes =
-          await this.crrSubcategoryVersionRepository.findExistingHashes(
-            subcategoryId,
+          await this.crrGlSubheadVersionRepository.findExistingHashes(
+            glSubheadId,
             hashes,
             transaction,
           );
@@ -224,8 +232,8 @@ export class CrrService {
       };
 
       const insertRecords = dtos.map((d, idx) =>
-        toSubcategoryVersionCreate(d, {
-          subcategoryId,
+        toGlSubheadVersionCreate(d, {
+          glSubheadId,
           versionNumber: versionBase + idx + 1,
           uploadBatchId,
           fileName: file.originalname,
@@ -235,7 +243,7 @@ export class CrrService {
         }),
       );
 
-      await this.crrSubcategoryVersionRepository.bulkCreate(
+      await this.crrGlSubheadVersionRepository.bulkCreate(
         insertRecords,
         transaction,
       );
@@ -245,20 +253,17 @@ export class CrrService {
       return { result: 'ok', inserted: records.length };
     } catch (error) {
       await transaction.rollback();
-      this.logger.error(
-        'CRR Subcategory Version upload failed',
-        error as Error,
-      );
+      this.logger.error('CRR GL Subhead Version upload failed', error as Error);
       throw new HttpException(error?.response, error?.status || 500);
     }
   }
 
-  async deleteCrrSubcategoryVersion(versionId: number): Promise<void> {
+  async deleteCrrGlSubheadVersion(versionId: number): Promise<void> {
     const deletedCount =
-      await this.crrSubcategoryVersionRepository.softDeleteById(versionId);
+      await this.crrGlSubheadVersionRepository.softDeleteById(versionId);
     if (deletedCount === 0) {
       throw new NotFoundException(
-        CRR_ERROR_VOCABULARY.CRR_SUBCATEGORY_VERSION_NOT_FOUND,
+        CRR_ERROR_VOCABULARY.CRR_GL_SUBHEAD_VERSION_NOT_FOUND,
       );
     }
   }
