@@ -1,19 +1,20 @@
 import { CrrDomain } from '@common/database/models/crr-domain.model';
-import { CrrSubcategoryVersion } from '@common/database/models/crr-subcategory-version.model';
+import { CrrGlSubheadVersion } from '@common/database/models/crr-gl-subhead-version.model';
 import {
   TCrrDomainView,
   TCrrSubcategoryView,
-  TCrrSubcategoryVersionView,
+  TCrrGlSubheadVersionView,
+  TCrrGlSubheadView,
 } from '@common/types/crr.types';
 import { TUserBase } from '@common/types/user.types';
 import { HASH_VERSION } from '@modules/crr/dto/hash';
-import { uploadCRRSubcategoryVersionViaCsvDto } from '@modules/crr/dto/upload-crr-subcategory-version.dto';
+import { uploadCRRGlSubheadVersionViaCsvDto } from '@modules/crr/dto/upload-crr-subcategory-version.dto';
 import { normalizeDecimal, normalizePeriod } from '@modules/crr/dto/utils';
 import { CreationAttributes } from 'sequelize';
 
-export const toSubcategoryVersionView = (
-  p: CrrSubcategoryVersion,
-): TCrrSubcategoryVersionView => ({
+export const toGlSubheadVersionView = (
+  p: CrrGlSubheadVersion,
+): TCrrGlSubheadVersionView => ({
   id: p.id,
   versionNumber: p.versionNumber,
   isDeleted: p.isDeleted,
@@ -62,17 +63,22 @@ export const toDomainTreeView = (domains: CrrDomain[]): TCrrDomainView[] =>
         (sc): TCrrSubcategoryView => ({
           id: sc.id,
           name: sc.name,
-          description: sc.description,
-          versions: (sc.versions ?? []).map(toSubcategoryVersionView),
+          glSubheads: (sc.glSubheads ?? []).map(
+            (gls): TCrrGlSubheadView => ({
+              id: gls.id,
+              name: gls.name,
+              versions: (gls.versions ?? []).map(toGlSubheadVersionView),
+            }),
+          ),
         }),
       ),
     }),
   );
 
-export const toSubcategoryVersionCreate = (
-  dto: uploadCRRSubcategoryVersionViaCsvDto,
+export const toGlSubheadVersionCreate = (
+  dto: uploadCRRGlSubheadVersionViaCsvDto,
   params: {
-    subcategoryId: number;
+    glSubheadId: number;
     versionNumber: number;
     uploadBatchId: number;
     fileName: string;
@@ -80,9 +86,9 @@ export const toSubcategoryVersionCreate = (
     createdBySnapshot: TUserBase | null;
     hash: string;
   },
-): CreationAttributes<CrrSubcategoryVersion> => {
+): CreationAttributes<CrrGlSubheadVersion> => {
   return {
-    subcategoryId: params.subcategoryId,
+    glSubheadId: params.glSubheadId,
     versionNumber: params.versionNumber,
     createdBy: params.createdBy,
     createdBySnapshot: params.createdBySnapshot,

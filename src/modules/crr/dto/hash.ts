@@ -1,4 +1,4 @@
-import { uploadCRRSubcategoryVersionViaCsvDto } from './upload-crr-subcategory-version.dto';
+import { uploadCRRGlSubheadVersionViaCsvDto } from './upload-crr-subcategory-version.dto';
 import { normalizeDecimal, normalizePeriod } from './utils';
 import * as crypto from 'node:crypto';
 
@@ -52,7 +52,7 @@ const HASH_FIELDS_ORDER: (keyof HashPayloadV1)[] = [
 
 export const HASH_VERSION = 1 as const;
 
-export function computeHashV1(d: uploadCRRSubcategoryVersionViaCsvDto): string {
+export function computeHashV1(d: uploadCRRGlSubheadVersionViaCsvDto): string {
   const period = normalizePeriod(d['Period']);
   const amount = normalizeDecimal(d['Amount']);
   const quantity = normalizeDecimal(d['Quantity']);

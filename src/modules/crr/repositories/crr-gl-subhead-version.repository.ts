@@ -2,49 +2,49 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Sequelize } from 'sequelize-typescript';
-import { CrrSubcategoryVersion } from '@common/database/models/crr-subcategory-version.model';
+import { CrrGlSubheadVersion } from '@common/database/models/crr-gl-subhead-version.model';
 import { Op, Transaction } from 'sequelize';
 import { HASH_VERSION } from '../dto/hash';
 
 @Injectable()
-export class CrrSubcategoryVersionRepository extends PostgresAbstractRepository<CrrSubcategoryVersion> {
+export class CrrGlSubheadVersionRepository extends PostgresAbstractRepository<CrrGlSubheadVersion> {
   constructor(
-    @InjectModel(CrrSubcategoryVersion)
-    private readonly crrSubcategoryVersionModel: typeof CrrSubcategoryVersion,
+    @InjectModel(CrrGlSubheadVersion)
+    private readonly crrGlSubheadVersionModel: typeof CrrGlSubheadVersion,
     private readonly sequelize: Sequelize,
   ) {
-    super(crrSubcategoryVersionModel);
+    super(crrGlSubheadVersionModel);
   }
 
   async getMaxVersionNumber(
-    subcategoryId: number,
+    glSubheadId: number,
     t?: Transaction,
   ): Promise<number> {
-    return await this.crrSubcategoryVersionModel.max('versionNumber', {
-      where: { subcategoryId },
+    return await this.crrGlSubheadVersionModel.max('versionNumber', {
+      where: { glSubheadId },
       transaction: t,
     });
   }
 
   async getMaxUploadBatchId(
-    subcategoryId: number,
+    glSubheadId: number,
     t?: Transaction,
   ): Promise<number> {
-    return await this.crrSubcategoryVersionModel.max('uploadBatchId', {
-      where: { subcategoryId },
+    return await this.crrGlSubheadVersionModel.max('uploadBatchId', {
+      where: { glSubheadId },
       transaction: t,
     });
   }
 
   async findExistingHashes(
-    subcategoryId: number,
+    glSubheadId: number,
     hashes: string[],
     t?: Transaction,
-  ): Promise<Pick<CrrSubcategoryVersion, 'hash'>[]> {
-    return await this.crrSubcategoryVersionModel.findAll({
+  ): Promise<Pick<CrrGlSubheadVersion, 'hash'>[]> {
+    return await this.crrGlSubheadVersionModel.findAll({
       attributes: ['hash'],
       where: {
-        subcategoryId,
+        glSubheadId,
         hashVersion: HASH_VERSION,
         isDeleted: false,
         hash: { [Op.in]: hashes },
@@ -55,7 +55,7 @@ export class CrrSubcategoryVersionRepository extends PostgresAbstractRepository<
   }
 
   async softDeleteById(id: number, t?: Transaction): Promise<number> {
-    const [affectedCount] = await this.crrSubcategoryVersionModel.update(
+    const [affectedCount] = await this.crrGlSubheadVersionModel.update(
       { isDeleted: true },
       { where: { id }, transaction: t },
     );

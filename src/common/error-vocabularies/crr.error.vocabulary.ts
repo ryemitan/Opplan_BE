@@ -1,12 +1,12 @@
 import { IErrorVocabulary } from '@common/interfaces/error.interface';
 
 export const CRR_ERROR_VOCABULARY = {
-  CRR_SUBCATEGORY_NOT_FOUND: {
+  CRR_GL_SUBHEAD_NOT_FOUND: {
     error_code: 146,
-    message: 'CRR subcategory not found',
+    message: 'CRR GL Subhead not found',
   },
-  CRR_SUBCATEGORY_VERSION_NOT_FOUND: {
+  CRR_GL_SUBHEAD_VERSION_NOT_FOUND: {
     error_code: 147,
-    message: 'CRR subcategory version not found',
+    message: 'CRR GL Subhead version not found',
   },
 } as const satisfies IErrorVocabulary;

@@ -1,7 +1,7 @@
 import { TUserBase } from './user.types';
 import { ECurrenciesISO4217 } from '@common/enums/currencies-iso4217.enum';
 
-export type TCrrSubcategoryVersionView = {
+export type TCrrGlSubheadVersionView = {
   id: number;
   versionNumber: number;
   isDeleted: boolean;
@@ -34,11 +34,16 @@ export type TCrrSubcategoryVersionView = {
   createdByUser: TUserBase;
 };
 
+export type TCrrGlSubheadView = {
+  id: number;
+  name: string;
+  versions: TCrrGlSubheadVersionView[];
+};
+
 export type TCrrSubcategoryView = {
   id: number;
   name: string;
-  description: string;
-  versions: TCrrSubcategoryVersionView[];
+  glSubheads: TCrrGlSubheadView[];
 };
 
 export type TCrrDomainView = {

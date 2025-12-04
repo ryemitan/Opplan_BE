@@ -1,21 +1,22 @@
 import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
 import { userBaseMinimal } from '@common/response-samples/user.response';
-import { ECRRSubcategoryVersionFunction } from '@common/enums/crr-subcategory-version-function.enum';
+import { ECRRGlSubheadVersionFunction } from '@common/enums/crr-subcategory-version-function.enum';
 import {
   TCrrDomainView,
-  TCrrSubcategoryVersionView,
+  TCrrGlSubheadVersionView,
+  TCrrGlSubheadView,
   TCrrSubcategoryView,
 } from '@common/types/crr.types';
 import { ECurrenciesISO4217 } from '@common/enums/currencies-iso4217.enum';
 
-export const crrSubcategoryVersionView: TCrrSubcategoryVersionView = {
+export const crrGlSubheadVersionView: TCrrGlSubheadVersionView = {
   id: 1,
   versionNumber: 1,
   isDeleted: false,
-  fileName: 'crr_subcategory_v1.csv',
+  fileName: 'crr_gl_subhead_v1.csv',
   uploadBatchId: 1,
 
-  function: ECRRSubcategoryVersionFunction.STPD,
+  function: ECRRGlSubheadVersionFunction.STPD,
   department: 'Finance',
   costDomain: 'Buildings and facilities',
   costSubcategory: 'Rent',
@@ -42,11 +43,16 @@ export const crrSubcategoryVersionView: TCrrSubcategoryVersionView = {
   },
 };
 
+export const crrGlSubheadView: TCrrGlSubheadView = {
+  id: 1,
+  name: 'Office Rent - NYC',
+  versions: [crrGlSubheadVersionView],
+};
+
 export const crrSubcategoryView: TCrrSubcategoryView = {
   id: 1,
   name: 'Rent',
-  description: 'Costs associated with renting office space',
-  versions: [crrSubcategoryVersionView],
+  glSubheads: [crrGlSubheadView],
 };
 
 export const crrDomainView: TCrrDomainView = {
