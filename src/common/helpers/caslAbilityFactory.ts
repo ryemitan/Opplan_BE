@@ -1094,8 +1094,10 @@ export class CaslAbilityFactory {
         break;
       case CrrPermissionEntity:
         can(EPermissionAction.VIEW, CrrPermissionEntity);
-        can(EPermissionAction.CREATE, CrrPermissionEntity);
-        can(EPermissionAction.DELETE, CrrPermissionEntity);
+        if (user.roles.some((el) => el.role === ERole.CRR_ADMINISTRATOR)) {
+          can(EPermissionAction.CREATE, CrrPermissionEntity);
+          can(EPermissionAction.DELETE, CrrPermissionEntity);
+        }
         break;
       default:
         // Documents

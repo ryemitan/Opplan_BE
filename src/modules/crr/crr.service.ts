@@ -67,7 +67,7 @@ export class CrrService {
         process.cwd(),
         'assets',
         'import-templates',
-        'CRR_Subcategory_Version_Template.csv',
+        'CRR_GL_Subhead_Version_Template.csv',
       );
       return createReadStream(p);
     }

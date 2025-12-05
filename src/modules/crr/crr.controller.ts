@@ -64,7 +64,7 @@ export class CrrController {
   @Header('Content-Type', 'text/csv')
   @Header(
     'Content-Disposition',
-    'attachment; filename="CRR_Subcategory_Version_Template.csv"',
+    'attachment; filename="CRR_GL_Subhead_Version_Template.csv"',
   )
   async downloadTemplate(): Promise<StreamableFile> {
     const stream = await this.crrService.getImportTemplate();
