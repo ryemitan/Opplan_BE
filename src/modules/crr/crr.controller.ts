@@ -24,7 +24,10 @@ import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { CrrService } from './crr.service';
 import { getCrrHierarchyTreeResponse } from '@common/response-samples/crr.response';
 import { CrrPermissionEntity } from '@common/permissions/entities';
-import { getCrrHierarchyTreeDto } from './dto/crr.dto';
+import {
+  downloadCrrGlSubheadVersionDto,
+  getCrrHierarchyTreeDto,
+} from './dto/crr.dto';
 import { TCrrHierarchyTreeResponse } from '@common/types/crr.types';
 import {
   ApiCsvDownload,
@@ -54,7 +57,7 @@ export class CrrController {
     return this.crrService.getCrrHierarchyTree(dto);
   }
 
-  @Get('/import/versions/template')
+  @Get('versions/template')
   @ApiCsvDownload(
     'Download CSV file from S3',
     'CSV file successfully retrieved and returned.',
@@ -71,7 +74,7 @@ export class CrrController {
     return new StreamableFile(stream);
   }
 
-  @Post('import/versions/:id')
+  @Post('versions/upload/:id')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.CREATE, CrrPermissionEntity)
   @ApiCsvUpload('Upload CSV')
@@ -87,7 +90,7 @@ export class CrrController {
   @UseInterceptors(
     FileInterceptor('file', buildCsvMulterOptions({ maxFileSizeMb: 100 })),
   )
-  async uploadCsvFile(
+  async uploadVersionCsvFile(
     @Param() idDto: IdDtoPG,
     @UploadedFile() file: Express.Multer.File,
     @GetUser() user: User,
@@ -112,6 +115,22 @@ export class CrrController {
     }
 
     return res.json({ success: true, uploaded: processed.inserted });
+  }
+
+  @Get('versions/download/:id')
+  @ApiCsvDownload(
+    'Download GL Subhead Version as CSV file',
+    'CSV file successfully downloaded.',
+  )
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.VIEW, CrrPermissionEntity)
+  @Header('Content-Type', 'text/csv')
+  async downloadVersionCsvFile(
+    @Param() idDto: IdDtoPG,
+    @Query() dto: downloadCrrGlSubheadVersionDto,
+  ): Promise<StreamableFile> {
+    const stream = await this.crrService.downloadVersion(idDto.id, dto);
+    return stream;
   }
 
   @Delete('versions/:id')

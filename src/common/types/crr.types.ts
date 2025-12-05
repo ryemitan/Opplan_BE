@@ -69,3 +69,32 @@ export type TProcessUploadCsvError = {
 };
 
 export type TProcessUploadResult = TProcessUploadOk | TProcessUploadCsvError;
+
+export const GL_SUBHEAD_VERSION_CSV_COLUMNS = [
+  'Record_ID',
+  'Function',
+  'Department',
+  'Cost_Domain',
+  'Cost_Subcategory',
+  'Cost_Item_Name',
+  'Vendor_Name',
+  'GL_Account',
+  'Cost_Center',
+  'Period',
+  'Amount',
+  'Currency',
+  'Quantity',
+  'Unit_Cost',
+  'Budget_Amount',
+  'Variance',
+  'Source_System',
+  'Upload_Batch_ID',
+  'PO_Number',
+  'Asset_ID',
+  'License_SKU',
+  'Project_ID',
+  'Notes',
+] as const;
+
+export type TGLSubheadVersionCsvColumn =
+  (typeof GL_SUBHEAD_VERSION_CSV_COLUMNS)[number];

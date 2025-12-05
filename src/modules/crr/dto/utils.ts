@@ -48,3 +48,17 @@ export function normalizeDateString(s: string): string {
 export function normalizePeriod(period: string): string {
   return period.length === 7 ? `${period}-01` : period;
 }
+
+// YYYY-MM-01 or YYYY-MM-DD -> YYYY-MM
+export function formatPeriodForCsv(period: Date | string): string {
+  const s =
+    typeof period === 'string' ? period : period.toISOString().slice(0, 10);
+  return /\d{4}-\d{2}-01$/.test(s) ? s.slice(0, 7) : s;
+}
+
+// format decimal number to string with 2 decimals
+export function formatDecimalForCsv(n: number | string): string {
+  if (n === null || n === undefined) return '';
+  const num = typeof n === 'number' ? n : Number(String(n));
+  return Number.isFinite(num) ? num.toFixed(2) : String(n);
+}
