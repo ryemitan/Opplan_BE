@@ -221,9 +221,10 @@ export class CrrService {
             errors: set.has(itemsWithHash[i].hash)
               ? ['Duplicate of an existing version']
               : [],
-            dto: dto[i],
+            dto: dtos[i],
           }));
           const csv = buildErrorCsv(rows, headers, 'errors');
+          await transaction.rollback();
           return {
             result: 'csv-error' as const,
             filename: `crr-errors-${new Date().toISOString().slice(0, 10)}.csv`,
