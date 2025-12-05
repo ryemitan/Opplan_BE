@@ -52,6 +52,7 @@ export const toGlSubheadVersionView = (
         lastName: p.creator.lastName,
       } as TUserBase)
     : null,
+  createdAt: p.createdAt.toISOString(),
 });
 
 export const toDomainTreeView = (domains: CrrDomain[]): TCrrDomainView[] =>
