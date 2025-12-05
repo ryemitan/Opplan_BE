@@ -5,11 +5,17 @@ import {
   TCrrSubcategoryView,
   TCrrGlSubheadVersionView,
   TCrrGlSubheadView,
+  TGLSubheadVersionCsvColumn,
 } from '@common/types/crr.types';
 import { TUserBase } from '@common/types/user.types';
 import { HASH_VERSION } from '@modules/crr/dto/hash';
 import { uploadCRRGlSubheadVersionViaCsvDto } from '@modules/crr/dto/upload-crr-subcategory-version.dto';
-import { normalizeDecimal, normalizePeriod } from '@modules/crr/dto/utils';
+import {
+  formatDecimalForCsv,
+  formatPeriodForCsv,
+  normalizeDecimal,
+  normalizePeriod,
+} from '@modules/crr/dto/utils';
 import { CreationAttributes } from 'sequelize';
 
 export const toGlSubheadVersionView = (
@@ -120,5 +126,35 @@ export const toGlSubheadVersionCreate = (
     licenseSku: dto['License_SKU'],
     projectId: dto['Project_ID'],
     notes: dto['Notes'],
+  };
+};
+
+export const toCsvRowFromVersion = (
+  v: CrrGlSubheadVersion,
+): Record<TGLSubheadVersionCsvColumn, string> => {
+  return {
+    Record_ID: String(v.id),
+    Function: String(v.businessFunction),
+    Department: v.department ?? '',
+    Cost_Domain: v.costDomain ?? '',
+    Cost_Subcategory: v.costSubcategory ?? '',
+    Cost_Item_Name: v.costItemName ?? '',
+    Vendor_Name: v.vendorName ?? '',
+    GL_Account: v.glAccount ?? '',
+    Cost_Center: v.costCenter ?? '',
+    Period: formatPeriodForCsv(v.period),
+    Amount: formatDecimalForCsv(v.amount),
+    Currency: String(v.currency ?? ''),
+    Quantity: formatDecimalForCsv(v.quantity),
+    Unit_Cost: formatDecimalForCsv(v.unitCost),
+    Budget_Amount: formatDecimalForCsv(v.budgetAmount),
+    Variance: v.variance ?? '',
+    Source_System: v.sourceSystem ?? '',
+    Upload_Batch_ID: v.uploadBatchId != null ? String(v.uploadBatchId) : '',
+    PO_Number: v.poNumber ?? '',
+    Asset_ID: v.assetId ?? '',
+    License_SKU: v.licenseSku ?? '',
+    Project_ID: v.projectId ?? '',
+    Notes: v.notes ?? '',
   };
 };

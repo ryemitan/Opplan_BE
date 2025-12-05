@@ -8,6 +8,7 @@ import { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer
 import { diskStorage, memoryStorage } from 'multer';
 import { stringify } from 'csv-stringify/sync';
 import { toBytes } from '@common/constanst/constants';
+import { CsvBuildOpts, RowValidation } from '@common/types/csv.types';
 
 export const hasDuplicateRecords = (recordsArray: string[]): boolean => {
   const emailSet = new Set(recordsArray);
@@ -176,8 +177,29 @@ export function buildErrorCsv(
   return stringify(data, { header: true, columns: h });
 }
 
-export type RowValidation<T> = {
-  raw: Record<string, string>;
-  dto?: T;
-  errors: string[];
-};
+export function buildCsvBuffer<T extends Record<string, unknown>>(
+  rows: T[],
+  opts: CsvBuildOpts = {},
+): Buffer {
+  const {
+    columns,
+    addBom = true,
+    recordDelimiter = 'windows',
+    header = true,
+  } = opts;
+
+  const cols =
+    columns && columns.length
+      ? columns
+      : rows.length
+        ? (Object.keys(rows[0]) as Array<keyof T>)
+        : [];
+
+  const csv = stringify(rows, {
+    header,
+    columns: cols as any, // csv-stringify accepts strings; keyof is compatible
+    record_delimiter: recordDelimiter,
+  });
+
+  return Buffer.from((addBom ? '\uFEFF' : '') + csv, 'utf8');
+}

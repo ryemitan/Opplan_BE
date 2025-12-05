@@ -4,16 +4,22 @@ import {
   HttpException,
   Injectable,
   NotFoundException,
+  StreamableFile,
 } from '@nestjs/common';
 import { CrrDomainRepository } from './repositories/crr-domain.repository';
 import { CrrSubcategoryRepository } from './repositories/crr-subcategory.repository';
 import { CrrGlSubheadVersionRepository } from './repositories/crr-gl-subhead-version.repository';
-import { getCrrHierarchyTreeDto } from './dto/crr.dto';
 import {
+  downloadCrrGlSubheadVersionDto,
+  getCrrHierarchyTreeDto,
+} from './dto/crr.dto';
+import {
+  GL_SUBHEAD_VERSION_CSV_COLUMNS,
   TCrrHierarchyTreeResponse,
   TProcessUploadResult,
 } from '@common/types/crr.types';
 import {
+  toCsvRowFromVersion,
   toDomainTreeView,
   toGlSubheadVersionCreate,
 } from '@common/mappers/crr.mapper';
@@ -26,6 +32,7 @@ import * as path from 'path';
 import { uploadCRRGlSubheadVersionViaCsvDto } from './dto/upload-crr-subcategory-version.dto';
 import { User } from '@common/database/models/user.model';
 import {
+  buildCsvBuffer,
   buildErrorCsv,
   parseCsvToRows,
   validateCsvRows,
@@ -37,6 +44,8 @@ import { equalStrings } from '@common/helpers/string.helper';
 import { computeHashV1 } from './dto/hash';
 import { CrrGlSubheadRepository } from './repositories/crr-gl-subhead.repository';
 import { CrrSubcategory } from '@common/database/models/crr-subcategory.model';
+import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
+import { Readable } from 'stream';
 
 @Injectable()
 export class CrrService {
@@ -266,5 +275,34 @@ export class CrrService {
         CRR_ERROR_VOCABULARY.CRR_GL_SUBHEAD_VERSION_NOT_FOUND,
       );
     }
+  }
+
+  async downloadVersion(
+    versionId: number,
+    dto: downloadCrrGlSubheadVersionDto,
+  ): Promise<StreamableFile> {
+    const type = (dto?.fileType ?? 'csv').toLowerCase();
+    if (type !== 'csv') {
+      throw new BadRequestException(CONTENT_ERROR_VOCABULARY.INVALID_FILE_TYPE);
+    }
+
+    const version = await this.crrGlSubheadVersionRepository.findOne(versionId);
+    if (!version) {
+      throw new NotFoundException(
+        CRR_ERROR_VOCABULARY.CRR_GL_SUBHEAD_VERSION_NOT_FOUND,
+      );
+    }
+
+    const row = toCsvRowFromVersion(version);
+    const buf = buildCsvBuffer([row], {
+      columns: GL_SUBHEAD_VERSION_CSV_COLUMNS,
+    });
+
+    const filename = `crr_gl_subhead_version_${versionId}.csv`;
+
+    return new StreamableFile(Readable.from([buf]), {
+      type: 'text/csv',
+      disposition: `attachment; filename="${filename}"`,
+    });
   }
 }
