@@ -21,7 +21,9 @@ export class UserRoleService {
     if (assignment === EUserAssignment.CLUSTER) {
       const rolesAreValid = roles.every(
         (role) =>
-          role === ERole.STANDARD_USER || role === ERole.PLATFORM_ADMINISTRATOR,
+          role === ERole.STANDARD_USER ||
+          role === ERole.PLATFORM_ADMINISTRATOR ||
+          role === ERole.CRR_ADMINISTRATOR,
       );
       if (!rolesAreValid) {
         throw new BadRequestException(
@@ -35,6 +37,7 @@ export class UserRoleService {
         (role) =>
           role === ERole.STANDARD_USER ||
           role === ERole.PLATFORM_ADMINISTRATOR ||
+          role === ERole.CRR_ADMINISTRATOR ||
           role === ERole.DEPARTMENT_ADMINISTRATOR ||
           role === ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
       );
@@ -50,6 +53,7 @@ export class UserRoleService {
         (role) =>
           role === ERole.STANDARD_USER ||
           role === ERole.PLATFORM_ADMINISTRATOR ||
+          role === ERole.CRR_ADMINISTRATOR ||
           role === ERole.DIVISION_ADMINISTRATOR,
       );
       if (!rolesAreValid) {
@@ -57,6 +61,15 @@ export class UserRoleService {
           USER_ERROR_VOCABULARY.ASSIGMENT_DIVISION_CAN_HAVE_ONLY_SPECIFIED_ROLES,
         );
       }
+    }
+    // CRR_ADMINISTRATOR_MUST_HAVE_PLATFORM_ADMINISTRATOR_ROLE
+    if (
+      roles.includes(ERole.CRR_ADMINISTRATOR) &&
+      !roles.includes(ERole.PLATFORM_ADMINISTRATOR)
+    ) {
+      throw new BadRequestException(
+        USER_ERROR_VOCABULARY.CRR_ADMINISTRATOR_MUST_HAVE_PLATFORM_ADMINISTRATOR_ROLE,
+      );
     }
   }
 
