@@ -32,6 +32,7 @@ export type TCrrGlSubheadVersionView = {
 
   // additional fields
   createdByUser: TUserBase;
+  createdAt: string;
 };
 
 export type TCrrGlSubheadView = {

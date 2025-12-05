@@ -41,6 +41,7 @@ export const crrGlSubheadVersionView: TCrrGlSubheadVersionView = {
   createdByUser: {
     ...userBaseMinimal,
   },
+  createdAt: '2024-01-15T10:00:00.000Z',
 };
 
 export const crrGlSubheadView: TCrrGlSubheadView = {

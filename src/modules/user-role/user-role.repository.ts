@@ -42,6 +42,7 @@ export class UserRoleRepository extends PostgresAbstractRepository<UserRole> {
                 ERole.PLATFORM_ADMINISTRATOR,
                 ERole.DEPARTMENT_ADMINISTRATOR,
                 ERole.DIVISION_ADMINISTRATOR,
+                ERole.CRR_ADMINISTRATOR,
               ],
             },
           },
