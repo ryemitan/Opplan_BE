@@ -27,6 +27,7 @@ export const toGlSubheadVersionView = (
   fileName: p.fileName,
   uploadBatchId: p.uploadBatchId,
 
+  recordId: p.recordId,
   function: p.businessFunction,
   department: p.department,
   costDomain: p.costDomain,
