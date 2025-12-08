@@ -13,13 +13,14 @@ import { ECurrenciesISO4217 } from '@common/enums/currencies-iso4217.enum';
 
 export class uploadCRRGlSubheadVersionViaCsvDto {
   @ApiProperty({
-    example: '1',
-    description: 'Version ID (will be ignored)',
+    example: 'Record 1',
+    description: 'Record_ID',
     required: true,
   })
-  @IsOptional()
+  @IsNotEmpty()
+  @IsString()
   @Transform(({ value }) => String(value ?? '').trim())
-  'Record_ID'?: string; // ignored
+  'Record_ID'?: string;
 
   @ApiProperty({
     example: 'STPD',

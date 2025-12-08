@@ -3,6 +3,7 @@ import { normalizeDecimal, normalizePeriod } from './utils';
 import * as crypto from 'node:crypto';
 
 export type HashPayloadV1 = {
+  recordId: string;
   businessFunction: string;
   department: string;
   costDomain: string;
@@ -27,6 +28,7 @@ export type HashPayloadV1 = {
 };
 
 const HASH_FIELDS_ORDER: (keyof HashPayloadV1)[] = [
+  'recordId',
   'businessFunction',
   'department',
   'costDomain',
@@ -63,6 +65,7 @@ export function computeHashV1(d: uploadCRRGlSubheadVersionViaCsvDto): string {
     .toUpperCase();
 
   const hashPayload: HashPayloadV1 = {
+    recordId: d['Record_ID'],
     businessFunction: d['Function'],
     department: d['Department'],
     costDomain: d['Cost_Domain'],

@@ -92,9 +92,7 @@ export class CrrService {
     file: Express.Multer.File,
     dto: ClassConstructor<uploadCRRGlSubheadVersionViaCsvDto>,
     user: User,
-    //@TODO add valid interface to the response
   ): Promise<TProcessUploadResult> {
-    // @TODO: Add user validation
     if (!file?.buffer) throw new BadRequestException('No file');
     const { records, headers } = parseCsvToRows(file.buffer);
     if (!records.length) throw new BadRequestException('Empty file');

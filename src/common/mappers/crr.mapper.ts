@@ -105,6 +105,7 @@ export const toGlSubheadVersionCreate = (
     fileName: params.fileName,
     uploadBatchId: params.uploadBatchId,
 
+    recordId: dto['Record_ID'],
     businessFunction: dto['Function'],
     department: dto['Department'],
     costDomain: dto['Cost_Domain'],
@@ -133,7 +134,7 @@ export const toCsvRowFromVersion = (
   v: CrrGlSubheadVersion,
 ): Record<TGLSubheadVersionCsvColumn, string> => {
   return {
-    Record_ID: String(v.id),
+    Record_ID: v.recordId,
     Function: String(v.businessFunction),
     Department: v.department ?? '',
     Cost_Domain: v.costDomain ?? '',
