@@ -1,4 +1,5 @@
 import { CrrDomain } from '@common/database/models/crr-domain.model';
+import { CrrGlSubheadVersionRow } from '@common/database/models/crr-gl-subhead-version-row.model';
 import { CrrGlSubheadVersion } from '@common/database/models/crr-gl-subhead-version.model';
 import {
   TCrrDomainView,
@@ -6,10 +7,10 @@ import {
   TCrrGlSubheadVersionView,
   TCrrGlSubheadView,
   TGLSubheadVersionCsvColumn,
+  TCrrGlSubheadVersionRowView,
 } from '@common/types/crr.types';
 import { TUserBase } from '@common/types/user.types';
-import { HASH_VERSION } from '@modules/crr/dto/hash';
-import { uploadCRRGlSubheadVersionViaCsvDto } from '@modules/crr/dto/upload-crr-subcategory-version.dto';
+import { uploadCRRGlSubheadVersionViaCsvDto } from '@modules/crr/dto/upload-crr-gl-subhead-version.dto';
 import {
   formatDecimalForCsv,
   formatPeriodForCsv,
@@ -18,15 +19,10 @@ import {
 } from '@modules/crr/dto/utils';
 import { CreationAttributes } from 'sequelize';
 
-export const toGlSubheadVersionView = (
-  p: CrrGlSubheadVersion,
-): TCrrGlSubheadVersionView => ({
+export const toGlSubheadVersionRowView = (
+  p: CrrGlSubheadVersionRow,
+): TCrrGlSubheadVersionRowView => ({
   id: p.id,
-  versionNumber: p.versionNumber,
-  isDeleted: p.isDeleted,
-  fileName: p.fileName,
-  uploadBatchId: p.uploadBatchId,
-
   recordId: p.recordId,
   function: p.businessFunction,
   department: p.department,
@@ -49,8 +45,16 @@ export const toGlSubheadVersionView = (
   licenseSku: p.licenseSku,
   projectId: p.projectId,
   notes: p.notes,
+});
 
-  // additional fields
+export const toGlSubheadVersionView = (
+  p: CrrGlSubheadVersion,
+): TCrrGlSubheadVersionView => ({
+  id: p.id,
+  versionNumber: p.versionNumber,
+  isDeleted: p.isDeleted,
+  fileName: p.fileName,
+  uploadBatchId: p.uploadBatchId,
   createdByUser: p.creator
     ? ({
         id: p.creator.id,
@@ -58,8 +62,11 @@ export const toGlSubheadVersionView = (
         firstName: p.creator.firstName,
         lastName: p.creator.lastName,
       } as TUserBase)
-    : null,
+    : p.createdBySnapshot
+      ? p.createdBySnapshot
+      : null,
   createdAt: p.createdAt.toISOString(),
+  versionRows: (p.versionRows ?? []).map(toGlSubheadVersionRowView),
 });
 
 export const toDomainTreeView = (domains: CrrDomain[]): TCrrDomainView[] =>
@@ -83,29 +90,14 @@ export const toDomainTreeView = (domains: CrrDomain[]): TCrrDomainView[] =>
     }),
   );
 
-export const toGlSubheadVersionCreate = (
+export const toGlSubheadVersionRowCreate = (
   dto: uploadCRRGlSubheadVersionViaCsvDto,
   params: {
-    glSubheadId: number;
-    versionNumber: number;
-    uploadBatchId: number;
-    fileName: string;
-    createdBy: number | null;
-    createdBySnapshot: TUserBase | null;
-    hash: string;
+    versionId: number;
   },
-): CreationAttributes<CrrGlSubheadVersion> => {
+): CreationAttributes<CrrGlSubheadVersionRow> => {
   return {
-    glSubheadId: params.glSubheadId,
-    versionNumber: params.versionNumber,
-    createdBy: params.createdBy,
-    createdBySnapshot: params.createdBySnapshot,
-    isDeleted: false,
-    hash: params.hash,
-    hashVersion: HASH_VERSION,
-    fileName: params.fileName,
-    uploadBatchId: params.uploadBatchId,
-
+    versionId: params.versionId,
     recordId: dto['Record_ID'],
     businessFunction: dto['Function'],
     department: dto['Department'],
@@ -131,32 +123,34 @@ export const toGlSubheadVersionCreate = (
   };
 };
 
-export const toCsvRowFromVersion = (
-  v: CrrGlSubheadVersion,
+export const toCsvRowFromVersionRow = (
+  vr: CrrGlSubheadVersionRow,
+  header: CrrGlSubheadVersion,
 ): Record<TGLSubheadVersionCsvColumn, string> => {
   return {
-    Record_ID: v.recordId,
-    Function: String(v.businessFunction),
-    Department: v.department ?? '',
-    Cost_Domain: v.costDomain ?? '',
-    Cost_Subcategory: v.costSubcategory ?? '',
-    Cost_Item_Name: v.costItemName ?? '',
-    Vendor_Name: v.vendorName ?? '',
-    GL_Account: v.glAccount ?? '',
-    Cost_Center: v.costCenter ?? '',
-    Period: formatPeriodForCsv(v.period),
-    Amount: formatDecimalForCsv(v.amount),
-    Currency: String(v.currency ?? ''),
-    Quantity: formatDecimalForCsv(v.quantity),
-    Unit_Cost: formatDecimalForCsv(v.unitCost),
-    Budget_Amount: formatDecimalForCsv(v.budgetAmount),
-    Variance: v.variance ?? '',
-    Source_System: v.sourceSystem ?? '',
-    Upload_Batch_ID: v.uploadBatchId != null ? String(v.uploadBatchId) : '',
-    PO_Number: v.poNumber ?? '',
-    Asset_ID: v.assetId ?? '',
-    License_SKU: v.licenseSku ?? '',
-    Project_ID: v.projectId ?? '',
-    Notes: v.notes ?? '',
+    Record_ID: vr.recordId ?? '',
+    Function: String(vr.businessFunction),
+    Department: vr.department ?? '',
+    Cost_Domain: vr.costDomain ?? '',
+    Cost_Subcategory: vr.costSubcategory ?? '',
+    Cost_Item_Name: vr.costItemName ?? '',
+    Vendor_Name: vr.vendorName ?? '',
+    GL_Account: vr.glAccount ?? '',
+    Cost_Center: vr.costCenter ?? '',
+    Period: formatPeriodForCsv(vr.period),
+    Amount: formatDecimalForCsv(vr.amount),
+    Currency: String(vr.currency ?? ''),
+    Quantity: formatDecimalForCsv(vr.quantity),
+    Unit_Cost: formatDecimalForCsv(vr.unitCost),
+    Budget_Amount: formatDecimalForCsv(vr.budgetAmount),
+    Variance: vr.variance ?? '',
+    Source_System: vr.sourceSystem ?? '',
+    Upload_Batch_ID:
+      header.uploadBatchId != null ? String(header.uploadBatchId) : '',
+    PO_Number: vr.poNumber ?? '',
+    Asset_ID: vr.assetId ?? '',
+    License_SKU: vr.licenseSku ?? '',
+    Project_ID: vr.projectId ?? '',
+    Notes: vr.notes ?? '',
   };
 };

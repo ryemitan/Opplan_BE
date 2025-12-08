@@ -3,19 +3,15 @@ import { userBaseMinimal } from '@common/response-samples/user.response';
 import { ECRRGlSubheadVersionFunction } from '@common/enums/crr-subcategory-version-function.enum';
 import {
   TCrrDomainView,
+  TCrrGlSubheadVersionRowView,
   TCrrGlSubheadVersionView,
   TCrrGlSubheadView,
   TCrrSubcategoryView,
 } from '@common/types/crr.types';
 import { ECurrenciesISO4217 } from '@common/enums/currencies-iso4217.enum';
 
-export const crrGlSubheadVersionView: TCrrGlSubheadVersionView = {
+export const crrGlSubheadVersionRowView: TCrrGlSubheadVersionRowView = {
   id: 1,
-  versionNumber: 1,
-  isDeleted: false,
-  fileName: 'crr_gl_subhead_v1.csv',
-  uploadBatchId: 1,
-
   recordId: 'REC001',
   function: ECRRGlSubheadVersionFunction.STPD,
   department: 'Finance',
@@ -38,11 +34,19 @@ export const crrGlSubheadVersionView: TCrrGlSubheadVersionView = {
   licenseSku: 'N/A',
   projectId: 'P4567',
   notes: 'Monthly office rent payment',
+};
 
+export const crrGlSubheadVersionView: TCrrGlSubheadVersionView = {
+  id: 1,
+  versionNumber: 1,
+  isDeleted: false,
+  fileName: 'crr_gl_subhead_v1.csv',
+  uploadBatchId: 1,
   createdByUser: {
     ...userBaseMinimal,
   },
   createdAt: '2024-01-15T10:00:00.000Z',
+  versionRows: [crrGlSubheadVersionRowView],
 };
 
 export const crrGlSubheadView: TCrrGlSubheadView = {

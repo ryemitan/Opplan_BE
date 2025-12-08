@@ -1,4 +1,8 @@
 import { ECRRGlSubheadVersionFunction as F } from '@common/enums/crr-subcategory-version-function.enum';
+import {
+  GL_SUBHEAD_VERSION_CSV_COLUMNS,
+  TGLSubheadVersionCsvColumn,
+} from '@common/types/crr.types';
 
 // Decimal-string validator: up to 18 digits, up to 4 decimals
 export const CRR_DECIMAL_RE = /^(?:\d{1,18})(?:\.\d{1,4})?$/;
@@ -61,4 +65,18 @@ export function formatDecimalForCsv(n: number | string): string {
   if (n === null || n === undefined) return '';
   const num = typeof n === 'number' ? n : Number(String(n));
   return Number.isFinite(num) ? num.toFixed(2) : String(n);
+}
+
+export function sortCsvRowsDeterministically(
+  rows: Array<Record<TGLSubheadVersionCsvColumn, string>>,
+) {
+  rows.sort((a, b) => {
+    for (const k of GL_SUBHEAD_VERSION_CSV_COLUMNS) {
+      const va = a[k] ?? '';
+      const vb = b[k] ?? '';
+      if (va < vb) return -1;
+      if (va > vb) return 1;
+    }
+    return 0;
+  });
 }

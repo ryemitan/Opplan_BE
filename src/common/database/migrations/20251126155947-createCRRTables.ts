@@ -151,6 +151,10 @@ module.exports = {
         type: Sequelize.TEXT,
         allowNull: false,
       },
+      uploadBatchId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+      },
       createdAt: {
         type: Sequelize.DATE,
         allowNull: false,
@@ -161,6 +165,36 @@ module.exports = {
         allowNull: false,
         defaultValue: Sequelize.literal('CURRENT_TIMESTAMP'),
       },
+    });
+
+    await queryInterface.sequelize.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS crr_gl_subhead_version_number_unique ON crr_gl_subhead_version("glSubheadId","versionNumber");
+    `);
+    await queryInterface.sequelize.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS crr_gl_subhead_version_hash_unique ON crr_gl_subhead_version("glSubheadId", hash, "hashVersion")
+      WHERE "isDeleted" = false;
+    `);
+    await queryInterface.sequelize.query(`
+      ALTER TABLE crr_gl_subhead_version ADD CONSTRAINT crr_gsv_version_pos CHECK ("versionNumber" >= 1);
+    `);
+
+    await queryInterface.createTable('crr_gl_subhead_version_row', {
+      id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        primaryKey: true,
+        autoIncrement: true,
+      },
+      versionId: {
+        type: Sequelize.INTEGER,
+        references: {
+          model: 'crr_gl_subhead_version',
+          key: 'id',
+        },
+        onDelete: 'CASCADE',
+        allowNull: false,
+      },
+
       // imported columns
       recordId: {
         type: Sequelize.TEXT,
@@ -230,10 +264,6 @@ module.exports = {
         type: Sequelize.TEXT,
         allowNull: false,
       },
-      uploadBatchId: {
-        type: Sequelize.INTEGER,
-        allowNull: false,
-      },
       poNumber: {
         type: Sequelize.TEXT,
         allowNull: false,
@@ -254,18 +284,17 @@ module.exports = {
         type: Sequelize.TEXT,
         allowNull: false,
       },
+      createdAt: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        defaultValue: Sequelize.literal('CURRENT_TIMESTAMP'),
+      },
+      updatedAt: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        defaultValue: Sequelize.literal('CURRENT_TIMESTAMP'),
+      },
     });
-
-    await queryInterface.sequelize.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS crr_gl_subhead_version_number_unique ON crr_gl_subhead_version("glSubheadId","versionNumber");
-    `);
-    await queryInterface.sequelize.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS crr_gl_subhead_version_hash_unique ON crr_gl_subhead_version("glSubheadId", hash, "hashVersion")
-      WHERE "isDeleted" = false;
-    `);
-    await queryInterface.sequelize.query(`
-      ALTER TABLE crr_gl_subhead_version ADD CONSTRAINT crr_gsv_version_pos CHECK ("versionNumber" >= 1);
-    `);
 
     // upsert seeded data
     await queryInterface.bulkInsert('crr_domain', [

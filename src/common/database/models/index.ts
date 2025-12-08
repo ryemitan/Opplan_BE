@@ -61,6 +61,7 @@ import { CrrDomain } from './crr-domain.model';
 import { CrrSubcategory } from './crr-subcategory.model';
 import { CrrGlSubheadVersion } from './crr-gl-subhead-version.model';
 import { CrrGlSubhead } from './crr-gl-subhead.model';
+import { CrrGlSubheadVersionRow } from './crr-gl-subhead-version-row.model';
 
 export const databaseModels = [
   User,
@@ -126,4 +127,5 @@ export const databaseModels = [
   CrrSubcategory,
   CrrGlSubhead,
   CrrGlSubheadVersion,
+  CrrGlSubheadVersionRow,
 ];

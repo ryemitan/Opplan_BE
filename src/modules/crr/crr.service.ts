@@ -19,9 +19,9 @@ import {
   TProcessUploadResult,
 } from '@common/types/crr.types';
 import {
-  toCsvRowFromVersion,
+  toCsvRowFromVersionRow,
   toDomainTreeView,
-  toGlSubheadVersionCreate,
+  toGlSubheadVersionRowCreate,
 } from '@common/mappers/crr.mapper';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
@@ -29,7 +29,7 @@ import { ENodeEnv } from '@common/enums/node-env.enum';
 import { createReadStream } from 'fs';
 import { FileService } from '@modules/file/file.service';
 import * as path from 'path';
-import { uploadCRRGlSubheadVersionViaCsvDto } from './dto/upload-crr-subcategory-version.dto';
+import { uploadCRRGlSubheadVersionViaCsvDto } from './dto/upload-crr-gl-subhead-version.dto';
 import { User } from '@common/database/models/user.model';
 import {
   buildCsvBuffer,
@@ -41,11 +41,16 @@ import { ClassConstructor } from 'class-transformer';
 import { CrrDomain } from '@common/database/models/crr-domain.model';
 import { CRR_ERROR_VOCABULARY } from '@common/error-vocabularies/crr.error.vocabulary';
 import { equalStrings } from '@common/helpers/string.helper';
-import { computeHashV1 } from './dto/hash';
+import { computeHashV1, normalizeDtosForHashingV1 } from './dto/hash';
 import { CrrGlSubheadRepository } from './repositories/crr-gl-subhead.repository';
 import { CrrSubcategory } from '@common/database/models/crr-subcategory.model';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { Readable } from 'stream';
+import { CrrGlSubheadVersionRowRepository } from './repositories/crr-gl-subhead-version-row.repository';
+import { CreationAttributes } from 'sequelize';
+import { CrrGlSubheadVersion } from '@common/database/models/crr-gl-subhead-version.model';
+import { CrrGlSubheadVersionRow } from '@common/database/models/crr-gl-subhead-version-row.model';
+import { sortCsvRowsDeterministically } from './dto/utils';
 
 @Injectable()
 export class CrrService {
@@ -54,6 +59,7 @@ export class CrrService {
     private readonly crrSubcategoryRepository: CrrSubcategoryRepository,
     private readonly crrGlSubheadRepository: CrrGlSubheadRepository,
     private readonly crrGlSubheadVersionRepository: CrrGlSubheadVersionRepository,
+    private readonly crrGlSubheadVersionRowRepository: CrrGlSubheadVersionRowRepository,
     private readonly sequelize: Sequelize,
     private readonly appConfigService: AppConfigService,
     private readonly fileService: FileService,
@@ -151,43 +157,14 @@ export class CrrService {
       };
     }
 
-    // 3. Validate version hash uniqueness in file
-    const dtos = validations.map(
-      (v) => v.dto!,
-    ) as uploadCRRGlSubheadVersionViaCsvDto[];
-    const itemsWithHash = dtos.map((d) => {
-      const hash = computeHashV1(d);
-      return { dto: d, hash };
-    });
-
-    const dupInFile = new Map<string, number>();
-    for (const { hash } of itemsWithHash) {
-      dupInFile.set(hash, (dupInFile.get(hash) ?? 0) + 1);
-    }
-    const hasDupes = Array.from(dupInFile.values()).some((c) => c > 1);
-    if (hasDupes) {
-      const rows = records.map((raw, i) => {
-        const hash = itemsWithHash[i].hash;
-        const errors =
-          (dupInFile.get(hash) ?? 0) > 1 ? ['Duplicate in this file'] : [];
-        return { raw, errors, dto: dtos[i] };
-      });
-      const csv = buildErrorCsv(rows, headers, 'errors');
-      return {
-        result: 'csv-error' as const,
-        filename: `crr-errors-${new Date().toISOString().slice(0, 10)}.csv`,
-        csv,
-      };
-    }
-
     const transaction = await this.sequelize.transaction();
 
     try {
-      // 4. DB actions
-      // 4a. Lock GL Subhead for update
+      // 3. DB actions
+      // 3a. Lock GL Subhead for update
       await this.crrGlSubheadRepository.lockForUpdate(glSubheadId, transaction);
 
-      // 4b. Determine base for version numbering
+      // 3b. Determine base for version numbering
       const maxVersion =
         await this.crrGlSubheadVersionRepository.getMaxVersionNumber(
           glSubheadId,
@@ -195,7 +172,7 @@ export class CrrService {
         );
       const versionBase = Number(maxVersion) || 0;
 
-      // 4c. Determine upload batch id
+      // 3c. Determine upload batch id
       const maxUploadBatchId =
         await this.crrGlSubheadVersionRepository.getMaxUploadBatchId(
           glSubheadId,
@@ -203,35 +180,23 @@ export class CrrService {
         );
       const uploadBatchId = (Number(maxUploadBatchId) || 0) + 1;
 
-      // 4d. Check duplicates by hash
-      const hashes = itemsWithHash.map((i) => i.hash);
-      if (hashes.length) {
-        const existingHashes =
-          await this.crrGlSubheadVersionRepository.findExistingHashes(
-            glSubheadId,
-            hashes,
-            transaction,
-          );
-        if (existingHashes.length) {
-          const set = new Set(existingHashes.map((h) => h.hash));
-          const rows = records.map((raw, i) => ({
-            raw,
-            errors: set.has(itemsWithHash[i].hash)
-              ? ['Duplicate of an existing version']
-              : [],
-            dto: dtos[i],
-          }));
-          const csv = buildErrorCsv(rows, headers, 'errors');
-          await transaction.rollback();
-          return {
-            result: 'csv-error' as const,
-            filename: `crr-errors-${new Date().toISOString().slice(0, 10)}.csv`,
-            csv,
-          };
-        }
+      // 3d. Check duplicates by hash
+      const dtos = validations.map((v) => v.dto!);
+      const normalizedDtos = dtos.map((dto) => normalizeDtosForHashingV1(dto));
+      const hash = computeHashV1(normalizedDtos);
+      const hashExists =
+        await this.crrGlSubheadVersionRepository.findHashExists(
+          glSubheadId,
+          hash,
+          transaction,
+        );
+      if (hashExists) {
+        throw new BadRequestException(
+          CRR_ERROR_VOCABULARY.CRR_GL_SUBHEAD_VERSION_DUPLICATE,
+        );
       }
 
-      // 4e. Build insert records
+      // 3e. Build insert records
       const createdBySnapshot = {
         id: user.id,
         firstName: user.firstName,
@@ -239,25 +204,35 @@ export class CrrService {
         email: user.email,
       };
 
-      const insertRecords = dtos.map((d, idx) =>
-        toGlSubheadVersionCreate(d, {
+      const version = await this.crrGlSubheadVersionRepository.create(
+        {
           glSubheadId,
-          versionNumber: versionBase + idx + 1,
+          versionNumber: versionBase + 1,
           uploadBatchId,
           fileName: file.originalname,
           createdBy: user.id ?? null,
-          createdBySnapshot,
-          hash: itemsWithHash[idx].hash,
-        }),
+          createdBySnapshot: {
+            id: user.id,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            email: user.email,
+          },
+          hash,
+        } as CreationAttributes<CrrGlSubheadVersion>,
+        transaction,
       );
 
-      await this.crrGlSubheadVersionRepository.bulkCreate(
-        insertRecords,
+      const versionRowInsertRecords = dtos.map((d) =>
+        toGlSubheadVersionRowCreate(d, {
+          versionId: version.id,
+        }),
+      );
+      await this.crrGlSubheadVersionRowRepository.bulkCreate(
+        versionRowInsertRecords,
         transaction,
       );
 
       await transaction.commit();
-
       return { result: 'ok', inserted: records.length };
     } catch (error) {
       await transaction.rollback();
@@ -285,19 +260,32 @@ export class CrrService {
       throw new BadRequestException(CONTENT_ERROR_VOCABULARY.INVALID_FILE_TYPE);
     }
 
-    const version = await this.crrGlSubheadVersionRepository.findOne(versionId);
+    const version = await this.crrGlSubheadVersionRepository.findOne(
+      versionId,
+      undefined,
+      [
+        {
+          model: CrrGlSubheadVersionRow,
+          as: 'versionRows',
+          required: false,
+        },
+      ],
+    );
     if (!version) {
       throw new NotFoundException(
         CRR_ERROR_VOCABULARY.CRR_GL_SUBHEAD_VERSION_NOT_FOUND,
       );
     }
 
-    const row = toCsvRowFromVersion(version);
-    const buf = buildCsvBuffer([row], {
+    const rows = (version.versionRows ?? []).map((vr) =>
+      toCsvRowFromVersionRow(vr, version),
+    );
+    sortCsvRowsDeterministically(rows);
+
+    const buf = buildCsvBuffer(rows, {
       columns: GL_SUBHEAD_VERSION_CSV_COLUMNS,
     });
-
-    const filename = `crr_gl_subhead_version_${versionId}.csv`;
+    const filename = `crr_gl_subhead_${version.glSubheadId}_v${version.versionNumber}.csv`;
 
     return new StreamableFile(Readable.from([buf]), {
       type: 'text/csv',

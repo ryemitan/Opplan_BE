@@ -12,6 +12,8 @@ import { UserModule } from '@modules/user/user.module';
 import { FileModule } from '@modules/file/file.module';
 import { CrrGlSubhead } from '@common/database/models/crr-gl-subhead.model';
 import { CrrGlSubheadRepository } from './repositories/crr-gl-subhead.repository';
+import { CrrGlSubheadVersionRowRepository } from './repositories/crr-gl-subhead-version-row.repository';
+import { CrrGlSubheadVersionRow } from '@common/database/models/crr-gl-subhead-version-row.model';
 
 @Module({
   imports: [
@@ -20,6 +22,7 @@ import { CrrGlSubheadRepository } from './repositories/crr-gl-subhead.repository
       CrrSubcategory,
       CrrGlSubhead,
       CrrGlSubheadVersion,
+      CrrGlSubheadVersionRow,
     ]),
     UserModule,
     FileModule,
@@ -30,6 +33,7 @@ import { CrrGlSubheadRepository } from './repositories/crr-gl-subhead.repository
     CrrSubcategoryRepository,
     CrrGlSubheadRepository,
     CrrGlSubheadVersionRepository,
+    CrrGlSubheadVersionRowRepository,
   ],
   controllers: [CrrController],
   exports: [],
