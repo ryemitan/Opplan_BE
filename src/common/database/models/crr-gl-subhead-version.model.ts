@@ -42,6 +42,9 @@ export class CrrGlSubheadVersion extends Model {
 
   // imported columns
   @Column({ allowNull: false })
+  recordId: string;
+
+  @Column({ allowNull: false })
   businessFunction: ECRRGlSubheadVersionFunction;
 
   @Column({ allowNull: false })

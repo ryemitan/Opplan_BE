@@ -162,6 +162,10 @@ module.exports = {
         defaultValue: Sequelize.literal('CURRENT_TIMESTAMP'),
       },
       // imported columns
+      recordId: {
+        type: Sequelize.TEXT,
+        allowNull: false,
+      },
       businessFunction: {
         type: DataTypes.ENUM(...Object.values(ECRRGlSubheadVersionFunction)),
         allowNull: false,
