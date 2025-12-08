@@ -16,6 +16,7 @@ export const crrGlSubheadVersionView: TCrrGlSubheadVersionView = {
   fileName: 'crr_gl_subhead_v1.csv',
   uploadBatchId: 1,
 
+  recordId: 'REC001',
   function: ECRRGlSubheadVersionFunction.STPD,
   department: 'Finance',
   costDomain: 'Buildings and facilities',

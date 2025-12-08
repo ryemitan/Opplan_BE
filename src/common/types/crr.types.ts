@@ -8,6 +8,7 @@ export type TCrrGlSubheadVersionView = {
   fileName: string;
   uploadBatchId: number;
 
+  recordId: string;
   function: string;
   department: string;
   costDomain: string;
