@@ -36,22 +36,17 @@ export class CrrGlSubheadVersionRepository extends PostgresAbstractRepository<Cr
     });
   }
 
-  async findExistingHashes(
+  async findHashExists(
     glSubheadId: number,
-    hashes: string[],
+    hash: string,
     t?: Transaction,
-  ): Promise<Pick<CrrGlSubheadVersion, 'hash'>[]> {
-    return await this.crrGlSubheadVersionModel.findAll({
-      attributes: ['hash'],
-      where: {
-        glSubheadId,
-        hashVersion: HASH_VERSION,
-        isDeleted: false,
-        hash: { [Op.in]: hashes },
-      },
+  ): Promise<boolean> {
+    const exists = await this.crrGlSubheadVersionModel.count({
+      where: { glSubheadId, hashVersion: HASH_VERSION, isDeleted: false, hash },
       transaction: t,
-      raw: true,
     });
+
+    return exists > 0;
   }
 
   async softDeleteById(id: number, t?: Transaction): Promise<number> {

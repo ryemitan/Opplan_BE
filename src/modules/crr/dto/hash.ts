@@ -1,4 +1,4 @@
-import { uploadCRRGlSubheadVersionViaCsvDto } from './upload-crr-subcategory-version.dto';
+import { uploadCRRGlSubheadVersionViaCsvDto } from './upload-crr-gl-subhead-version.dto';
 import { normalizeDecimal, normalizePeriod } from './utils';
 import * as crypto from 'node:crypto';
 
@@ -54,7 +54,9 @@ const HASH_FIELDS_ORDER: (keyof HashPayloadV1)[] = [
 
 export const HASH_VERSION = 1 as const;
 
-export function computeHashV1(d: uploadCRRGlSubheadVersionViaCsvDto): string {
+export function normalizeDtosForHashingV1(
+  d: uploadCRRGlSubheadVersionViaCsvDto,
+): HashPayloadV1 {
   const period = normalizePeriod(d['Period']);
   const amount = normalizeDecimal(d['Amount']);
   const quantity = normalizeDecimal(d['Quantity']);
@@ -64,7 +66,7 @@ export function computeHashV1(d: uploadCRRGlSubheadVersionViaCsvDto): string {
     .trim()
     .toUpperCase();
 
-  const hashPayload: HashPayloadV1 = {
+  return {
     recordId: d['Record_ID'],
     businessFunction: d['Function'],
     department: d['Department'],
@@ -88,8 +90,21 @@ export function computeHashV1(d: uploadCRRGlSubheadVersionViaCsvDto): string {
     projectId: d['Project_ID'],
     notes: d['Notes'],
   };
+}
 
-  const sep = '\x1F';
-  const s = HASH_FIELDS_ORDER.map((k) => hashPayload[k] ?? '').join(sep);
-  return crypto.createHash('sha256').update(s).digest('hex');
+export function computeHashV1(payloads: HashPayloadV1[]): string {
+  const sorted = [...payloads].sort((a, b) => {
+    for (const k of HASH_FIELDS_ORDER) {
+      if (a[k] < b[k]) return -1;
+      if (a[k] > b[k]) return 1;
+    }
+    return 0;
+  });
+
+  const hash = crypto.createHash('sha256');
+  for (const p of sorted) {
+    hash.update(HASH_FIELDS_ORDER.map((k) => p[k] ?? '').join('\x1F'));
+    hash.update('\x1E'); // record separator
+  }
+  return hash.digest('hex');
 }

@@ -7,6 +7,7 @@ import { CrrSubcategory } from '@common/database/models/crr-subcategory.model';
 import { CrrGlSubheadVersion } from '@common/database/models/crr-gl-subhead-version.model';
 import { User } from '@common/database/models/user.model';
 import { CrrGlSubhead } from '@common/database/models/crr-gl-subhead.model';
+import { CrrGlSubheadVersionRow } from '@common/database/models/crr-gl-subhead-version-row.model';
 
 @Injectable()
 export class CrrDomainRepository extends PostgresAbstractRepository<CrrDomain> {
@@ -44,6 +45,11 @@ export class CrrDomainRepository extends PostgresAbstractRepository<CrrDomain> {
                       attributes: ['id', 'firstName', 'lastName', 'email'],
                       required: false,
                     },
+                    {
+                      model: CrrGlSubheadVersionRow,
+                      as: 'versionRows',
+                      required: false,
+                    },
                   ],
                 },
               ],
@@ -66,6 +72,14 @@ export class CrrDomainRepository extends PostgresAbstractRepository<CrrDomain> {
           { model: CrrGlSubheadVersion, as: 'versions' },
           'versionNumber',
           'DESC',
+        ],
+        [
+          { model: CrrSubcategory, as: 'subcategories' },
+          { model: CrrGlSubhead, as: 'glSubheads' },
+          { model: CrrGlSubheadVersion, as: 'versions' },
+          { model: CrrGlSubheadVersionRow, as: 'versionRows' },
+          'id',
+          'ASC',
         ],
       ],
     });

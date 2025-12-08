@@ -1,13 +1,8 @@
 import { TUserBase } from './user.types';
 import { ECurrenciesISO4217 } from '@common/enums/currencies-iso4217.enum';
 
-export type TCrrGlSubheadVersionView = {
+export type TCrrGlSubheadVersionRowView = {
   id: number;
-  versionNumber: number;
-  isDeleted: boolean;
-  fileName: string;
-  uploadBatchId: number;
-
   recordId: string;
   function: string;
   department: string;
@@ -30,10 +25,17 @@ export type TCrrGlSubheadVersionView = {
   licenseSku: string;
   projectId: string;
   notes: string;
+};
 
-  // additional fields
+export type TCrrGlSubheadVersionView = {
+  id: number;
+  versionNumber: number;
+  isDeleted: boolean;
+  fileName: string;
+  uploadBatchId: number;
   createdByUser: TUserBase;
   createdAt: string;
+  versionRows: TCrrGlSubheadVersionRowView[];
 };
 
 export type TCrrGlSubheadView = {
