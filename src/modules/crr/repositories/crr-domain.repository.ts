@@ -64,8 +64,8 @@ export class CrrDomainRepository extends PostgresAbstractRepository<CrrDomain> {
           { model: CrrSubcategory, as: 'subcategories' },
           { model: CrrGlSubhead, as: 'glSubheads' },
           { model: CrrGlSubheadVersion, as: 'versions' },
-          'id',
-          'ASC',
+          'versionNumber',
+          'DESC',
         ],
       ],
     });
