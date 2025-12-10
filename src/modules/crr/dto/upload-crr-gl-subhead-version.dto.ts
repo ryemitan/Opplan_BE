@@ -9,7 +9,7 @@ import {
   Matches,
 } from 'class-validator';
 import { canonFunction, CRR_DECIMAL_RE, CRR_PERIOD_RE } from './utils';
-import { ECurrenciesISO4217 } from '@common/enums/currencies-iso4217.enum';
+import { ECrrSupportedCurrencies } from '@modules/crr/constants/crr-supported-currencies.enum';
 
 export class uploadCRRGlSubheadVersionViaCsvDto {
   @ApiProperty({
@@ -125,8 +125,8 @@ export class uploadCRRGlSubheadVersionViaCsvDto {
 
   @ApiProperty({
     example: 'USD',
-    description: 'Currency ISO 4217 Code',
-    enum: ECurrenciesISO4217,
+    description: 'Supported Currency ISO 4217 Codes: USD',
+    enum: ECrrSupportedCurrencies,
     required: true,
   })
   @IsNotEmpty()
@@ -135,8 +135,10 @@ export class uploadCRRGlSubheadVersionViaCsvDto {
       .trim()
       .toUpperCase(),
   )
-  @IsEnum(ECurrenciesISO4217, { message: 'Unsupported currency code' })
-  'Currency': ECurrenciesISO4217;
+  @IsEnum(ECrrSupportedCurrencies, {
+    message: 'Unsupported currency code. Only USD is allowed.',
+  })
+  'Currency': ECrrSupportedCurrencies;
 
   @ApiProperty({
     example: '15',

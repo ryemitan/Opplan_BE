@@ -8,7 +8,7 @@ import {
   TCrrGlSubheadView,
   TCrrSubcategoryView,
 } from '@common/types/crr.types';
-import { ECurrenciesISO4217 } from '@common/enums/currencies-iso4217.enum';
+import { ECrrSupportedCurrencies } from '@modules/crr/constants/crr-supported-currencies.enum';
 
 export const crrGlSubheadVersionRowView: TCrrGlSubheadVersionRowView = {
   id: 1,
@@ -23,7 +23,7 @@ export const crrGlSubheadVersionRowView: TCrrGlSubheadVersionRowView = {
   costCenter: 'CC67890',
   period: '2024-01',
   amount: 10000.0,
-  currency: ECurrenciesISO4217.USD,
+  currency: ECrrSupportedCurrencies.USD,
   quantity: 1.0,
   unitCost: 10000.0,
   budgetAmount: 10000.0,

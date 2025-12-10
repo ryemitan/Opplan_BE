@@ -1,5 +1,5 @@
 import { TUserBase } from './user.types';
-import { ECurrenciesISO4217 } from '@common/enums/currencies-iso4217.enum';
+import { ECrrSupportedCurrencies } from '@modules/crr/constants/crr-supported-currencies.enum';
 
 export type TCrrGlSubheadVersionRowView = {
   id: number;
@@ -14,7 +14,7 @@ export type TCrrGlSubheadVersionRowView = {
   costCenter: string;
   period: string;
   amount: number;
-  currency: ECurrenciesISO4217;
+  currency: ECrrSupportedCurrencies;
   quantity: number;
   unitCost: number;
   budgetAmount: number;
