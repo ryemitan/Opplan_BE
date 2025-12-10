@@ -6,6 +6,7 @@ import {
 import { Types } from 'mongoose';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { CreateObjectiveDto } from '@modules/objective/dto/create-objective.dto';
+import { toBytes } from '@common/constanst/constants';
 
 export function IsNextYear(validationOptions?: ValidationOptions) {
   return function (object: object, propertyName: string) {
@@ -69,7 +70,7 @@ export function IsValidImageSize(
       options: validationOptions,
       validator: {
         validate(value: any, args: ValidationArguments) {
-          const maxSizeBytes = maxSizeMB * 1024 * 1024;
+          const maxSizeBytes = toBytes.mb(maxSizeMB);
           if (typeof value !== 'string') return false;
           const base64String = value.split(',')[1];
           if (!base64String) return false;

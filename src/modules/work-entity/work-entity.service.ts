@@ -35,6 +35,11 @@ import { PaginationDto } from '@common/validation/common.dto';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { GetAllWorkEntitiesDto } from './dto/get-all-work-entities-dto';
+import { AppConfigService } from '@modules/app-config/app-config.service';
+import { FileService } from '@modules/file/file.service';
+import { ENodeEnv } from '@common/enums/node-env.enum';
+import * as path from 'path';
+import { createReadStream } from 'fs';
 
 @Injectable()
 export class WorkEntityService {
@@ -46,6 +51,8 @@ export class WorkEntityService {
     private readonly workEntityToOperationPlansRepository: WorkEntityToOperationPlansRepository,
     private readonly operationPlanComponentService: OperationPlanComponentService,
     private readonly operationPlanRepository: OperationPlanRepository,
+    private readonly appConfigService: AppConfigService,
+    private readonly fileService: FileService,
     private logger: AppLogger,
   ) {}
 
@@ -1190,5 +1197,24 @@ export class WorkEntityService {
         WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ACCESS_FORBIDDEN,
       );
     }
+  }
+
+  async getImportTemplate() {
+    if (this.appConfigService.appEnv === ENodeEnv.LOCAL) {
+      const p = path.resolve(
+        process.cwd(),
+        'assets',
+        'import-templates',
+        'OP_Plan_Elements_Template.csv',
+      );
+      return createReadStream(p);
+    }
+
+    const fileKey =
+      this.appConfigService.awsS3WorkEntitiesImportTemplateFileName;
+    const bucketName =
+      this.appConfigService.awsS3BucketNameWorkEntitiesImportTemplate;
+
+    return await this.fileService.getFileFromS3(bucketName, fileKey);
   }
 }
