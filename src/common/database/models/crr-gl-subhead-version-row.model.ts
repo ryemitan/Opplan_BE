@@ -7,7 +7,7 @@ import {
   Table,
 } from 'sequelize-typescript';
 import { ECRRGlSubheadVersionFunction } from '@common/enums/crr-subcategory-version-function.enum';
-import { ECurrenciesISO4217 } from '@common/enums/currencies-iso4217.enum';
+import { ECrrSupportedCurrencies } from '@modules/crr/constants/crr-supported-currencies.enum';
 import { CrrGlSubheadVersion } from './crr-gl-subhead-version.model';
 
 @Table({ tableName: 'crr_gl_subhead_version_row' })
@@ -51,7 +51,7 @@ export class CrrGlSubheadVersionRow extends Model {
   amount: number;
 
   @Column({ allowNull: false })
-  currency: ECurrenciesISO4217;
+  currency: ECrrSupportedCurrencies;
 
   @Column({ allowNull: false, type: DataType.DECIMAL })
   quantity: number;
