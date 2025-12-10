@@ -43,4 +43,8 @@ export const USER_ERROR_VOCABULARY = {
     message:
       'User is deactivated or does not exist in system, please contact administrator',
   },
+  CRR_ADMINISTRATOR_MUST_HAVE_PLATFORM_ADMINISTRATOR_ROLE: {
+    error_code: 148,
+    message: 'CRR administrator must have platform administrator role',
+  },
 } as const satisfies IErrorVocabulary;
