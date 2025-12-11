@@ -25,6 +25,7 @@ import { CrrService } from './crr.service';
 import { getCrrHierarchyTreeResponse } from '@common/response-samples/crr.response';
 import { CrrPermissionEntity } from '@common/permissions/entities';
 import {
+  downloadCrrGlSubheadTemplateDto,
   downloadCrrGlSubheadVersionDto,
   getCrrHierarchyTreeDto,
 } from './dto/crr.dto';
@@ -32,6 +33,7 @@ import { TCrrHierarchyTreeResponse } from '@common/types/crr.types';
 import {
   ApiCsvDownload,
   ApiCsvUpload,
+  ApiTemplateDownload,
 } from '@common/decorators/api.csv.decorator';
 import { invalidFileTypeResponse } from '@common/response-samples/common.response';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -41,6 +43,7 @@ import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { Response } from 'express';
 import { IdDtoPG } from '@common/validation/common.dto';
+import { ECrrSupportedFileTypes } from './constants/crr-supported-file-types.enum';
 
 @ApiTags('CRR')
 @Controller('crr')
@@ -58,20 +61,32 @@ export class CrrController {
   }
 
   @Get('versions/template')
-  @ApiCsvDownload(
-    'Download CSV file from S3',
-    'CSV file successfully retrieved and returned.',
-  )
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.CREATE, CrrPermissionEntity)
-  @Header('Content-Type', 'text/csv')
-  @Header(
-    'Content-Disposition',
-    'attachment; filename="CRR_GL_Subhead_Version_Template.csv"',
+  @ApiTemplateDownload(
+    'Download GL Subhead Version Template',
+    'Template file successfully downloaded.',
   )
-  async downloadTemplate(): Promise<StreamableFile> {
-    const stream = await this.crrService.getImportTemplate();
-    return new StreamableFile(stream);
+  async downloadTemplate(
+    @Query() dto: downloadCrrGlSubheadTemplateDto,
+  ): Promise<StreamableFile> {
+    const fileType = dto.fileType;
+    const stream = await this.crrService.getImportTemplate(dto);
+
+    const fileName =
+      fileType === ECrrSupportedFileTypes.XLSX
+        ? 'CRR_GL_Subhead_Version_Template.xlsx'
+        : 'CRR_GL_Subhead_Version_Template.csv';
+
+    const contentType =
+      fileType === ECrrSupportedFileTypes.XLSX
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'text/csv';
+
+    return new StreamableFile(stream, {
+      type: contentType,
+      disposition: `attachment; filename="${fileName}"`,
+    });
   }
 
   @Post('versions/upload/:id')

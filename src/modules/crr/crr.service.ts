@@ -10,6 +10,7 @@ import { CrrDomainRepository } from './repositories/crr-domain.repository';
 import { CrrSubcategoryRepository } from './repositories/crr-subcategory.repository';
 import { CrrGlSubheadVersionRepository } from './repositories/crr-gl-subhead-version.repository';
 import {
+  downloadCrrGlSubheadTemplateDto,
   downloadCrrGlSubheadVersionDto,
   getCrrHierarchyTreeDto,
 } from './dto/crr.dto';
@@ -51,6 +52,7 @@ import { CreationAttributes } from 'sequelize';
 import { CrrGlSubheadVersion } from '@common/database/models/crr-gl-subhead-version.model';
 import { CrrGlSubheadVersionRow } from '@common/database/models/crr-gl-subhead-version-row.model';
 import { sortCsvRowsDeterministically } from './dto/utils';
+import { ECrrSupportedFileTypes } from './constants/crr-supported-file-types.enum';
 
 @Injectable()
 export class CrrService {
@@ -76,18 +78,28 @@ export class CrrService {
     } satisfies TCrrHierarchyTreeResponse;
   }
 
-  async getImportTemplate() {
+  async getImportTemplate(
+    dto: downloadCrrGlSubheadTemplateDto,
+  ): Promise<Readable> {
+    const fileType = dto.fileType;
+
     if (this.appConfigService.appEnv === ENodeEnv.LOCAL) {
       const p = path.resolve(
         process.cwd(),
         'assets',
         'import-templates',
-        'CRR_GL_Subhead_Version_Template.csv',
+        fileType === ECrrSupportedFileTypes.XLSX
+          ? 'CRR_GL_Subhead_Version_Template.xlsx'
+          : 'CRR_GL_Subhead_Version_Template.csv',
       );
       return createReadStream(p);
     }
 
-    const fileKey = this.appConfigService.awsS3CrrImportTemplateFileName;
+    const fileKey =
+      fileType === ECrrSupportedFileTypes.XLSX
+        ? this.appConfigService.awsS3CrrImportTemplateFileNameXlsx
+        : this.appConfigService.awsS3CrrImportTemplateFileName;
+
     const bucketName = this.appConfigService.awsS3BucketNameCrrImportTemplate;
 
     return await this.fileService.getFileFromS3(bucketName, fileKey);
