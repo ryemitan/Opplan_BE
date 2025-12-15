@@ -10,6 +10,7 @@ import { CrrDomainRepository } from './repositories/crr-domain.repository';
 import { CrrSubcategoryRepository } from './repositories/crr-subcategory.repository';
 import { CrrGlSubheadVersionRepository } from './repositories/crr-gl-subhead-version.repository';
 import {
+  downloadCrrGlSubheadTemplateDto,
   downloadCrrGlSubheadVersionDto,
   getCrrHierarchyTreeDto,
 } from './dto/crr.dto';
@@ -34,8 +35,7 @@ import { User } from '@common/database/models/user.model';
 import {
   buildCsvBuffer,
   buildErrorCsv,
-  parseCsvToRows,
-  validateCsvRows,
+  validateRows,
 } from '@common/helpers/csv-validation';
 import { ClassConstructor } from 'class-transformer';
 import { CrrDomain } from '@common/database/models/crr-domain.model';
@@ -51,6 +51,12 @@ import { CreationAttributes } from 'sequelize';
 import { CrrGlSubheadVersion } from '@common/database/models/crr-gl-subhead-version.model';
 import { CrrGlSubheadVersionRow } from '@common/database/models/crr-gl-subhead-version-row.model';
 import { sortCsvRowsDeterministically } from './dto/utils';
+import { ECrrSupportedFileTypes } from './constants/crr-supported-file-types.enum';
+import {
+  detectFileKind,
+  parseSpreadsheetToRows,
+} from '@common/helpers/import-files-validation';
+import { buildErrorXlsx } from '@common/helpers/xlsx-validation';
 
 @Injectable()
 export class CrrService {
@@ -76,18 +82,28 @@ export class CrrService {
     } satisfies TCrrHierarchyTreeResponse;
   }
 
-  async getImportTemplate() {
+  async getImportTemplate(
+    dto: downloadCrrGlSubheadTemplateDto,
+  ): Promise<Readable> {
+    const fileType = dto.fileType;
+
     if (this.appConfigService.appEnv === ENodeEnv.LOCAL) {
       const p = path.resolve(
         process.cwd(),
         'assets',
         'import-templates',
-        'CRR_GL_Subhead_Version_Template.csv',
+        fileType === ECrrSupportedFileTypes.XLSX
+          ? 'CRR_GL_Subhead_Version_Template.xlsx'
+          : 'CRR_GL_Subhead_Version_Template.csv',
       );
       return createReadStream(p);
     }
 
-    const fileKey = this.appConfigService.awsS3CrrImportTemplateFileName;
+    const fileKey =
+      fileType === ECrrSupportedFileTypes.XLSX
+        ? this.appConfigService.awsS3CrrImportTemplateFileNameXlsx
+        : this.appConfigService.awsS3CrrImportTemplateFileName;
+
     const bucketName = this.appConfigService.awsS3BucketNameCrrImportTemplate;
 
     return await this.fileService.getFileFromS3(bucketName, fileKey);
@@ -100,11 +116,15 @@ export class CrrService {
     user: User,
   ): Promise<TProcessUploadResult> {
     if (!file?.buffer) throw new BadRequestException('No file');
-    const { records, headers } = parseCsvToRows(file.buffer);
+    const { records, headers } = parseSpreadsheetToRows(
+      file.buffer,
+      file.mimetype,
+      file.originalname,
+    );
     if (!records.length) throw new BadRequestException('Empty file');
 
     // 1. Main validation against DTO
-    const validations = await validateCsvRows(records, dto);
+    const validations = await validateRows(records, dto);
 
     // 2. CRR specific validations
     const glSubhead = await this.crrGlSubheadRepository.findOne(
@@ -146,15 +166,28 @@ export class CrrService {
       }
     }
 
+    const { isXlsx } = detectFileKind(file.mimetype, file.originalname);
+
     // Return CSV with validation 1/2 errors
     const invalid = validations.filter((v) => v.errors.length);
     if (invalid.length) {
-      const csv = buildErrorCsv(validations, headers, 'errors');
-      return {
-        result: 'csv-error' as const,
-        filename: `crr-errors-${new Date().toISOString().slice(0, 10)}.csv`,
-        csv,
-      };
+      const filename = `crr-errors-${new Date().toISOString().slice(0, 10)}.${isXlsx ? 'xlsx' : 'csv'}`;
+
+      if (isXlsx) {
+        const xlsx = await buildErrorXlsx(validations, headers, 'errors');
+        return {
+          result: 'xlsx-error' as const,
+          filename,
+          xlsx,
+        };
+      } else {
+        const csv = buildErrorCsv(validations, headers, 'errors');
+        return {
+          result: 'csv-error' as const,
+          filename,
+          csv,
+        };
+      }
     }
 
     const transaction = await this.sequelize.transaction();
@@ -197,13 +230,6 @@ export class CrrService {
       }
 
       // 3e. Build insert records
-      const createdBySnapshot = {
-        id: user.id,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        email: user.email,
-      };
-
       const version = await this.crrGlSubheadVersionRepository.create(
         {
           glSubheadId,

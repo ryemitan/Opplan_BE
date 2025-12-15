@@ -24,11 +24,36 @@ export function ApiCsvDownload(summary: string, okDescription: string) {
   );
 }
 
-export function ApiCsvUpload(summary = 'Upload CSV') {
+export function ApiTemplateDownload(summary: string, okDescription: string) {
+  return applyDecorators(
+    ApiOperation({ summary }),
+    ApiProduces(
+      'text/csv',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ),
+    ApiOkResponse({
+      status: 200,
+      description: okDescription,
+      content: {
+        'text/csv': { schema: { type: 'string', format: 'binary' } },
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': {
+          schema: { type: 'string', format: 'binary' },
+        },
+      },
+    }),
+    ApiNotFoundResponse({ status: 404, description: 'File not found' }),
+  );
+}
+
+export function ApiFileUpload(summary = 'Upload import file') {
   return applyDecorators(
     ApiOperation({ summary }),
     ApiConsumes('multipart/form-data'),
-    ApiProduces('application/json', 'text/csv'),
+    ApiProduces(
+      'application/json',
+      'text/csv',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ),
     ApiBody({
       schema: {
         type: 'object',

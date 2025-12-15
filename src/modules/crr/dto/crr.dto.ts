@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsString } from 'class-validator';
+import { IsBoolean, IsEnum, IsString } from 'class-validator';
+import { ECrrSupportedFileTypes } from '../constants/crr-supported-file-types.enum';
 
 export class getCrrHierarchyTreeDto {
   @ApiPropertyOptional({
@@ -14,12 +15,17 @@ export class getCrrHierarchyTreeDto {
   includeDeleted?: boolean;
 }
 
-export class downloadCrrGlSubheadVersionDto {
+export class downloadCrrGlSubheadTemplateDto {
   @ApiPropertyOptional({
     example: 'csv',
     description: 'The file type to download',
     required: false,
   })
-  @IsString()
-  fileType?: string;
+  @Transform(({ value }) =>
+    String(value ?? ECrrSupportedFileTypes.CSV).toLowerCase(),
+  )
+  @IsEnum(ECrrSupportedFileTypes)
+  fileType?: ECrrSupportedFileTypes = ECrrSupportedFileTypes.CSV;
 }
+
+export class downloadCrrGlSubheadVersionDto extends downloadCrrGlSubheadTemplateDto {}
