@@ -79,3 +79,46 @@ export async function buildErrorXlsx(
   const out = await wb.xlsx.writeBuffer();
   return Buffer.isBuffer(out) ? out : Buffer.from(out as ArrayBuffer);
 }
+
+export async function buildXlsxBuffer<
+  T extends Record<string, string | number | null | undefined>,
+>(
+  rows: T[],
+  columns: readonly string[],
+  sheetName = 'version',
+): Promise<Buffer> {
+  const wb = new Workbook();
+  const ws = wb.addWorksheet(sheetName);
+
+  //header
+  ws.addRow(columns as any);
+  const headerRow = ws.getRow(1);
+  headerRow.eachCell((cell) => {
+    cell.font = { bold: true };
+    cell.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FFB0B3B2' },
+    };
+    cell.alignment = { vertical: 'middle' };
+    cell.border = { bottom: { style: 'thin', color: { argb: 'FF999999' } } };
+  });
+
+  //rows
+  for (const r of rows) {
+    ws.addRow(columns.map((c) => (r[c] ?? '') as any));
+  }
+
+  //autofit
+  ws.columns = columns.map((_, i) => {
+    let max = 10;
+    ws.eachRow((row) => {
+      const v = String(row.getCell(i + 1).value ?? '');
+      max = Math.max(max, v.length);
+    });
+    return { width: Math.min(Math.max(max + 2, 12), 60) };
+  });
+
+  const out = await wb.xlsx.writeBuffer();
+  return Buffer.isBuffer(out) ? out : Buffer.from(out as ArrayBuffer);
+}

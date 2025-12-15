@@ -10,8 +10,8 @@ import { CrrDomainRepository } from './repositories/crr-domain.repository';
 import { CrrSubcategoryRepository } from './repositories/crr-subcategory.repository';
 import { CrrGlSubheadVersionRepository } from './repositories/crr-gl-subhead-version.repository';
 import {
-  downloadCrrGlSubheadTemplateDto,
-  downloadCrrGlSubheadVersionDto,
+  DownloadCrrGlSubheadTemplateDto,
+  DownloadCrrGlSubheadVersionDto,
   getCrrHierarchyTreeDto,
 } from './dto/crr.dto';
 import {
@@ -56,7 +56,10 @@ import {
   detectFileKind,
   parseSpreadsheetToRows,
 } from '@common/helpers/import-files-validation';
-import { buildErrorXlsx } from '@common/helpers/xlsx-validation';
+import {
+  buildErrorXlsx,
+  buildXlsxBuffer,
+} from '@common/helpers/xlsx-validation';
 
 @Injectable()
 export class CrrService {
@@ -83,7 +86,7 @@ export class CrrService {
   }
 
   async getImportTemplate(
-    dto: downloadCrrGlSubheadTemplateDto,
+    dto: DownloadCrrGlSubheadTemplateDto,
   ): Promise<Readable> {
     const fileType = dto.fileType;
 
@@ -279,10 +282,13 @@ export class CrrService {
 
   async downloadVersion(
     versionId: number,
-    dto: downloadCrrGlSubheadVersionDto,
+    dto: DownloadCrrGlSubheadVersionDto,
   ): Promise<StreamableFile> {
     const type = (dto?.fileType ?? 'csv').toLowerCase();
-    if (type !== 'csv') {
+    if (
+      type !== ECrrSupportedFileTypes.CSV &&
+      type !== ECrrSupportedFileTypes.XLSX
+    ) {
       throw new BadRequestException(CONTENT_ERROR_VOCABULARY.INVALID_FILE_TYPE);
     }
 
@@ -308,11 +314,24 @@ export class CrrService {
     );
     sortCsvRowsDeterministically(rows);
 
+    const baseName = `crr_gl_subhead_${version.glSubheadId}_v${version.versionNumber}`;
+    if (type === ECrrSupportedFileTypes.XLSX) {
+      const buf = await buildXlsxBuffer(
+        rows,
+        GL_SUBHEAD_VERSION_CSV_COLUMNS,
+        'version',
+      );
+      const filename = `${baseName}.xlsx`;
+      return new StreamableFile(Readable.from([buf]), {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        disposition: `attachment; filename="${filename}"`,
+      });
+    }
+
     const buf = buildCsvBuffer(rows, {
       columns: GL_SUBHEAD_VERSION_CSV_COLUMNS,
     });
-    const filename = `crr_gl_subhead_${version.glSubheadId}_v${version.versionNumber}.csv`;
-
+    const filename = `${baseName}.csv`;
     return new StreamableFile(Readable.from([buf]), {
       type: 'text/csv',
       disposition: `attachment; filename="${filename}"`,
