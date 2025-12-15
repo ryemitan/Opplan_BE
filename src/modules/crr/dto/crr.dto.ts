@@ -15,7 +15,7 @@ export class getCrrHierarchyTreeDto {
   includeDeleted?: boolean;
 }
 
-export class downloadCrrGlSubheadTemplateDto {
+export class DownloadCrrGlSubheadTemplateDto {
   @ApiPropertyOptional({
     example: 'csv',
     description: 'The file type to download',
@@ -28,4 +28,4 @@ export class downloadCrrGlSubheadTemplateDto {
   fileType?: ECrrSupportedFileTypes = ECrrSupportedFileTypes.CSV;
 }
 
-export class downloadCrrGlSubheadVersionDto extends downloadCrrGlSubheadTemplateDto {}
+export class DownloadCrrGlSubheadVersionDto extends DownloadCrrGlSubheadTemplateDto {}

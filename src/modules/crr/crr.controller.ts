@@ -25,13 +25,13 @@ import { CrrService } from './crr.service';
 import { getCrrHierarchyTreeResponse } from '@common/response-samples/crr.response';
 import { CrrPermissionEntity } from '@common/permissions/entities';
 import {
-  downloadCrrGlSubheadTemplateDto,
-  downloadCrrGlSubheadVersionDto,
+  DownloadCrrGlSubheadTemplateDto,
+  DownloadCrrGlSubheadVersionDto,
   getCrrHierarchyTreeDto,
 } from './dto/crr.dto';
 import { TCrrHierarchyTreeResponse } from '@common/types/crr.types';
 import {
-  ApiCsvDownload,
+  ApiFileDownload,
   ApiFileUpload,
   ApiTemplateDownload,
 } from '@common/decorators/api.csv.decorator';
@@ -68,7 +68,7 @@ export class CrrController {
     'Template file successfully downloaded.',
   )
   async downloadTemplate(
-    @Query() dto: downloadCrrGlSubheadTemplateDto,
+    @Query() dto: DownloadCrrGlSubheadTemplateDto,
   ): Promise<StreamableFile> {
     const fileType = dto.fileType;
     const stream = await this.crrService.getImportTemplate(dto);
@@ -154,19 +154,17 @@ export class CrrController {
   }
 
   @Get('versions/download/:id')
-  @ApiCsvDownload(
-    'Download GL Subhead Version as CSV file',
-    'CSV file successfully downloaded.',
-  )
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.VIEW, CrrPermissionEntity)
-  @Header('Content-Type', 'text/csv')
-  async downloadVersionCsvFile(
+  @ApiFileDownload(
+    'Download GL Subhead Version as CSV/XLSX file',
+    'File successfully downloaded.',
+  )
+  async downloadVersionFile(
     @Param() idDto: IdDtoPG,
-    @Query() dto: downloadCrrGlSubheadVersionDto,
+    @Query() dto: DownloadCrrGlSubheadVersionDto,
   ): Promise<StreamableFile> {
-    const stream = await this.crrService.downloadVersion(idDto.id, dto);
-    return stream;
+    return await this.crrService.downloadVersion(idDto.id, dto);
   }
 
   @Delete('versions/:id')
