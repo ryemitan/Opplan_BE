@@ -45,11 +45,15 @@ export function ApiTemplateDownload(summary: string, okDescription: string) {
   );
 }
 
-export function ApiCsvUpload(summary = 'Upload CSV') {
+export function ApiFileUpload(summary = 'Upload import file') {
   return applyDecorators(
     ApiOperation({ summary }),
     ApiConsumes('multipart/form-data'),
-    ApiProduces('application/json', 'text/csv'),
+    ApiProduces(
+      'application/json',
+      'text/csv',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ),
     ApiBody({
       schema: {
         type: 'object',

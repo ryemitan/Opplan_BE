@@ -71,7 +71,16 @@ export type TProcessUploadCsvError = {
   csv: string;
 };
 
-export type TProcessUploadResult = TProcessUploadOk | TProcessUploadCsvError;
+export type TProcessUploadXlsxError = {
+  result: 'xlsx-error';
+  filename: string;
+  xlsx: Buffer;
+};
+
+export type TProcessUploadResult =
+  | TProcessUploadOk
+  | TProcessUploadCsvError
+  | TProcessUploadXlsxError;
 
 export const GL_SUBHEAD_VERSION_CSV_COLUMNS = [
   'Record_ID',

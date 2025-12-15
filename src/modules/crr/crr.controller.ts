@@ -32,18 +32,18 @@ import {
 import { TCrrHierarchyTreeResponse } from '@common/types/crr.types';
 import {
   ApiCsvDownload,
-  ApiCsvUpload,
+  ApiFileUpload,
   ApiTemplateDownload,
 } from '@common/decorators/api.csv.decorator';
 import { invalidFileTypeResponse } from '@common/response-samples/common.response';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { buildCsvMulterOptions } from '@common/helpers/csv-validation';
 import { uploadCRRGlSubheadVersionViaCsvDto } from './dto/upload-crr-gl-subhead-version.dto';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { Response } from 'express';
 import { IdDtoPG } from '@common/validation/common.dto';
 import { ECrrSupportedFileTypes } from './constants/crr-supported-file-types.enum';
+import { buildSpreadsheetMulterOptions } from '@common/helpers/import-files-validation';
 
 @ApiTags('CRR')
 @Controller('crr')
@@ -92,18 +92,27 @@ export class CrrController {
   @Post('versions/upload/:id')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.CREATE, CrrPermissionEntity)
-  @ApiCsvUpload('Upload CSV')
+  @ApiFileUpload('Upload import file')
   @ApiOkResponse({
     description: 'All rows valid; JSON summary',
     schema: { example: { success: true, uploaded: 10 } },
   })
   @ApiUnprocessableEntityResponse({
-    description: 'Validation errors — CSV with an "errors" column is returned',
-    content: { 'text/csv': { schema: { type: 'string', format: 'binary' } } },
+    description:
+      'Validation errors — CSV/XLSX with an "errors" column is returned',
+    content: {
+      'text/csv': { schema: { type: 'string', format: 'binary' } },
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': {
+        schema: { type: 'string', format: 'binary' },
+      },
+    },
   })
   @ApiResponse(invalidFileTypeResponse)
   @UseInterceptors(
-    FileInterceptor('file', buildCsvMulterOptions({ maxFileSizeMb: 100 })),
+    FileInterceptor(
+      'file',
+      buildSpreadsheetMulterOptions({ maxFileSizeMb: 100 }),
+    ),
   )
   async uploadVersionCsvFile(
     @Param() idDto: IdDtoPG,
@@ -127,6 +136,18 @@ export class CrrController {
           `attachment; filename="${processed.filename}"`,
         )
         .send(processed.csv);
+    }
+    if (processed.result === 'xlsx-error') {
+      return res
+        .status(422)
+        .type(
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        .setHeader(
+          'Content-Disposition',
+          `attachment; filename="${processed.filename}"`,
+        )
+        .send(processed.xlsx);
     }
 
     return res.json({ success: true, uploaded: processed.inserted });
