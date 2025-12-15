@@ -7,6 +7,7 @@ import { ICreateUserResponse } from '@modules/user/interfaces/create-user-respon
 import { HttpStatus } from '@nestjs/common';
 import { divisionWithDepartments } from '@common/response-samples/division.response';
 import { departmentBaseWithoutJoins } from '@common/response-samples/department.response';
+import { TUserBase } from '@common/types/user.types';
 
 export const uploadUsersFromCSVResponse: {
   status: number;
@@ -26,18 +27,6 @@ export const uploadUsersFromCSVResponse: {
       success: true,
       duplicateEmails: [],
       usersAdded: 10,
-    },
-  },
-};
-
-export const invalidFileTypeResponse = {
-  status: HttpStatus.BAD_REQUEST,
-  description: 'BadRequest',
-  schema: {
-    example: {
-      statusCode: HttpStatus.BAD_REQUEST,
-      message: CONTENT_ERROR_VOCABULARY.INVALID_FILE_TYPE.message,
-      error: 'BadRequest',
     },
   },
 };
@@ -226,4 +215,11 @@ export const userGetMeResponse: IBaseResponseSample = {
       ],
     },
   },
+};
+
+export const userBaseMinimal: TUserBase = {
+  id: 1,
+  email: 'example@example.com',
+  firstName: 'test',
+  lastName: 'test',
 };

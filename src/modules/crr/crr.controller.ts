@@ -1,0 +1,142 @@
+import { CheckPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
+import {
+  Controller,
+  Delete,
+  Get,
+  Header,
+  Param,
+  Post,
+  Query,
+  Res,
+  StreamableFile,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import {
+  ApiOkResponse,
+  ApiResponse,
+  ApiTags,
+  ApiUnprocessableEntityResponse,
+} from '@nestjs/swagger';
+import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
+import { CrrService } from './crr.service';
+import { getCrrHierarchyTreeResponse } from '@common/response-samples/crr.response';
+import { CrrPermissionEntity } from '@common/permissions/entities';
+import {
+  downloadCrrGlSubheadVersionDto,
+  getCrrHierarchyTreeDto,
+} from './dto/crr.dto';
+import { TCrrHierarchyTreeResponse } from '@common/types/crr.types';
+import {
+  ApiCsvDownload,
+  ApiCsvUpload,
+} from '@common/decorators/api.csv.decorator';
+import { invalidFileTypeResponse } from '@common/response-samples/common.response';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { buildCsvMulterOptions } from '@common/helpers/csv-validation';
+import { uploadCRRGlSubheadVersionViaCsvDto } from './dto/upload-crr-gl-subhead-version.dto';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
+import { Response } from 'express';
+import { IdDtoPG } from '@common/validation/common.dto';
+
+@ApiTags('CRR')
+@Controller('crr')
+export class CrrController {
+  constructor(protected readonly crrService: CrrService) {}
+
+  @Get('/')
+  @ApiResponse(getCrrHierarchyTreeResponse)
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.VIEW, CrrPermissionEntity)
+  getCrrHierarchyTree(
+    @Query() dto: getCrrHierarchyTreeDto,
+  ): Promise<TCrrHierarchyTreeResponse> {
+    return this.crrService.getCrrHierarchyTree(dto);
+  }
+
+  @Get('versions/template')
+  @ApiCsvDownload(
+    'Download CSV file from S3',
+    'CSV file successfully retrieved and returned.',
+  )
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.CREATE, CrrPermissionEntity)
+  @Header('Content-Type', 'text/csv')
+  @Header(
+    'Content-Disposition',
+    'attachment; filename="CRR_GL_Subhead_Version_Template.csv"',
+  )
+  async downloadTemplate(): Promise<StreamableFile> {
+    const stream = await this.crrService.getImportTemplate();
+    return new StreamableFile(stream);
+  }
+
+  @Post('versions/upload/:id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.CREATE, CrrPermissionEntity)
+  @ApiCsvUpload('Upload CSV')
+  @ApiOkResponse({
+    description: 'All rows valid; JSON summary',
+    schema: { example: { success: true, uploaded: 10 } },
+  })
+  @ApiUnprocessableEntityResponse({
+    description: 'Validation errors — CSV with an "errors" column is returned',
+    content: { 'text/csv': { schema: { type: 'string', format: 'binary' } } },
+  })
+  @ApiResponse(invalidFileTypeResponse)
+  @UseInterceptors(
+    FileInterceptor('file', buildCsvMulterOptions({ maxFileSizeMb: 100 })),
+  )
+  async uploadVersionCsvFile(
+    @Param() idDto: IdDtoPG,
+    @UploadedFile() file: Express.Multer.File,
+    @GetUser() user: User,
+    @Res() res: Response,
+  ): Promise<Response> {
+    const processed = await this.crrService.processUpload(
+      idDto.id,
+      file,
+      uploadCRRGlSubheadVersionViaCsvDto,
+      user,
+    );
+
+    if (processed.result === 'csv-error') {
+      return res
+        .status(422)
+        .type('text/csv')
+        .setHeader(
+          'Content-Disposition',
+          `attachment; filename="${processed.filename}"`,
+        )
+        .send(processed.csv);
+    }
+
+    return res.json({ success: true, uploaded: processed.inserted });
+  }
+
+  @Get('versions/download/:id')
+  @ApiCsvDownload(
+    'Download GL Subhead Version as CSV file',
+    'CSV file successfully downloaded.',
+  )
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.VIEW, CrrPermissionEntity)
+  @Header('Content-Type', 'text/csv')
+  async downloadVersionCsvFile(
+    @Param() idDto: IdDtoPG,
+    @Query() dto: downloadCrrGlSubheadVersionDto,
+  ): Promise<StreamableFile> {
+    const stream = await this.crrService.downloadVersion(idDto.id, dto);
+    return stream;
+  }
+
+  @Delete('versions/:id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.DELETE, CrrPermissionEntity)
+  async deleteCrrGlSubheadVersion(@Param() idDto: IdDtoPG): Promise<void> {
+    return this.crrService.deleteCrrGlSubheadVersion(idDto.id);
+  }
+}

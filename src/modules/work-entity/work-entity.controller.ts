@@ -3,10 +3,12 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   Post,
   Put,
   Query,
+  StreamableFile,
   UseGuards,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -30,6 +32,7 @@ import { TWorkEntityMinimalRow } from './interfaces/work-entity-repository.inter
 import { GetByTypeDto } from './dto/get-work-entities.dto';
 import { PaginationDto } from '@common/validation/common.dto';
 import { GetAllWorkEntitiesDto } from './dto/get-all-work-entities-dto';
+import { ApiCsvDownload } from '@common/decorators/api.csv.decorator';
 
 @ApiTags('Work Program')
 @Controller('work-entity')
@@ -117,4 +120,36 @@ export class WorkEntityController {
   async delete(@Param('id') id: number, @GetUser() user: User): Promise<void> {
     return this.workEntityService.delete(id, user);
   }
+
+  @ApiCsvDownload(
+    'Download CSV file from S3',
+    'CSV file successfully retrieved and returned.',
+  )
+  @Get('/import/template')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.CREATE, WorkEntityPermissionEntity)
+  @Header('Content-Type', 'text/csv')
+  @Header(
+    'Content-Disposition',
+    'attachment; filename="OP_Plan_Elements_Template.csv"',
+  )
+  async downloadTemplate(): Promise<StreamableFile> {
+    const stream = await this.workEntityService.getImportTemplate();
+    return new StreamableFile(stream);
+  }
+
+  // not implemented yet
+  // @ApiCsvUpload('Upload CSV')
+  // @ApiResponse(uploadWorkEntitiesViaCSVResponse)
+  // @ApiResponse(invalidFileTypeResponse)
+  // @Post('users/bulk')
+  // @UseInterceptors(
+  //   FileInterceptor('file', buildCsvMulterOptions({ maxFileSizeMb: 100 })),
+  // )
+  // async uploadCsvFile(
+  //   @UploadedFile() file: Express.Multer.File,
+  // ): Promise<IAddUsersFromFileResponse> {
+  // await validateCsvData(file, UploadUserFromCsvDto);
+  // return this.fileService.processFile(file);
+  // }
 }
