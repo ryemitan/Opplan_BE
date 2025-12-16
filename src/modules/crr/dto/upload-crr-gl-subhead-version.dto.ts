@@ -28,7 +28,6 @@ export class uploadCRRGlSubheadVersionViaCsvDto {
     enum: ECRRGlSubheadVersionFunction,
     required: true,
   })
-  @IsNotEmpty()
   @Transform(({ value }) => canonFunction(value))
   @IsEnum(ECRRGlSubheadVersionFunction)
   'Function': ECRRGlSubheadVersionFunction;
@@ -129,7 +128,6 @@ export class uploadCRRGlSubheadVersionViaCsvDto {
     enum: ECrrSupportedCurrencies,
     required: true,
   })
-  @IsNotEmpty()
   @Transform(({ value }) =>
     String(value ?? '')
       .trim()
