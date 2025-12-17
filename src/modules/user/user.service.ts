@@ -58,9 +58,9 @@ export class UserService {
   async create(
     createUserDto: ICreateUserRequest,
   ): Promise<ICreateUserResponse> {
-    const emailExists = await this.userRepository.findOneByEmail({
-      email: createUserDto.email,
-    });
+    const emailExists = await this.userRepository.existsByEmail(
+      createUserDto.email,
+    );
     if (emailExists) {
       throw new BadRequestException(USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS);
     }
@@ -885,5 +885,40 @@ export class UserService {
     }
 
     return [];
+  }
+
+  async activate(sessionUser: User, id: number) {
+    if (sessionUser.id === id) {
+      throw new BadRequestException(
+        USER_ERROR_VOCABULARY.USER_CANNOT_UPDATE_HIMSELF,
+      );
+    }
+    const transaction = await this.sequelize.transaction();
+
+    try {
+      const updated = await this.userRepository.update(
+        { isActive: true },
+        { where: { id }, transaction },
+      );
+      if (!updated) {
+        throw new NotFoundException(USER_ERROR_VOCABULARY.USER_NOT_FOUND);
+      }
+
+      const user = await this.userRepository.getUserWithAssignedRoles(
+        id,
+        transaction,
+      );
+      if (!user.length) {
+        throw new NotFoundException(USER_ERROR_VOCABULARY.USER_NOT_FOUND);
+      }
+      await transaction.commit();
+      return user[0];
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
+    }
   }
 }

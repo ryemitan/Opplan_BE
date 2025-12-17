@@ -54,6 +54,7 @@
     "csv-stringify": "^6.6.0",
     "dayjs": "1.11.13",
     "ejs": "^3.1.10",
+    "exceljs": "^4.4.0",
     "express": "^4.21.1",
     "husky": "9.0.11",
     "ioredis": "5.4.1",
@@ -70,7 +71,8 @@
     "rxjs": "7.8.1",
     "sequelize": "^6.37.3",
     "sequelize-typescript": "2.1.6",
-    "winston": "3.13.0"
+    "winston": "3.13.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@faker-js/faker": "8.4.1",
