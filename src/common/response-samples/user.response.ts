@@ -223,3 +223,11 @@ export const userBaseMinimal: TUserBase = {
   firstName: 'test',
   lastName: 'test',
 };
+
+export const activateUserResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'User activated successfully',
+  schema: {
+    example: userBaseResponse,
+  },
+};
