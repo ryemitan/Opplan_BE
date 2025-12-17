@@ -4,10 +4,7 @@ import * as csv from 'csv-parse';
 import { parse as csvParse } from 'csv-parse/sync';
 import { BadRequestException } from '@nestjs/common';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
-import { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
-import { diskStorage, memoryStorage } from 'multer';
 import { stringify } from 'csv-stringify/sync';
-import { toBytes } from '@common/constanst/constants';
 import { CsvBuildOpts, RowValidation } from '@common/types/csv.types';
 
 export const hasDuplicateRecords = (recordsArray: string[]): boolean => {
@@ -84,35 +81,6 @@ export const validateCsvData = async <T extends object>(
   }
 };
 
-export function buildCsvMulterOptions(opts?: {
-  maxFileSizeMb?: number;
-  useDisk?: boolean;
-}): MulterOptions {
-  const { maxFileSizeMb = 10, useDisk = false } = opts || {};
-  const allowed = ['text/csv'];
-
-  const fileFilter: MulterOptions['fileFilter'] = (_req, file, cb) => {
-    if (!allowed.includes(file.mimetype)) {
-      cb(
-        new BadRequestException(CONTENT_ERROR_VOCABULARY.INVALID_FILE_TYPE),
-        false,
-      );
-    } else if (file?.size > toBytes.mb(maxFileSizeMb)) {
-      cb(
-        new BadRequestException(CONTENT_ERROR_VOCABULARY.MAX_FILE_SIZE_REACHED),
-        false,
-      );
-    }
-    cb(null, true);
-  };
-
-  return {
-    storage: useDisk ? diskStorage({}) : memoryStorage(),
-    limits: { files: 1, fileSize: toBytes.mb(maxFileSizeMb) },
-    fileFilter,
-  };
-}
-
 // new parsing helpers
 export function parseCsvToRows(buf: Buffer): {
   records: Record<string, string>[];
@@ -130,7 +98,7 @@ export function parseCsvToRows(buf: Buffer): {
   return { records, headers };
 }
 
-export async function validateCsvRows<T extends object>(
+export async function validateRows<T extends object>(
   records: Record<string, string>[],
   DtoClass: ClassConstructor<T>,
   validatorOptions = { whitelist: true, forbidNonWhitelisted: true },
