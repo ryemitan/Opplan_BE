@@ -35,6 +35,11 @@ import { PaginationDto } from '@common/validation/common.dto';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { GetAllWorkEntitiesDto } from './dto/get-all-work-entities-dto';
+import { AppConfigService } from '@modules/app-config/app-config.service';
+import { FileService } from '@modules/file/file.service';
+import { ENodeEnv } from '@common/enums/node-env.enum';
+import * as path from 'path';
+import { createReadStream } from 'fs';
 
 @Injectable()
 export class WorkEntityService {
@@ -46,6 +51,8 @@ export class WorkEntityService {
     private readonly workEntityToOperationPlansRepository: WorkEntityToOperationPlansRepository,
     private readonly operationPlanComponentService: OperationPlanComponentService,
     private readonly operationPlanRepository: OperationPlanRepository,
+    private readonly appConfigService: AppConfigService,
+    private readonly fileService: FileService,
     private logger: AppLogger,
   ) {}
 
@@ -331,12 +338,38 @@ export class WorkEntityService {
       dto.showStandaloneKeyActivities,
     );
 
+    // filter by responsible
+    const hasRespFilter =
+      (dto.responsibleDepartments?.length ?? 0) > 0 ||
+      (dto.responsibleDivisions?.length ?? 0) > 0;
+    const matchFilter = (node: WorkEntityEntity): boolean => {
+      const isRespType = node.typeId === 3 || node.typeId === 4;
+      const divOk =
+        (dto.responsibleDivisions?.length ?? 0) > 0 &&
+        node.responsibleDivision?.id != null &&
+        dto.responsibleDivisions!.includes(node.responsibleDivision.id);
+      const depOk =
+        (dto.responsibleDepartments?.length ?? 0) > 0 &&
+        node.responsibleDepartment?.id != null &&
+        dto.responsibleDepartments!.includes(node.responsibleDepartment.id);
+      const selfOk = isRespType && (divOk || depOk);
+
+      if (selfOk) return true;
+      if (!node.children?.length) return false;
+      for (const c of node.children) {
+        if (matchFilter(c)) return true;
+      }
+      return false;
+    };
+
+    const filteredRoots = hasRespFilter ? roots.filter(matchFilter) : roots;
+
     const { page, limit } = dto;
     const offset = (page - 1) * limit;
 
     if (rootId == null) {
-      const pageSlice = roots.slice(offset, offset + limit);
-      return { count: roots.length, rows: pageSlice };
+      const pageSlice = filteredRoots.slice(offset, offset + limit);
+      return { count: filteredRoots.length, rows: pageSlice };
     }
 
     if (!effVisible.get(rootId)) {
@@ -585,6 +618,7 @@ export class WorkEntityService {
                 null,
               tx,
               dto.parentId || null,
+              id, // exclude self ID
             );
 
             this.validatePermissions(permissions, newParent);
@@ -732,7 +766,8 @@ export class WorkEntityService {
                 childEntity.responsibleDivisionId ?? null,
                 childEntity.responsibleDepartmentId ?? null,
                 tx,
-                id ?? null,
+                id,
+                childEntity.id, // exclude self ID
               );
 
               await this.workEntityRepository.attachChild(
@@ -841,11 +876,13 @@ export class WorkEntityService {
     responsibleDepartmentId: number | null,
     tx: Transaction,
     parentId?: number | null,
+    excludedId?: number | null,
   ) {
     // Validation: for types 1 and 2 - unique name across application
     if ([1, 2].includes(typeId)) {
       const exists = await this.workEntityRepository.existsByTypeAndName(
         name,
+        excludedId,
         tx,
       );
       if (exists) {
@@ -868,6 +905,7 @@ export class WorkEntityService {
         name,
         divisionId,
         departmentIds,
+        excludedId,
         tx,
       );
     if (exists) {
@@ -901,7 +939,14 @@ export class WorkEntityService {
       );
     }
 
-    const permissions = await this.getPermissions(user, true);
+    const permissions = await this.getPermissions(
+      user,
+      true,
+      undefined,
+      this.isStandardUserOnly(user) && dto.operationPlanId
+        ? { operationPlanId: dto.operationPlanId }
+        : undefined,
+    );
     const { count, rows } = await this.workEntityRepository.findByTypeMinimal(
       typeId,
       dto,
@@ -1152,5 +1197,24 @@ export class WorkEntityService {
         WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_ACCESS_FORBIDDEN,
       );
     }
+  }
+
+  async getImportTemplate() {
+    if (this.appConfigService.appEnv === ENodeEnv.LOCAL) {
+      const p = path.resolve(
+        process.cwd(),
+        'assets',
+        'import-templates',
+        'OP_Plan_Elements_Template.csv',
+      );
+      return createReadStream(p);
+    }
+
+    const fileKey =
+      this.appConfigService.awsS3WorkEntitiesImportTemplateFileName;
+    const bucketName =
+      this.appConfigService.awsS3BucketNameWorkEntitiesImportTemplate;
+
+    return await this.fileService.getFileFromS3(bucketName, fileKey);
   }
 }

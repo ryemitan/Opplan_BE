@@ -10,6 +10,7 @@ export enum ERole {
   OFFICE_MANAGER = 'office_manager',
   MANAGING_DIRECTOR = 'managing_director',
   HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT = 'head_of_department_or_management_unit',
+  CRR_ADMINISTRATOR = 'crr_administrator',
 }
 
 export enum EUserRoleCsv {

@@ -49,6 +49,8 @@ import { SystemModule } from '@modules/system/system.module';
 import { ObjectiveDataModule } from './objective/objective-data.module';
 import { WorkProgramModule } from './work-program/work-program.module';
 import { WorkEntityModule } from './work-entity/work-entity.module';
+import { DataChangeRequestModule } from './data-change-request/data-change-request.module';
+import { CrrModule } from './crr/crr.module';
 
 @Module({
   imports: [
@@ -167,6 +169,8 @@ import { WorkEntityModule } from './work-entity/work-entity.module';
     ObjectiveDataModule,
     WorkProgramModule,
     WorkEntityModule,
+    DataChangeRequestModule,
+    CrrModule,
   ],
 })
 export class AppModule {}

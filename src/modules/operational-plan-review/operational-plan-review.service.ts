@@ -42,8 +42,8 @@ import { OperationalPlanVersionService } from '@modules/operational-plan-version
 import { INextStage } from '@modules/operational-plan-review/interfaces/next-stage.interface';
 import { OperationPlanValidationService } from '@modules/operation-plan/operation-plan-validation.service';
 import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
-import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 import { IRecallStageConfig } from '@modules/operational-plan-review/interfaces/recall-permissions-interface';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -62,7 +62,7 @@ export class OperationalPlanReviewService {
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
     private readonly operationPlanValidationService: OperationPlanValidationService,
     private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
-    private readonly activityDuplicateService: ActivityDuplicateService,
+    private readonly logger: AppLogger,
   ) {}
 
   async createOpReviewRequest(documentId: string, user: User) {
@@ -193,9 +193,6 @@ export class OperationalPlanReviewService {
         status: EOperationalPlanReviewStatus.PENDING,
       });
 
-    await this.activityDuplicateDetectionService.findDuplicateActivities(
-      documentId,
-    );
     return createdReviewEntity;
   }
 
@@ -223,6 +220,23 @@ export class OperationalPlanReviewService {
         throwError: true,
         transaction,
       });
+
+      // check if OP has unresolved duplicates
+      if (
+        review?.reviewStage ===
+        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        const duplicates =
+          await this.activityDuplicateDetectionService.fetchDuplicateGroups(
+            documentId,
+          );
+        const unresolvedDuplicates = duplicates.map((d) => d.isResolved);
+        if (unresolvedDuplicates.includes(false)) {
+          throw new BadRequestException(
+            OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.UNRESOLVED_DUPLICATES_EXIST,
+          );
+        }
+      }
 
       await this.checkIfUserCanApproveRejectOp(review, user, 'approve');
 
@@ -265,14 +279,6 @@ export class OperationalPlanReviewService {
 
       await this.sendApproveNotification(review, document, user, transaction);
       await transaction.commit();
-
-      if (
-        documentStatus === EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
-        await this.activityDuplicateDetectionService.findDuplicateActivities(
-          documentId,
-        );
-      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(
@@ -381,24 +387,17 @@ export class OperationalPlanReviewService {
           : false;
 
       if (!skipNotification) {
-        await this.sendRejectNotification(
-          review,
-          document,
-          feedback,
-          user,
-          transaction,
-        );
-      }
-
-      // If rejecting at platform admin review stage, mark all duplicates as rejected
-      if (
-        document.status ===
-        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
-      ) {
-        await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
-          documentId,
-          transaction,
-        });
+        try {
+          await this.sendRejectNotification(
+            review,
+            document,
+            feedback,
+            user,
+            transaction,
+          );
+        } catch (err) {
+          this.logger.error('Error sending email:', err);
+        }
       }
 
       await transaction.commit();
@@ -449,19 +448,17 @@ export class OperationalPlanReviewService {
       } as unknown as OperationPlan);
 
       const emails = await this.getExecutiveAndAssistants(document);
-      await this.emailService.sendEmail(emails, {
-        type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
-        data: {
-          operationPlanName: document.title,
-          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-        },
-      });
-
-      //Resolving, accepting all duplicates per document as the whole document is accepted
-      await this.activityDuplicateDetectionService.deleteDuplicatesByOp({
-        documentId,
-        transaction,
-      });
+      try {
+        await this.emailService.sendEmail(emails, {
+          type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
+          data: {
+            operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+          },
+        });
+      } catch (err) {
+        this.logger.error('Error sending email:', err);
+      }
 
       await transaction.commit();
     } catch (error) {
@@ -1427,7 +1424,11 @@ export class OperationalPlanReviewService {
       ])
     ).map((user) => user.email);
 
-    await this.emailService.sendEmail(emails, payload);
+    try {
+      await this.emailService.sendEmail(emails, payload);
+    } catch (err) {
+      this.logger.error('Error sending email:', err);
+    }
   }
 
   private async notifyManagingDirector(
@@ -1452,7 +1453,11 @@ export class OperationalPlanReviewService {
       ])
     ).map((user) => user.email);
 
-    await this.emailService.sendEmail(emails, payload);
+    try {
+      await this.emailService.sendEmail(emails, payload);
+    } catch (err) {
+      this.logger.error('Error sending email:', err);
+    }
   }
 
   private async notifyPlatformAdministrator(
@@ -1469,7 +1474,11 @@ export class OperationalPlanReviewService {
       ])
     ).map((user) => user.email);
 
-    await this.emailService.sendEmail(emails, payload);
+    try {
+      await this.emailService.sendEmail(emails, payload);
+    } catch (err) {
+      this.logger.error('Error sending email:', err);
+    }
   }
 
   async sendApproveNotification(
@@ -1497,16 +1506,20 @@ export class OperationalPlanReviewService {
         transaction,
       );
 
-      await this.emailService.sendEmail(uniqueEmails, {
-        type: EmailTemplateType.OP_IS_APPROVED,
-        data: {
-          operationPlanName: document.title,
-          operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-          approvedBy: approvedBy.approvedFor
-            ? `by ${approvedBy.firstName} ${approvedBy.lastName} for ${approvedBy.approvedFor.firstName} ${approvedBy.approvedFor.lastName}`
-            : `by ${approvedBy.firstName} ${approvedBy.lastName}`,
-        },
-      });
+      try {
+        await this.emailService.sendEmail(uniqueEmails, {
+          type: EmailTemplateType.OP_IS_APPROVED,
+          data: {
+            operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+            approvedBy: approvedBy.approvedFor
+              ? `by ${approvedBy.firstName} ${approvedBy.lastName} for ${approvedBy.approvedFor.firstName} ${approvedBy.approvedFor.lastName}`
+              : `by ${approvedBy.firstName} ${approvedBy.lastName}`,
+          },
+        });
+      } catch (err) {
+        this.logger.error('Error sending email:', err);
+      }
     }
 
     switch (stage) {
@@ -1543,15 +1556,19 @@ export class OperationalPlanReviewService {
 
         const uniqueEmails = [...new Set(emails)];
 
-        await this.emailService.sendEmail(uniqueEmails, {
-          type: EmailTemplateType.OP_IS_CLEARED,
-          data: {
-            operationPlanName: document.title,
-            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
-            approverFirstName: user.firstName,
-            approverLastName: user.lastName,
-          },
-        });
+        try {
+          await this.emailService.sendEmail(uniqueEmails, {
+            type: EmailTemplateType.OP_IS_CLEARED,
+            data: {
+              operationPlanName: document.title,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+              approverFirstName: user.firstName,
+              approverLastName: user.lastName,
+            },
+          });
+        } catch (err) {
+          this.logger.error('Error sending email:', err);
+        }
     }
   }
 
@@ -1580,73 +1597,105 @@ export class OperationalPlanReviewService {
       .filter((elem) => elem !== user.email);
     cc.push(...platformAdministrators);
 
-    await this.emailService.sendEmail(
-      [user.email],
-      {
-        type: EmailTemplateType.OP_IS_REOPENED,
-        data: {
-          operationPlanName: document.title,
-          reopenedBy: `${user.firstName} ${user.lastName}`,
-          linkToOp: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+    try {
+      await this.emailService.sendEmail(
+        [user.email],
+        {
+          type: EmailTemplateType.OP_IS_REOPENED,
+          data: {
+            operationPlanName: document.title,
+            reopenedBy: `${user.firstName} ${user.lastName}`,
+            linkToOp: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+          },
         },
-      },
-      cc,
-    );
+        cc,
+      );
+    } catch (err) {
+      this.logger.error('Error sending email:', err);
+    }
   }
 
   async recallDocument(documentId: string, user: User) {
-    const document = await this.operationPlanRepository.findOne(documentId);
-    if (!document) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
-      );
-    }
+    const tx = await this.sequelize.transaction();
+    try {
+      const document = await this.operationPlanRepository.findOne(documentId);
+      if (!document) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+        );
+      }
 
-    const existedReview = await this.operationalPlanReviewRepository.findAll(
-      null,
-      {
-        documentId: documentId,
-        isClosed: false,
-        requesterId: user.id,
-        status: {
-          [Op.notIn]: [
-            EOperationalPlanReviewStatus.APPROVED,
-            EOperationalPlanReviewStatus.REJECTED,
-            EOperationalPlanReviewStatus.ALTERED,
-          ],
+      const existedReview = await this.operationalPlanReviewRepository.findAll(
+        null,
+        {
+          documentId: documentId,
+          isClosed: false,
+          requesterId: user.id,
+          status: {
+            [Op.notIn]: [
+              EOperationalPlanReviewStatus.APPROVED,
+              EOperationalPlanReviewStatus.REJECTED,
+              EOperationalPlanReviewStatus.ALTERED,
+            ],
+          },
         },
-      },
-    );
+      );
 
-    const unreachableStatus =
-      await this.operationPlanRepository.findOne(documentId);
+      const unreachableStatus =
+        await this.operationPlanRepository.findOne(documentId);
 
-    if (existedReview.length === 0) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILIBLE,
+      if (existedReview.length === 0) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILIBLE,
+        );
+      }
+      if (
+        unreachableStatus.status === EOperationPlanStatus.CLEARED ||
+        unreachableStatus.status === EOperationPlanStatus.EXECUTIVE_REVIEW
+      ) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_REACHABLE,
+        );
+      }
+
+      const currentStatus = document.status;
+      const previousStatus = await this.getPreviousStatusForRecall(document);
+      await this.operationPlanRepository.update(document._id, {
+        status: previousStatus,
+      } as unknown as OperationPlan);
+
+      const reviewStageToDelete = currentStatus;
+      await this.operationalPlanReviewRepository.deleteByDocumentId(
+        documentId,
+        reviewStageToDelete,
+        tx,
+      );
+
+      if (
+        [
+          EOperationPlanStatus.DIVISION_REVIEW,
+          EOperationPlanStatus.DEPARTMENT_REVIEW,
+        ].includes(previousStatus)
+      ) {
+        const reviewStageToUpdate =
+          previousStatus === EOperationPlanStatus.DIVISION_REVIEW
+            ? EOperationalPlanReviewStage.DIVISION_REVIEW
+            : EOperationalPlanReviewStage.DEPARTMENT_REVIEW;
+        await this.operationalPlanReviewRepository.updateByDocumentId(
+          documentId,
+          reviewStageToUpdate,
+          { status: EOperationalPlanReviewStatus.PENDING },
+          tx,
+        );
+      }
+      await tx.commit();
+    } catch (error) {
+      await tx.rollback();
+      throw new HttpException(
+        error?.response || error?.message,
+        error?.status || 500,
       );
     }
-    if (
-      unreachableStatus.status === EOperationPlanStatus.CLEARED ||
-      unreachableStatus.status === EOperationPlanStatus.EXECUTIVE_REVIEW
-    ) {
-      throw new BadRequestException(
-        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_REACHABLE,
-      );
-    }
-
-    const currentStatus = document.status;
-    const previousStatus = await this.getPreviousStatusForRecall(document);
-    await this.operationPlanRepository.update(document._id, {
-      status: previousStatus,
-    } as unknown as OperationPlan);
-
-    const reviewStageToDelete = currentStatus;
-
-    await this.operationalPlanReviewRepository.deleteByDocumentId(
-      documentId,
-      reviewStageToDelete,
-    );
   }
 
   async reviewerEditedDocument(documentId: string, user: User) {

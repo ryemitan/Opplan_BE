@@ -3,9 +3,6 @@ import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { GenerateImageDto } from '@modules/dashboard/dto/generate-image.dto';
 import { PdfService } from '@modules/pdf/pdf.service';
-import { Readable } from 'stream';
-import { ENodeEnv } from '@common/enums/node-env.enum';
-import * as fs from 'fs';
 import { User } from '@common/database/models/user.model';
 
 @Injectable()
@@ -48,7 +45,7 @@ export class DashboardService {
     });
 
     return {
-      cookie: response.headers.get('set-cookie').split(';')[0],
+      cookie: response.headers.get('set-cookie')?.split(';')[0],
       csrfToken: (await response.json()).result,
     };
   }
@@ -69,6 +66,7 @@ export class DashboardService {
     myHeaders.append('Referer', url);
 
     const username = email.split('@')[0];
+
     const response = await fetch(`${url}/api/v1/security/guest_token/`, {
       method: 'POST',
       headers: myHeaders,

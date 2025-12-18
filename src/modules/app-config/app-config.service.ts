@@ -103,6 +103,32 @@ export class AppConfigService {
     );
   }
 
+  get awsS3BucketNameWorkEntitiesImportTemplate(): string {
+    return this.configService.get<string>(
+      'aws.s3.workEntitiesImportTemplateBucketName',
+    );
+  }
+
+  get awsS3WorkEntitiesImportTemplateFileName(): string {
+    return this.configService.get<string>(
+      'aws.s3.workEntitiesImportTemplateFileName',
+    );
+  }
+
+  get awsS3CrrImportTemplateFileName(): string {
+    return this.configService.get<string>('aws.s3.crrImportTemplateFileName');
+  }
+
+  get awsS3CrrImportTemplateFileNameXlsx(): string {
+    return this.configService.get<string>(
+      'aws.s3.crrImportTemplateFileNameXlsx',
+    );
+  }
+
+  get awsS3BucketNameCrrImportTemplate(): string {
+    return this.configService.get<string>('aws.s3.crrImportTemplateBucketName');
+  }
+
   get sesConfig(): SESConfig {
     return this.configService.get('aws.ses');
   }

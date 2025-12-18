@@ -80,4 +80,8 @@ export class DashboardObjectiveDataModel extends Model {
   @Default(0)
   @Column(DataType.INTEGER)
   child_objective_activities_count?: number;
+
+  @Default(0)
+  @Column(DataType.INTEGER)
+  child_objective_projects?: number;
 }

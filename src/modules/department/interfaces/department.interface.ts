@@ -27,4 +27,5 @@ export interface IFindAndCountAllDepartmentsOptions {
   clusters?: number[];
   divisions?: number[];
   canHasAnOpPlan?: boolean;
+  excludeRelations?: boolean;
 }
