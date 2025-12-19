@@ -119,6 +119,12 @@ export class AppConfigService {
     return this.configService.get<string>('aws.s3.crrImportTemplateFileName');
   }
 
+  get awsS3CrrImportTemplateFileNameXlsx(): string {
+    return this.configService.get<string>(
+      'aws.s3.crrImportTemplateFileNameXlsx',
+    );
+  }
+
   get awsS3BucketNameCrrImportTemplate(): string {
     return this.configService.get<string>('aws.s3.crrImportTemplateBucketName');
   }
