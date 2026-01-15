@@ -1,3 +1,5 @@
+import { TProcessUploadCsvError, TProcessUploadOk } from './common.types';
+
 const WORK_ENTITY_TYPE_NAMES = [
   'INITIATIVE',
   'PROGRAMME',
@@ -8,3 +10,7 @@ export type TWorkEntityTypeName = (typeof WORK_ENTITY_TYPE_NAMES)[number];
 
 export type TWithParentId<T> = T & { parentId: number | null };
 export type TWithDepth<T> = T & { depth: number | null };
+
+export type TProcessUploadWorkEntityResult =
+  | TProcessUploadOk
+  | TProcessUploadCsvError;

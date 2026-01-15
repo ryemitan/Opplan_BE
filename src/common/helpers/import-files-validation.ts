@@ -9,14 +9,15 @@ import { parseXlsxToRows } from './xlsx-validation';
 export function buildSpreadsheetMulterOptions(opts?: {
   maxFileSizeMb?: number;
   useDisk?: boolean;
+  allowedMimeTypes?: string[];
 }): MulterOptions {
-  const { maxFileSizeMb = 10, useDisk = false } = opts || {};
+  const { maxFileSizeMb = 10, useDisk = false, allowedMimeTypes } = opts || {};
   const XLSX_TYPES = [
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     'application/vnd.ms-excel',
   ];
   const CSV_TYPES = ['text/csv'];
-  const allowed = [...XLSX_TYPES, ...CSV_TYPES];
+  const allowed = allowedMimeTypes ?? [...XLSX_TYPES, ...CSV_TYPES];
 
   const fileFilter: MulterOptions['fileFilter'] = (_req, file, cb) => {
     if (!allowed.includes(file.mimetype)) {

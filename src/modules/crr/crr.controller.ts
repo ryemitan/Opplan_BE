@@ -4,7 +4,6 @@ import {
   Controller,
   Delete,
   Get,
-  Header,
   Param,
   Post,
   Query,
@@ -92,7 +91,10 @@ export class CrrController {
   @Post('versions/upload/:id')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.CREATE, CrrPermissionEntity)
-  @ApiFileUpload('Upload import file')
+  @ApiFileUpload('Upload import file', [
+    'text/csv',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ])
   @ApiOkResponse({
     description: 'All rows valid; JSON summary',
     schema: { example: { success: true, uploaded: 10 } },

@@ -38,4 +38,8 @@ export const WORK_ENTITY_ERROR_VOCABULARY = {
     error_code: 141,
     message: 'Forbidden to access work entity',
   },
+  RESPONSIBLE_NOT_FOUND: {
+    error_code: 151,
+    message: 'Responsible division or department not found',
+  },
 } as const satisfies IErrorVocabulary;

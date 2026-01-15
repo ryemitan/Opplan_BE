@@ -8,10 +8,19 @@ import {
   Post,
   Put,
   Query,
+  Res,
   StreamableFile,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiOkResponse,
+  ApiResponse,
+  ApiTags,
+  ApiUnprocessableEntityResponse,
+} from '@nestjs/swagger';
+import { Response } from 'express';
 import { User } from '@common/database/models/user.model';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { WorkEntityService } from './work-entity.service';
@@ -32,7 +41,15 @@ import { TWorkEntityMinimalRow } from './interfaces/work-entity-repository.inter
 import { GetByTypeDto } from './dto/get-work-entities.dto';
 import { PaginationDto } from '@common/validation/common.dto';
 import { GetAllWorkEntitiesDto } from './dto/get-all-work-entities-dto';
-import { ApiCsvDownload } from '@common/decorators/api.csv.decorator';
+import {
+  ApiCsvDownload,
+  ApiFileUpload,
+} from '@common/decorators/api.csv.decorator';
+import { invalidFileTypeResponse } from '@common/response-samples/common.response';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { buildSpreadsheetMulterOptions } from '@common/helpers/import-files-validation';
+import { UploadWorkEntitiesViaCsvDto } from './dto/upload-work-entities.dto';
+import { UploadWorkEntitiesContextDto } from './dto/upload-work-entities-context.dto';
 
 @ApiTags('Work Program')
 @Controller('work-entity')
@@ -138,18 +155,65 @@ export class WorkEntityController {
     return new StreamableFile(stream);
   }
 
-  // not implemented yet
-  // @ApiCsvUpload('Upload CSV')
-  // @ApiResponse(uploadWorkEntitiesViaCSVResponse)
-  // @ApiResponse(invalidFileTypeResponse)
-  // @Post('users/bulk')
-  // @UseInterceptors(
-  //   FileInterceptor('file', buildCsvMulterOptions({ maxFileSizeMb: 100 })),
-  // )
-  // async uploadCsvFile(
-  //   @UploadedFile() file: Express.Multer.File,
-  // ): Promise<IAddUsersFromFileResponse> {
-  // await validateCsvData(file, UploadUserFromCsvDto);
-  // return this.fileService.processFile(file);
-  // }
+  @Post('import/upload')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.CREATE, WorkEntityPermissionEntity)
+  @ApiFileUpload(
+    'Upload import file',
+    ['text/csv'],
+    {
+      responsibleKind: { type: 'string', enum: ['division', 'department'] },
+      responsibleId: { type: 'integer', minimum: 1 },
+    },
+    ['responsibleKind', 'responsibleId'],
+  )
+  @ApiOkResponse({
+    description: 'All rows valid; JSON summary',
+    schema: { example: { success: true, uploaded: 10 } },
+  })
+  @ApiUnprocessableEntityResponse({
+    description: 'Validation errors — CSV with an "errors" column is returned',
+    content: {
+      'text/csv': { schema: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiResponse(invalidFileTypeResponse)
+  @UseInterceptors(
+    FileInterceptor(
+      'file',
+      buildSpreadsheetMulterOptions({
+        maxFileSizeMb: 100,
+        allowedMimeTypes: ['text/csv'],
+      }),
+    ),
+  )
+  async uploadImportFile(
+    @UploadedFile() file: Express.Multer.File,
+    @Body() uploadWorkEntitiesContextDto: UploadWorkEntitiesContextDto,
+    @GetUser() user: User,
+    @Res() res: Response,
+  ): Promise<Response> {
+    const processed = await this.workEntityService.processUpload(
+      file,
+      uploadWorkEntitiesContextDto,
+      UploadWorkEntitiesViaCsvDto,
+      user,
+    );
+
+    if (processed.result === 'csv-error') {
+      return res
+        .status(422)
+        .type('text/csv')
+        .setHeader(
+          'Content-Disposition',
+          `attachment; filename="${processed.filename}"`,
+        )
+        .send(processed.csv);
+    }
+
+    return res.json({
+      success: true,
+      uploaded: processed.inserted,
+    });
+  }
 }
