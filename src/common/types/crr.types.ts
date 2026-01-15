@@ -1,3 +1,8 @@
+import {
+  TProcessUploadCsvError,
+  TProcessUploadOk,
+  TProcessUploadXlsxError,
+} from './common.types';
 import { TUserBase } from './user.types';
 import { ECrrSupportedCurrencies } from '@modules/crr/constants/crr-supported-currencies.enum';
 
@@ -60,24 +65,7 @@ export type TCrrHierarchyTreeResponse = {
   domains: TCrrDomainView[];
 };
 
-export type TProcessUploadOk = {
-  result: 'ok';
-  inserted: number;
-};
-
-export type TProcessUploadCsvError = {
-  result: 'csv-error';
-  filename: string;
-  csv: string;
-};
-
-export type TProcessUploadXlsxError = {
-  result: 'xlsx-error';
-  filename: string;
-  xlsx: Buffer;
-};
-
-export type TProcessUploadResult =
+export type TProcessUploadCrrResult =
   | TProcessUploadOk
   | TProcessUploadCsvError
   | TProcessUploadXlsxError;

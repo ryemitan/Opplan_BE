@@ -17,7 +17,7 @@ import {
 import {
   GL_SUBHEAD_VERSION_CSV_COLUMNS,
   TCrrHierarchyTreeResponse,
-  TProcessUploadResult,
+  TProcessUploadCrrResult,
 } from '@common/types/crr.types';
 import {
   toCsvRowFromVersionRow,
@@ -117,7 +117,7 @@ export class CrrService {
     file: Express.Multer.File,
     dto: ClassConstructor<uploadCRRGlSubheadVersionViaCsvDto>,
     user: User,
-  ): Promise<TProcessUploadResult> {
+  ): Promise<TProcessUploadCrrResult> {
     if (!file?.buffer) throw new BadRequestException('No file');
     const { records, headers } = parseSpreadsheetToRows(
       file.buffer,

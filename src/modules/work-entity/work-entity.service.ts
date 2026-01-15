@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  HttpException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -25,7 +26,10 @@ import {
   TWorkEntityFullRow,
   TWorkEntityMinimalRow,
 } from './interfaces/work-entity-repository.interface';
-import { EWorkEntityTypeId } from '@common/enums/work-entity.enum';
+import {
+  EWorkEntityResponsibleKind,
+  EWorkEntityTypeId,
+} from '@common/enums/work-entity.enum';
 import { WorkEntityToOperationPlansRepository } from './repositories/work-entity-to-operation-plans-repository';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
@@ -40,6 +44,17 @@ import { FileService } from '@modules/file/file.service';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import * as path from 'path';
 import { createReadStream } from 'fs';
+import { TProcessUploadWorkEntityResult } from '@common/types/work-entity.types';
+import { UploadWorkEntitiesContextDto } from './dto/upload-work-entities-context.dto';
+import { UploadWorkEntitiesViaCsvDto } from './dto/upload-work-entities.dto';
+import { parseSpreadsheetToRows } from '@common/helpers/import-files-validation';
+import { ClassConstructor } from 'class-transformer';
+import { buildErrorCsv, validateRows } from '@common/helpers/csv-validation';
+import {
+  mapRowToTree,
+  pickMessage,
+  validateWorkEntityRowHierarchy,
+} from './utils/import-validation';
 
 @Injectable()
 export class WorkEntityService {
@@ -1216,5 +1231,100 @@ export class WorkEntityService {
       this.appConfigService.awsS3BucketNameWorkEntitiesImportTemplate;
 
     return await this.fileService.getFileFromS3(bucketName, fileKey);
+  }
+
+  async processUpload(
+    file: Express.Multer.File,
+    contextDto: UploadWorkEntitiesContextDto,
+    fileDto: ClassConstructor<UploadWorkEntitiesViaCsvDto>,
+    user: User,
+  ): Promise<TProcessUploadWorkEntityResult> {
+    if (!file?.buffer) throw new BadRequestException('No file');
+    const { records, headers } = parseSpreadsheetToRows(
+      file.buffer,
+      file.mimetype,
+      file.originalname,
+    );
+    if (!records.length) throw new BadRequestException('Empty file');
+
+    // 0. Validate responsible from context
+    const { responsibleKind, responsibleId } = contextDto;
+    let adminEntity: any | undefined;
+    if (responsibleKind === EWorkEntityResponsibleKind.DIVISION) {
+      adminEntity = await this.divisionRepository.findOne(responsibleId);
+    } else if (responsibleKind === EWorkEntityResponsibleKind.DEPARTMENT) {
+      adminEntity = await this.departmentRepository.findOne(responsibleId);
+    }
+    if (!adminEntity) {
+      throw new BadRequestException(
+        WORK_ENTITY_ERROR_VOCABULARY.RESPONSIBLE_NOT_FOUND,
+      );
+    }
+
+    // 1. Main validation against DTO
+    const validations = await validateRows(records, fileDto);
+
+    // 2. Work Entities basic hierarchy pre-validation
+    for (const v of validations) {
+      const hierarchyError = validateWorkEntityRowHierarchy(v.raw);
+      if (hierarchyError) {
+        v.errors.push(hierarchyError);
+      }
+    }
+
+    // 3. Work Entities main validation
+    const permissions = await this.getPermissions(user, false);
+
+    const outerTx = await this.sequelize.transaction();
+    let inserted = 0;
+    try {
+      for (const v of validations) {
+        if (v.errors.length) continue;
+        let tree: CreateWorkEntityDto;
+        try {
+          tree = mapRowToTree(v.raw, contextDto);
+        } catch (mapErr) {
+          v.errors.push(pickMessage(mapErr));
+          continue;
+        }
+
+        // per row transaction
+        try {
+          await this.sequelize.transaction(
+            { transaction: outerTx },
+            async (rowTx) => {
+              await this.createNodeRecursive(
+                tree,
+                null,
+                user,
+                rowTx,
+                permissions,
+              );
+            },
+          );
+          inserted++;
+        } catch (insertErr) {
+          v.errors.push(pickMessage(insertErr));
+        }
+      }
+
+      const invalid = validations.filter((v) => v.errors.length);
+      if (invalid.length) {
+        await outerTx.rollback();
+        const filename = `work-entities-upload-errors-${new Date().toISOString().slice(0, 10)}.csv`;
+        const csv = buildErrorCsv(validations, headers, 'errors');
+        return {
+          result: 'csv-error' as const,
+          filename,
+          csv,
+        };
+      }
+
+      await outerTx.commit();
+      return { result: 'ok', inserted };
+    } catch (err) {
+      await outerTx.rollback();
+      throw new HttpException(err?.response, err?.status || 500);
+    }
   }
 }
