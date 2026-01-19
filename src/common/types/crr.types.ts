@@ -1,10 +1,14 @@
+import { uploadCRRGlSubheadVersionViaCsvDto } from '@modules/crr/dto/upload-crr-gl-subhead-version.dto';
 import {
   TProcessUploadCsvError,
   TProcessUploadOk,
   TProcessUploadXlsxError,
 } from './common.types';
+import { RowValidation } from './csv.types';
 import { TUserBase } from './user.types';
 import { ECrrSupportedCurrencies } from '@modules/crr/constants/crr-supported-currencies.enum';
+import { TDepartmentCrrSnapshot } from './department.types';
+import { TDivisionCrrSnapshot } from './division.types';
 
 export type TCrrGlSubheadVersionRowView = {
   id: number;
@@ -40,6 +44,7 @@ export type TCrrGlSubheadVersionView = {
   uploadBatchId: number;
   createdByUser: TUserBase;
   createdAt: string;
+  isValidated: boolean;
   versionRows: TCrrGlSubheadVersionRowView[];
 };
 
@@ -98,3 +103,23 @@ export const GL_SUBHEAD_VERSION_CSV_COLUMNS = [
 
 export type TGLSubheadVersionCsvColumn =
   (typeof GL_SUBHEAD_VERSION_CSV_COLUMNS)[number];
+
+export type TOrgLookups = {
+  divByShortName: Map<string, { id: number; shortName: string }>;
+  depByShortName: Map<
+    string,
+    { id: number; shortName: string; divisionId: number | null }
+  >;
+};
+
+export type TOrgResolve = {
+  divisionId: number | null;
+  departmentId: number;
+  divisionSnapshot: TDivisionCrrSnapshot | null;
+  departmentSnapshot: TDepartmentCrrSnapshot;
+};
+
+export type TEnrichedCrrValidation =
+  RowValidation<uploadCRRGlSubheadVersionViaCsvDto> & {
+    resolved?: TOrgResolve;
+  };

@@ -8,6 +8,7 @@ import {
   TCrrGlSubheadView,
   TGLSubheadVersionCsvColumn,
   TCrrGlSubheadVersionRowView,
+  TOrgResolve,
 } from '@common/types/crr.types';
 import { TUserBase } from '@common/types/user.types';
 import { uploadCRRGlSubheadVersionViaCsvDto } from '@modules/crr/dto/upload-crr-gl-subhead-version.dto';
@@ -21,31 +22,44 @@ import { CreationAttributes } from 'sequelize';
 
 export const toGlSubheadVersionRowView = (
   p: CrrGlSubheadVersionRow,
-): TCrrGlSubheadVersionRowView => ({
-  id: p.id,
-  recordId: p.recordId,
-  function: p.businessFunction,
-  department: p.department,
-  costDomain: p.costDomain,
-  costSubcategory: p.costSubcategory,
-  costItemName: p.costItemName,
-  vendorName: p.vendorName,
-  glAccount: p.glAccount,
-  costCenter: p.costCenter,
-  period: String(p.period).slice(0, 7), // transform to YYYY-MM
-  amount: p.amount,
-  currency: p.currency,
-  quantity: p.quantity,
-  unitCost: p.unitCost,
-  budgetAmount: p.budgetAmount,
-  variance: p.variance,
-  sourceSystem: p.sourceSystem,
-  poNumber: p.poNumber,
-  assetId: p.assetId,
-  licenseSku: p.licenseSku,
-  projectId: p.projectId,
-  notes: p.notes,
-});
+): TCrrGlSubheadVersionRowView => {
+  const divisionSN =
+    p.divisionRel?.shortName ??
+    p.divisionSnapshot?.shortName ??
+    p.businessFunction ??
+    '';
+  const departmentSN =
+    p.departmentRel?.shortName ??
+    p.departmentSnapshot?.shortName ??
+    p.department ??
+    '';
+
+  return {
+    id: p.id,
+    recordId: p.recordId,
+    function: divisionSN,
+    department: departmentSN,
+    costDomain: p.costDomain,
+    costSubcategory: p.costSubcategory,
+    costItemName: p.costItemName,
+    vendorName: p.vendorName,
+    glAccount: p.glAccount,
+    costCenter: p.costCenter,
+    period: String(p.period).slice(0, 7), // transform to YYYY-MM
+    amount: p.amount,
+    currency: p.currency,
+    quantity: p.quantity,
+    unitCost: p.unitCost,
+    budgetAmount: p.budgetAmount,
+    variance: p.variance,
+    sourceSystem: p.sourceSystem,
+    poNumber: p.poNumber,
+    assetId: p.assetId,
+    licenseSku: p.licenseSku,
+    projectId: p.projectId,
+    notes: p.notes,
+  };
+};
 
 export const toGlSubheadVersionView = (
   p: CrrGlSubheadVersion,
@@ -66,6 +80,7 @@ export const toGlSubheadVersionView = (
       ? p.createdBySnapshot
       : null,
   createdAt: p.createdAt.toISOString(),
+  isValidated: p.isValidated,
   versionRows: (p.versionRows ?? []).map(toGlSubheadVersionRowView),
 });
 
@@ -94,10 +109,18 @@ export const toGlSubheadVersionRowCreate = (
   dto: uploadCRRGlSubheadVersionViaCsvDto,
   params: {
     versionId: number;
+    resolved?: TOrgResolve;
   },
 ): CreationAttributes<CrrGlSubheadVersionRow> => {
+  const r = params.resolved;
   return {
     versionId: params.versionId,
+
+    divisionId: r?.divisionId ?? null,
+    departmentId: r?.departmentId ?? null,
+    divisionSnapshot: r?.divisionSnapshot ?? null,
+    departmentSnapshot: r?.departmentSnapshot ?? null,
+
     recordId: dto['Record_ID'],
     businessFunction: dto['Function'],
     department: dto['Department'],
@@ -127,10 +150,17 @@ export const toCsvRowFromVersionRow = (
   vr: CrrGlSubheadVersionRow,
   header: CrrGlSubheadVersion,
 ): Record<TGLSubheadVersionCsvColumn, string> => {
+  const departmentShortName = vr.departmentRel
+    ? vr.departmentRel?.shortName
+    : vr.departmentSnapshot?.shortName ?? '';
+  const businessFunctionShortName = vr.divisionRel
+    ? vr.divisionRel?.shortName
+    : vr.divisionSnapshot?.shortName ?? '';
+
   return {
     Record_ID: vr.recordId ?? '',
-    Function: String(vr.businessFunction),
-    Department: vr.department ?? '',
+    Function: String(businessFunctionShortName) ?? '',
+    Department: String(departmentShortName) ?? '',
     Cost_Domain: vr.costDomain ?? '',
     Cost_Subcategory: vr.costSubcategory ?? '',
     Cost_Item_Name: vr.costItemName ?? '',

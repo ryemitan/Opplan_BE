@@ -175,4 +175,10 @@ export class CrrController {
   async deleteCrrGlSubheadVersion(@Param() idDto: IdDtoPG): Promise<void> {
     return this.crrService.deleteCrrGlSubheadVersion(idDto.id);
   }
+
+  // endpoint to download error report for invalidated version
+  // @Get('versions/invalidated/:id')
+
+  // endpoint to delete invalidated version
+  // @Delete('versions/invalidated/:id')
 }

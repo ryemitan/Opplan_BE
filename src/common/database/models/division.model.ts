@@ -16,6 +16,7 @@ import { Objective } from '@common/database/models/objective.model';
 import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
 import { WorkProgram } from './work-program.model';
 import { WorkProgramToDivision } from './work-programs-to-divisions.model';
+import { CrrGlSubheadVersionRow } from './crr-gl-subhead-version-row.model';
 
 @Table({ tableName: 'division' })
 export class Division extends Model {
@@ -52,6 +53,9 @@ export class Division extends Model {
 
   @HasMany(() => Unit)
   units: Unit[];
+
+  @HasMany(() => CrrGlSubheadVersionRow)
+  crrGlSubheadVersionRows: CrrGlSubheadVersionRow[];
 
   @BelongsToMany(() => Objective, () => ObjectiveToDivision)
   objectives: Objective[];
