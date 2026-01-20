@@ -24,5 +24,5 @@ export const CRR_ERROR_VOCABULARY = {
   ONLY_INVALIDATED_VERSIONS_CAN_BE_DELETED: {
     error_code: 153,
     message: 'Only invalidated versions can be deleted',
-  }
+  },
 } as const satisfies IErrorVocabulary;
