@@ -1,6 +1,5 @@
 import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
 import { userBaseMinimal } from '@common/response-samples/user.response';
-import { ECRRGlSubheadVersionFunction } from '@common/enums/crr-subcategory-version-function.enum';
 import {
   TCrrDomainView,
   TCrrGlSubheadVersionRowView,
@@ -13,7 +12,7 @@ import { ECrrSupportedCurrencies } from '@modules/crr/constants/crr-supported-cu
 export const crrGlSubheadVersionRowView: TCrrGlSubheadVersionRowView = {
   id: 1,
   recordId: 'REC001',
-  function: ECRRGlSubheadVersionFunction.STPD,
+  function: 'Division A',
   department: 'Finance',
   costDomain: 'Buildings and facilities',
   costSubcategory: 'Rent',
@@ -46,6 +45,7 @@ export const crrGlSubheadVersionView: TCrrGlSubheadVersionView = {
     ...userBaseMinimal,
   },
   createdAt: '2024-01-15T10:00:00.000Z',
+  isValidated: true,
   versionRows: [crrGlSubheadVersionRowView],
 };
 

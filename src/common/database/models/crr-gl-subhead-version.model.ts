@@ -43,6 +43,9 @@ export class CrrGlSubheadVersion extends Model {
   @Column({ allowNull: false })
   uploadBatchId: number;
 
+  @Column({ allowNull: false, type: DataType.BOOLEAN, defaultValue: true })
+  isValidated: boolean;
+
   // relations
   @BelongsTo(() => CrrGlSubhead, {
     foreignKey: 'glSubheadId',

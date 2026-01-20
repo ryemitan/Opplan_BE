@@ -17,12 +17,16 @@ import {
 import {
   GL_SUBHEAD_VERSION_CSV_COLUMNS,
   TCrrHierarchyTreeResponse,
+  TEnrichedCrrValidation,
+  TOrgLookups,
+  TOrgResolve,
   TProcessUploadCrrResult,
 } from '@common/types/crr.types';
 import {
   toCsvRowFromVersionRow,
   toDomainTreeView,
   toGlSubheadVersionRowCreate,
+  toValidationRow,
 } from '@common/mappers/crr.mapper';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
@@ -47,10 +51,13 @@ import { CrrSubcategory } from '@common/database/models/crr-subcategory.model';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { Readable } from 'stream';
 import { CrrGlSubheadVersionRowRepository } from './repositories/crr-gl-subhead-version-row.repository';
-import { CreationAttributes } from 'sequelize';
+import { CreationAttributes, Transaction } from 'sequelize';
 import { CrrGlSubheadVersion } from '@common/database/models/crr-gl-subhead-version.model';
 import { CrrGlSubheadVersionRow } from '@common/database/models/crr-gl-subhead-version-row.model';
-import { sortCsvRowsDeterministically } from './dto/utils';
+import {
+  sortCsvRowsDeterministically,
+  sortValidationRowsDeterministically,
+} from './dto/utils';
 import { ECrrSupportedFileTypes } from './constants/crr-supported-file-types.enum';
 import {
   detectFileKind,
@@ -60,6 +67,10 @@ import {
   buildErrorXlsx,
   buildXlsxBuffer,
 } from '@common/helpers/xlsx-validation';
+import { DivisionRepository } from '@modules/division/division.repository';
+import { DepartmentRepository } from '@modules/department/department.repository';
+import { Division } from '@common/database/models/division.model';
+import { Department } from '@common/database/models/department.model';
 
 @Injectable()
 export class CrrService {
@@ -72,6 +83,8 @@ export class CrrService {
     private readonly sequelize: Sequelize,
     private readonly appConfigService: AppConfigService,
     private readonly fileService: FileService,
+    private readonly divisionRepository: DivisionRepository,
+    private readonly departmentRepository: DepartmentRepository,
     private logger: AppLogger,
   ) {}
 
@@ -158,7 +171,13 @@ export class CrrService {
     const expectedSubcategoryName = glSubhead?.subcategory?.name;
     const expectedDomainName = glSubhead?.subcategory?.domain?.name;
 
-    for (const v of validations) {
+    // divs deps validation
+    const lookups = await this.buildOrgLookups(records);
+    const enrichedValidations: TEnrichedCrrValidation[] = validations.map(
+      (v) => ({ ...v }),
+    );
+
+    for (const v of enrichedValidations) {
       const costDomain = v.raw['Cost_Domain'];
       const costSubcategory = v.raw['Cost_Subcategory'];
       if (!equalStrings(costDomain, expectedDomainName)) {
@@ -167,24 +186,39 @@ export class CrrService {
       if (!equalStrings(costSubcategory, expectedSubcategoryName)) {
         v.errors.push(`Cost_Subcategory must be "${expectedSubcategoryName}"`);
       }
+
+      const { errors, resolved } = this.validateDivisionAndDepartmentShortNames(
+        v.raw['Function'],
+        v.raw['Department'],
+        lookups,
+      );
+      if (errors.length) {
+        v.errors.push(...errors);
+      } else {
+        v.resolved = resolved!;
+      }
     }
 
     const { isXlsx } = detectFileKind(file.mimetype, file.originalname);
 
     // Return CSV with validation 1/2 errors
-    const invalid = validations.filter((v) => v.errors.length);
+    const invalid = enrichedValidations.filter((v) => v.errors.length);
     if (invalid.length) {
       const filename = `crr-errors-${new Date().toISOString().slice(0, 10)}.${isXlsx ? 'xlsx' : 'csv'}`;
 
       if (isXlsx) {
-        const xlsx = await buildErrorXlsx(validations, headers, 'errors');
+        const xlsx = await buildErrorXlsx(
+          enrichedValidations,
+          headers,
+          'errors',
+        );
         return {
           result: 'xlsx-error' as const,
           filename,
           xlsx,
         };
       } else {
-        const csv = buildErrorCsv(validations, headers, 'errors');
+        const csv = buildErrorCsv(enrichedValidations, headers, 'errors');
         return {
           result: 'csv-error' as const,
           filename,
@@ -251,9 +285,10 @@ export class CrrService {
         transaction,
       );
 
-      const versionRowInsertRecords = dtos.map((d) =>
-        toGlSubheadVersionRowCreate(d, {
+      const versionRowInsertRecords = enrichedValidations.map((e) =>
+        toGlSubheadVersionRowCreate(e.dto!, {
           versionId: version.id,
+          resolved: e.resolved,
         }),
       );
       await this.crrGlSubheadVersionRowRepository.bulkCreate(
@@ -280,6 +315,25 @@ export class CrrService {
     }
   }
 
+  async deleteInvalidatedCrrGlSubheadVersion(versionId: number): Promise<void> {
+    const version = await this.crrGlSubheadVersionRepository.findOne(versionId);
+    if (!version) {
+      throw new NotFoundException(
+        CRR_ERROR_VOCABULARY.CRR_GL_SUBHEAD_VERSION_NOT_FOUND,
+      );
+    }
+    if (version.isValidated === true) {
+      throw new BadRequestException(
+        CRR_ERROR_VOCABULARY.ONLY_INVALIDATED_VERSIONS_CAN_BE_DELETED,
+      );
+    }
+    await this.crrGlSubheadVersionRepository.delete({
+      where: {
+        id: versionId,
+      },
+    });
+  }
+
   async downloadVersion(
     versionId: number,
     dto: DownloadCrrGlSubheadVersionDto,
@@ -300,6 +354,20 @@ export class CrrService {
           model: CrrGlSubheadVersionRow,
           as: 'versionRows',
           required: false,
+          include: [
+            {
+              model: Division,
+              as: 'divisionRel',
+              required: false,
+              attributes: ['id', 'shortName'],
+            },
+            {
+              model: Department,
+              as: 'departmentRel',
+              required: false,
+              attributes: ['id', 'shortName'],
+            },
+          ],
         },
       ],
     );
@@ -336,5 +404,185 @@ export class CrrService {
       type: 'text/csv',
       disposition: `attachment; filename="${filename}"`,
     });
+  }
+
+  async downloadVersionErrorReport(
+    versionId: number,
+    dto: DownloadCrrGlSubheadVersionDto,
+  ): Promise<StreamableFile> {
+    const type = (dto?.fileType ?? 'csv').toLowerCase();
+    if (
+      type !== ECrrSupportedFileTypes.CSV &&
+      type !== ECrrSupportedFileTypes.XLSX
+    ) {
+      throw new BadRequestException(CONTENT_ERROR_VOCABULARY.INVALID_FILE_TYPE);
+    }
+
+    const version = await this.crrGlSubheadVersionRepository.findOne(
+      versionId,
+      undefined,
+      [
+        {
+          model: CrrGlSubheadVersionRow,
+          as: 'versionRows',
+          required: false,
+          include: [
+            {
+              model: Division,
+              as: 'divisionRel',
+              required: false,
+              attributes: ['id', 'shortName'],
+            },
+            {
+              model: Department,
+              as: 'departmentRel',
+              required: false,
+              attributes: ['id', 'shortName'],
+            },
+          ],
+        },
+      ],
+    );
+    if (!version) {
+      throw new NotFoundException(
+        CRR_ERROR_VOCABULARY.CRR_GL_SUBHEAD_VERSION_NOT_FOUND,
+      );
+    }
+    if (version.isValidated === true) {
+      throw new BadRequestException(
+        CRR_ERROR_VOCABULARY.ERROR_REPORT_NOT_AVAILABLE_FOR_VALIDATED_VERSIONS,
+      );
+    }
+
+    const validations = (version.versionRows ?? []).map((vr) =>
+      toValidationRow(vr, version),
+    );
+    sortValidationRowsDeterministically(validations);
+
+    const headers: string[] = [...GL_SUBHEAD_VERSION_CSV_COLUMNS];
+    const isXlsx = type === ECrrSupportedFileTypes.XLSX;
+    const filename = `crr-errors-${new Date().toISOString().slice(0, 10)}.${isXlsx ? 'xlsx' : 'csv'}`;
+
+    if (isXlsx) {
+      const xlsx = await buildErrorXlsx(validations, headers, 'errors');
+      return new StreamableFile(Readable.from([xlsx]), {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        disposition: `attachment; filename="${filename}"`,
+      });
+    } else {
+      const csv = buildErrorCsv(validations, headers, 'errors');
+      return new StreamableFile(Readable.from([csv]), {
+        type: 'text/csv',
+        disposition: `attachment; filename="${filename}"`,
+      });
+    }
+  }
+
+  private async buildOrgLookups(
+    records: Record<string, string>[],
+    tx?: Transaction,
+  ): Promise<TOrgLookups> {
+    const divisionShortNames = new Set<string>();
+    const departmentShortNames = new Set<string>();
+
+    for (const r of records) {
+      const div = r['Function']?.trim();
+      const dep = r['Department']?.trim();
+      if (div) divisionShortNames.add(div);
+      if (dep) departmentShortNames.add(dep);
+    }
+
+    const divisions = await this.divisionRepository.findAll(tx, {
+      shortName: Array.from(divisionShortNames),
+    });
+    const departments = await this.departmentRepository.findAll(tx, {
+      shortName: Array.from(departmentShortNames),
+    });
+
+    return {
+      divByShortName: new Map(
+        divisions.map((d) => [
+          d.shortName,
+          { id: d.id, shortName: d.shortName },
+        ]),
+      ),
+      depByShortName: new Map(
+        departments.map((d) => [
+          d.shortName,
+          { id: d.id, shortName: d.shortName, divisionId: d.divisionId },
+        ]),
+      ),
+    };
+  }
+
+  private validateDivisionAndDepartmentShortNames(
+    divisionShortName: string,
+    departmentShortName: string,
+    lookups: TOrgLookups,
+  ): { errors: string[]; resolved?: TOrgResolve } {
+    const errors: string[] = [];
+    const depKey = String(departmentShortName ?? '').trim();
+    const divKey = String(divisionShortName ?? '').trim();
+
+    if (!depKey) {
+      errors.push('Department should not be empty');
+      return { errors };
+    }
+
+    const dep = lookups.depByShortName.get(depKey);
+    if (!dep) {
+      errors.push(
+        `There is no such Department. Please use only a Short Name of the Department and double-check the spelling`,
+      );
+      return { errors };
+    }
+
+    if (dep.divisionId) {
+      if (!divKey) {
+        errors.push(`Function should not be empty`);
+        return { errors };
+      }
+      const div = lookups.divByShortName.get(divKey);
+      if (!div) {
+        errors.push(
+          `There is no such Function. Please use only a Short Name of the Function and double-check the spelling`,
+        );
+        return { errors };
+      }
+      if (dep.divisionId !== div.id) {
+        errors.push('This Department does not report to the stated Division');
+      }
+
+      return {
+        errors,
+        resolved: {
+          divisionId: div.id,
+          departmentId: dep.id,
+          divisionSnapshot: { id: div.id, shortName: div.shortName },
+          departmentSnapshot: {
+            id: dep.id,
+            shortName: dep.shortName,
+          },
+        },
+      };
+    }
+
+    if (divKey) {
+      errors.push('Function should be empty');
+      return { errors };
+    }
+
+    return {
+      errors,
+      resolved: {
+        divisionId: null,
+        departmentId: dep.id,
+        divisionSnapshot: null,
+        departmentSnapshot: {
+          id: dep.id,
+          shortName: dep.shortName,
+        },
+      },
+    };
   }
 }

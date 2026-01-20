@@ -8,6 +8,8 @@ import { CrrGlSubheadVersion } from '@common/database/models/crr-gl-subhead-vers
 import { User } from '@common/database/models/user.model';
 import { CrrGlSubhead } from '@common/database/models/crr-gl-subhead.model';
 import { CrrGlSubheadVersionRow } from '@common/database/models/crr-gl-subhead-version-row.model';
+import { Division } from '@common/database/models/division.model';
+import { Department } from '@common/database/models/department.model';
 
 @Injectable()
 export class CrrDomainRepository extends PostgresAbstractRepository<CrrDomain> {
@@ -49,6 +51,20 @@ export class CrrDomainRepository extends PostgresAbstractRepository<CrrDomain> {
                       model: CrrGlSubheadVersionRow,
                       as: 'versionRows',
                       required: false,
+                      include: [
+                        {
+                          model: Division,
+                          as: 'divisionRel',
+                          attributes: ['id', 'shortName'],
+                          required: false,
+                        },
+                        {
+                          model: Department,
+                          as: 'departmentRel',
+                          attributes: ['id', 'shortName'],
+                          required: false,
+                        },
+                      ],
                     },
                   ],
                 },
