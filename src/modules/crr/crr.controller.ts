@@ -176,9 +176,28 @@ export class CrrController {
     return this.crrService.deleteCrrGlSubheadVersion(idDto.id);
   }
 
-  // endpoint to download error report for invalidated version
-  // @Get('versions/invalidated/:id')
+  // temp: endpoint to download error report for invalidated version
+  @Get('versions/invalidated/:id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.VIEW, CrrPermissionEntity)
+  @ApiFileDownload(
+    'Download Error Report for invalid GL Subhead Version as CSV/XLSX file',
+    'File successfully downloaded.',
+  )
+  async downloadVersionErrorReportFile(
+    @Param() idDto: IdDtoPG,
+    @Query() dto: DownloadCrrGlSubheadVersionDto,
+  ): Promise<StreamableFile> {
+    return await this.crrService.downloadVersionErrorReport(idDto.id, dto);
+  }
 
-  // endpoint to delete invalidated version
-  // @Delete('versions/invalidated/:id')
+  // temp: endpoint to delete invalidated version
+  @Delete('versions/invalidated/:id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.DELETE, CrrPermissionEntity)
+  async deleteInvalidatedCrrGlSubheadVersion(
+    @Param() idDto: IdDtoPG,
+  ): Promise<void> {
+    return this.crrService.deleteInvalidatedCrrGlSubheadVersion(idDto.id);
+  }
 }

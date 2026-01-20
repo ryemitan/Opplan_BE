@@ -1,6 +1,7 @@
 import {
   GL_SUBHEAD_VERSION_CSV_COLUMNS,
   TGLSubheadVersionCsvColumn,
+  TRowValidationWithErrors,
 } from '@common/types/crr.types';
 
 // Decimal-string validator: up to 18 digits, up to 4 decimals
@@ -54,6 +55,21 @@ export function sortCsvRowsDeterministically(
     for (const k of GL_SUBHEAD_VERSION_CSV_COLUMNS) {
       const va = a[k] ?? '';
       const vb = b[k] ?? '';
+      if (va < vb) return -1;
+      if (va > vb) return 1;
+    }
+    return 0;
+  });
+}
+
+// temp for error reports
+export function sortValidationRowsDeterministically(
+  rows: TRowValidationWithErrors[],
+) {
+  rows.sort((a, b) => {
+    for (const k of GL_SUBHEAD_VERSION_CSV_COLUMNS) {
+      const va = a.raw[k] ?? '';
+      const vb = b.raw[k] ?? '';
       if (va < vb) return -1;
       if (va > vb) return 1;
     }

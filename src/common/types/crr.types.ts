@@ -123,3 +123,15 @@ export type TEnrichedCrrValidation =
   RowValidation<uploadCRRGlSubheadVersionViaCsvDto> & {
     resolved?: TOrgResolve;
   };
+
+// temp for error reports
+export const GL_SUBHEAD_VERSION_CSV_COLUMNS_WITH_ERRORS = [
+  ...GL_SUBHEAD_VERSION_CSV_COLUMNS,
+  'Errors',
+] as const;
+export type TGLSubheadVersionCsvColumnWithErrors =
+  (typeof GL_SUBHEAD_VERSION_CSV_COLUMNS_WITH_ERRORS)[number];
+export type TRowValidationWithErrors = {
+  raw: Record<TGLSubheadVersionCsvColumn, string>;
+  errors: string[];
+};

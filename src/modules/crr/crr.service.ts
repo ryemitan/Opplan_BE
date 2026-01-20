@@ -26,6 +26,7 @@ import {
   toCsvRowFromVersionRow,
   toDomainTreeView,
   toGlSubheadVersionRowCreate,
+  toValidationRow,
 } from '@common/mappers/crr.mapper';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
@@ -53,7 +54,10 @@ import { CrrGlSubheadVersionRowRepository } from './repositories/crr-gl-subhead-
 import { CreationAttributes, Transaction } from 'sequelize';
 import { CrrGlSubheadVersion } from '@common/database/models/crr-gl-subhead-version.model';
 import { CrrGlSubheadVersionRow } from '@common/database/models/crr-gl-subhead-version-row.model';
-import { sortCsvRowsDeterministically } from './dto/utils';
+import {
+  sortCsvRowsDeterministically,
+  sortValidationRowsDeterministically,
+} from './dto/utils';
 import { ECrrSupportedFileTypes } from './constants/crr-supported-file-types.enum';
 import {
   detectFileKind,
@@ -311,6 +315,25 @@ export class CrrService {
     }
   }
 
+  async deleteInvalidatedCrrGlSubheadVersion(versionId: number): Promise<void> {
+    const version = await this.crrGlSubheadVersionRepository.findOne(versionId);
+    if (!version) {
+      throw new NotFoundException(
+        CRR_ERROR_VOCABULARY.CRR_GL_SUBHEAD_VERSION_NOT_FOUND,
+      );
+    }
+    if (version.isValidated === true) {
+      throw new BadRequestException(
+        CRR_ERROR_VOCABULARY.ONLY_INVALIDATED_VERSIONS_CAN_BE_DELETED,
+      );
+    }
+    await this.crrGlSubheadVersionRepository.delete({
+      where: {
+        id: versionId,
+      },
+    });
+  }
+
   async downloadVersion(
     versionId: number,
     dto: DownloadCrrGlSubheadVersionDto,
@@ -381,6 +404,78 @@ export class CrrService {
       type: 'text/csv',
       disposition: `attachment; filename="${filename}"`,
     });
+  }
+
+  async downloadVersionErrorReport(
+    versionId: number,
+    dto: DownloadCrrGlSubheadVersionDto,
+  ): Promise<StreamableFile> {
+    const type = (dto?.fileType ?? 'csv').toLowerCase();
+    if (
+      type !== ECrrSupportedFileTypes.CSV &&
+      type !== ECrrSupportedFileTypes.XLSX
+    ) {
+      throw new BadRequestException(CONTENT_ERROR_VOCABULARY.INVALID_FILE_TYPE);
+    }
+
+    const version = await this.crrGlSubheadVersionRepository.findOne(
+      versionId,
+      undefined,
+      [
+        {
+          model: CrrGlSubheadVersionRow,
+          as: 'versionRows',
+          required: false,
+          include: [
+            {
+              model: Division,
+              as: 'divisionRel',
+              required: false,
+              attributes: ['id', 'shortName'],
+            },
+            {
+              model: Department,
+              as: 'departmentRel',
+              required: false,
+              attributes: ['id', 'shortName'],
+            },
+          ],
+        },
+      ],
+    );
+    if (!version) {
+      throw new NotFoundException(
+        CRR_ERROR_VOCABULARY.CRR_GL_SUBHEAD_VERSION_NOT_FOUND,
+      );
+    }
+    if (version.isValidated === true) {
+      throw new BadRequestException(
+        CRR_ERROR_VOCABULARY.ERROR_REPORT_NOT_AVAILABLE_FOR_VALIDATED_VERSIONS,
+      );
+    }
+
+    const validations = (version.versionRows ?? []).map((vr) =>
+      toValidationRow(vr, version),
+    );
+    sortValidationRowsDeterministically(validations);
+
+    const headers: string[] = [...GL_SUBHEAD_VERSION_CSV_COLUMNS];
+    const isXlsx = type === ECrrSupportedFileTypes.XLSX;
+    const filename = `crr-errors-${new Date().toISOString().slice(0, 10)}.${isXlsx ? 'xlsx' : 'csv'}`;
+
+    if (isXlsx) {
+      const xlsx = await buildErrorXlsx(validations, headers, 'errors');
+      return new StreamableFile(Readable.from([xlsx]), {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        disposition: `attachment; filename="${filename}"`,
+      });
+    } else {
+      const csv = buildErrorCsv(validations, headers, 'errors');
+      return new StreamableFile(Readable.from([csv]), {
+        type: 'text/csv',
+        disposition: `attachment; filename="${filename}"`,
+      });
+    }
   }
 
   private async buildOrgLookups(

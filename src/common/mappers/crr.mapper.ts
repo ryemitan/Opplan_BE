@@ -9,6 +9,7 @@ import {
   TGLSubheadVersionCsvColumn,
   TCrrGlSubheadVersionRowView,
   TOrgResolve,
+  TRowValidationWithErrors,
 } from '@common/types/crr.types';
 import { TUserBase } from '@common/types/user.types';
 import { uploadCRRGlSubheadVersionViaCsvDto } from '@modules/crr/dto/upload-crr-gl-subhead-version.dto';
@@ -150,17 +151,21 @@ export const toCsvRowFromVersionRow = (
   vr: CrrGlSubheadVersionRow,
   header: CrrGlSubheadVersion,
 ): Record<TGLSubheadVersionCsvColumn, string> => {
-  const departmentShortName = vr.departmentRel
-    ? vr.departmentRel?.shortName
-    : vr.departmentSnapshot?.shortName ?? '';
-  const businessFunctionShortName = vr.divisionRel
-    ? vr.divisionRel?.shortName
-    : vr.divisionSnapshot?.shortName ?? '';
+  const departmentSN =
+    vr.departmentRel?.shortName ??
+    vr.departmentSnapshot?.shortName ??
+    vr.department ??
+    '';
+  const businessFunctionSN =
+    vr.divisionRel?.shortName ??
+    vr.divisionSnapshot?.shortName ??
+    vr.businessFunction ??
+    '';
 
   return {
     Record_ID: vr.recordId ?? '',
-    Function: String(businessFunctionShortName) ?? '',
-    Department: String(departmentShortName) ?? '',
+    Function: String(businessFunctionSN) ?? '',
+    Department: String(departmentSN) ?? '',
     Cost_Domain: vr.costDomain ?? '',
     Cost_Subcategory: vr.costSubcategory ?? '',
     Cost_Item_Name: vr.costItemName ?? '',
@@ -184,3 +189,13 @@ export const toCsvRowFromVersionRow = (
     Notes: vr.notes ?? '',
   };
 };
+
+export function toValidationRow(
+  vr: CrrGlSubheadVersionRow,
+  version: CrrGlSubheadVersion,
+): TRowValidationWithErrors {
+  return {
+    raw: toCsvRowFromVersionRow(vr, version),
+    errors: vr.validationError ? [vr.validationError] : [],
+  };
+}
