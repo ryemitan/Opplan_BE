@@ -44,15 +44,23 @@ import { FileService } from '@modules/file/file.service';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import * as path from 'path';
 import { createReadStream } from 'fs';
-import { TProcessUploadWorkEntityResult } from '@common/types/work-entity.types';
+import {
+  TProcessUploadWorkEntityResult,
+  WORK_ENTITY_IMPORT_HEADERS,
+} from '@common/types/work-entity.types';
 import { UploadWorkEntitiesContextDto } from './dto/upload-work-entities-context.dto';
 import { UploadWorkEntitiesViaCsvDto } from './dto/upload-work-entities.dto';
 import { parseSpreadsheetToRows } from '@common/helpers/import-files-validation';
 import { ClassConstructor } from 'class-transformer';
-import { buildErrorCsv, validateRows } from '@common/helpers/csv-validation';
+import {
+  buildErrorCsv,
+  isEmptyRow,
+  validateRows,
+} from '@common/helpers/csv-validation';
 import {
   mapRowToTree,
   pickMessage,
+  validateHeader,
   validateWorkEntityRowHierarchy,
 } from './utils/import-validation';
 
@@ -1245,7 +1253,15 @@ export class WorkEntityService {
       file.mimetype,
       file.originalname,
     );
-    if (!records.length) throw new BadRequestException('Empty file');
+    if (!records.length) {
+      throw new BadRequestException(
+        WORK_ENTITY_ERROR_VOCABULARY.EMPTY_FILE_UPLOAD,
+      );
+    }
+    const normalizedHeaders = validateHeader(headers);
+    const normalizedRecords = records.filter(
+      (r) => !isEmptyRow(r, WORK_ENTITY_IMPORT_HEADERS),
+    );
 
     // 0. Validate responsible from context
     const { responsibleKind, responsibleId } = contextDto;
@@ -1262,7 +1278,7 @@ export class WorkEntityService {
     }
 
     // 1. Main validation against DTO
-    const validations = await validateRows(records, fileDto);
+    const validations = await validateRows(normalizedRecords, fileDto);
 
     // 2. Work Entities basic hierarchy pre-validation
     for (const v of validations) {
@@ -1272,7 +1288,7 @@ export class WorkEntityService {
       }
     }
 
-    // 3. Work Entities main validation
+    // 3. Work Entities main validation and insert
     const permissions = await this.getPermissions(user, false);
 
     const outerTx = await this.sequelize.transaction();
@@ -1312,7 +1328,7 @@ export class WorkEntityService {
       if (invalid.length) {
         await outerTx.rollback();
         const filename = `work-entities-upload-errors-${new Date().toISOString().slice(0, 10)}.csv`;
-        const csv = buildErrorCsv(validations, headers, 'errors');
+        const csv = buildErrorCsv(validations, normalizedHeaders, 'errors');
         return {
           result: 'csv-error' as const,
           filename,

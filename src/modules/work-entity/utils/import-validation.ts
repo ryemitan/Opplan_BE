@@ -4,6 +4,9 @@ import {
 } from '@common/enums/work-entity.enum';
 import { UploadWorkEntitiesContextDto } from '../dto/upload-work-entities-context.dto';
 import { CreateWorkEntityDto } from '../dto/create-work-entity.dto';
+import { WORK_ENTITY_IMPORT_HEADERS } from '@common/types/work-entity.types';
+import { BadRequestException } from '@nestjs/common';
+import { WORK_ENTITY_ERROR_VOCABULARY } from '@common/error-vocabularies/work-entity.error.vocabulary';
 
 const ALLOWED_HIERARCHY = new Set<string>([
   'I',
@@ -222,4 +225,27 @@ function isNonEmpty(v: unknown): boolean {
   return typeof v === 'string'
     ? v.trim().length > 0
     : v != null && String(v).trim().length > 0;
+}
+
+export function validateHeader(headers: string[]): string[] {
+  const normalized = headers.map((h) => normHeader(h));
+  const expected = WORK_ENTITY_IMPORT_HEADERS;
+
+  const ok =
+    normalized.length === expected.length &&
+    expected.every((h, i) => normalized[i] === h);
+
+  if (!ok) {
+    throw new BadRequestException(
+      WORK_ENTITY_ERROR_VOCABULARY.INVALID_IMPORT_HEADERS,
+    );
+  }
+  return normalized;
+}
+
+function normHeader(h: string): string {
+  return String(h ?? '')
+    .replace(/^\uFEFF/, '')
+    .replace(/^"+|"+$/g, '')
+    .trim();
 }
