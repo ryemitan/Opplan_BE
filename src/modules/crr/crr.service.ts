@@ -16,6 +16,7 @@ import {
 } from './dto/crr.dto';
 import {
   GL_SUBHEAD_VERSION_CSV_COLUMNS,
+  TCrrGlSubheadVersionViewMinimal,
   TCrrHierarchyTreeResponse,
   TEnrichedCrrValidation,
   TOrgLookups,
@@ -296,6 +297,20 @@ export class CrrService {
         transaction,
       );
 
+      // promote new version as actual
+      await this.crrGlSubheadVersionRepository.update(
+        { isActual: false },
+        {
+          where: { glSubheadId: version.glSubheadId, isActual: true },
+          transaction,
+        },
+      );
+
+      await this.crrGlSubheadVersionRepository.update(
+        { isActual: true },
+        { where: { id: version.id }, transaction },
+      );
+
       await transaction.commit();
       return { result: 'ok', inserted: records.length };
     } catch (error) {
@@ -306,13 +321,18 @@ export class CrrService {
   }
 
   async deleteCrrGlSubheadVersion(versionId: number): Promise<void> {
-    const deletedCount =
-      await this.crrGlSubheadVersionRepository.softDeleteById(versionId);
-    if (deletedCount === 0) {
+    const version = await this.crrGlSubheadVersionRepository.findOne(versionId);
+    if (!version) {
       throw new NotFoundException(
         CRR_ERROR_VOCABULARY.CRR_GL_SUBHEAD_VERSION_NOT_FOUND,
       );
     }
+    if (version?.isActual === true) {
+      throw new BadRequestException(
+        CRR_ERROR_VOCABULARY.ACTUAL_VERSIONS_CANNOT_BE_DELETED,
+      );
+    }
+    await this.crrGlSubheadVersionRepository.softDeleteById(versionId);
   }
 
   async deleteInvalidatedCrrGlSubheadVersion(versionId: number): Promise<void> {
@@ -584,5 +604,49 @@ export class CrrService {
         },
       },
     };
+  }
+
+  async promoteCrrGlSubheadVersionAsActual(
+    versionId: number,
+  ): Promise<TCrrGlSubheadVersionViewMinimal> {
+    const v = await this.crrGlSubheadVersionRepository.findOne(versionId);
+    if (!v) {
+      throw new NotFoundException(
+        CRR_ERROR_VOCABULARY.CRR_GL_SUBHEAD_VERSION_NOT_FOUND,
+      );
+    }
+    if (v.isDeleted || !v.isValidated) {
+      throw new BadRequestException(
+        CRR_ERROR_VOCABULARY.CANNOT_PROMOTE_INVALIDATED_OR_DELETED_VERSION,
+      );
+    }
+    if (v.isActual) {
+      return { id: v.id, versionNumber: v.versionNumber, isActual: v.isActual };
+    }
+
+    const tx = await this.sequelize.transaction();
+    try {
+      await this.crrGlSubheadVersionRepository.update(
+        { isActual: false },
+        {
+          where: { glSubheadId: v.glSubheadId, isActual: true },
+          transaction: tx,
+        },
+      );
+
+      await this.crrGlSubheadVersionRepository.update(
+        { isActual: true },
+        { where: { id: v.id }, transaction: tx },
+      );
+
+      await tx.commit();
+      return { id: v.id, versionNumber: v.versionNumber, isActual: v.isActual };
+    } catch (err) {
+      await tx.rollback();
+      throw new HttpException(
+        err?.message ?? 'Internal error',
+        err?.status ?? 500,
+      );
+    }
   }
 }

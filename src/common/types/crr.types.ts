@@ -45,7 +45,14 @@ export type TCrrGlSubheadVersionView = {
   createdByUser: TUserBase;
   createdAt: string;
   isValidated: boolean;
+  isActual: boolean;
   versionRows: TCrrGlSubheadVersionRowView[];
+};
+
+export type TCrrGlSubheadVersionViewMinimal = {
+  id: number;
+  versionNumber: number;
+  isActual: boolean;
 };
 
 export type TCrrGlSubheadView = {

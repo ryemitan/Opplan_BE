@@ -46,6 +46,9 @@ export class CrrGlSubheadVersion extends Model {
   @Column({ allowNull: false, type: DataType.BOOLEAN, defaultValue: true })
   isValidated: boolean;
 
+  @Column({ allowNull: false, type: DataType.BOOLEAN, defaultValue: false })
+  isActual: boolean;
+
   // relations
   @BelongsTo(() => CrrGlSubhead, {
     foreignKey: 'glSubheadId',
