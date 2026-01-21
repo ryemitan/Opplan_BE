@@ -46,6 +46,7 @@ export const crrGlSubheadVersionView: TCrrGlSubheadVersionView = {
   },
   createdAt: '2024-01-15T10:00:00.000Z',
   isValidated: true,
+  isActual: true,
   versionRows: [crrGlSubheadVersionRowView],
 };
 

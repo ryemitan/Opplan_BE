@@ -49,11 +49,10 @@ export class CrrGlSubheadVersionRepository extends PostgresAbstractRepository<Cr
     return exists > 0;
   }
 
-  async softDeleteById(id: number, t?: Transaction): Promise<number> {
-    const [affectedCount] = await this.crrGlSubheadVersionModel.update(
+  async softDeleteById(id: number, t?: Transaction): Promise<void> {
+    await this.crrGlSubheadVersionModel.update(
       { isDeleted: true },
       { where: { id }, transaction: t },
     );
-    return affectedCount;
   }
 }

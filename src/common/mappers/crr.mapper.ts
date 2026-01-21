@@ -82,6 +82,7 @@ export const toGlSubheadVersionView = (
       : null,
   createdAt: p.createdAt.toISOString(),
   isValidated: p.isValidated,
+  isActual: p.isActual,
   versionRows: (p.versionRows ?? []).map(toGlSubheadVersionRowView),
 });
 
