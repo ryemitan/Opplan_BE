@@ -32,5 +32,5 @@ export const CRR_ERROR_VOCABULARY = {
   CANNOT_PROMOTE_INVALIDATED_OR_DELETED_VERSION: {
     error_code: 157,
     message: 'Cannot promote invalidated or deleted version',
-  }
+  },
 } as const satisfies IErrorVocabulary;
