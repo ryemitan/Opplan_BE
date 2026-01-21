@@ -1,3 +1,4 @@
+import { EWorkEntityImportColumn } from '@common/enums/work-entity.enum';
 import { TProcessUploadCsvError, TProcessUploadOk } from './common.types';
 
 const WORK_ENTITY_TYPE_NAMES = [
@@ -14,3 +15,10 @@ export type TWithDepth<T> = T & { depth: number | null };
 export type TProcessUploadWorkEntityResult =
   | TProcessUploadOk
   | TProcessUploadCsvError;
+
+export const WORK_ENTITY_IMPORT_HEADERS = [
+  EWorkEntityImportColumn.INITIATIVE,
+  EWorkEntityImportColumn.PROGRAMME,
+  EWorkEntityImportColumn.PROJECT,
+  EWorkEntityImportColumn.KEY_ACTIVITY,
+] as const;
