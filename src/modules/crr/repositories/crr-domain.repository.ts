@@ -51,6 +51,8 @@ export class CrrDomainRepository extends PostgresAbstractRepository<CrrDomain> {
                       model: CrrGlSubheadVersionRow,
                       as: 'versionRows',
                       required: false,
+                      separate: true,
+                      order: [['id', 'ASC']],
                       include: [
                         {
                           model: Division,
@@ -88,14 +90,6 @@ export class CrrDomainRepository extends PostgresAbstractRepository<CrrDomain> {
           { model: CrrGlSubheadVersion, as: 'versions' },
           'versionNumber',
           'DESC',
-        ],
-        [
-          { model: CrrSubcategory, as: 'subcategories' },
-          { model: CrrGlSubhead, as: 'glSubheads' },
-          { model: CrrGlSubheadVersion, as: 'versions' },
-          { model: CrrGlSubheadVersionRow, as: 'versionRows' },
-          'id',
-          'ASC',
         ],
       ],
     });
