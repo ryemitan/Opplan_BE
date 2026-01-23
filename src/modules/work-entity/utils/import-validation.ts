@@ -249,3 +249,9 @@ function normHeader(h: string): string {
     .replace(/^"+|"+$/g, '')
     .trim();
 }
+
+export function makeRowKey(raw: Record<string, string>): string {
+  return WORK_ENTITY_IMPORT_HEADERS.map((col) =>
+    String(raw[col] ?? '').toLowerCase(),
+  ).join('|');
+}

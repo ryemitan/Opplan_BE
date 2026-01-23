@@ -58,6 +58,7 @@ import {
   validateRows,
 } from '@common/helpers/csv-validation';
 import {
+  makeRowKey,
   mapRowToTree,
   pickMessage,
   validateHeader,
@@ -510,7 +511,7 @@ export class WorkEntityService {
           (typePriority[a.type] ?? 99) - (typePriority[b.type] ?? 99);
         if (typeDiff !== 0) return typeDiff;
         return (
-          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
       });
 
@@ -1287,6 +1288,20 @@ export class WorkEntityService {
         v.errors.push(hierarchyError);
       }
     }
+
+    // in-file duplicates detection
+    const seen = new Set<string>();
+    validations.forEach((v) => {
+      if (v.errors.length) return;
+      const key = makeRowKey(v.raw);
+      if (seen.has(key)) {
+        v.errors.push(
+          'This combination of OP plan elements already exists in the file.',
+        );
+      } else {
+        seen.add(key);
+      }
+    });
 
     // 3. Work Entities main validation and insert
     const permissions = await this.getPermissions(user, false);
