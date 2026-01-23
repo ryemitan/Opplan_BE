@@ -511,7 +511,7 @@ export class WorkEntityService {
           (typePriority[a.type] ?? 99) - (typePriority[b.type] ?? 99);
         if (typeDiff !== 0) return typeDiff;
         return (
-          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
       });
 
