@@ -19,13 +19,6 @@ export class DashboardService {
     headers.append('Content-Type', 'application/json');
     headers.append('X-App-Token', apiToken);
 
-    console.log('Access token payload:', {
-      username: email,
-      password: password,
-      provider: provider,
-      refresh: true,
-    });
-
     const response = await fetch(`${url}/api/v1/security/login`, {
       method: 'POST',
       headers: headers,
@@ -37,7 +30,6 @@ export class DashboardService {
       }),
     });
     const r = (await response.json()).access_token;
-    console.log('Access token fetched:', r);
     return r;
   }
 
@@ -54,7 +46,6 @@ export class DashboardService {
     });
 
     const r = (await response.json()).result;
-    console.log('CSRF token fetched', r);
 
     return {
       cookie: response.headers.get('set-cookie')?.split(';')[0],
@@ -93,14 +84,12 @@ export class DashboardService {
     });
 
     const r = (await response.json()).token;
-    console.log('Guest token fetched', r);
     return r;
   }
 
   async getTokens(ids: string[], user: User) {
     try {
       const resources = ids.map((id) => ({ id, type: 'dashboard' }));
-      console.log('Getting tokens...');
       const accessToken = await this.getAccessToken(user.email);
       const { csrfToken, cookie } = await this.getCSRFToken(accessToken);
       const guestToken = await this.getGuestToken(
