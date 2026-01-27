@@ -1,4 +1,3 @@
-import { ECRRGlSubheadVersionFunction } from '@common/enums/crr-subcategory-version-function.enum';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -8,7 +7,7 @@ import {
   IsString,
   Matches,
 } from 'class-validator';
-import { canonFunction, CRR_DECIMAL_RE, CRR_PERIOD_RE } from './utils';
+import { CRR_DECIMAL_RE, CRR_PERIOD_RE } from './utils';
 import { ECrrSupportedCurrencies } from '@modules/crr/constants/crr-supported-currencies.enum';
 
 export class uploadCRRGlSubheadVersionViaCsvDto {
@@ -24,17 +23,16 @@ export class uploadCRRGlSubheadVersionViaCsvDto {
 
   @ApiProperty({
     example: 'STPD',
-    description: 'Function',
-    enum: ECRRGlSubheadVersionFunction,
-    required: true,
+    description: 'Division short name',
+    required: false,
   })
-  @Transform(({ value }) => canonFunction(value))
-  @IsEnum(ECRRGlSubheadVersionFunction)
-  'Function': ECRRGlSubheadVersionFunction;
+  @Transform(({ value }) => String(value).trim())
+  @IsString()
+  'Function'?: string;
 
   @ApiProperty({
     example: 'Solid Import Department',
-    description: 'Department',
+    description: 'Department short name',
     required: true,
   })
   @IsNotEmpty()

@@ -171,3 +171,10 @@ export function buildCsvBuffer<T extends Record<string, unknown>>(
 
   return Buffer.from((addBom ? '\uFEFF' : '') + csv, 'utf8');
 }
+
+export function isEmptyRow(
+  r: Record<string, string>,
+  expected: readonly string[],
+): boolean {
+  return expected.every((h) => !String(r[h] ?? '').trim());
+}

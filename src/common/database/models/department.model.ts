@@ -17,6 +17,7 @@ import { ObjectiveToDepartment } from '@common/database/models/objectives-to-dep
 import { Objective } from '@common/database/models/objective.model';
 import { WorkProgram } from './work-program.model';
 import { WorkProgramToDepartment } from './work-programs-to-departments.model';
+import { CrrGlSubheadVersionRow } from './crr-gl-subhead-version-row.model';
 
 @Table({ tableName: 'department' })
 export class Department extends Model {
@@ -69,6 +70,9 @@ export class Department extends Model {
 
   @HasMany(() => Unit)
   units: Unit[];
+
+  @HasMany(() => CrrGlSubheadVersionRow)
+  crrGlSubheadVersionRows: CrrGlSubheadVersionRow[];
 
   @BelongsToMany(() => Objective, () => ObjectiveToDepartment)
   objectives: Objective[];

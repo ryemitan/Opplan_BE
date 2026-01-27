@@ -29,7 +29,8 @@ export class DashboardService {
         refresh: true,
       }),
     });
-    return (await response.json()).access_token;
+    const r = (await response.json()).access_token;
+    return r;
   }
 
   private async getCSRFToken(
@@ -44,9 +45,11 @@ export class DashboardService {
       headers: myHeaders,
     });
 
+    const r = (await response.json()).result;
+
     return {
       cookie: response.headers.get('set-cookie')?.split(';')[0],
-      csrfToken: (await response.json()).result,
+      csrfToken: r,
     };
   }
 
@@ -80,7 +83,8 @@ export class DashboardService {
       }),
     });
 
-    return (await response.json()).token;
+    const r = (await response.json()).token;
+    return r;
   }
 
   async getTokens(ids: string[], user: User) {
