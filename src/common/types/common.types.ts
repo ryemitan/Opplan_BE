@@ -21,3 +21,20 @@ export type TChangeRoleAssignmentRequest = {
   entity: TDivisionResponse | TDepartmentResponse | TClusterResponse;
   transaction?: Transaction;
 };
+
+export type TProcessUploadOk = {
+  result: 'ok';
+  inserted: number;
+};
+
+export type TProcessUploadCsvError = {
+  result: 'csv-error';
+  filename: string;
+  csv: string;
+};
+
+export type TProcessUploadXlsxError = {
+  result: 'xlsx-error';
+  filename: string;
+  xlsx: Buffer;
+};
