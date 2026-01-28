@@ -1,5 +1,8 @@
 import { EWorkEntityImportColumn } from '@common/enums/work-entity.enum';
 import { TProcessUploadCsvError, TProcessUploadOk } from './common.types';
+import { CreateWorkEntityDto } from '@modules/work-entity/dto/create-work-entity.dto';
+import { RowValidation } from './csv.types';
+import { UploadWorkEntitiesViaCsvDto } from '@modules/work-entity/dto/upload-work-entities.dto';
 
 const WORK_ENTITY_TYPE_NAMES = [
   'INITIATIVE',
@@ -22,3 +25,8 @@ export const WORK_ENTITY_IMPORT_HEADERS = [
   EWorkEntityImportColumn.PROJECT,
   EWorkEntityImportColumn.KEY_ACTIVITY,
 ] as const;
+
+export type TWorkEntityInsertTask = {
+  root: CreateWorkEntityDto;
+  rows: RowValidation<UploadWorkEntitiesViaCsvDto>[];
+};
