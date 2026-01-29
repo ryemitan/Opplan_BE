@@ -126,7 +126,7 @@ export class ClusterService {
 
   async findById(
     id: number,
-    throwError = false,
+    throwError = true,
     transaction?: Transaction,
   ): Promise<TClusterResponse> {
     const cluster = await this.clusterRepository.findOne(
