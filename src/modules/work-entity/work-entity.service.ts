@@ -58,8 +58,8 @@ import {
   validateRows,
 } from '@common/helpers/csv-validation';
 import {
+  buildWorkEntitiesInsertTasks,
   makeRowKey,
-  mapRowToTree,
   pickMessage,
   validateHeader,
   validateWorkEntityRowHierarchy,
@@ -1305,27 +1305,19 @@ export class WorkEntityService {
 
     // 3. Work Entities main validation and insert
     const permissions = await this.getPermissions(user, false);
-
+    const tasks = buildWorkEntitiesInsertTasks(validations, contextDto);
     const outerTx = await this.sequelize.transaction();
     let inserted = 0;
-    try {
-      for (const v of validations) {
-        if (v.errors.length) continue;
-        let tree: CreateWorkEntityDto;
-        try {
-          tree = mapRowToTree(v.raw, contextDto);
-        } catch (mapErr) {
-          v.errors.push(pickMessage(mapErr));
-          continue;
-        }
 
+    try {
+      for (const { root, rows: rowRefs } of tasks) {
         // per row transaction
         try {
           await this.sequelize.transaction(
             { transaction: outerTx },
             async (rowTx) => {
               await this.createNodeRecursive(
-                tree,
+                root,
                 null,
                 user,
                 rowTx,
@@ -1333,9 +1325,10 @@ export class WorkEntityService {
               );
             },
           );
-          inserted++;
+          inserted += rowRefs.length;
         } catch (insertErr) {
-          v.errors.push(pickMessage(insertErr));
+          const msg = pickMessage(insertErr);
+          for (const r of rowRefs) r.errors.push(msg);
         }
       }
 
