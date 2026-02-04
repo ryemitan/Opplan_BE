@@ -169,12 +169,12 @@ export class UserService {
         if (search) {
           const searchLower = search.toLowerCase();
           return (
-            user.firstName.toLowerCase().includes(searchLower) ||
-            user.lastName.toLowerCase().includes(searchLower) ||
-            user.email.toLowerCase().includes(searchLower) ||
-            user.employeeId.toLowerCase().includes(searchLower) ||
-            reportingTo.toLowerCase().includes(searchLower) ||
-            designation.toLowerCase().includes(searchLower) ||
+            user.firstName?.toLowerCase().includes(searchLower) ||
+            user.lastName?.toLowerCase().includes(searchLower) ||
+            user.email?.toLowerCase().includes(searchLower) ||
+            user.employeeId?.toLowerCase().includes(searchLower) ||
+            reportingTo?.toLowerCase().includes(searchLower) ||
+            designation?.toLowerCase().includes(searchLower) ||
             roleNames.some((role) =>
               role.toLowerCase().replaceAll('_', ' ').includes(searchLower),
             )
@@ -824,6 +824,17 @@ export class UserService {
           );
         return headOfDepartment
           ? `${headOfDepartment.firstName} ${headOfDepartment.lastName}`
+          : '';
+      case EUserAssignment.SUBSIDIARY:
+        const subsidiaryCeo =
+          await this.userRepository.getUserByRoleAndAssignment(
+            mainAssigment.entityId,
+            mainAssigment.entityType,
+            ERole.SUBSIDIARY_CEO,
+            transaction,
+          );
+        return subsidiaryCeo
+          ? `${subsidiaryCeo.firstName} ${subsidiaryCeo.lastName}`
           : '';
     }
   }
