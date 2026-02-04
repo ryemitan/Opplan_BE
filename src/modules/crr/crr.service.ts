@@ -552,7 +552,7 @@ export class CrrService {
     const dep = lookups.depByShortName.get(depKey);
     if (!dep) {
       errors.push(
-        `There is no such Department. Please use only a Short Name of the Department and double-check the spelling`,
+        `Invalid or inconsistent Function/Department. Please check the short names and reporting hierarchy.`,
       );
       return { errors };
     }
@@ -565,7 +565,7 @@ export class CrrService {
       const div = lookups.divByShortName.get(divKey);
       if (!div) {
         errors.push(
-          `There is no such Function. Please use only a Short Name of the Function and double-check the spelling`,
+          `Invalid or inconsistent Function/Department. Please check the short names and reporting hierarchy.`,
         );
         return { errors };
       }
