@@ -62,6 +62,19 @@ export class UserRoleService {
         );
       }
     }
+    if (assignment === EUserAssignment.SUBSIDIARY) {
+      const rolesAreValid = roles.every(
+        (role) =>
+          role === ERole.STANDARD_USER ||
+          role === ERole.PLATFORM_ADMINISTRATOR ||
+          role === ERole.SUBSIDIARY_ADMINISTRATOR,
+      );
+      if (!rolesAreValid) {
+        throw new BadRequestException(
+          USER_ERROR_VOCABULARY.ASSIGMENT_SUBSIDIARY_CAN_HAVE_ONLY_SPECIFIED_ROLES,
+        );
+      }
+    }
     // CRR_ADMINISTRATOR_MUST_HAVE_PLATFORM_ADMINISTRATOR_ROLE
     if (
       roles.includes(ERole.CRR_ADMINISTRATOR) &&

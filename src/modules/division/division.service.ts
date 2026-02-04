@@ -335,6 +335,7 @@ export class DivisionService {
           },
           [EUserAssignment.DEPARTMENT]: {},
           [EUserAssignment.CLUSTER]: {},
+          [EUserAssignment.SUBSIDIARY]: {},
         },
         entity: division,
         entityType: EUserAssignment.DIVISION,
