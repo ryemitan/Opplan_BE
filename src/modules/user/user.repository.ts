@@ -17,6 +17,7 @@ import {
 import { GetUserDto } from '@modules/user/dto/get-user.dto';
 import { Cluster } from '@common/database/models/cluster.model';
 import { JobTitle } from '@common/database/models/job-title.model';
+import { Subsidiary } from '@common/database/models/subsidiary.model';
 
 @Injectable()
 export class UserRepository extends PostgresAbstractRepository<User> {
@@ -148,6 +149,14 @@ export class UserRepository extends PostgresAbstractRepository<User> {
                       required: false,
                     },
                   ],
+                },
+                {
+                  model: Subsidiary,
+                  as: 'subsidiary',
+                  required: false,
+                  where: Sequelize.literal(
+                    `"roles->roleAssignments"."entityType" = '${EUserAssignment.SUBSIDIARY}'`,
+                  ),
                 },
               ],
             },
@@ -401,6 +410,7 @@ export class UserRepository extends PostgresAbstractRepository<User> {
                 { model: Department, as: 'department' },
                 { model: Division, as: 'division' },
                 Cluster,
+                { model: Subsidiary, as: 'subsidiary' },
               ],
             },
           ],

@@ -243,6 +243,7 @@ export class ClusterService {
           },
           [EUserAssignment.DEPARTMENT]: {},
           [EUserAssignment.DIVISION]: {},
+          [EUserAssignment.SUBSIDIARY]: {},
         },
         entity: cluster,
         entityType: EUserAssignment.CLUSTER,

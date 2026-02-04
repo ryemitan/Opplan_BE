@@ -22,6 +22,7 @@ import {
   WorkProgramPermissionEntity,
   WorkEntityPermissionEntity,
   CrrPermissionEntity,
+  SubsidiaryPermissionEntity,
 } from '@common/permissions/entities';
 import { AbilityBuilder, createMongoAbility } from '@casl/ability';
 import { User } from '@common/database/models/user.model';
@@ -312,6 +313,35 @@ export class CaslAbilityFactory {
           )
         ) {
           can(EPermissionAction.VIEW_DIVISION, DivisionPermissionEntity);
+        }
+
+        break;
+
+      case SubsidiaryPermissionEntity:
+        this.definePlatformAdminPermissionsIfAdmin(
+          user,
+          can,
+          EPermissionAction.MANIPULATE_SUBSIDIARY,
+          SubsidiaryPermissionEntity,
+        );
+
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.MANAGING_DIRECTOR,
+              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.EXECUTIVE,
+              ERole.DELEGATED_AUTHORITY,
+              ERole.PERSONAL_ASSISTANT,
+              ERole.SUBSIDIARY_ADMINISTRATOR,
+              ERole.SUBSIDIARY_CEO,
+            ].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.VIEW, SubsidiaryPermissionEntity);
         }
 
         break;

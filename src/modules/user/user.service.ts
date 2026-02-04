@@ -41,6 +41,9 @@ import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
 import { IUserRoleAssignment } from '@common/interfaces/role-assingment.interface';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { TUserBase } from '@common/types/user.types';
+import { TSubsidiaryResponse } from '@common/types/subsidiary.types';
+import { SUBSIDIARY_ERROR_VOCABULARY } from '@common/error-vocabularies/subsidiary.error.vocabulary';
+import { Subsidiary } from '@common/database/models/subsidiary.model';
 
 @Injectable()
 export class UserService {
@@ -53,6 +56,8 @@ export class UserService {
     @InjectModel(Division) private readonly divisionModel: typeof Division,
     @InjectModel(Department)
     private readonly departmentModel: typeof Department,
+    @InjectModel(Subsidiary)
+    private readonly subsidiaryModel: typeof Subsidiary,
   ) {}
 
   async create(
@@ -245,6 +250,12 @@ export class UserService {
                   shortName: standardAssignment.department?.shortName,
                 };
                 break;
+              case EUserAssignment.SUBSIDIARY:
+                assignment = {
+                  id: standardAssignment.entityId,
+                  type: standardAssignment.entityType,
+                  shortName: standardAssignment.subsidiary?.shortName,
+                };
             }
           }
         });
@@ -684,6 +695,45 @@ export class UserService {
         );
 
         break;
+      case EUserAssignment.SUBSIDIARY:
+        const subsidiaryPersonalAssistant = roles.subsidiary.personalAssistant;
+        const subsidiaryCeoId = roles.subsidiary.subsidiaryCeoId;
+
+        const subsidiaryUserIds = Array.from(
+          new Set(
+            [
+              ...(subsidiaryPersonalAssistant ?? []),
+              ...(subsidiaryCeoId !== null ? [subsidiaryCeoId] : []),
+            ].filter((id) => id),
+          ),
+        );
+
+        if (subsidiaryUserIds.length) {
+          await this.checkIfAllUsersExistInDb(subsidiaryUserIds);
+        }
+        const subsidiaryBeforeUpdate = entity as TSubsidiaryResponse;
+
+        await this.removeOrAddRole(
+          subsidiaryCeoId ? [subsidiaryCeoId] : [],
+          subsidiaryBeforeUpdate.subsidiaryCeo
+            ? [subsidiaryBeforeUpdate.subsidiaryCeo]
+            : [],
+          ERole.SUBSIDIARY_CEO,
+          entityType,
+          subsidiaryBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          subsidiaryPersonalAssistant,
+          subsidiaryBeforeUpdate.personalAssistant,
+          ERole.PERSONAL_ASSISTANT,
+          entityType,
+          subsidiaryBeforeUpdate.id,
+          transaction,
+        );
+
+        break;
       default:
         break;
     }
@@ -721,6 +771,9 @@ export class UserService {
         break;
       case EUserAssignment.DEPARTMENT:
         designation = `${user.jobTitle?.shortName}-${mainAssigment?.department?.shortName || ''}`;
+        break;
+      case EUserAssignment.SUBSIDIARY:
+        designation = `${user.jobTitle?.shortName}-${mainAssigment?.subsidiary?.shortName || ''}`;
         break;
     }
 
@@ -820,6 +873,14 @@ export class UserService {
         if (!cluster.id) {
           throw new BadRequestException(
             CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND,
+          );
+        }
+        break;
+      case EUserAssignment.SUBSIDIARY:
+        const subsidiary = await this.subsidiaryModel.findByPk(assignmentId);
+        if (!subsidiary) {
+          throw new BadRequestException(
+            SUBSIDIARY_ERROR_VOCABULARY.SUBSIDIARY_NOT_FOUND,
           );
         }
         break;
