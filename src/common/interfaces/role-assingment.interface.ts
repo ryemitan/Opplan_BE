@@ -5,6 +5,7 @@ export interface IMappedAssignments {
   [EUserAssignment.CLUSTER]: string[];
   [EUserAssignment.DEPARTMENT]: string[];
   [EUserAssignment.DIVISION]: string[];
+  [EUserAssignment.SUBSIDIARY]: string[];
 }
 
 export interface IUserRoleAssignment {

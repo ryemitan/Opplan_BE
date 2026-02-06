@@ -9,4 +9,5 @@ export enum EUserAssignmentForCSVUpload {
   DEPARTMENT = 'Department',
   DIVISION = 'Division',
   CLUSTER = 'Cluster',
+  SUBSIDIARY = 'Subsidiary',
 }

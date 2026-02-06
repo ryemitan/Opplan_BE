@@ -11,6 +11,7 @@ import { Cluster } from '@common/database/models/cluster.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { Subsidiary } from '@common/database/models/subsidiary.model';
 import { SUBSIDIARY_RELATIONS } from './constants/constants';
+import { ISubsidiaryByShortName } from '@common/interfaces/subsidiary.interface';
 
 @Injectable()
 export class SubsidiaryRepository extends PostgresAbstractRepository<Subsidiary> {
@@ -180,5 +181,20 @@ export class SubsidiaryRepository extends PostgresAbstractRepository<Subsidiary>
     });
 
     return { rows, count: total };
+  }
+
+  async findByShortNames(
+    shortNamesArr: string[],
+    transaction?: Transaction,
+  ): Promise<ISubsidiaryByShortName[]> {
+    return (await this.subsidiaryModel.findAll({
+      where: {
+        shortName: {
+          [Op.in]: shortNamesArr,
+        },
+      },
+      attributes: ['id', 'shortName'],
+      transaction,
+    })) as ISubsidiaryByShortName[];
   }
 }

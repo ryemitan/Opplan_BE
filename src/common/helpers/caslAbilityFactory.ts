@@ -318,30 +318,16 @@ export class CaslAbilityFactory {
         break;
 
       case SubsidiaryPermissionEntity:
-        this.definePlatformAdminPermissionsIfAdmin(
-          user,
-          can,
-          EPermissionAction.MANIPULATE_SUBSIDIARY,
-          SubsidiaryPermissionEntity,
-        );
-
         if (
           user.roles.some((el) =>
-            [
-              ERole.PLATFORM_ADMINISTRATOR,
-              ERole.MANAGING_DIRECTOR,
-              ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
-              ERole.DIVISION_ADMINISTRATOR,
-              ERole.DEPARTMENT_ADMINISTRATOR,
-              ERole.EXECUTIVE,
-              ERole.DELEGATED_AUTHORITY,
-              ERole.PERSONAL_ASSISTANT,
-              ERole.SUBSIDIARY_ADMINISTRATOR,
-              ERole.SUBSIDIARY_CEO,
-            ].includes(el.role),
+            [ERole.PLATFORM_ADMINISTRATOR].includes(el.role),
           )
         ) {
           can(EPermissionAction.VIEW, SubsidiaryPermissionEntity);
+          can(
+            EPermissionAction.MANIPULATE_SUBSIDIARY,
+            SubsidiaryPermissionEntity,
+          );
         }
 
         break;
