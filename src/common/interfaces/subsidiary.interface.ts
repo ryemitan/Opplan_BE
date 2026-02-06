@@ -35,3 +35,8 @@ export interface IChangeSubsidiaryRoleAssignment {
   subsidiaryCeoId?: number;
   personalAssistant?: number[];
 }
+
+export interface ISubsidiaryByShortName {
+  id: number;
+  shortName: string;
+}

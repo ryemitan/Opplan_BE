@@ -16,7 +16,10 @@ import { UserRoleService } from '@modules/user-role/user-role.service';
 import { User } from '@common/database/models/user.model';
 import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
 import { SubsidiaryRepository } from './subsidiary.repository';
-import { IManipulateSubsidiaryRequest } from '@common/interfaces/subsidiary.interface';
+import {
+  IManipulateSubsidiaryRequest,
+  ISubsidiaryByShortName,
+} from '@common/interfaces/subsidiary.interface';
 import { SUBSIDIARY_ERROR_VOCABULARY } from '@common/error-vocabularies/subsidiary.error.vocabulary';
 import { SUBSIDIARY_RELATIONS } from './constants/constants';
 import { subsidiaryMapper } from '@common/mappers/subsidiary.mapper';
@@ -255,5 +258,15 @@ export class SubsidiaryService {
         error?.status || 500,
       );
     }
+  }
+
+  async findByShortNamesArr(
+    shortNamesArr: string[],
+    transaction?: Transaction,
+  ): Promise<ISubsidiaryByShortName[]> {
+    return this.subsidiaryRepository.findByShortNames(
+      shortNamesArr,
+      transaction,
+    );
   }
 }

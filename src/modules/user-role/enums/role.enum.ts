@@ -19,4 +19,5 @@ export enum EUserRoleCsv {
   PLATFORM_ADMINISTRATOR = 'Platform Administrator',
   DIVISION_ADMINISTRATOR = 'Division Administrator',
   DEPARTMENT_ADMINISTRATOR = 'Department Administrator',
+  SUBSIDIARY_ADMINISTRATOR = 'Subsidiary Administrator',
 }
