@@ -9,7 +9,7 @@ export class StuTableInfoModel extends Model {
   tier_1?: boolean;
 
   @Column(DataType.BOOLEAN)
-  tier_175?: boolean;
+  tier_25?: boolean;
 
   @Column(DataType.BOOLEAN)
   tier_2?: boolean;

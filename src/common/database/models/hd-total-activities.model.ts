@@ -26,7 +26,7 @@ export class HdTotalActivitiesModel extends Model<HdTotalActivitiesModel> {
 
   @Default(false)
   @Column(DataType.BOOLEAN)
-  tier_175!: boolean;
+  tier_25!: boolean;
 
   @Default(false)
   @Column(DataType.BOOLEAN)
