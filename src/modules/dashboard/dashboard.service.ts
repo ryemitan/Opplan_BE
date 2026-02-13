@@ -83,6 +83,15 @@ export class DashboardService {
       }),
     });
 
+    this.logger.log('GUEST_TOKEN_GENERATED', JSON.stringify({
+      resources,
+      rls: [],
+      user: {
+        username,
+        email,
+      },
+    }));
+
     const r = (await response.json()).token;
     return r;
   }
@@ -92,6 +101,10 @@ export class DashboardService {
       const resources = ids.map((id) => ({ id, type: 'dashboard' }));
       const accessToken = await this.getAccessToken(user.email);
       const { csrfToken, cookie } = await this.getCSRFToken(accessToken);
+
+      this.logger.log('ACCESS_TOKEN_GENERATED', accessToken);
+      this.logger.log('CSRF_TOKEN_GENERATED', { csrfToken, cookie });
+
       const guestToken = await this.getGuestToken(
         accessToken,
         csrfToken,
@@ -99,11 +112,6 @@ export class DashboardService {
         user.email,
         resources,
       );
-
-      this.logger.log('SUPERSET_TOKEN_GENERATED', {
-        accessToken: accessToken.length,
-        guestToken: guestToken.length,
-      });
 
       return { accessToken, guestToken };
     } catch (error) {
