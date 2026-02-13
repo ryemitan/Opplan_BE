@@ -100,6 +100,11 @@ export class DashboardService {
         resources,
       );
 
+      this.logger.log('SUPERSET_TOKEN_GENERATED', {
+        accessToken: accessToken.length,
+        guestToken: guestToken.length,
+      });
+
       return { accessToken, guestToken };
     } catch (error) {
       this.logger.error('ERROR_WHILE_SUPERSET_TOKEN_GENERATION', error);
