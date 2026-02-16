@@ -102,9 +102,6 @@ export class DashboardService {
       const accessToken = await this.getAccessToken(user.email);
       const { csrfToken, cookie } = await this.getCSRFToken(accessToken);
 
-      this.logger.log('ACCESS_TOKEN_GENERATED', accessToken);
-      this.logger.log('CSRF_TOKEN_GENERATED', { csrfToken, cookie });
-
       const guestToken = await this.getGuestToken(
         accessToken,
         csrfToken,
