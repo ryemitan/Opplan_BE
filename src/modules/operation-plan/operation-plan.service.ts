@@ -132,6 +132,8 @@ import { WorkEntityService } from '@modules/work-entity/work-entity.service';
 import { WorkEntityStepRepository } from '@modules/work-entity/repositories/work-entity-step.repository';
 import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto';
 import { Content } from '@common/database/schemas/content.schema';
+import { SubsidiaryService } from '@modules/subsidiary/subsidiary.service';
+import { TSubsidiaryResponse } from '@common/types/subsidiary.types';
 
 @Injectable()
 export class OperationPlanService {
@@ -190,6 +192,7 @@ export class OperationPlanService {
     private readonly appConfigService: AppConfigService,
     private readonly workEntityService: WorkEntityService,
     private readonly workEntityStepRepository: WorkEntityStepRepository,
+    private readonly subsidiaryService: SubsidiaryService,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -321,86 +324,88 @@ export class OperationPlanService {
     opCopyData.createdAt = new Date();
     opCopyData.title = result;
 
-    const section4 = {
-      title: sectionFourTitle,
-      entities: [],
-      objectives: null,
-      manpower: null,
-      objectviesActivitiesHierarchy: null,
-      workPrograms: null,
-    };
-    opCopyData.sections.set('section4', section4);
+    if (entityType !== EOperationPlanEntityType.SUBSIDIARY) {
+      const section4 = {
+        title: sectionFourTitle,
+        entities: [],
+        objectives: null,
+        manpower: null,
+        objectviesActivitiesHierarchy: null,
+        workPrograms: null,
+      };
+      opCopyData.sections.set('section4', section4);
 
-    //unit actualization section
-    const section6 = opCopyData.sections.get('section6');
+      //unit actualization section
+      const section6 = opCopyData.sections.get('section6');
 
-    if (section6?.manpower?.length) {
-      const originalManpower = section6.manpower;
+      if (section6?.manpower?.length) {
+        const originalManpower = section6.manpower;
 
-      const cleanedManpower: Manpower[] = [];
+        const cleanedManpower: Manpower[] = [];
 
-      for (const manpower of originalManpower) {
-        const unitId = manpower.unit.id;
-        const isPresent = await this.isUnitPresent(unitId);
-        if (isPresent) {
-          cleanedManpower.push(manpower);
-        } else {
-          console.log('Removing manpower with unit ID:', unitId);
-        }
-      }
-
-      section6.manpower = cleanedManpower;
-      opCopyData.sections.set('section6', section6);
-    }
-
-    // job title actualization section
-    const section6Staff = opCopyData.sections.get('section6');
-
-    if (section6Staff?.manpower?.length) {
-      const updatedManpower: Manpower[] = [];
-
-      for (const manpower of section6Staff.manpower) {
-        const filteredCurrentStaff: ManpowerStaff[] = [];
-        const filteredRequiredStaff: ManpowerStaff[] = [];
-
-        // Handle currentStaff
-        for (const staff of manpower.currentStaff) {
-          const isPresent = await this.isJobTitlePresent(staff.jobTitle.id);
+        for (const manpower of originalManpower) {
+          const unitId = manpower.unit.id;
+          const isPresent = await this.isUnitPresent(unitId);
           if (isPresent) {
-            filteredCurrentStaff.push(staff);
+            cleanedManpower.push(manpower);
           } else {
-            console.log(
-              'Removing currentStaff with job title ID:',
-              staff.jobTitle.id,
-            );
+            console.log('Removing manpower with unit ID:', unitId);
           }
         }
 
-        // Handle requiredStaff
-        for (const staff of manpower.requiredStaff) {
-          const isPresent = await this.isJobTitlePresent(staff.jobTitle.id);
-          if (isPresent) {
-            filteredRequiredStaff.push(staff);
-          } else {
-            console.log(
-              'Removing requiredStaff with job title ID:',
-              staff.jobTitle.id,
-            );
+        section6.manpower = cleanedManpower;
+        opCopyData.sections.set('section6', section6);
+      }
+
+      // job title actualization section
+      const section6Staff = opCopyData.sections.get('section6');
+
+      if (section6Staff?.manpower?.length) {
+        const updatedManpower: Manpower[] = [];
+
+        for (const manpower of section6Staff.manpower) {
+          const filteredCurrentStaff: ManpowerStaff[] = [];
+          const filteredRequiredStaff: ManpowerStaff[] = [];
+
+          // Handle currentStaff
+          for (const staff of manpower.currentStaff) {
+            const isPresent = await this.isJobTitlePresent(staff.jobTitle.id);
+            if (isPresent) {
+              filteredCurrentStaff.push(staff);
+            } else {
+              console.log(
+                'Removing currentStaff with job title ID:',
+                staff.jobTitle.id,
+              );
+            }
+          }
+
+          // Handle requiredStaff
+          for (const staff of manpower.requiredStaff) {
+            const isPresent = await this.isJobTitlePresent(staff.jobTitle.id);
+            if (isPresent) {
+              filteredRequiredStaff.push(staff);
+            } else {
+              console.log(
+                'Removing requiredStaff with job title ID:',
+                staff.jobTitle.id,
+              );
+            }
+          }
+
+          // Only keep manpower if at least one of the staff arrays is not empty
+          if (filteredCurrentStaff.length || filteredRequiredStaff.length) {
+            updatedManpower.push({
+              ...manpower,
+              currentStaff: filteredCurrentStaff,
+              requiredStaff: filteredRequiredStaff,
+            });
           }
         }
 
-        // Only keep manpower if at least one of the staff arrays is not empty
-        if (filteredCurrentStaff.length || filteredRequiredStaff.length) {
-          updatedManpower.push({
-            ...manpower,
-            currentStaff: filteredCurrentStaff,
-            requiredStaff: filteredRequiredStaff,
-          });
-        }
+        section6Staff.manpower = updatedManpower;
+        opCopyData.sections.set('section6', section6Staff);
       }
-
-      section6Staff.manpower = updatedManpower;
-      opCopyData.sections.set('section6', section6Staff);
     }
 
     const opCopy = await this.operationPlanRepository.create(opCopyData);
@@ -451,6 +456,21 @@ export class OperationPlanService {
         fullName = division.fullName;
         break;
       }
+      case EOperationPlanEntityType.SUBSIDIARY: {
+        const subsidiary = await this.subsidiaryService.findById(op.entityId);
+        if (!subsidiary) {
+          throw new NotFoundException(
+            OPERATION_PLAN_ERROR_VOCABULARY.SUBSIDIARY_NOT_FOUND,
+          );
+        }
+        shortName = subsidiary.shortName;
+        fullName = subsidiary.fullName;
+        break;
+      }
+      default:
+        throw new BadRequestException(
+          OPERATION_PLAN_ERROR_VOCABULARY.INVALID_ENTITY_TYPE,
+        );
     }
 
     const result = `${fullName} ${entityType} (${shortName}) ${year} Operational Plan`;
@@ -492,6 +512,7 @@ export class OperationPlanService {
   async standardUserCreateOPLogic(role: UserRole, year: number) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
 
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
@@ -553,6 +574,27 @@ export class OperationPlanService {
           }
           break;
         }
+        case EUserAssignment.SUBSIDIARY: {
+          const {
+            hasAnOpPlan: subsidiaryHasOP,
+            canHasAnOpPlan: subsidiaryCanHasOP,
+          } = await this.subsidiaryService.getHasAnOpPlanColumnValue(
+            assignment.entityId,
+          );
+          const subsidiaryAllowedYearsToCreateOP =
+            await this.getAllowedOpYearsByEntityIdAndType(
+              { entityId: assignment.entityId },
+              { entityType: EOperationPlanEntityType.SUBSIDIARY },
+            );
+
+          if (
+            (!subsidiaryHasOP || subsidiaryAllowedYearsToCreateOP.length > 0) &&
+            subsidiaryCanHasOP
+          ) {
+            subsidiaryIds.push(assignment.entityId);
+          }
+          break;
+        }
         case EUserAssignment.CLUSTER:
           break;
       }
@@ -561,6 +603,7 @@ export class OperationPlanService {
     return {
       canManipulateDiv: divisionIds,
       canManipulateDep: departmentIds,
+      canManipulateSubsidiary: subsidiaryIds,
     };
   }
 
@@ -739,6 +782,7 @@ export class OperationPlanService {
   ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
 
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
@@ -803,6 +847,25 @@ export class OperationPlanService {
             }
           }
           break;
+        case EUserAssignment.SUBSIDIARY:
+          const { hasAnOpPlan: subsidiaryHasAnOpPlan } =
+            await this.subsidiaryService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+
+          if (subsidiaryHasAnOpPlan) {
+            const draftSubsidiaryOP =
+              await this.operationPlanRepository.getOPbyEntityEndStatuses(
+                [assignment.entityId],
+                EOperationPlanEntityType.SUBSIDIARY,
+                [EOperationPlanStatus.DRAFT],
+              );
+
+            if (draftSubsidiaryOP && draftSubsidiaryOP.length) {
+              subsidiaryIds.push(assignment.entityId);
+            }
+          }
+          break;
         default:
           break;
       }
@@ -811,6 +874,7 @@ export class OperationPlanService {
     return {
       canUpdateDiv: divisionIds,
       canUpdateDep: departmentIds,
+      canUpdateSubsidiary: subsidiaryIds,
     };
   }
 
@@ -1124,11 +1188,15 @@ export class OperationPlanService {
   ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
 
     switch (action) {
       case EPermissionAction.VIEW_OP_PLAN:
-        const { divisionIds: opDivisionIds, departmentIds: opDepartmentIds } =
-          await this.getOPEntityIds();
+        const {
+          divisionIds: opDivisionIds,
+          departmentIds: opDepartmentIds,
+          subsidiaryIds: opSubsidiaryIds,
+        } = await this.getOPEntityIds();
 
         if (opDivisionIds && opDivisionIds.length) {
           divisionIds.push(...opDivisionIds);
@@ -1137,21 +1205,27 @@ export class OperationPlanService {
         if (opDepartmentIds && opDepartmentIds.length) {
           departmentIds.push(...opDepartmentIds);
         }
+
+        if (opSubsidiaryIds && opSubsidiaryIds.length) {
+          subsidiaryIds.push(...opSubsidiaryIds);
+        }
         break;
       case EPermissionAction.UPDATE_OP_PLAN:
         if (role.role !== ERole.PLATFORM_ADMINISTRATOR) {
           break;
         }
 
-        const { canUpdateDep, canUpdateDiv } =
+        const { canUpdateDep, canUpdateDiv, canUpdateSubsidiary } =
           await this.standardUserUpdateOPLogic(role, hasOpFlacCheckNeeded);
 
         if (canUpdateDiv.length) {
           divisionIds.push(...canUpdateDiv);
         }
-
         if (canUpdateDep.length) {
           departmentIds.push(...canUpdateDep);
+        }
+        if (canUpdateSubsidiary.length) {
+          subsidiaryIds.push(...canUpdateSubsidiary);
         }
 
         const platformAdminReviewOP =
@@ -1168,6 +1242,9 @@ export class OperationPlanService {
               case EOperationPlanEntityType.DEPARTMENT:
                 departmentIds.push(op.entityId);
                 break;
+              case EOperationPlanEntityType.SUBSIDIARY:
+                subsidiaryIds.push(op.entityId);
+                break;
               default:
                 break;
             }
@@ -1180,15 +1257,17 @@ export class OperationPlanService {
           break;
         }
 
-        const { canManipulateDiv, canManipulateDep } =
+        const { canManipulateDiv, canManipulateDep, canManipulateSubsidiary } =
           await this.standardUserCreateOPLogic(role, year);
 
         if (canManipulateDiv.length) {
           divisionIds.push(...canManipulateDiv);
         }
-
         if (canManipulateDep.length) {
           departmentIds.push(...canManipulateDep);
+        }
+        if (canManipulateSubsidiary.length) {
+          subsidiaryIds.push(...canManipulateSubsidiary);
         }
 
         break;
@@ -1217,6 +1296,7 @@ export class OperationPlanService {
     return {
       divisionIds,
       departmentIds,
+      subsidiaryIds,
     };
   }
 
@@ -1229,6 +1309,7 @@ export class OperationPlanService {
   ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
 
     switch (action) {
       case EPermissionAction.REQUEST_DOCUMENT_REVIEW:
@@ -1276,34 +1357,47 @@ export class OperationPlanService {
                 divisionIds.push(assignment.entityId);
               }
               break;
+            case EUserAssignment.SUBSIDIARY:
+              const { hasAnOpPlan: subsidiaryHasOP } =
+                await this.subsidiaryService.getHasAnOpPlanColumnValue(
+                  assignment.entityId,
+                );
+
+              if (subsidiaryHasOP) {
+                subsidiaryIds.push(assignment.entityId);
+              }
+              break;
             case EUserAssignment.CLUSTER:
               break;
           }
         }
         break;
       case EPermissionAction.CREATE_OP_PLAN:
-        const { canManipulateDiv, canManipulateDep } =
+        const { canManipulateDiv, canManipulateDep, canManipulateSubsidiary } =
           await this.standardUserCreateOPLogic(role, year);
 
         if (canManipulateDiv.length) {
           divisionIds.push(...canManipulateDiv);
         }
-
         if (canManipulateDep.length) {
           departmentIds.push(...canManipulateDep);
         }
-
+        if (canManipulateSubsidiary.length) {
+          subsidiaryIds.push(...canManipulateSubsidiary);
+        }
         break;
       case EPermissionAction.UPDATE_OP_PLAN:
-        const { canUpdateDep, canUpdateDiv } =
+        const { canUpdateDep, canUpdateDiv, canUpdateSubsidiary } =
           await this.standardUserUpdateOPLogic(role, hasOpFlacCheckNeeded);
 
         if (canUpdateDiv.length) {
           divisionIds.push(...canUpdateDiv);
         }
-
         if (canUpdateDep.length) {
           departmentIds.push(...canUpdateDep);
+        }
+        if (canUpdateSubsidiary.length) {
+          subsidiaryIds.push(...canUpdateSubsidiary);
         }
         break;
     }
@@ -1311,12 +1405,14 @@ export class OperationPlanService {
     return {
       divisionIds,
       departmentIds,
+      subsidiaryIds,
     };
   }
 
   async getOPEntityIds() {
     const divisionIds: number[] = [];
     const departmentIds: number[] = [];
+    const subsidiaryIds: number[] = [];
     const opEntities = await this.operationPlanRepository.getAllOPEntities();
 
     opEntities.forEach((entity) => {
@@ -1327,6 +1423,9 @@ export class OperationPlanService {
         case EOperationPlanEntityType.DIVISION:
           divisionIds.push(entity.entityId);
           break;
+        case EOperationPlanEntityType.SUBSIDIARY:
+          subsidiaryIds.push(entity.entityId);
+          break;
         default:
           break;
       }
@@ -1335,6 +1434,7 @@ export class OperationPlanService {
     return {
       divisionIds,
       departmentIds,
+      subsidiaryIds,
     };
   }
 
@@ -1345,6 +1445,7 @@ export class OperationPlanService {
   ): Promise<IOPEntityIds> {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
     for (const role of user.roles) {
       if (
         [
@@ -1361,6 +1462,7 @@ export class OperationPlanService {
         );
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
+        subsidiaryIds.push(...result.subsidiaryIds);
         // break;
       }
 
@@ -1420,12 +1522,14 @@ export class OperationPlanService {
 
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
+        subsidiaryIds.push(...result.subsidiaryIds);
       }
     }
 
     return {
       departmentIds: Array.from(new Set(departmentIds)).filter((item) => item),
       divisionIds: Array.from(new Set(divisionIds)).filter((item) => item),
+      subsidiaryIds: Array.from(new Set(subsidiaryIds)).filter((item) => item),
     };
   }
 
@@ -1435,6 +1539,7 @@ export class OperationPlanService {
   ): Promise<number[] | IOPEntityIds> {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
     for (const role of user.roles) {
       if ([ERole.PLATFORM_ADMINISTRATOR, ERole.EXECUTIVE].includes(role.role)) {
         const result = await this.roleGroupThreePermissions(
@@ -1444,6 +1549,7 @@ export class OperationPlanService {
         );
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
+        subsidiaryIds.push(...result.subsidiaryIds);
       }
 
       const groupPermissions = {
@@ -1475,6 +1581,9 @@ export class OperationPlanService {
         departmentIds: Array.from(new Set(departmentIds)).filter(
           (item) => item,
         ),
+        subsidiaryIds: Array.from(new Set(subsidiaryIds)).filter(
+          (item) => item,
+        ),
       };
     }
 
@@ -1491,12 +1600,14 @@ export class OperationPlanService {
   async getOpPlanEntity(
     entityType: EOperationPlanEntityType,
     entityId: number,
-  ): Promise<TDepartmentResponse | TDivisionResponse> {
+  ): Promise<TDepartmentResponse | TDivisionResponse | TSubsidiaryResponse> {
     switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
         return this.departmentService.findById(entityId, true);
       case EOperationPlanEntityType.DIVISION:
         return this.divisionService.findById(entityId, true);
+      case EOperationPlanEntityType.SUBSIDIARY:
+        return this.subsidiaryService.findById(entityId, true);
       default:
         throw new BadRequestException(
           OPERATION_PLAN_ERROR_VOCABULARY.WRONG_OPERATION_PLAN_ENTITY_TYPE,
@@ -1517,6 +1628,11 @@ export class OperationPlanService {
         );
       case EOperationPlanEntityType.DIVISION:
         return this.divisionService.changeHasAnOpPlanValue(entityId, hasOpPlan);
+      case EOperationPlanEntityType.SUBSIDIARY:
+        return this.subsidiaryService.changeHasAnOpPlanValue(
+          entityId,
+          hasOpPlan,
+        );
       default:
         throw new BadRequestException(
           OPERATION_PLAN_ERROR_VOCABULARY.WRONG_OPERATION_PLAN_ENTITY_TYPE,
@@ -1525,7 +1641,7 @@ export class OperationPlanService {
   }
 
   async getOpPlanPreFilledFields(
-    opPlanEntity: TDepartmentResponse | TDivisionResponse,
+    opPlanEntity: TDepartmentResponse | TDivisionResponse | TSubsidiaryResponse,
     opPlanYear: number,
     entityType: EOperationPlanEntityType,
   ) {
@@ -1619,6 +1735,11 @@ export class OperationPlanService {
         sectionFourTitle = `${divisionShortName}'s Operational Plan for ${opPlanYear}`;
         sectionManPowerResourcesTitle = `Manpower Resources needed to support ${divisionShortName}'s ${opPlanYear} Operational Plan`;
         break;
+      case EOperationPlanEntityType.SUBSIDIARY:
+        const { shortName: subsidiaryShortName, fullName: subsidiaryFullName } =
+          opPlanEntity as TSubsidiaryResponse;
+        title = `${subsidiaryFullName} Subsidiary (${subsidiaryShortName}) ${opPlanYear} Operational Plan`;
+        break;
       default:
         break;
     }
@@ -1674,256 +1795,265 @@ export class OperationPlanService {
       ],
     };
 
+    const workProgramSection = {
+      title: 'Work Programmes',
+      subtitle:
+        'KEY STRATEGIC INITIATIVES & ACTIVITIES (AT THE CORPORATE LEVEL) UNDER THE RELEVANT STRATEGIC PILLARS/OBJECTIVES : TIER 1',
+      workPrograms: [
+        {
+          id: workPrograms[0].id,
+          name: workPrograms[0].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[1].id,
+          name: workPrograms[1].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[2].id,
+          name: workPrograms[2].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[3].id,
+          name: workPrograms[3].name,
+          strategicTableTitle: strategicTableTitlePillar4,
+          strategicTable: workProgramStrategicTable,
+          fundingStrategiesTable: workProgramFundingStrategiesTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[4].id,
+          name: workPrograms[4].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[5].id,
+          name: workPrograms[5].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[6].id,
+          name: workPrograms[6].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[7].id,
+          name: workPrograms[7].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[8].id,
+          name: workPrograms[8].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[9].id,
+          name: workPrograms[9].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[10].id,
+          name: workPrograms[10].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[11].id,
+          name: workPrograms[11].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+      ],
+      content: null,
+      entities: null,
+      objectives: null,
+      manpower: null,
+      objectviesActivitiesHierarchy: null,
+    };
+
+    const subsidiaryOpSections = {
+      section2: workProgramSection,
+    };
+
     return {
       title,
-      sections: {
-        section1: {
-          title: sectionOneTitle,
-          content: [
-            {
-              type: ESectionContentType.SUBSECTION,
-              value: createSubsectionObject({
-                ...includedChildrenStyles,
-                text: `${opPlanEntity.shortName} Mission`,
-              }),
-            },
-            {
-              type: ESectionContentType.DESCRIPTION,
-              value: createDescriptionObject(),
-            },
-            {
-              type: ESectionContentType.SUBSECTION,
-              value: createSubsectionObject({
-                ...includedChildrenStyles,
-                text: `${opPlanEntity.shortName} Structure and Governance`,
-              }),
-            },
-            {
-              type: ESectionContentType.DESCRIPTION,
-              value: createDescriptionObject(),
-            },
-            {
-              type: ESectionContentType.SUBSECTION,
-              value: createSubsectionObject({
-                ...includedChildrenStyles,
-                text: `${sectionOneGoalSubsectionTitle}`,
-              }),
-            },
-            {
-              type: ESectionContentType.DESCRIPTION,
-              value: createDescriptionObject(),
-            },
-          ],
-          entities: null,
-          objectives: null,
-          manpower: null,
-          objectviesActivitiesHierarchy: null,
-          workPrograms: null,
-        },
-        section2: {
-          title: 'Work Programmes',
-          subtitle:
-            'KEY STRATEGIC INITIATIVES & ACTIVITIES (AT THE CORPORATE LEVEL) UNDER THE RELEVANT STRATEGIC PILLARS/OBJECTIVES : TIER 1',
-          workPrograms: [
-            {
-              id: workPrograms[0].id,
-              name: workPrograms[0].name,
-              strategicTableTitle: strategicTableTitleMain,
-              strategicTable: workProgramStrategicTable,
-              newProductsTable: workProgramNewProductsTable,
-            },
-            {
-              id: workPrograms[1].id,
-              name: workPrograms[1].name,
-              strategicTableTitle: strategicTableTitleMain,
-              strategicTable: workProgramStrategicTable,
-              newProductsTable: workProgramNewProductsTable,
-            },
-            {
-              id: workPrograms[2].id,
-              name: workPrograms[2].name,
-              strategicTableTitle: strategicTableTitleMain,
-              strategicTable: workProgramStrategicTable,
-              newProductsTable: workProgramNewProductsTable,
-            },
-            {
-              id: workPrograms[3].id,
-              name: workPrograms[3].name,
-              strategicTableTitle: strategicTableTitlePillar4,
-              strategicTable: workProgramStrategicTable,
-              fundingStrategiesTable: workProgramFundingStrategiesTable,
-              newProductsTable: workProgramNewProductsTable,
-            },
-            {
-              id: workPrograms[4].id,
-              name: workPrograms[4].name,
-              strategicTableTitle: strategicTableTitleMain,
-              strategicTable: workProgramStrategicTable,
-              newProductsTable: workProgramNewProductsTable,
-            },
-            {
-              id: workPrograms[5].id,
-              name: workPrograms[5].name,
-              strategicTableTitle: strategicTableTitleMain,
-              strategicTable: workProgramStrategicTable,
-              newProductsTable: workProgramNewProductsTable,
-            },
-            {
-              id: workPrograms[6].id,
-              name: workPrograms[6].name,
-              strategicTableTitle: strategicTableTitleMain,
-              strategicTable: workProgramStrategicTable,
-              newProductsTable: workProgramNewProductsTable,
-            },
-            {
-              id: workPrograms[7].id,
-              name: workPrograms[7].name,
-              strategicTableTitle: strategicTableTitleMain,
-              strategicTable: workProgramStrategicTable,
-              newProductsTable: workProgramNewProductsTable,
-            },
-            {
-              id: workPrograms[8].id,
-              name: workPrograms[8].name,
-              strategicTableTitle: strategicTableTitleMain,
-              strategicTable: workProgramStrategicTable,
-              newProductsTable: workProgramNewProductsTable,
-            },
-            {
-              id: workPrograms[9].id,
-              name: workPrograms[9].name,
-              strategicTableTitle: strategicTableTitleMain,
-              strategicTable: workProgramStrategicTable,
-              newProductsTable: workProgramNewProductsTable,
-            },
-            {
-              id: workPrograms[10].id,
-              name: workPrograms[10].name,
-              strategicTableTitle: strategicTableTitleMain,
-              strategicTable: workProgramStrategicTable,
-              newProductsTable: workProgramNewProductsTable,
-            },
-            {
-              id: workPrograms[11].id,
-              name: workPrograms[11].name,
-              strategicTableTitle: strategicTableTitleMain,
-              strategicTable: workProgramStrategicTable,
-              newProductsTable: workProgramNewProductsTable,
-            },
-          ],
-          content: null,
-          entities: null,
-          objectives: null,
-          manpower: null,
-          objectviesActivitiesHierarchy: null,
-        },
-        section3: {
-          title: sectionThreeTitle,
-          keyProcessesTable: sectionThreeTable,
-          entities: null,
-          objectives: null,
-          manpower: null,
-          objectviesActivitiesHierarchy: null,
-          workPrograms: null,
-        },
-        section4: {
-          title: sectionFourTitle,
-          entities: [],
-          objectives: null,
-          manpower: null,
-          objectviesActivitiesHierarchy: null,
-          workPrograms: null,
-        },
-        section6: {
-          title: sectionManPowerResourcesTitle,
-          manpower: [],
-          entities: null,
-          content: [
-            {
-              type: ESectionContentType.SUBSECTION,
-              value: createSubsectionObject({
-                ...includedChildrenStyles,
-                text: 'Required Manpower',
-              }),
-            },
-            {
-              type: ESectionContentType.DESCRIPTION,
-              value: createDescriptionObject(),
-            },
-          ],
-          objectives: null,
-          objectviesActivitiesHierarchy: null,
-          workPrograms: null,
-        },
-        section7: {
-          title: 'Budget',
-          content: [],
-          budget: '',
-          budgetData: {
-            revenue: {
-              interest: null,
-              fees: null,
-              other: null,
-            },
-            expenditure: {
-              capital: {
-                vehicle: null,
-                it: null,
-                equipment: null,
-                software: null,
+      sections:
+        entityType === EOperationPlanEntityType.SUBSIDIARY
+          ? subsidiaryOpSections
+          : {
+              section1: {
+                title: sectionOneTitle,
+                content: [
+                  {
+                    type: ESectionContentType.SUBSECTION,
+                    value: createSubsectionObject({
+                      ...includedChildrenStyles,
+                      text: `${opPlanEntity.shortName} Mission`,
+                    }),
+                  },
+                  {
+                    type: ESectionContentType.DESCRIPTION,
+                    value: createDescriptionObject(),
+                  },
+                  {
+                    type: ESectionContentType.SUBSECTION,
+                    value: createSubsectionObject({
+                      ...includedChildrenStyles,
+                      text: `${opPlanEntity.shortName} Structure and Governance`,
+                    }),
+                  },
+                  {
+                    type: ESectionContentType.DESCRIPTION,
+                    value: createDescriptionObject(),
+                  },
+                  {
+                    type: ESectionContentType.SUBSECTION,
+                    value: createSubsectionObject({
+                      ...includedChildrenStyles,
+                      text: `${sectionOneGoalSubsectionTitle}`,
+                    }),
+                  },
+                  {
+                    type: ESectionContentType.DESCRIPTION,
+                    value: createDescriptionObject(),
+                  },
+                ],
+                entities: null,
+                objectives: null,
+                manpower: null,
+                objectviesActivitiesHierarchy: null,
+                workPrograms: null,
               },
-              operating: {
-                salaries: null,
-                pension: null,
-                education: null,
-                insurance: null,
-                recruitment: null,
-                housing: null,
-                leave: null,
-                staff: null,
-                other: null,
+              section2: workProgramSection,
+              section3: {
+                title: sectionThreeTitle,
+                keyProcessesTable: sectionThreeTable,
+                entities: null,
+                objectives: null,
+                manpower: null,
+                objectviesActivitiesHierarchy: null,
+                workPrograms: null,
               },
-              serviceFee: {
-                subscription: null,
-                audit: null,
-                itMaintenance: null,
-                itSoftware: null,
-                translation: null,
-                legal: null,
-                launching: null,
-                consulting: null,
+              section4: {
+                title: sectionFourTitle,
+                entities: [],
+                objectives: null,
+                manpower: null,
+                objectviesActivitiesHierarchy: null,
+                workPrograms: null,
               },
-              general: {
-                office: null,
-                books: null,
-                printing: null,
-                contingencies: null,
-                other: null,
-                transportation: null,
+              section6: {
+                title: sectionManPowerResourcesTitle,
+                manpower: [],
+                entities: null,
+                content: [
+                  {
+                    type: ESectionContentType.SUBSECTION,
+                    value: createSubsectionObject({
+                      ...includedChildrenStyles,
+                      text: 'Required Manpower',
+                    }),
+                  },
+                  {
+                    type: ESectionContentType.DESCRIPTION,
+                    value: createDescriptionObject(),
+                  },
+                ],
+                objectives: null,
+                objectviesActivitiesHierarchy: null,
+                workPrograms: null,
               },
-              travel: {
-                conferences: null,
-                business: null,
-                forums: null,
+              section7: {
+                title: 'Budget',
+                content: [],
+                budget: '',
+                budgetData: {
+                  revenue: {
+                    interest: null,
+                    fees: null,
+                    other: null,
+                  },
+                  expenditure: {
+                    capital: {
+                      vehicle: null,
+                      it: null,
+                      equipment: null,
+                      software: null,
+                    },
+                    operating: {
+                      salaries: null,
+                      pension: null,
+                      education: null,
+                      insurance: null,
+                      recruitment: null,
+                      housing: null,
+                      leave: null,
+                      staff: null,
+                      other: null,
+                    },
+                    serviceFee: {
+                      subscription: null,
+                      audit: null,
+                      itMaintenance: null,
+                      itSoftware: null,
+                      translation: null,
+                      legal: null,
+                      launching: null,
+                      consulting: null,
+                    },
+                    general: {
+                      office: null,
+                      books: null,
+                      printing: null,
+                      contingencies: null,
+                      other: null,
+                      transportation: null,
+                    },
+                    travel: {
+                      conferences: null,
+                      business: null,
+                      forums: null,
+                    },
+                  },
+                },
+                entities: null,
+                objectives: null,
+                manpower: null,
+                objectviesActivitiesHierarchy: null,
+                workPrograms: null,
+              },
+              section8: {
+                title: 'Risks and Mitigants',
+                table: sectionRisksTable,
+                entities: null,
+                objectives: null,
+                manpower: null,
+                objectviesActivitiesHierarchy: null,
+                workPrograms: null,
               },
             },
-          },
-          entities: null,
-          objectives: null,
-          manpower: null,
-          objectviesActivitiesHierarchy: null,
-          workPrograms: null,
-        },
-        section8: {
-          title: 'Risks and Mitigants',
-          table: sectionRisksTable,
-          entities: null,
-          objectives: null,
-          manpower: null,
-          objectviesActivitiesHierarchy: null,
-          workPrograms: null,
-        },
-      },
     };
   }
 
@@ -1946,6 +2076,13 @@ export class OperationPlanService {
         break;
       case EOperationPlanEntityType.DEPARTMENT:
         if (!opPlanEntityIds.departmentIds.includes(entityId)) {
+          throw new ForbiddenException(
+            OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ACCESS_DENIED,
+          );
+        }
+        break;
+      case EOperationPlanEntityType.SUBSIDIARY:
+        if (!opPlanEntityIds.subsidiaryIds.includes(entityId)) {
           throw new ForbiddenException(
             OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ACCESS_DENIED,
           );
@@ -1982,6 +2119,7 @@ export class OperationPlanService {
       );
     }
 
+    // @TODO: temporary disabled. Enabled after SOPs implementation
     await this.checkOPermissions(
       user,
       entityId,
@@ -2058,6 +2196,11 @@ export class OperationPlanService {
         break;
       case EOperationPlanEntityType.DEPARTMENT:
         if (!opPlanEntityIds.departmentIds.includes(operationPlan.entityId)) {
+          return {};
+        }
+        break;
+      case EOperationPlanEntityType.SUBSIDIARY:
+        if (!opPlanEntityIds.subsidiaryIds.includes(operationPlan.entityId)) {
           return {};
         }
         break;
@@ -2172,7 +2315,8 @@ export class OperationPlanService {
 
       if (
         !opPlanEntityIds?.divisionIds?.length &&
-        !opPlanEntityIds?.departmentIds?.length
+        !opPlanEntityIds?.departmentIds?.length &&
+        !opPlanEntityIds?.subsidiaryIds?.length
       ) {
         return { count: 0, rows: [] };
       }
@@ -2884,6 +3028,13 @@ export class OperationPlanService {
         [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
         [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
       },
+      [EOperationPlanEntityType.SUBSIDIARY]: {
+        [EPermissionAction.CREATE_OP_PLAN]: [],
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [],
+        [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+        [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
+      },
     };
 
     if (!sessionUser.roles?.length) {
@@ -2897,7 +3048,8 @@ export class OperationPlanService {
 
     if (
       !opPlanEntityIds.divisionIds.length &&
-      !opPlanEntityIds.departmentIds.length
+      !opPlanEntityIds.departmentIds.length &&
+      !opPlanEntityIds.subsidiaryIds.length
     ) {
       return opPlanPermissions;
     }
@@ -2905,6 +3057,8 @@ export class OperationPlanService {
     opPlanPermissions.Department[action].push(...opPlanEntityIds.departmentIds);
 
     opPlanPermissions.Division[action].push(...opPlanEntityIds.divisionIds);
+
+    opPlanPermissions.Subsidiary[action].push(...opPlanEntityIds.subsidiaryIds);
 
     return opPlanPermissions;
   }
@@ -2932,12 +3086,20 @@ export class OperationPlanService {
         [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
         [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
       },
+      [EOperationPlanEntityType.SUBSIDIARY]: {
+        [EPermissionAction.CREATE_OP_PLAN]: [],
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [],
+        [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+        [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
+      },
     };
 
     for (const action of actions) {
       const result = await this.getOpPermissions(sessionUser, action);
       opPlanPermissions.Division[action].push(...result.Division[action]);
       opPlanPermissions.Department[action].push(...result.Department[action]);
+      opPlanPermissions.Subsidiary[action].push(...result.Subsidiary[action]);
     }
 
     return opPlanPermissions;
@@ -2975,6 +3137,9 @@ export class OperationPlanService {
       ),
       Department: Object.fromEntries(
         actions.map((a) => [a, new Set(entityGrants.Department[a] || [])]),
+      ),
+      Subsidiary: Object.fromEntries(
+        actions.map((a) => [a, new Set(entityGrants.Subsidiary[a] || [])]),
       ),
     };
 
