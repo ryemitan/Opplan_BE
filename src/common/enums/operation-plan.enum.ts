@@ -1,6 +1,7 @@
 export enum EOperationPlanEntityType {
   DEPARTMENT = 'Department',
   DIVISION = 'Division',
+  SUBSIDIARY = 'Subsidiary',
 }
 
 export enum EOperationPlanFilter {

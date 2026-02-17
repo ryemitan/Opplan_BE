@@ -88,6 +88,7 @@ import { MdObjectiveModel } from '@common/database/models/md-objectives.model';
 import { OperationPlanValidationService } from './operation-plan-validation.service';
 import { WorkProgramModule } from '@modules/work-program/work-program.module';
 import { WorkEntityModule } from '@modules/work-entity/work-entity.module';
+import { SubsidiaryModule } from '@modules/subsidiary/subsidiary.module';
 
 @Module({
   imports: [
@@ -140,6 +141,7 @@ import { WorkEntityModule } from '@modules/work-entity/work-entity.module';
     JobTitleModule,
     WorkProgramModule,
     WorkEntityModule,
+    SubsidiaryModule,
   ],
   providers: [
     OperationPlanRepository,

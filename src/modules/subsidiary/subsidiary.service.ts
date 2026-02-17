@@ -269,4 +269,28 @@ export class SubsidiaryService {
       transaction,
     );
   }
+
+  async changeHasAnOpPlanValue(
+    id: number,
+    value = true,
+    transaction?: Transaction,
+  ) {
+    await this.subsidiaryRepository.updateHasAnOpPlanColumn(
+      id,
+      value,
+      transaction,
+    );
+  }
+
+  async getHasAnOpPlanColumnValue(id: number) {
+    const result = await this.subsidiaryRepository.getHasAnOpPlanColumn(id);
+    if (!result) {
+      return {
+        hasAnOpPlan: false,
+        canHasAnOpPlan: true,
+      };
+    }
+
+    return result;
+  }
 }

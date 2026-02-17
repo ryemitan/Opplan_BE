@@ -197,4 +197,27 @@ export class SubsidiaryRepository extends PostgresAbstractRepository<Subsidiary>
       transaction,
     })) as ISubsidiaryByShortName[];
   }
+
+  async updateHasAnOpPlanColumn(
+    id: number,
+    hasAnOpPlan = true,
+    transaction?: Transaction,
+  ) {
+    await this.subsidiaryModel.update(
+      { hasAnOpPlan },
+      { where: { id }, transaction },
+    );
+  }
+
+  async getHasAnOpPlanColumn(id: number): Promise<{
+    hasAnOpPlan: boolean;
+    canHasAnOpPlan: boolean;
+  }> {
+    return this.subsidiaryModel.findOne({
+      where: {
+        id,
+      },
+      attributes: ['hasAnOpPlan', 'canHasAnOpPlan'],
+    });
+  }
 }
