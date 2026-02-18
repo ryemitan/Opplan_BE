@@ -2829,7 +2829,7 @@ export class OperationPlanService {
       this.PREVIOUS_ACTIVITY = entity;
     }
 
-    if (entity.children.length) {
+    if (entity.type !== 'STEP' && entity.children?.length) {
       const modifiedChildren = [];
       for (const child of entity.children) {
         const modifiedChild = await this.mapActivities(
@@ -2852,7 +2852,7 @@ export class OperationPlanService {
       ids.push(entity.item.id);
     }
 
-    if (entity.children.length) {
+    if (entity.type !== 'STEP' && entity.children?.length) {
       const childrenIds = [];
       for (const child of entity.children) {
         const childIds = this.findStepsIds(child);

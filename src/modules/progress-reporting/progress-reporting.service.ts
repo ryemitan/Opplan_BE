@@ -663,7 +663,7 @@ export class ProgressReportingService {
 
   updateActivitiesStatuses(entities: IActivityEntity[]) {
     function updateStatus(entity: IActivityEntity) {
-      if (entity.children.length) {
+      if (entity.children?.length) {
         const modifiedChildren = [];
         for (const child of entity.children) {
           const modifiedChild = updateStatus(child);
