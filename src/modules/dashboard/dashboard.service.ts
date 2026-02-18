@@ -83,15 +83,6 @@ export class DashboardService {
       }),
     });
 
-    this.logger.log('GUEST_TOKEN_GENERATED', JSON.stringify({
-      resources,
-      rls: [],
-      user: {
-        username,
-        email,
-      },
-    }));
-
     const r = (await response.json()).token;
     return r;
   }
