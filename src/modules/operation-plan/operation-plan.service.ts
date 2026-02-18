@@ -1462,7 +1462,7 @@ export class OperationPlanService {
         );
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
-        subsidiaryIds.push(...result.subsidiaryIds);
+        subsidiaryIds.push(...(result.subsidiaryIds || []));
         // break;
       }
 
@@ -1522,7 +1522,7 @@ export class OperationPlanService {
 
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
-        subsidiaryIds.push(...result.subsidiaryIds);
+        subsidiaryIds.push(...(result.subsidiaryIds || []));
       }
     }
 
