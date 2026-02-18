@@ -729,6 +729,8 @@ export class CaslAbilityFactory {
               ERole.EXECUTIVE,
               ERole.PERSONAL_ASSISTANT,
               ERole.DELEGATED_AUTHORITY,
+              ERole.SUBSIDIARY_CEO,
+              ERole.SUBSIDIARY_ADMINISTRATOR,
             ].includes(el.role),
           )
         ) {
@@ -750,6 +752,8 @@ export class CaslAbilityFactory {
               ERole.DIVISION_ADMINISTRATOR,
               ERole.PLATFORM_ADMINISTRATOR,
               ERole.PERSONAL_ASSISTANT,
+              ERole.SUBSIDIARY_CEO,
+              ERole.SUBSIDIARY_ADMINISTRATOR,
             ].includes(el.role),
           )
         ) {
@@ -766,6 +770,8 @@ export class CaslAbilityFactory {
               ERole.DIVISION_ADMINISTRATOR,
               ERole.PLATFORM_ADMINISTRATOR,
               ERole.PERSONAL_ASSISTANT,
+              ERole.SUBSIDIARY_CEO,
+              ERole.SUBSIDIARY_ADMINISTRATOR,
             ].includes(el.role),
           )
         ) {

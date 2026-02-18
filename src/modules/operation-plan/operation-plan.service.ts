@@ -1409,6 +1409,48 @@ export class OperationPlanService {
     };
   }
 
+  // ERole.SUBSIDIARY_CEO && ERole.SUBSIDIARY_ADMINISTRATOR
+  async roleGroupSubsidiaryPermissions(
+    action: EPermissionAction,
+    role: UserRole,
+    _hasOpFlacCheckNeeded = true,
+    year?: number,
+  ) {
+    const departmentIds: number[] = [];
+    const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
+
+    switch (action) {
+      case EPermissionAction.VIEW_OP_PLAN:
+        for (const assignment of role.roleAssignments) {
+          if (assignment.entityType === EUserAssignment.SUBSIDIARY) {
+            const { hasAnOpPlan: subsidiaryHasOP } =
+              await this.subsidiaryService.getHasAnOpPlanColumnValue(
+                assignment.entityId,
+              );
+            if (subsidiaryHasOP) {
+              subsidiaryIds.push(assignment.entityId);
+            }
+          }
+        }
+        break;
+      case EPermissionAction.CREATE_OP_PLAN: {
+        const { canManipulateSubsidiary } =
+          await this.standardUserCreateOPLogic(role, year ?? 0);
+        subsidiaryIds.push(...canManipulateSubsidiary);
+        break;
+      }
+      default:
+        break;
+    }
+
+    return {
+      divisionIds,
+      departmentIds,
+      subsidiaryIds,
+    };
+  }
+
   async getOPEntityIds() {
     const divisionIds: number[] = [];
     const departmentIds: number[] = [];
@@ -1473,6 +1515,8 @@ export class OperationPlanService {
         [ERole.MANAGING_DIRECTOR]: this.roleGroupTwoPermissions,
         [ERole.DIVISION_ADMINISTRATOR]: this.roleGroupTwoPermissions,
         [ERole.STANDARD_USER]: this.roleGroupFourPermissions,
+        [ERole.SUBSIDIARY_CEO]: this.roleGroupSubsidiaryPermissions,
+        [ERole.SUBSIDIARY_ADMINISTRATOR]: this.roleGroupSubsidiaryPermissions,
       };
 
       if (role.role === ERole.PERSONAL_ASSISTANT) {
@@ -1507,6 +1551,17 @@ export class OperationPlanService {
 
           departmentIds.push(...personalAssistantAccess.departmentIds);
           divisionIds.push(...personalAssistantAccess.divisionIds);
+        }
+
+        if (
+          role.roleAssignments.find(
+            (assignment) =>
+              assignment.entityType === EUserAssignment.SUBSIDIARY,
+          )
+        ) {
+          const personalAssistantAccess =
+            await this.roleGroupSubsidiaryPermissions(action, role, true, year);
+          subsidiaryIds.push(...personalAssistantAccess.subsidiaryIds);
         }
       }
 
@@ -2119,7 +2174,6 @@ export class OperationPlanService {
       );
     }
 
-    // @TODO: temporary disabled. Enabled after SOPs implementation
     await this.checkOPermissions(
       user,
       entityId,
