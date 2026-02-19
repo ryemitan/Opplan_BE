@@ -32,13 +32,29 @@ export class OperationPlanValidationService {
     // NOTE: oPValidationEntity may be used to additionally check activity and objective ids relevance in Postgres
     // const oPValidationEntity = await this.getOPEntity(document);
 
-    this.validateSection1(document);
-    this.validateSection2(document);
-    this.validateSection3(document);
-    this.validateSection4(document);
-    this.validateSection5(document);
-    this.validateSection6(document);
-    this.validateSection7(document);
+    if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
+      this.validateSection2(document);
+      const allowedSections = ['section2'];
+      const documentSections = Object.keys(document.sections || {}).filter(
+        (s) => s.startsWith('section'),
+      );
+      const hasOnlyAllowedSections = documentSections.every((s) =>
+        allowedSections.includes(s),
+      );
+      if (!hasOnlyAllowedSections) {
+        throw new BadRequestException(
+          OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_2_ONLY_FOR_SUBSIDIARIES,
+        );
+      }
+    } else {
+      this.validateSection1(document);
+      this.validateSection2(document);
+      this.validateSection3(document);
+      this.validateSection4(document);
+      this.validateSection5(document);
+      this.validateSection6(document);
+      this.validateSection7(document);
+    }
   }
 
   private validateGeneralSection(document: any): void {
