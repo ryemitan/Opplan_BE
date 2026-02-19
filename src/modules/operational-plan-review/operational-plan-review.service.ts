@@ -690,7 +690,8 @@ export class OperationalPlanReviewService {
     const document = await this.operationPlanRepository.findOne(
       review.documentId,
     );
-    const { divisionId, departmentId } = await this.getOrgStructure(document);
+    const { divisionId, departmentId, subsidiaryId } =
+      await this.getOrgStructure(document);
 
     const stageConfig = RECALL_PERMISSIONS_CONFIG[review.reviewStage];
     if (!stageConfig) {
@@ -704,19 +705,25 @@ export class OperationalPlanReviewService {
       return this.checkPlatformAdminRecallPermissions(user, document, {
         departmentId,
         divisionId,
+        subsidiaryId,
       });
     }
 
     return this.checkRecallPermissions(user, stageConfig, {
       departmentId,
       divisionId,
+      subsidiaryId,
     });
   }
 
   private checkPlatformAdminRecallPermissions(
     user: User,
     document: OperationPlan,
-    entityIds: { departmentId: number; divisionId: number },
+    entityIds: {
+      departmentId: number;
+      divisionId: number;
+      subsidiaryId: number;
+    },
   ): boolean {
     // 3.1 For Department OP plans NOT under Division → back to Department Review
     // Who can recall: HOD
@@ -757,13 +764,28 @@ export class OperationalPlanReviewService {
       );
     }
 
+    // 3.4 For Subsidiary OP plans → back to Subsidiary Review
+    // Who can recall: CEO
+    if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
+      return this.hasRoleWithAssignment(
+        user,
+        [ERole.SUBSIDIARY_CEO],
+        entityIds.subsidiaryId,
+        EUserAssignment.SUBSIDIARY,
+      );
+    }
+
     return false;
   }
 
   private checkRecallPermissions(
     user: User,
     stageConfig: IRecallStageConfig,
-    entityIds: { departmentId: number; divisionId: number },
+    entityIds: {
+      departmentId: number;
+      divisionId: number;
+      subsidiaryId: number;
+    },
   ): boolean {
     // Check global roles first (no entity assignment needed)
     if (stageConfig[ERecallPermissionType.GLOBAL_ROLES]) {
@@ -795,6 +817,20 @@ export class OperationalPlanReviewService {
           divConfig.roles,
           entityIds.divisionId,
           EUserAssignment.DIVISION,
+        )
+      ) {
+        return true;
+      }
+    }
+
+    if (stageConfig[ERecallPermissionType.SUBSIDIARY_ROLES]) {
+      const subConfig = stageConfig[ERecallPermissionType.SUBSIDIARY_ROLES];
+      if (
+        this.hasRoleWithAssignment(
+          user,
+          subConfig.roles,
+          entityIds.subsidiaryId,
+          EUserAssignment.SUBSIDIARY,
         )
       ) {
         return true;
