@@ -610,6 +610,7 @@ export class OperationPlanService {
   async standardUserSendOPToReviewLogic(role: UserRole) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
 
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
@@ -676,18 +677,43 @@ export class OperationPlanService {
             }
           }
           break;
+        case EUserAssignment.SUBSIDIARY:
+          const { hasAnOpPlan: subsidiaryHasOP } =
+            await this.subsidiaryService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+
+          if (subsidiaryHasOP) {
+            const op = await this.getOPByStatusesAndEntityId(
+              [
+                EOperationPlanStatus.DRAFT,
+                EOperationPlanStatus.SUBSIDIARY_REVIEW,
+              ],
+              assignment.entityId,
+              EOperationPlanEntityType.SUBSIDIARY,
+            );
+
+            if (op) {
+              subsidiaryIds.push(assignment.entityId);
+            }
+          }
+          break;
+        case EUserAssignment.CLUSTER:
+          break;
       }
     }
 
     return {
       canSendToReviewDiv: divisionIds,
       canSendToReviewDep: departmentIds,
+      canSendToReviewSubsidiary: subsidiaryIds,
     };
   }
 
   async sendExecutiveReviewLogic(role: UserRole) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
 
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
@@ -767,12 +793,33 @@ export class OperationPlanService {
             }),
           );
           break;
+        case EUserAssignment.SUBSIDIARY:
+          const { hasAnOpPlan: subsidiaryHasOP } =
+            await this.subsidiaryService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+
+          if (subsidiaryHasOP) {
+            const op = await this.getOPByStatusAndEntityId(
+              EOperationPlanStatus.CLEARED,
+              assignment.entityId,
+              EOperationPlanEntityType.SUBSIDIARY,
+            );
+
+            if (op) {
+              subsidiaryIds.push(assignment.entityId);
+            }
+          }
+          break;
+        case EUserAssignment.CLUSTER:
+          break;
       }
     }
 
     return {
       canSendToReviewDiv: divisionIds,
       canSendToReviewDep: departmentIds,
+      canSendToReviewSubsidiary: subsidiaryIds,
     };
   }
 
@@ -1278,6 +1325,7 @@ export class OperationPlanService {
         const {
           divisionIds: allDivisionsIds,
           departmentIds: allDepartmentsIds,
+          subsidiaryIds: allSubsidiaryIds,
         } = await this.getOPEntityIds();
 
         if (allDivisionsIds.length) {
@@ -1286,6 +1334,10 @@ export class OperationPlanService {
 
         if (allDepartmentsIds.length) {
           departmentIds.push(...allDepartmentsIds);
+        }
+
+        if (allSubsidiaryIds?.length) {
+          subsidiaryIds.push(...allSubsidiaryIds);
         }
 
         break;
@@ -1312,9 +1364,12 @@ export class OperationPlanService {
     const subsidiaryIds: number[] = [];
 
     switch (action) {
-      case EPermissionAction.REQUEST_DOCUMENT_REVIEW:
-        const { canSendToReviewDiv, canSendToReviewDep } =
-          await this.standardUserSendOPToReviewLogic(role);
+      case EPermissionAction.REQUEST_DOCUMENT_REVIEW: {
+        const {
+          canSendToReviewDiv,
+          canSendToReviewDep,
+          canSendToReviewSubsidiary,
+        } = await this.standardUserSendOPToReviewLogic(role);
 
         if (canSendToReviewDiv.length) {
           divisionIds.push(...canSendToReviewDiv);
@@ -1324,7 +1379,12 @@ export class OperationPlanService {
           departmentIds.push(...canSendToReviewDep);
         }
 
+        if (canSendToReviewSubsidiary?.length) {
+          subsidiaryIds.push(...canSendToReviewSubsidiary);
+        }
+
         break;
+      }
       case EPermissionAction.VIEW_OP_PLAN:
         for (const assignment of role.roleAssignments) {
           switch (assignment.entityType) {
@@ -1434,6 +1494,22 @@ export class OperationPlanService {
           }
         }
         break;
+      case EPermissionAction.REQUEST_DOCUMENT_REVIEW: {
+        const { canSendToReviewSubsidiary } =
+          await this.standardUserSendOPToReviewLogic(role);
+        if (canSendToReviewSubsidiary?.length) {
+          subsidiaryIds.push(...canSendToReviewSubsidiary);
+        }
+        break;
+      }
+      case EPermissionAction.REQUEST_EXECUTIVE_REVIEW: {
+        const { canSendToReviewSubsidiary } =
+          await this.sendExecutiveReviewLogic(role);
+        if (canSendToReviewSubsidiary?.length) {
+          subsidiaryIds.push(...canSendToReviewSubsidiary);
+        }
+        break;
+      }
       case EPermissionAction.CREATE_OP_PLAN: {
         const { canManipulateSubsidiary } =
           await this.standardUserCreateOPLogic(role, year ?? 0);

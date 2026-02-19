@@ -110,4 +110,9 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     error_code: 165,
     message: 'Only CEO of subsidiary can reject review',
   },
+  EXECUTIVE_CAN_APPROVE_REJECT_ONLY_REPORTING_TO_CLUSTER: {
+    error_code: 167,
+    message:
+      'Executive can approve or reject reviews for entities that belong to the cluster they are assigned to',
+  },
 } as const satisfies IErrorVocabulary;

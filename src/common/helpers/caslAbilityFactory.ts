@@ -800,6 +800,7 @@ export class CaslAbilityFactory {
               ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
               ERole.EXECUTIVE,
               ERole.DELEGATED_AUTHORITY,
+              ERole.SUBSIDIARY_CEO,
             ].includes(el.role),
           )
         ) {
@@ -820,6 +821,8 @@ export class CaslAbilityFactory {
               ERole.DIVISION_ADMINISTRATOR,
               ERole.DEPARTMENT_ADMINISTRATOR,
               ERole.PLATFORM_ADMINISTRATOR,
+              ERole.SUBSIDIARY_CEO,
+              ERole.SUBSIDIARY_ADMINISTRATOR,
             ].includes(el.role),
           )
         ) {
@@ -858,7 +861,8 @@ export class CaslAbilityFactory {
             personalAssistantForReview.roleAssignments.filter(
               (assignment) =>
                 assignment.entityType === EUserAssignment.DEPARTMENT ||
-                assignment.entityType === EUserAssignment.DIVISION,
+                assignment.entityType === EUserAssignment.DIVISION ||
+                assignment.entityType === EUserAssignment.SUBSIDIARY,
             );
 
           if (personalAssistantAssignment.length) {
