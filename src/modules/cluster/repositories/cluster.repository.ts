@@ -168,4 +168,41 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
       transaction,
     });
   }
+
+  async findDivisionAndDepartmentIdsByClusterIds(
+    clusterIds: number[],
+    transaction?: Transaction,
+  ) {
+    const enrichedClusters = await this.clusterModel.findAll({
+      where: { id: { [Op.in]: clusterIds } },
+      include: [
+        {
+          model: Division,
+          as: 'divisions',
+          attributes: ['id'],
+          required: false,
+        },
+        {
+          model: Department,
+          as: 'departments',
+          attributes: ['id'],
+          required: false,
+        },
+      ],
+      transaction,
+    });
+
+    return {
+      divisionIds: enrichedClusters.flatMap((cluster) =>
+        cluster.divisions
+          ? cluster.divisions.map((division) => division.id)
+          : [],
+      ),
+      departmentIds: enrichedClusters.flatMap((cluster) =>
+        cluster.departments
+          ? cluster.departments.map((department) => department.id)
+          : [],
+      ),
+    };
+  }
 }

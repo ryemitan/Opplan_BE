@@ -64,6 +64,7 @@ import {
   validateHeader,
   validateWorkEntityRowHierarchy,
 } from './utils/import-validation';
+import { ClusterRepository } from '@modules/cluster/repositories/cluster.repository';
 
 @Injectable()
 export class WorkEntityService {
@@ -72,6 +73,7 @@ export class WorkEntityService {
     private workEntityRepository: WorkEntityRepository,
     private readonly departmentRepository: DepartmentRepository,
     private readonly divisionRepository: DivisionRepository,
+    private readonly clusterRepository: ClusterRepository,
     private readonly workEntityToOperationPlansRepository: WorkEntityToOperationPlansRepository,
     private readonly operationPlanComponentService: OperationPlanComponentService,
     private readonly operationPlanRepository: OperationPlanRepository,
@@ -876,20 +878,77 @@ export class WorkEntityService {
     });
   }
 
-  async getAllEntities() {
+  async getAllEntities(user: User) {
     const allDepartmentsIds = await this.departmentRepository.findAll();
     const allDivisionsIds = await this.divisionRepository.findAll();
+
+    // PLATFORM_ADMINISTRATOR gets all entities
+    if (
+      user.roles.some(
+        (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
+      )
+    ) {
+      return {
+        divisionsIds: allDivisionsIds.map((item) => ({
+          id: item.id,
+          shortName: item.shortName,
+          fullName: item.fullName,
+        })),
+        departmentsIds: allDepartmentsIds.map((item) => ({
+          id: item.id,
+          shortName: item.shortName,
+          fullName: item.fullName,
+        })),
+      };
+    }
+
+    // EXECUTIVE and DELEGATED_AUTHORITY - cluster-based permissions
+    if (
+      user.roles.some((userRole) =>
+        [ERole.EXECUTIVE, ERole.DELEGATED_AUTHORITY].includes(userRole.role),
+      )
+    ) {
+      const clusterIds = new Set<number>();
+      for (const userRole of user.roles) {
+        if (
+          [ERole.EXECUTIVE, ERole.DELEGATED_AUTHORITY].includes(userRole.role)
+        ) {
+          for (const ra of userRole.roleAssignments) {
+            if (ra.entityType === EUserAssignment.CLUSTER) {
+              clusterIds.add(ra.entityId);
+            }
+          }
+        }
+      }
+      const { divisionIds: divIds, departmentIds: depIds } =
+        await this.clusterRepository.findDivisionAndDepartmentIdsByClusterIds(
+          Array.from(clusterIds),
+        );
+
+      const allowedDivisionIds = new Set(divIds);
+      const allowedDepartmentIds = new Set(depIds);
+
+      return {
+        divisionsIds: allDivisionsIds
+          .filter((item) => allowedDivisionIds.has(item.id))
+          .map((item) => ({
+            id: item.id,
+            shortName: item.shortName,
+            fullName: item.fullName,
+          })),
+        departmentsIds: allDepartmentsIds
+          .filter((item) => allowedDepartmentIds.has(item.id))
+          .map((item) => ({
+            id: item.id,
+            shortName: item.shortName,
+            fullName: item.fullName,
+          })),
+      };
+    }
+
     return {
-      divisionsIds: allDivisionsIds.map((item) => ({
-        id: item.id,
-        shortName: item.shortName,
-        fullName: item.fullName,
-      })),
-      departmentsIds: allDepartmentsIds.map((item) => ({
-        id: item.id,
-        shortName: item.shortName,
-        fullName: item.fullName,
-      })),
+      divisionsIds: [],
+      departmentsIds: [],
     };
   }
 
@@ -1103,16 +1162,43 @@ export class WorkEntityService {
     tx?: Transaction,
     opts?: { operationPlanId?: string },
   ): Promise<TPermissionScope> {
+    // admin roles flow - only PLATFORM_ADMINISTRATOR gets full access
     if (
-      user.roles.some((userRole) =>
-        [
-          ERole.EXECUTIVE,
-          ERole.DELEGATED_AUTHORITY,
-          ERole.PLATFORM_ADMINISTRATOR,
-        ].includes(userRole.role),
+      user.roles.some(
+        (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
       )
     ) {
       return { all: true, divisions: new Set(), departments: new Set() };
+    }
+
+    // EXECUTIVE and DELEGATED_AUTHORITY - cluster-based permissions
+    if (
+      user.roles.some((userRole) =>
+        [ERole.EXECUTIVE, ERole.DELEGATED_AUTHORITY].includes(userRole.role),
+      )
+    ) {
+      const clusterIds = new Set<number>();
+      for (const userRole of user.roles) {
+        if (
+          [ERole.EXECUTIVE, ERole.DELEGATED_AUTHORITY].includes(userRole.role)
+        ) {
+          for (const ra of userRole.roleAssignments) {
+            if (ra.entityType === EUserAssignment.CLUSTER) {
+              clusterIds.add(ra.entityId);
+            }
+          }
+        }
+      }
+      const { divisionIds: divIds, departmentIds: depIds } =
+        await this.clusterRepository.findDivisionAndDepartmentIdsByClusterIds(
+          Array.from(clusterIds),
+          tx,
+        );
+      return {
+        all: false,
+        divisions: new Set(divIds),
+        departments: new Set(depIds),
+      };
     }
 
     // Standard user flow
