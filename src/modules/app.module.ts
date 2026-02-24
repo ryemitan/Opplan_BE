@@ -82,6 +82,7 @@ import { CrrModule } from './crr/crr.module';
             ENodeEnv.PRODUCTION,
             ENodeEnv.DEVELOP,
             ENodeEnv.STAGING,
+            ENodeEnv.TESTING,
           ].includes(appConfigService.appEnv)
             ? {
                 ssl: {
