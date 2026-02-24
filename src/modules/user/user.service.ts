@@ -474,11 +474,14 @@ export class UserService {
     const hasUsers = assignedUsers && assignedUsers.length > 0;
 
     if (userIdsToAssign && userIdsToAssign.length) {
-      const allIdsExist = userIdsToAssign.every((userId) =>
-        assignedUsers.some((user: User) => user.id === userId),
-      );
+      const currentIds = assignedUsers
+        ? assignedUsers.map((user: User) => user.id)
+        : [];
+      const setsAreEqual =
+        userIdsToAssign.length === currentIds.length &&
+        userIdsToAssign.every((id) => currentIds.includes(id));
 
-      if (!allIdsExist) {
+      if (!setsAreEqual) {
         if (hasUsers) {
           await this.userRoleService.removeRoleAssignment(
             entityId,

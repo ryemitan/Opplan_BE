@@ -92,6 +92,7 @@ export class DashboardService {
       const resources = ids.map((id) => ({ id, type: 'dashboard' }));
       const accessToken = await this.getAccessToken(user.email);
       const { csrfToken, cookie } = await this.getCSRFToken(accessToken);
+
       const guestToken = await this.getGuestToken(
         accessToken,
         csrfToken,

@@ -70,8 +70,8 @@ export class WorkEntityController {
     EPermissionAction.CAN_GET_ENTITIES_FOR_WORK_ENTITIES,
     WorkEntityPermissionEntity,
   )
-  async getEntities() {
-    return await this.workEntityService.getAllEntities();
+  async getEntities(@GetUser() user: User) {
+    return await this.workEntityService.getAllEntities(user);
   }
 
   @Get('/ops/:id')
