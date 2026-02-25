@@ -199,7 +199,19 @@ export class OperationalPlanReviewService {
       } as unknown as OperationPlan);
 
       if (!simplifiedReview) {
-        // @TODO: Implement notification for Sub CEO
+        await this.notifySubsidiaryCeo(
+          document.entityId,
+          {
+            type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
+            data: {
+              operationPlanName: document.title,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${
+                EOperationPlanStatus.SUBSIDIARY_REVIEW
+              }`,
+            },
+          },
+          null,
+        );
       }
     }
 
@@ -1272,6 +1284,7 @@ export class OperationalPlanReviewService {
   private async getTopManagersByDocument(document: OperationPlan) {
     let headsOfDepartment: User[] = [];
     let managingDirectors: User[] = [];
+    let subsidiaryCeos: User[] = [];
 
     if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
       const department = await this.departmentRepository.findOne(
@@ -1324,12 +1337,26 @@ export class OperationalPlanReviewService {
         },
       ]);
     } else if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
-      //@TODO: Implement notifications for SOPs
+      subsidiaryCeos = await this.userRepository.findAll(null, {}, [
+        {
+          model: UserRole,
+          required: true,
+          where: { role: ERole.SUBSIDIARY_CEO },
+          include: [
+            {
+              model: RoleAssignment,
+              required: true,
+              where: { entityId: document.entityId },
+            },
+          ],
+        },
+      ]);
     }
 
     return {
       managingDirectors,
       headsOfDepartment,
+      subsidiaryCeos,
     };
   }
 
@@ -1401,9 +1428,8 @@ export class OperationalPlanReviewService {
     transaction: Transaction,
   ) {
     const organization = await this.getOrgStructure(document);
-    const { headsOfDepartment, managingDirectors } =
+    const { headsOfDepartment, managingDirectors, subsidiaryCeos } =
       await this.getTopManagersByDocument(document);
-    // @TODO: Implement notifications for SOPs - get CEOS of subsidiaries
 
     switch (review.reviewStage) {
       case EOperationalPlanReviewStage.DEPARTMENT_REVIEW:
@@ -1514,12 +1540,43 @@ export class OperationalPlanReviewService {
           },
         });
       case EOperationalPlanReviewStage.SUBSIDIARY_REVIEW:
-      // @TODO: Implement notifications for SOPs
+        const subsidiaryUsers = await this.userRepository.findAll(null, {}, [
+          {
+            model: UserRole,
+            required: true,
+            include: [
+              {
+                model: RoleAssignment,
+                required: true,
+                where: {
+                  entityId: organization.subsidiaryId,
+                  entityType: EUserAssignment.SUBSIDIARY,
+                },
+              },
+            ],
+          },
+        ]);
+        const subEmails = [];
+        subsidiaryUsers.forEach((user) => subEmails.push(user.email));
+        const uniqueSubEmails = subEmails.filter(
+          (email) => email !== sessionUser.email,
+        );
+
+        return this.emailService.sendEmail(uniqueSubEmails, {
+          type: EmailTemplateType.OP_IS_REJECTED,
+          data: {
+            operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+            rejectedBy: `${sessionUser.firstName} ${sessionUser.lastName}`,
+            feedbackContent: reviewFeedback,
+          },
+        });
       case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
         const rejectEmails = [];
 
         headsOfDepartment.forEach((user) => rejectEmails.push(user.email));
         managingDirectors.forEach((user) => rejectEmails.push(user.email));
+        subsidiaryCeos.forEach((user) => rejectEmails.push(user.email));
 
         const uniqueRejectEmails = [...new Set(rejectEmails)];
 
@@ -1539,6 +1596,9 @@ export class OperationalPlanReviewService {
           rejectExecutiveEmails.push(user.email),
         );
         managingDirectors.forEach((user) =>
+          rejectExecutiveEmails.push(user.email),
+        );
+        subsidiaryCeos.forEach((user) =>
           rejectExecutiveEmails.push(user.email),
         );
 
@@ -1622,6 +1682,35 @@ export class OperationalPlanReviewService {
     }
   }
 
+  private async notifySubsidiaryCeo(
+    subsidiaryId: number,
+    payload: TEmailPayload,
+    transaction: Transaction,
+  ) {
+    const emails = (
+      await this.userRepository.findAll(transaction, {}, [
+        {
+          model: UserRole,
+          required: true,
+          where: { role: ERole.SUBSIDIARY_CEO },
+          include: [
+            {
+              model: RoleAssignment,
+              required: true,
+              where: { entityId: subsidiaryId },
+            },
+          ],
+        },
+      ])
+    ).map((user) => user.email);
+
+    try {
+      await this.emailService.sendEmail(emails, payload);
+    } catch (err) {
+      this.logger.error('Error sending email:', err);
+    }
+  }
+
   private async notifyPlatformAdministrator(
     payload: TEmailPayload,
     transaction: Transaction,
@@ -1653,12 +1742,13 @@ export class OperationalPlanReviewService {
     const { stage, isFinalReview } = await this.getNextReviewStage(review);
 
     if (isFinalReview) {
-      const { headsOfDepartment, managingDirectors } =
+      const { headsOfDepartment, managingDirectors, subsidiaryCeos } =
         await this.getTopManagersByDocument(document);
       const emails = [];
 
       headsOfDepartment.forEach((user) => emails.push(user.email));
       managingDirectors.forEach((user) => emails.push(user.email));
+      subsidiaryCeos.forEach((user) => emails.push(user.email));
 
       const uniqueEmails = [...new Set(emails)];
       const approvedBy = await this.setApprovedBy(
@@ -1709,12 +1799,13 @@ export class OperationalPlanReviewService {
           transaction,
         );
       case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
-        const { headsOfDepartment, managingDirectors } =
+        const { headsOfDepartment, managingDirectors, subsidiaryCeos } =
           await this.getTopManagersByDocument(document);
         const emails = [];
 
         headsOfDepartment.forEach((user) => emails.push(user.email));
         managingDirectors.forEach((user) => emails.push(user.email));
+        subsidiaryCeos.forEach((user) => emails.push(user.email));
 
         const uniqueEmails = [...new Set(emails)];
 
@@ -1736,15 +1827,24 @@ export class OperationalPlanReviewService {
 
   async sendReopenNotification(document: OperationPlan, user: User) {
     let clusterId: number;
-    // @TODO: Implement notifications for SOPs
     if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
       const department = await this.departmentRepository.findOne(
         document.entityId,
       );
       clusterId = department.clusterId;
-    } else {
+    } else if (document.entityType === EOperationPlanEntityType.DIVISION) {
       const division = await this.divisionRepository.findOne(document.entityId);
       clusterId = division.clusterId;
+    } else if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
+      const subsidiary = await this.subsidiaryRepository.findOne(
+        document.entityId,
+      );
+      clusterId = subsidiary.clusterId;
+    } else {
+      this.logger.error(
+        `OP re-open error: Unknown entity type for document ${document._id}: ${document.entityType}`,
+      );
+      return;
     }
 
     const cc = [];
