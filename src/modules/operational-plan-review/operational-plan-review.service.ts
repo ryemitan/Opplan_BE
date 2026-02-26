@@ -1068,6 +1068,8 @@ export class OperationalPlanReviewService {
         return EOperationPlanStatus.DRAFT;
       case EOperationPlanStatus.DEPARTMENT_REVIEW:
         return EOperationPlanStatus.DRAFT;
+      case EOperationPlanStatus.SUBSIDIARY_REVIEW:
+        return EOperationPlanStatus.DRAFT;
       default:
         throw new BadRequestException(
           OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.REJECT_NOT_AVAILABLE,
