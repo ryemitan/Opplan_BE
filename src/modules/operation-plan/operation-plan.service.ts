@@ -3010,7 +3010,10 @@ export class OperationPlanService {
       {
         documentId,
         filename: document.title,
-        type: EPdfType.OPERATIONAL_PLAN,
+        type:
+          document.entityType === EOperationPlanEntityType.SUBSIDIARY
+            ? EPdfType.SUBSIDIARY_OPERATIONAL_PLAN
+            : EPdfType.OPERATIONAL_PLAN,
         isCopy: false,
       },
       token,

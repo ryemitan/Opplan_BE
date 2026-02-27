@@ -1265,11 +1265,13 @@ export class OperationalPlanReviewService {
     }
 
     if (nextStage.stage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW) {
-      const lastEditUser = await this.userRepository.getUserWithAssignedRoles(
-        document.changedByUser,
-      );
+      const lastEditUser = document.changedByUser
+        ? await this.userRepository.getUserWithAssignedRoles(
+            document.changedByUser,
+          )
+        : null;
 
-      if (lastEditUser.length) {
+      if (lastEditUser?.length) {
         const isPlatformAdmin = lastEditUser[0].roles.some(
           (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
         );
