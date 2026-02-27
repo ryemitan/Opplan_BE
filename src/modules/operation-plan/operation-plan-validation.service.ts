@@ -147,14 +147,29 @@ export class OperationPlanValidationService {
     //   );
     // }
 
-    if (requireContent) {
-      const hasContent = s.content?.some((c: ItemWithValue) => this.hasText(c));
-      if (!hasContent) {
-        throw new BadRequestException(
-          OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_2_REQUIRED_FOR_SUBSIDIARY_WITH_WORK_PROGRAM,
-        );
-      }
+    if (requireContent && !this.hasWorkProgramContent(s.workPrograms)) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_2_REQUIRED_FOR_SUBSIDIARY_WITH_WORK_PROGRAM,
+      );
     }
+  }
+
+  private hasWorkProgramContent(workPrograms: any[]): boolean {
+    if (!workPrograms?.length) return false;
+    const TABLE_KEYS = [
+      'strategicTable',
+      'newProductsTable',
+      'fundingStrategiesTable',
+    ];
+    return workPrograms.some((wp) =>
+      TABLE_KEYS.some((tableKey) =>
+        wp[tableKey]?.data?.some((row: Record<string, string>) =>
+          Object.values(row).some(
+            (v) => typeof v === 'string' && v.trim() !== '',
+          ),
+        ),
+      ),
+    );
   }
 
   private validateSection3(document: any): void {
