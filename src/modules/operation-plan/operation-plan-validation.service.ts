@@ -19,12 +19,16 @@ import {
   IRichTextTextItem,
   IRichTextValue,
 } from '@common/interfaces/operation-plan.interface';
+import { InjectModel } from '@nestjs/sequelize';
+import { WorkProgramToSubsidiary } from '@common/database/models/work-programs-to-subsidiaries.model';
 
 @Injectable()
 export class OperationPlanValidationService {
   constructor(
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
+    @InjectModel(WorkProgramToSubsidiary)
+    private readonly workProgramToSubsidiary: typeof WorkProgramToSubsidiary,
   ) {}
 
   async validateOperationPlanForReview(document: any): Promise<void> {
@@ -33,7 +37,10 @@ export class OperationPlanValidationService {
     // const oPValidationEntity = await this.getOPEntity(document);
 
     if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
-      this.validateSection2(document);
+      const hasWorkProgram = !!(await this.workProgramToSubsidiary.findOne({
+        where: { subsidiaryId: document.entityId },
+      }));
+      this.validateSection2(document, hasWorkProgram);
       const allowedSections = ['section2'];
       const documentSections = Object.keys(document.sections || {}).filter(
         (s) => s.startsWith('section'),
@@ -118,7 +125,7 @@ export class OperationPlanValidationService {
     }
   }
 
-  private validateSection2(document: any): void {
+  private validateSection2(document: any, requireContent = false): void {
     const s = document.sections?.section2;
     if (!s) {
       throw new BadRequestException(
@@ -139,6 +146,15 @@ export class OperationPlanValidationService {
     //     OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_2_CONTENT_NOT_VALID,
     //   );
     // }
+
+    if (requireContent) {
+      const hasContent = s.content?.some((c: ItemWithValue) => this.hasText(c));
+      if (!hasContent) {
+        throw new BadRequestException(
+          OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_2_REQUIRED_FOR_SUBSIDIARY_WITH_WORK_PROGRAM,
+        );
+      }
+    }
   }
 
   private validateSection3(document: any): void {
