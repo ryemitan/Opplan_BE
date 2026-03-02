@@ -10,6 +10,8 @@ export const mapUserRoleFromCSV = (
       return ERole.DIVISION_ADMINISTRATOR;
     case EUserRoleCsv.PLATFORM_ADMINISTRATOR:
       return ERole.PLATFORM_ADMINISTRATOR;
+    case EUserRoleCsv.SUBSIDIARY_ADMINISTRATOR:
+      return ERole.SUBSIDIARY_ADMINISTRATOR;
     default:
       return role;
   }

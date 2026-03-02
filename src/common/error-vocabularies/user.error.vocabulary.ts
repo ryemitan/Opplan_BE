@@ -26,6 +26,10 @@ export const USER_ERROR_VOCABULARY = {
     error_code: 31,
     message: `Assigment division can have only ${ERole.PLATFORM_ADMINISTRATOR}, ${ERole.DIVISION_ADMINISTRATOR} roles`,
   },
+  ASSIGMENT_SUBSIDIARY_CAN_HAVE_ONLY_SPECIFIED_ROLES: {
+    error_code: 160,
+    message: `Assignment subsidiary can have only ${ERole.PLATFORM_ADMINISTRATOR}, ${ERole.SUBSIDIARY_ADMINISTRATOR} roles`,
+  },
   WRONG_ASSIGNMENT_TYPE: {
     error_code: 40,
     message: 'Wrong assignment type',

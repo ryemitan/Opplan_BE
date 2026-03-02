@@ -1,0 +1,296 @@
+import { Sequelize } from 'sequelize-typescript';
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { UserService } from '@modules/user/user.service';
+import { ClusterService } from '@modules/cluster/cluster.service';
+import { Transaction } from 'sequelize';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
+import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
+import { UserRoleService } from '@modules/user-role/user-role.service';
+import { User } from '@common/database/models/user.model';
+import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
+import { SubsidiaryRepository } from './subsidiary.repository';
+import {
+  IManipulateSubsidiaryRequest,
+  ISubsidiaryByShortName,
+} from '@common/interfaces/subsidiary.interface';
+import { SUBSIDIARY_ERROR_VOCABULARY } from '@common/error-vocabularies/subsidiary.error.vocabulary';
+import { SUBSIDIARY_RELATIONS } from './constants/constants';
+import { subsidiaryMapper } from '@common/mappers/subsidiary.mapper';
+import { GetAllSubsidiariesDto } from './dto/subsidiary.dto';
+import { TSubsidiaryResponse } from '@common/types/subsidiary.types';
+
+@Injectable()
+export class SubsidiaryService {
+  constructor(
+    private readonly subsidiaryRepository: SubsidiaryRepository,
+    private readonly sequelize: Sequelize,
+    private readonly userService: UserService,
+
+    private readonly clusterService: ClusterService,
+    private readonly managementUnitService: ManagementUnitService,
+    private readonly userRoleService: UserRoleService,
+    private readonly assessmentLevelService: AssessmentLevelService,
+  ) {}
+
+  async create(
+    createSubsidiaryReq: IManipulateSubsidiaryRequest,
+  ): Promise<void> {
+    const {
+      clusterId,
+      canHasAnOpPlan,
+      shortName,
+      fullName,
+      workProgramIds,
+      subsidiaryCeoId,
+      personalAssistant,
+    } = createSubsidiaryReq;
+    await this.managementUnitService.checkIfShortNameAlreadyUsed(shortName);
+
+    const transaction = await this.sequelize.transaction();
+    try {
+      await this.clusterService.findById(clusterId, true, transaction);
+
+      const subsidiary = await this.subsidiaryRepository.create(
+        {
+          clusterId,
+          shortName,
+          fullName,
+          canHasAnOpPlan,
+        },
+        transaction,
+      );
+      await this.managementUnitService.saveShortName(shortName, transaction);
+
+      await this.userService.addRolesAndAssignment(
+        subsidiaryCeoId ? [subsidiaryCeoId] : [],
+        ERole.SUBSIDIARY_CEO,
+        EUserAssignment.SUBSIDIARY,
+        subsidiary.id,
+        transaction,
+      );
+
+      await this.userService.addRolesAndAssignment(
+        personalAssistant,
+        ERole.PERSONAL_ASSISTANT,
+        EUserAssignment.SUBSIDIARY,
+        subsidiary.id,
+        transaction,
+      );
+
+      // upsert WPs
+      if (workProgramIds?.length) {
+        await subsidiary.$set('workPrograms', workProgramIds, {
+          transaction,
+        });
+      } else {
+        await subsidiary.$set('workPrograms', [], { transaction });
+      }
+
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(error?.response, error?.status || 500);
+    }
+  }
+
+  async findAll(
+    paginationDto: GetAllSubsidiariesDto,
+    user: User,
+  ): Promise<{ rows: TSubsidiaryResponse[]; count: number }> {
+    const result =
+      await this.subsidiaryRepository.findAndCountAllSubsidiaries(
+        paginationDto,
+      );
+
+    return {
+      rows: subsidiaryMapper(result.rows),
+      count: result.count,
+    };
+  }
+
+  async findById(id: number, throwError = true, transaction?: Transaction) {
+    const subsidiary = await this.subsidiaryRepository.findOne(
+      id,
+      transaction,
+      SUBSIDIARY_RELATIONS,
+    );
+
+    if (!subsidiary && throwError) {
+      throw new NotFoundException(
+        SUBSIDIARY_ERROR_VOCABULARY.SUBSIDIARY_NOT_FOUND,
+      );
+    }
+
+    const [mappedSubsidiary] = subsidiaryMapper([subsidiary]);
+
+    return mappedSubsidiary;
+  }
+
+  async deleteById(id: number): Promise<number> {
+    const subsidiary = await this.findById(id, true);
+    if (subsidiary?.hasAnOpPlan) {
+      throw new BadRequestException(
+        SUBSIDIARY_ERROR_VOCABULARY.SUBSIDIARY_CAN_NOT_BE_DELETED,
+      );
+    }
+    await this.userRoleService.checkIsAnyRolesAssignedToEntity(
+      id,
+      EUserAssignment.SUBSIDIARY,
+    );
+
+    const transaction = await this.sequelize.transaction();
+    try {
+      const result = await this.subsidiaryRepository.delete({
+        where: {
+          id,
+        },
+        transaction,
+      });
+
+      await this.managementUnitService.deleteByShortName(
+        subsidiary.shortName,
+        transaction,
+      );
+
+      await transaction.commit();
+
+      return result;
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
+    }
+  }
+
+  async updateById(
+    id: number,
+    updateSubsidiaryReq: IManipulateSubsidiaryRequest,
+  ) {
+    const {
+      shortName,
+      fullName,
+      canHasAnOpPlan,
+      clusterId,
+      workProgramIds,
+      subsidiaryCeoId,
+      personalAssistant,
+    } = updateSubsidiaryReq;
+    const subsidiary = await this.findById(id, true);
+    const transaction = await this.sequelize.transaction();
+
+    try {
+      if (shortName || fullName || canHasAnOpPlan || clusterId) {
+        if (shortName && shortName !== subsidiary.shortName) {
+          await this.managementUnitService.checkIfShortNameAlreadyUsed(
+            shortName,
+          );
+          await Promise.all([
+            await this.managementUnitService.saveShortName(
+              shortName,
+              transaction,
+            ),
+            this.managementUnitService.deleteByShortName(
+              subsidiary.shortName,
+              transaction,
+            ),
+          ]);
+        }
+
+        if (clusterId && clusterId !== subsidiary.clusterId) {
+          await this.clusterService.findById(clusterId, true, transaction);
+        }
+
+        const subsidiaryInstance = await this.subsidiaryRepository.update(
+          removeEmptyValuesFromObject({
+            canHasAnOpPlan,
+            shortName,
+            fullName,
+            clusterId,
+          }),
+          {
+            where: {
+              id,
+            },
+            transaction,
+          },
+          true,
+        );
+
+        // upsert WPs
+        if (workProgramIds?.length) {
+          await subsidiaryInstance.$set('workPrograms', workProgramIds, {
+            transaction,
+          });
+        } else {
+          await subsidiaryInstance.$set('workPrograms', [], { transaction });
+        }
+      }
+
+      await this.userService.changeRolesAssignment({
+        roles: {
+          [EUserAssignment.SUBSIDIARY]: {
+            subsidiaryCeoId,
+            personalAssistant,
+          },
+          [EUserAssignment.DIVISION]: {},
+          [EUserAssignment.DEPARTMENT]: {},
+          [EUserAssignment.CLUSTER]: {},
+        },
+        entity: subsidiary,
+        entityType: EUserAssignment.SUBSIDIARY,
+        transaction,
+      });
+
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
+    }
+  }
+
+  async findByShortNamesArr(
+    shortNamesArr: string[],
+    transaction?: Transaction,
+  ): Promise<ISubsidiaryByShortName[]> {
+    return this.subsidiaryRepository.findByShortNames(
+      shortNamesArr,
+      transaction,
+    );
+  }
+
+  async changeHasAnOpPlanValue(
+    id: number,
+    value = true,
+    transaction?: Transaction,
+  ) {
+    await this.subsidiaryRepository.updateHasAnOpPlanColumn(
+      id,
+      value,
+      transaction,
+    );
+  }
+
+  async getHasAnOpPlanColumnValue(id: number) {
+    const result = await this.subsidiaryRepository.getHasAnOpPlanColumn(id);
+    if (!result) {
+      return {
+        hasAnOpPlan: false,
+        canHasAnOpPlan: true,
+      };
+    }
+
+    return result;
+  }
+}

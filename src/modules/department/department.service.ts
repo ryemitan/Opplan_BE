@@ -408,6 +408,7 @@ export class DepartmentService {
             headOfDepartmentOrManagementUnitId,
           },
           [EUserAssignment.CLUSTER]: {},
+          [EUserAssignment.SUBSIDIARY]: {},
         },
         entity: department,
         entityType: EUserAssignment.DEPARTMENT,
