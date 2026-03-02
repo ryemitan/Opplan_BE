@@ -67,7 +67,8 @@ export class UserRoleService {
         (role) =>
           role === ERole.STANDARD_USER ||
           role === ERole.PLATFORM_ADMINISTRATOR ||
-          role === ERole.SUBSIDIARY_ADMINISTRATOR,
+          role === ERole.SUBSIDIARY_ADMINISTRATOR ||
+          role === ERole.CRR_ADMINISTRATOR,
       );
       if (!rolesAreValid) {
         throw new BadRequestException(
