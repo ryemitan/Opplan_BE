@@ -5,11 +5,12 @@ import { ERecallPermissionType } from '@modules/operational-plan-review/enums/re
 export interface IRecallRoleConfig {
   roles: ERole[];
   entityType?: EUserAssignment;
-  entityIdField?: 'departmentId' | 'divisionId';
+  entityIdField?: 'departmentId' | 'divisionId' | 'subsidiaryId';
 }
 
 export interface IRecallStageConfig {
   [ERecallPermissionType.DEPARTMENT_ROLES]?: IRecallRoleConfig;
   [ERecallPermissionType.DIVISION_ROLES]?: IRecallRoleConfig;
   [ERecallPermissionType.GLOBAL_ROLES]?: IRecallRoleConfig;
+  [ERecallPermissionType.SUBSIDIARY_ROLES]?: IRecallRoleConfig;
 }
