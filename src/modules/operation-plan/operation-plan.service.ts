@@ -1516,6 +1516,14 @@ export class OperationPlanService {
         subsidiaryIds.push(...canManipulateSubsidiary);
         break;
       }
+      case EPermissionAction.UPDATE_OP_PLAN: {
+        const { canUpdateSubsidiary } = await this.standardUserUpdateOPLogic(
+          role,
+          _hasOpFlacCheckNeeded,
+        );
+        subsidiaryIds.push(...canUpdateSubsidiary);
+        break;
+      }
       default:
         break;
     }
@@ -3346,6 +3354,11 @@ export class OperationPlanService {
         EOperationPlanStatus.DRAFT,
         EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
       ]),
+      [ERole.SUBSIDIARY_CEO]: new Set([
+        EOperationPlanStatus.DRAFT,
+        EOperationPlanStatus.SUBSIDIARY_REVIEW,
+      ]),
+      [ERole.SUBSIDIARY_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
     },
     [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: {
       [ERole.STANDARD_USER]: new Set([EOperationPlanStatus.DRAFT]),
