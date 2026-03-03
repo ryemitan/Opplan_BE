@@ -1517,8 +1517,10 @@ export class OperationPlanService {
         break;
       }
       case EPermissionAction.UPDATE_OP_PLAN: {
-        const { canUpdateSubsidiary } =
-          await this.standardUserUpdateOPLogic(role, _hasOpFlacCheckNeeded);
+        const { canUpdateSubsidiary } = await this.standardUserUpdateOPLogic(
+          role,
+          _hasOpFlacCheckNeeded,
+        );
         subsidiaryIds.push(...canUpdateSubsidiary);
         break;
       }
