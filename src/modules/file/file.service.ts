@@ -50,6 +50,9 @@ import { EFileType } from '@modules/file/enums/file-type.enum';
 import { UploadedFileRepository } from '@modules/file/uploaded-file.repository';
 import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { ISubsidiaryByShortName } from '@common/interfaces/subsidiary.interface';
+import { SUBSIDIARY_ERROR_VOCABULARY } from '@common/error-vocabularies/subsidiary.error.vocabulary';
+import { SubsidiaryService } from '@modules/subsidiary/subsidiary.service';
 
 async function streamToBuffer(stream: Readable): Promise<Buffer> {
   const chunks: any[] = [];
@@ -70,6 +73,7 @@ export class FileService {
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
     private readonly clusterService: ClusterService,
+    private readonly subsidiaryService: SubsidiaryService,
     private readonly sequelize: Sequelize,
     private readonly appConfigService: AppConfigService,
     private logger: AppLogger,
@@ -209,6 +213,7 @@ export class FileService {
       departmentsFromDb: IDepartmentByShortName[];
       divisionsFromDb: IDivisionByShortName[];
       clustersFromDb: IClusterByShortName[];
+      subsidiariesFromDb: ISubsidiaryByShortName[];
     },
     transaction: Transaction,
   ): Promise<void> {
@@ -218,6 +223,7 @@ export class FileService {
       departmentsFromDb,
       divisionsFromDb,
       clustersFromDb,
+      subsidiariesFromDb,
     } = mappedCSVUsersData;
 
     for (const userData of mappedUsers) {
@@ -288,6 +294,23 @@ export class FileService {
             firstName,
           });
           break;
+        case EUserAssignment.SUBSIDIARY:
+          const subsidiary = findManagementUnitByShortName(
+            subsidiariesFromDb,
+            assignmentShortName,
+          );
+          await this.saveUsersAssignment({
+            entityId: subsidiary.id,
+            role,
+            email,
+            jobTitleId: jobTitle.id,
+            transaction,
+            employeeId,
+            lastName,
+            assignmentType,
+            firstName,
+          });
+          break;
         default:
           break;
       }
@@ -309,6 +332,7 @@ export class FileService {
       const departmentsFromDb: IDepartmentByShortName[] = [];
       const divisionsFromDb: IDivisionByShortName[] = [];
       const clustersFromDb: IClusterByShortName[] = [];
+      const subsidiariesFromDb: ISubsidiaryByShortName[] = [];
 
       const usersData = mapUserUploadCSVFields(records);
       const { emails, mappedUsers, employeeIds, assignments, jobTitles } =
@@ -419,6 +443,25 @@ export class FileService {
         clustersFromDb.push(...clusters);
       }
 
+      if (assignments[EUserAssignment.SUBSIDIARY].length) {
+        const subsidiaryShortNames = Array.from(
+          new Set(assignments[EUserAssignment.SUBSIDIARY]),
+        );
+
+        const subsidiaries =
+          await this.subsidiaryService.findByShortNamesArr(
+            subsidiaryShortNames,
+          );
+
+        if (subsidiaries.length < subsidiaryShortNames.length) {
+          throw new NotFoundException(
+            SUBSIDIARY_ERROR_VOCABULARY.SUBSIDIARY_NOT_FOUND,
+          );
+        }
+
+        subsidiariesFromDb.push(...subsidiaries);
+      }
+
       await this.prepareUsersAndSave(
         {
           mappedUsers,
@@ -426,6 +469,7 @@ export class FileService {
           departmentsFromDb,
           divisionsFromDb,
           clustersFromDb,
+          subsidiariesFromDb,
         },
         transaction,
       );

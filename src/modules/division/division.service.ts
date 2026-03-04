@@ -195,7 +195,7 @@ export class DivisionService {
     };
   }
 
-  async findById(id: number, throwError = false, transaction?: Transaction) {
+  async findById(id: number, throwError = true, transaction?: Transaction) {
     const division = await this.divisionRepository.findOne(
       id,
       transaction,
@@ -335,6 +335,7 @@ export class DivisionService {
           },
           [EUserAssignment.DEPARTMENT]: {},
           [EUserAssignment.CLUSTER]: {},
+          [EUserAssignment.SUBSIDIARY]: {},
         },
         entity: division,
         entityType: EUserAssignment.DIVISION,
