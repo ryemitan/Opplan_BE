@@ -1,33 +1,26 @@
 import { Module } from '@nestjs/common';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { UserModule } from '@modules/user/user.module';
-import { DivisionRepository } from '@modules/division/repositories/division.repository';
-import { DivisionPersonalAssistantRepository } from '@modules/division/repositories/division-personal-assistant.repository';
+import { DivisionRepository } from '@modules/division/division.repository';
 import { Division } from '@common/database/models/division.model';
-import { DivisionPersonalAssistant } from '@common/database/models/division-personal-assistant.model';
 import { DivisionService } from '@modules/division/division.service';
 import { ClusterModule } from '@modules/cluster/cluster.module';
 import { DivisionController } from '@modules/division/division.controller';
-import { DivisionOfficeManager } from '@common/database/models/division-office-manager.model';
-import { DivisionOfficeManagerRepository } from '@modules/division/repositories/division-office-manager.repository';
+import { ManagementUnitModule } from '@modules/management-unit/management-unit.module';
+import { UserRoleModule } from '@modules/user-role/user-role.module';
+import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
 
 @Module({
   imports: [
-    SequelizeModule.forFeature([
-      Division,
-      DivisionPersonalAssistant,
-      DivisionOfficeManager,
-    ]),
+    SequelizeModule.forFeature([Division]),
     UserModule,
     ClusterModule,
+    ManagementUnitModule,
+    UserRoleModule,
+    AssessmentLevelModule,
   ],
-  providers: [
-    DivisionRepository,
-    DivisionPersonalAssistantRepository,
-    DivisionService,
-    DivisionOfficeManagerRepository,
-  ],
+  providers: [DivisionRepository, DivisionService],
   controllers: [DivisionController],
-  exports: [DivisionService],
+  exports: [DivisionService, DivisionRepository],
 })
 export class DivisionModule {}

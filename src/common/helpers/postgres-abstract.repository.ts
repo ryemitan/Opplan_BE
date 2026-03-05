@@ -33,18 +33,28 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
     include?: object[];
     order?: [string, 'ASC' | 'DESC'][];
     transaction?: Transaction;
+    subQuery?: boolean;
   }): Promise<{ rows: T[]; count: number }> {
-    const { page, limit, order, where, include, transaction } = data;
+    const {
+      page,
+      limit,
+      order,
+      where,
+      include,
+      transaction,
+      subQuery = true,
+    } = data;
     const offset = (page - 1) * limit;
 
     return this.model.findAndCountAll({
       where: where ? where : {},
-      order: order ? order : [],
+      order: order ? order : [['createdAt', 'DESC']],
       distinct: true,
       limit,
       offset,
       transaction,
       include,
+      subQuery,
     });
   }
 
@@ -59,18 +69,40 @@ export abstract class PostgresAbstractRepository<T extends Model<T>>
   async update(
     values: Partial<T>,
     options: UpdateOptions<T>,
+    rawInstance?: boolean,
   ): Promise<T | null> {
     const result = await this.model.update(values, {
       ...options,
       returning: true,
     });
     if (result.length && result[0] > 0 && result[1].length) {
-      return result[1][0].toJSON();
+      return rawInstance ? result[1][0] : result[1][0].toJSON();
     }
     return null;
   }
 
-  async delete(options: DestroyOptions<T>): Promise<number> {
-    return this.model.destroy(options);
+  async delete(
+    options: DestroyOptions<T>,
+    transaction?: Transaction,
+  ): Promise<number> {
+    return this.model.destroy({ ...options, transaction });
+  }
+
+  async count(
+    whereOptions: WhereOptions<T>,
+    transaction?: Transaction,
+  ): Promise<number> {
+    return this.model.count({
+      transaction,
+      where: whereOptions,
+    });
+  }
+
+  async findOneWithConditions(
+    transaction?: Transaction,
+    where?: WhereOptions<Attributes<T>>,
+    include?: object[],
+  ): Promise<T> {
+    return this.model.findOne({ where, transaction, include });
   }
 }

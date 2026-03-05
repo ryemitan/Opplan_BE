@@ -1,19 +1,64 @@
-import { IClusterBaseResponse } from '@common/interfaces/cluster.interface';
-import { User } from '@common/database/models/user.model';
-import { IDepartmentBaseResponse } from '@common/interfaces/department.interface';
+import { Transaction } from 'sequelize';
+import { IClusterWithoutJoins } from '@common/interfaces/cluster.interface';
+import { IDepartmentBaseResponseWithoutJoins } from '@common/interfaces/department.interface';
+import { IUserWithoutJoinsResponse } from '@common/interfaces/user.interface';
 
-export interface IDivisionBaseResponse {
+export interface IDivisionWithoutJoins {
   id: number;
   shortName?: string;
   fullName?: string;
   clusterId?: number;
   managingDirectorId?: number;
-  hasAnOpPlan?: boolean;
-  cluster: IClusterBaseResponse;
-  departments: IDepartmentBaseResponse[];
-  managingDirector: Partial<User>;
-  personalAssistant?: Partial<User>[];
-  officeManager?: Partial<User>[];
+  hasAnOpPlan: boolean;
+  canHasAnOpPlan: boolean;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface IDivisionBaseResponse extends IDivisionWithoutJoins {
+  cluster: IClusterWithoutJoins;
+  departments: IDepartmentBaseResponseWithoutJoins[];
+  managingDirector: IUserWithoutJoinsResponse;
+  personalAssistant?: IUserWithoutJoinsResponse[];
+  officeManager?: IUserWithoutJoinsResponse[];
+  createdAt: Date;
+  updatedAt: Date;
+  assignmentsOnUserLevelCount: number;
+}
+
+export interface IManipulateDivisionRequest {
+  shortName?: string;
+  fullName?: string;
+  clusterId?: number;
+  managingDirectorId?: number;
+  personalAssistant?: number[];
+  canHasAnOpPlan?: boolean;
+  officeManager?: number[];
+  workProgramIds?: number[];
+}
+
+export interface IChangeDivisionRoleAssignment {
+  managingDirectorId?: number;
+  personalAssistant?: number[];
+  officeManager?: number[];
+}
+
+export interface IDivisionByShortName {
+  id: number;
+  shortName: string;
+}
+
+export interface IGetDivisionOPPlanColumnResponse {
+  hasAnOpPlan: boolean;
+  canHasAnOpPlan: boolean;
+  departments: {
+    id: number;
+  }[];
+}
+
+export interface ICountAllDivisionsOptions {
+  transaction?: Transaction;
+  search?: string;
+  idsArr?: number[];
+  canGetAllDivisions: boolean;
 }

@@ -1,13 +1,84 @@
-import { IOperationPlanErrorVocabulary } from '@common/interfaces/error.interface';
+import { IErrorVocabulary } from '@common/interfaces/error.interface';
 
-export const OPERATION_PLAN_ERROR_VOCABULARY: IOperationPlanErrorVocabulary =
-  Object.freeze({
-    WRONG_OPERATION_PLAN_ENTITY_TYPE: {
-      error_code: 16,
-      message: 'Wrong operation plan entity type',
-    },
-    OPERATION_PLAN_NOT_FOUND: {
-      error_code: 17,
-      message: 'Operation plan not found',
-    },
-  });
+export const OPERATION_PLAN_ERROR_VOCABULARY = {
+  WRONG_OPERATION_PLAN_ENTITY_TYPE: {
+    error_code: 16,
+    message: 'Wrong operation plan entity type',
+  },
+  OPERATION_PLAN_NOT_FOUND: {
+    error_code: 17,
+    message: 'Operation plan not found',
+  },
+  OPERATION_PLAN_ALREADY_EXISTS: {
+    error_code: 33,
+    message: 'Operation plan already exists',
+  },
+  OPERATION_PLAN_ACCESS_DENIED: {
+    error_code: 67,
+    message: 'Operation plan access denied',
+  },
+  OPERATION_PLAN_CAN_NOT_BE_CREATED: {
+    error_code: 68,
+    message: 'Operation plan can not be created',
+  },
+  ERROR_WHILE_GENERATING_PDF: {
+    error_code: 70,
+    message: 'Error while generating PDF',
+  },
+  CAN_NOT_ACCESS_PREVIOUS_VERSION: {
+    error_code: 80,
+    message: 'Cannot access previous version of document, access denied',
+  },
+  COPY_ALREADY_CREATED: {
+    error_code: 81,
+    message: 'Copy already created',
+  },
+  OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY: {
+    error_code: 82,
+    message: 'Operation plan can not be published automatically',
+  },
+  CANNOT_UPLOAD_MORE_ATTACHMENTS: {
+    error_code: 87,
+    message: 'Limit reached. You can upload only 10 files.',
+  },
+  ATTACHMENT_NOT_FOUND: {
+    error_code: 88,
+    message: 'Cannot find attachment by id.',
+  },
+  FORBIDDEN_TO_GET_ATTACHMENT: {
+    error_code: 89,
+    message: 'Forbidden to get an attachment',
+  },
+  DEPARTMENT_NOT_FOUND: {
+    error_code: 102,
+    message: 'Department not found',
+  },
+  UNIT_NOT_FOUND: {
+    error_code: 103,
+    message: 'Unit not found',
+  },
+  DIVISION_NOT_FOUND: {
+    error_code: 104,
+    message: 'Division not found',
+  },
+  WORK_PROGRAMS_NOT_FOUND: {
+    error_code: 128,
+    message: 'Work programs not found',
+  },
+  OPERATION_PLAN_YEAR_NOT_ALLOWED: {
+    error_code: 131,
+    message: 'Operation plan year is not allowed',
+  },
+  OPERATION_PLAN_CONFIG_NOT_FOUND: {
+    error_code: 132,
+    message: 'Operation plan config not found',
+  },
+  SUBSIDIARY_NOT_FOUND: {
+    error_code: 161,
+    message: 'Subsidiary not found',
+  },
+  INVALID_ENTITY_TYPE: {
+    error_code: 162,
+    message: 'Invalid entity type',
+  },
+} as const satisfies IErrorVocabulary;

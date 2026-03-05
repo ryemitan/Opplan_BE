@@ -1,0 +1,332 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/sequelize';
+import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
+import { Division } from '@common/database/models/division.model';
+import {
+  IncludeOptions,
+  Op,
+  QueryTypes,
+  Transaction,
+  WhereOptions,
+} from 'sequelize';
+import {
+  ICountAllDivisionsOptions,
+  IDivisionByShortName,
+  IGetDivisionOPPlanColumnResponse,
+} from '@common/interfaces/division.interface';
+import { Department } from '@common/database/models/department.model';
+import { Sequelize } from 'sequelize-typescript';
+import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { UserRole } from '@common/database/models/user-role.model';
+import { User } from '@common/database/models/user.model';
+import { Cluster } from '@common/database/models/cluster.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { Unit } from '@common/database/models/unit.model';
+
+@Injectable()
+export class DivisionRepository extends PostgresAbstractRepository<Division> {
+  constructor(
+    @InjectModel(Division) private readonly divisionModel: typeof Division,
+    private sequelize: Sequelize,
+  ) {
+    super(divisionModel);
+  }
+
+  async findByShortNames(
+    shortNamesArr: string[],
+    transaction?: Transaction,
+  ): Promise<IDivisionByShortName[]> {
+    return (await this.divisionModel.findAll({
+      where: {
+        shortName: {
+          [Op.in]: shortNamesArr,
+        },
+      },
+      attributes: ['id', 'shortName'],
+      transaction,
+    })) as IDivisionByShortName[];
+  }
+
+  async getDivisionWithRelations(id: number, transaction?: Transaction) {
+    return this.divisionModel.findOne({
+      where: { id },
+      include: [
+        {
+          model: Department,
+          as: 'departments',
+          required: false,
+        },
+        {
+          model: Unit,
+          as: 'units',
+          required: false,
+        },
+      ],
+      transaction,
+    });
+  }
+
+  async updateHasAnOpPlanColumn(
+    id: number,
+    hasAnOpPlan = true,
+    transaction?: Transaction,
+  ) {
+    await this.divisionModel.update(
+      {
+        hasAnOpPlan,
+      },
+      {
+        where: {
+          id,
+        },
+        transaction,
+      },
+    );
+  }
+
+  async getHasAnOpPlanColumn(
+    id: number,
+  ): Promise<IGetDivisionOPPlanColumnResponse> {
+    return (await this.divisionModel.findOne({
+      where: {
+        id,
+      },
+      attributes: ['hasAnOpPlan', 'canHasAnOpPlan'],
+      include: [
+        {
+          model: Department,
+          as: 'departments',
+          required: false,
+          attributes: ['id'],
+        },
+      ],
+    })) as IGetDivisionOPPlanColumnResponse;
+  }
+
+  async findAllDepartmentIdsForDivisions(
+    divisionIds: number[],
+  ): Promise<number[]> {
+    const result: { departmentId: number }[] = await this.sequelize.query(
+      `select d.id as "departmentId" from division right join department d on division.id = d."divisionId" where division.id in (${divisionIds.join(', ')})`,
+      { type: QueryTypes.SELECT },
+    );
+
+    return result.map((item) => item.departmentId);
+  }
+
+  async countByIds(ids: number[]): Promise<number> {
+    return await this.divisionModel.count({
+      where: { id: { [Op.in]: ids } },
+    });
+  }
+
+  async findAndCountAllDivisions(data: {
+    page?: number;
+    limit?: number;
+    transaction?: Transaction;
+    search?: string;
+    idsArr?: number[];
+    clusterId?: number;
+    canGetAllDivisions?: boolean;
+    clusters?: number[];
+    canHasAnOpPlan?: boolean;
+    excludeRelations?: boolean;
+  }): Promise<{ rows: Division[]; count: number }> {
+    const {
+      page = 1,
+      limit = 10,
+      transaction,
+      search,
+      idsArr,
+      clusterId,
+      canGetAllDivisions,
+      clusters,
+      canHasAnOpPlan,
+      excludeRelations,
+    } = data;
+    const offset = (page - 1) * limit;
+
+    // Build filters
+    const and: WhereOptions[] = [];
+    if (idsArr?.length && !canGetAllDivisions) {
+      and.push({ id: { [Op.in]: idsArr } });
+    }
+
+    const orFilters: WhereOptions[] = [];
+    if (clusterId) {
+      orFilters.push({ clusterId });
+    }
+    if (clusters?.length) {
+      orFilters.push({ clusterId: { [Op.in]: clusters } });
+    }
+    if (typeof canHasAnOpPlan === 'boolean') {
+      orFilters.push({ canHasAnOpPlan });
+    }
+    if (orFilters.length) {
+      and.push({ [Op.or]: orFilters });
+    }
+
+    if (search) {
+      const additionalSearch = [];
+
+      if (!excludeRelations) {
+        additionalSearch.push(
+          { '$cluster.shortName$': { [Op.iLike]: `%${search}%` } },
+          {
+            '$roleAssignments.userRole.user.firstName$': {
+              [Op.iLike]: `%${search}%`,
+            },
+          },
+          {
+            '$roleAssignments.userRole.user.lastName$': {
+              [Op.iLike]: `%${search}%`,
+            },
+          },
+        );
+      }
+
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
+          ...additionalSearch,
+        ],
+      });
+    }
+
+    const whereClause = and.length ? { [Op.and]: and } : {};
+    const filterIncludes = [];
+
+    if (search && !excludeRelations) {
+      filterIncludes.push(
+        { model: Cluster, as: 'cluster', required: false },
+        {
+          model: RoleAssignment,
+          as: 'roleAssignments',
+          required: false,
+          where: { entityType: EUserAssignment.DIVISION },
+          include: [
+            {
+              model: UserRole,
+              as: 'userRole',
+              required: false,
+              where: {
+                role: {
+                  [Op.in]: [ERole.MANAGING_DIRECTOR, ERole.PERSONAL_ASSISTANT],
+                },
+              },
+              include: [
+                {
+                  model: User,
+                  as: 'user',
+                  required: false,
+                  where: { isActive: true },
+                },
+              ],
+            },
+          ],
+        },
+      );
+    }
+
+    // 1. Filter all matching IDs
+    const allMatchingIds = await this.divisionModel.findAll({
+      attributes: ['id'],
+      where: whereClause,
+      include: filterIncludes,
+      order: [['createdAt', 'DESC']],
+      subQuery: false,
+      transaction,
+    });
+
+    const allIds = allMatchingIds
+      .map((r) => r.id)
+      .filter((id): id is number => typeof id === 'number');
+
+    // 2. Apply pagination to the list of IDs
+    const pageIds = allIds.slice(offset, offset + limit);
+
+    if (!pageIds.length) {
+      return { rows: [], count: 0 };
+    }
+
+    // 3. Get total count
+    const total = allIds.length;
+
+    // 4. Fetch full records for the paginated IDs
+    const rows = await this.divisionModel.findAll({
+      where: { id: { [Op.in]: pageIds } },
+      order: [['createdAt', 'DESC']],
+      transaction,
+      include: excludeRelations
+        ? []
+        : [
+            ...DIVISION_RELATIONS,
+            {
+              model: RoleAssignment,
+              as: 'roleAssignments',
+              required: false,
+              where: { entityType: EUserAssignment.DIVISION },
+              include: [
+                {
+                  model: UserRole,
+                  as: 'userRole',
+                  required: false,
+                  where: {
+                    role: {
+                      [Op.in]: [
+                        ERole.MANAGING_DIRECTOR,
+                        ERole.PERSONAL_ASSISTANT,
+                      ],
+                    },
+                  },
+                  include: [
+                    {
+                      model: User,
+                      as: 'user',
+                      required: false,
+                      where: { isActive: true },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+    });
+
+    return { rows, count: total };
+  }
+
+  async countAllDivisions(params: ICountAllDivisionsOptions): Promise<number> {
+    const { transaction, search, idsArr, canGetAllDivisions } = params;
+
+    const and: WhereOptions[] = [];
+    if (idsArr?.length && !canGetAllDivisions) {
+      and.push({ id: { [Op.in]: idsArr } });
+    }
+
+    const orFilters: WhereOptions[] = [];
+
+    if (orFilters.length) {
+      and.push({ [Op.or]: orFilters });
+    }
+
+    if (search) {
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
+        ],
+      });
+    }
+
+    const whereClause = and.length ? { [Op.and]: and } : {};
+
+    return this.divisionModel.count({
+      where: whereClause,
+      transaction,
+    });
+  }
+}

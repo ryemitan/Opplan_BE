@@ -1,16 +1,18 @@
+import { JobTitle } from '@common/database/models/job-title.model';
+import { OperationalPlanReview } from '@common/database/models/operational-plan-review.model';
+import { ReviewFeedback } from '@common/database/models/review-feedback.model';
 import { UserRole } from '@common/database/models/user-role.model';
-import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { FindOptions } from 'sequelize';
 import {
-  BelongsToMany,
+  BeforeFind,
+  BelongsTo,
   Column,
+  ForeignKey,
   HasMany,
   Model,
   Table,
 } from 'sequelize-typescript';
-import { Cluster } from '@common/database/models/cluster.model';
-import { ClusterPersonalAssistant } from '@common/database/models/cluster-personal-assistant.model';
-import { ClusterSpecialAssistant } from '@common/database/models/cluster-special-assistant.model';
-import { ClusterDelegatedAuthority } from '@common/database/models/cluster-delegated-authority.model';
+import { Unit } from '@common/database/models/unit.model';
 
 @Table({ tableName: 'user' })
 export class User extends Model {
@@ -23,21 +25,40 @@ export class User extends Model {
   @Column({ allowNull: false, unique: true })
   email: string;
 
+  @Column({ allowNull: false, defaultValue: true })
+  isActive: boolean;
+
   @Column({ allowNull: false, unique: true })
   employeeId: string;
 
-  @Column({ allowNull: false })
-  assignment: EUserAssignment;
-
-  @HasMany(() => UserRole)
+  @HasMany(() => UserRole, { foreignKey: 'userId' })
   roles: UserRole[];
 
-  @BelongsToMany(() => Cluster, () => ClusterPersonalAssistant)
-  personalAssistantForClusters: Cluster[];
+  @ForeignKey(() => JobTitle)
+  @Column({ allowNull: false })
+  jobTitleId: number;
 
-  @BelongsToMany(() => Cluster, () => ClusterSpecialAssistant)
-  specialAssistantForClusters: Cluster[];
+  @BelongsTo(() => JobTitle)
+  jobTitle: JobTitle;
 
-  @BelongsToMany(() => Cluster, () => ClusterDelegatedAuthority)
-  delegatedAuthorityForCluster: Cluster[];
+  @HasMany(() => OperationalPlanReview, 'requesterId')
+  requestedReviews: OperationalPlanReview[];
+
+  @HasMany(() => Unit)
+  headedUnits: Unit[];
+
+  @HasMany(() => ReviewFeedback)
+  reviewFeedbacks: ReviewFeedback[];
+
+  @BeforeFind
+  static addIsActiveTrue(options: FindOptions) {
+    const isActive =
+      options.where && typeof options.where['isActive'] === 'boolean'
+        ? options.where['isActive']
+        : true;
+    options.where = {
+      ...options.where,
+      isActive,
+    };
+  }
 }

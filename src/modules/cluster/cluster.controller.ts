@@ -1,21 +1,5 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Param,
-  Patch,
-  Post,
-  Query,
-} from '@nestjs/common';
-import { ClusterService } from '@modules/cluster/cluster.service';
-import {
-  CreateClusterDto,
-  GetAllClustersDto,
-} from '@modules/cluster/dto/cluster.dto';
-import { Cluster } from '@common/database/models/cluster.model';
-import { ApiResponse, ApiTags } from '@nestjs/swagger';
-import { IdDtoPG } from '@common/validation/common.dto';
+import { CheckPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
 import {
   clusterNotFoundResponse,
   createClusterResponse,
@@ -27,6 +11,28 @@ import {
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { userNotFoundResponse } from '@common/response-samples/user.response';
+import { TClusterResponse } from '@common/types/cluster.types';
+import { IdDtoPG } from '@common/validation/common.dto';
+import { ClusterService } from '@modules/cluster/cluster.service';
+import {
+  CreateClusterDto,
+  GetAllClustersDto,
+  UpdateClusterDto,
+} from '@modules/cluster/dto/cluster.dto';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
+import { ClusterPermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('Cluster')
 @Controller('cluster')
@@ -38,31 +44,47 @@ export class ClusterController {
   @ApiResponse(unauthorizedExceptionResponse)
   @ApiResponse(commonValidationErrorResponse)
   @ApiResponse(userNotFoundResponse)
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_CLUSTER,
+    ClusterPermissionEntity,
+  )
   create(@Body() createClusterDto: CreateClusterDto) {
     return this.clusterService.create(createClusterDto);
   }
 
   @Get('/')
   @ApiResponse(getClustersListResponse)
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_CLUSTER,
+    ClusterPermissionEntity,
+  )
   findAllClusters(
     @Query() paginationDto: GetAllClustersDto,
-  ): Promise<{ rows: Cluster[]; count: number }> {
+  ): Promise<{ rows: TClusterResponse[]; count: number }> {
     return this.clusterService.findAll(paginationDto);
   }
 
   @Get(':id')
   @ApiResponse(getClusterResponse)
   @ApiResponse(clusterNotFoundResponse)
-  findClustersById(@Param() idDto: IdDtoPG): Promise<Cluster> {
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_CLUSTER,
+    ClusterPermissionEntity,
+  )
+  findClustersById(@Param() idDto: IdDtoPG): Promise<TClusterResponse> {
     return this.clusterService.findById(idDto.id);
   }
 
-  @Patch(':id')
+  @Put(':id')
   @ApiResponse(clusterNotFoundResponse)
   @ApiResponse(updateClusterResponse)
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_CLUSTER,
+    ClusterPermissionEntity,
+  )
   updateCluster(
     @Param() idDto: IdDtoPG,
-    @Body() changeClusterReq: CreateClusterDto,
+    @Body() changeClusterReq: UpdateClusterDto,
   ): Promise<void> {
     return this.clusterService.updateById(idDto.id, changeClusterReq);
   }
@@ -70,6 +92,11 @@ export class ClusterController {
   @Delete(':id')
   @ApiResponse(clusterNotFoundResponse)
   @ApiResponse(deleteClusterResponse)
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_CLUSTER,
+    ClusterPermissionEntity,
+  )
   deleteClusterById(@Param() idDto: IdDtoPG): Promise<number> {
     return this.clusterService.deleteById(idDto.id);
   }

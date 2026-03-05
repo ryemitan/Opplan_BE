@@ -1,6 +1,15 @@
-import { IDivisionBaseResponse } from '@common/interfaces/division.interface';
+import { IDivisionWithoutJoins } from '@common/interfaces/division.interface';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
-import { IDepartmentBaseResponse } from '@common/interfaces/department.interface';
+import { IDepartmentBaseResponseWithoutJoins } from '@common/interfaces/department.interface';
+import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
+import { Types } from 'mongoose';
+import { ISubsidiaryWithoutJoins } from './subsidiary.interface';
+
+export interface IOPPlanUser {
+  id: number;
+  firstName: string;
+  lastName: string;
+}
 
 export interface IOperationPlanBaseResponse {
   id: string;
@@ -8,11 +17,94 @@ export interface IOperationPlanBaseResponse {
   entityId: number;
   year: number;
   subsection: string;
-  description: string;
-  image: string;
+  status: EOperationPlanStatus;
   opPlanHTML: string;
-  division?: IDivisionBaseResponse;
-  department?: IDepartmentBaseResponse;
+  division?: IDivisionWithoutJoins;
+  department?: IDepartmentBaseResponseWithoutJoins;
+  subsidiary?: ISubsidiaryWithoutJoins;
   createdAt: Date;
   updatedAt: Date;
+  changedByUser: IOPPlanUser;
+  createdByUser: IOPPlanUser;
+  approvedByUser: IOPPlanUser;
+  duplicatedActivitiesCount: number;
+  copies?: {
+    _id: string;
+  }[];
+}
+
+export interface ISubsectionIncludedStyles {
+  mode: string;
+  format: number;
+  style: string;
+  detail: number;
+  type: string;
+  version: number;
+}
+
+export interface ISubsectionSubsectionChildrenStyles {
+  children: (
+    | ISubsectionSubsectionChildrenStyles
+    | (ISubsectionIncludedStyles & { text: string })
+  )[];
+  direction: string | null;
+  format: string;
+  indent: number;
+  type: string;
+  version: number;
+  textFormat: number;
+  textStyle: string;
+}
+
+export interface IOPEntityIds {
+  divisionIds: number[];
+  departmentIds: number[];
+  subsidiaryIds: number[];
+}
+
+export interface DiffResult {
+  path: string;
+  valueInMain: object;
+  valueInCopy: object;
+}
+
+export interface IRemoveOPCopyResponse {
+  _id: Types.ObjectId;
+  mainOpPlanId: Types.ObjectId;
+}
+
+export interface IRichTextBaseItem {
+  type: string;
+  version: number;
+}
+
+export interface IRichTextTextItem extends IRichTextBaseItem {
+  type: 'text';
+  text: string;
+  detail: number;
+  format: number;
+  mode: 'normal' | string;
+  style: string;
+}
+
+export interface RichTextElementItem extends IRichTextBaseItem {
+  children?: TRichTextItem[];
+  direction?: 'ltr' | 'rtl' | '';
+  format?: string;
+  indent?: number;
+  textFormat?: number;
+  textStyle?: string;
+}
+
+export type TRichTextItem = IRichTextTextItem | RichTextElementItem;
+
+export interface IRichTextValue {
+  root: RichTextElementItem & {
+    type: 'root';
+    children?: TRichTextItem[];
+  };
+}
+
+export interface ItemWithValue {
+  value: string | IRichTextValue | null | undefined;
 }

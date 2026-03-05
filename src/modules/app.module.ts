@@ -1,6 +1,9 @@
 import { databaseModels } from '@common/database/models';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { JobTitleModule } from '@modules/job-title/job-title.module';
+import { ReviewFeedbackModule } from '@modules/review-feedback/review-feedback.module';
+import { RoleAssignmentModule } from '@modules/role-assignment/role-assignment.module';
+import { OperationalPlanReviewModule } from '@modules/operational-plan-review/operational-plan-review.module';
 import { UserRoleModule } from '@modules/user-role/user-role.module';
 import { Module } from '@nestjs/common';
 import { UserModule } from '@modules/user/user.module';
@@ -17,6 +20,38 @@ import * as fs from 'fs';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { VersionModule } from '@modules/version/version.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
+import { EmailModule } from '@common/email/email.module';
+import {
+  EmailServiceToUse,
+  IEmailModuleOptions,
+} from '@common/email/interfaces/email-module-options.interface';
+import { UnitModule } from './unit/unit.module';
+import { FileModule } from '@modules/file/file.module';
+import * as path from 'node:path';
+import { AWS_REGION } from '@common/constanst/constants';
+import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
+import { ObjectiveModule } from '@modules/objective/objective.module';
+import { ScheduleModule } from '@nestjs/schedule';
+import { TargetTypeModule } from '@modules/target-type/target-type.module';
+import { MeasureModule } from '@modules/measure/measure.module';
+import { OperationPlanToMeasureModule } from '@modules/operation-plan-to-measure/operation-plan-to-measure.module';
+import { OperationPlanComponentModule } from '@modules/operation-plan-components/operation-plan-component.module';
+import { OperationalPlanVersionModule } from '@modules/operational-plan-version/operational-plan-version.module';
+import { SharedModule } from '@modules/shared/shared.module';
+import { PdfModule } from '@modules/pdf/pdf.module';
+import { ProgressReportingModule } from '@modules/progress-reporting/progress-reporting.module';
+import { DashboardModule } from '@modules/dashboard/dashboard.module';
+import { OPRedisModule } from '@modules/redis/redis.module';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { OPRecallModule } from './operation-plan-recall/operational-plan-recall.module';
+import { FAQModule } from './faq/faq.module';
+import { SystemModule } from '@modules/system/system.module';
+import { ObjectiveDataModule } from './objective/objective-data.module';
+import { WorkProgramModule } from './work-program/work-program.module';
+import { WorkEntityModule } from './work-entity/work-entity.module';
+import { DataChangeRequestModule } from './data-change-request/data-change-request.module';
+import { CrrModule } from './crr/crr.module';
+import { SubsidiaryModule } from './subsidiary/subsidiary.module';
 
 @Module({
   imports: [
@@ -44,9 +79,12 @@ import { OperationPlanModule } from '@modules/operation-plan/operation-plan.modu
           database: appConfigService.postgresConfig.database,
           logging: appConfigService.postgresConfig.logging,
           models: databaseModels,
-          dialectOptions: [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP].includes(
-            appConfigService.appEnv,
-          )
+          dialectOptions: [
+            ENodeEnv.PRODUCTION,
+            ENodeEnv.DEVELOP,
+            ENodeEnv.STAGING,
+            ENodeEnv.TESTING,
+          ].includes(appConfigService.appEnv)
             ? {
                 ssl: {
                   require: true,
@@ -61,6 +99,45 @@ import { OperationPlanModule } from '@modules/operation-plan/operation-plan.modu
       },
       inject: [AppConfigService],
     }),
+    EmailModule.forRootAsync({
+      useFactory: (appConfigService: AppConfigService) => {
+        const serviceToUse =
+          appConfigService.appEnv === ENodeEnv.PRODUCTION
+            ? EmailServiceToUse.SES
+            : EmailServiceToUse.SMTP;
+
+        const templatesBasePath = path.resolve(
+          __dirname,
+          '..',
+          '..',
+          'assets',
+          'email-templates',
+        );
+
+        return {
+          serviceToUse,
+          ses: {
+            ...appConfigService.sesConfig,
+            region: AWS_REGION,
+          },
+          smtp: appConfigService.mailingSmtpConfig,
+          emailTemplates: {
+            baseDirPath: templatesBasePath,
+            templateFilesNames: {
+              opPlanIsReadyForReview: 'OPIsReadyForReviewEmail.ejs',
+              opPlanIsApproved: 'OPIsApprovedEmail.ejs',
+              opPlanIsRejected: 'OPIsRejectedEmail.ejs',
+              opIsCleared: 'OPIsClearedEmail.ejs',
+              opIsReopened: 'OpIsReopenedEmail.ejs',
+              responseToFeedback: 'ResponseToFeedbackEmail.ejs',
+            },
+          },
+        } satisfies IEmailModuleOptions;
+      },
+      inject: [AppConfigService],
+    }),
+    ScheduleModule.forRoot(),
+    OPRedisModule,
     AppConfigModule,
     AppLoggerModule,
     UserModule,
@@ -71,6 +148,32 @@ import { OperationPlanModule } from '@modules/operation-plan/operation-plan.modu
     OperationPlanModule,
     VersionModule,
     UserRoleModule,
+    OperationalPlanReviewModule,
+    RoleAssignmentModule,
+    FAQModule,
+    FileModule,
+    UnitModule,
+    ReviewFeedbackModule,
+    AssessmentLevelModule,
+    ObjectiveModule,
+    TargetTypeModule,
+    MeasureModule,
+    OperationPlanToMeasureModule,
+    OperationPlanComponentModule,
+    OperationalPlanVersionModule,
+    OPRecallModule,
+    SharedModule,
+    PdfModule,
+    ProgressReportingModule,
+    DashboardModule,
+    EventEmitterModule.forRoot(),
+    SystemModule,
+    ObjectiveDataModule,
+    WorkProgramModule,
+    WorkEntityModule,
+    DataChangeRequestModule,
+    CrrModule,
+    SubsidiaryModule,
   ],
 })
 export class AppModule {}

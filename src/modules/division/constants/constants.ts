@@ -1,21 +1,36 @@
 import { User } from '@common/database/models/user.model';
 import { Cluster } from '@common/database/models/cluster.model';
 import { Department } from '@common/database/models/department.model';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { UserRole } from '@common/database/models/user-role.model';
+import { WorkProgram } from '@common/database/models/work-program.model';
 
 export const DIVISION_RELATIONS = [
   {
-    model: User,
-    as: 'personalAssistant',
+    model: RoleAssignment,
+    as: 'roleAssignments',
     required: false,
+    where: { entityType: EUserAssignment.DIVISION },
+    include: [
+      {
+        model: UserRole,
+        as: 'userRole',
+        required: false,
+        include: [
+          {
+            model: User,
+            as: 'user',
+            required: false,
+            where: { isActive: true },
+          },
+        ],
+      },
+    ],
   },
   {
     model: Cluster,
     as: 'cluster',
-    required: false,
-  },
-  {
-    model: User,
-    as: 'managingDirector',
     required: false,
   },
   {
@@ -24,8 +39,10 @@ export const DIVISION_RELATIONS = [
     required: false,
   },
   {
-    model: User,
-    as: 'divisionOfficeManager',
+    model: WorkProgram,
+    as: 'workPrograms',
     required: false,
+    attributes: ['id', 'name'],
+    through: { attributes: [] },
   },
 ];

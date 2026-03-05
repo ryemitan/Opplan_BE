@@ -3,6 +3,13 @@ import { IPostgresConfig } from '@common/interfaces/postgres-config.interface';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ENodeEnv } from '@common/enums/node-env.enum';
+import {
+  GeneralSettingsConfig,
+  RedisConfig,
+  SESConfig,
+  SMTPConfig,
+  SupersetConfig,
+} from '@modules/app-config/config.interface';
 
 @Injectable()
 export class AppConfigService {
@@ -14,6 +21,10 @@ export class AppConfigService {
 
   get appName(): string {
     return this.configService.get<string>('app.name');
+  }
+
+  get clientUrl(): string {
+    return this.configService.get<string>('app.clientUrl');
   }
 
   get seqApiKey(): string {
@@ -35,7 +46,11 @@ export class AppConfigService {
 
     if (password && username) {
       const caCertPath = path.resolve(__dirname, '../../../global-bundle.pem');
-      return `mongodb://${username}:${password}@${host}:27017/?tls=true&tlsCAFile=${caCertPath}&readPreference=secondaryPreferred&retryWrites=false`;
+      // allow connect to dev db from local
+      if (this.appEnv === ENodeEnv.LOCAL) {
+        return `mongodb://${username}:${password}@${host}:27017/?tls=true&tlsCAFile=${caCertPath}&readPreference=secondaryPreferred&retryWrites=false&tlsAllowInvalidHostnames=true&directConnection=true`;
+      }
+      return `mongodb://${username}:${password}@${host}:27017/?tls=true&tlsCAFile=${caCertPath}&readPreference=secondaryPreferred&retryWrites=false&directConnection=true`;
     }
 
     return `mongodb://${host}:${port}/${name}`;
@@ -62,5 +77,94 @@ export class AppConfigService {
 
   get oktaAudience(): string {
     return this.configService.get<string>('okta.audience');
+  }
+
+  get awsS3BucketNameOpPlan(): string {
+    return this.configService.get<string>('aws.s3.opPlanBucketName');
+  }
+
+  get awsS3PdfBucketNameOpPlan(): string {
+    return this.configService.get<string>('aws.s3.opPlanPdfBucketName');
+  }
+
+  get awsS3AttachmentsBucketName(): string {
+    return this.configService.get<string>('aws.s3.attachmentsBucketName');
+  }
+
+  get awsS3BucketNameUsersUploadBulkTemplate(): string {
+    return this.configService.get<string>(
+      'aws.s3.usersBulkUploadTemplateBucketName',
+    );
+  }
+
+  get awsS3UsersBulkUploadTemplateFileName(): string {
+    return this.configService.get<string>(
+      'aws.s3.usersBulkUploadTemplateFileName',
+    );
+  }
+
+  get awsS3BucketNameWorkEntitiesImportTemplate(): string {
+    return this.configService.get<string>(
+      'aws.s3.workEntitiesImportTemplateBucketName',
+    );
+  }
+
+  get awsS3WorkEntitiesImportTemplateFileName(): string {
+    return this.configService.get<string>(
+      'aws.s3.workEntitiesImportTemplateFileName',
+    );
+  }
+
+  get awsS3CrrImportTemplateFileName(): string {
+    return this.configService.get<string>('aws.s3.crrImportTemplateFileName');
+  }
+
+  get awsS3CrrImportTemplateFileNameXlsx(): string {
+    return this.configService.get<string>(
+      'aws.s3.crrImportTemplateFileNameXlsx',
+    );
+  }
+
+  get awsS3BucketNameCrrImportTemplate(): string {
+    return this.configService.get<string>('aws.s3.crrImportTemplateBucketName');
+  }
+
+  get sesConfig(): SESConfig {
+    return this.configService.get('aws.ses');
+  }
+
+  get mailingSmtpConfig(): SMTPConfig {
+    return this.configService.get('mailing.smtp');
+  }
+
+  get supersetConfig(): SupersetConfig {
+    return {
+      url: this.configService.get('superset.url'),
+      apiToken: this.configService.get('superset.apiToken'),
+      password: this.configService.get('superset.password'),
+      provider: this.configService.get('superset.provider'),
+    };
+  }
+
+  get redisConfig(): RedisConfig {
+    return {
+      host: this.configService.get<string>('redis.host'),
+      port: Number(this.configService.get<string>('redis.port')),
+      passwordTLS: this.configService.get<string>('redis.passwordTLS'),
+      tlsEnabled: this.appEnv !== ENodeEnv.LOCAL,
+    };
+  }
+
+  get sqsPdfGenerationQueue(): string {
+    return this.configService.get('aws.sqs.pdfGenerationLambdaQueue');
+  }
+
+  get generalSettingsConfig(): GeneralSettingsConfig {
+    return {
+      opYears: {
+        earliest: this.configService.get<number>('general.opYears.earliest'),
+        window: this.configService.get<number>('general.opYears.window'),
+      },
+    };
   }
 }

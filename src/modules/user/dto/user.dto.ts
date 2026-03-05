@@ -2,7 +2,14 @@ import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsEmail, IsEnum, IsNotEmpty, IsString, IsUUID } from 'class-validator';
+import {
+  IsEmail,
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 export class CreateUserDto {
   @ApiProperty({
@@ -39,7 +46,7 @@ export class CreateUserDto {
     required: true,
   })
   @IsNotEmpty()
-  @IsUUID()
+  @MaxLength(15)
   employeeId: string;
 
   @ApiProperty({
@@ -53,7 +60,17 @@ export class CreateUserDto {
   assignment: EUserAssignment;
 
   @ApiProperty({
-    example: [ERole.SYSTEM_ADMINISTRATOR],
+    example: 1,
+    description:
+      'user assignment ID (cluster ID or department ID or division ID)',
+    required: true,
+  })
+  @IsNotEmpty()
+  @IsNumber()
+  assignmentId: number;
+
+  @ApiProperty({
+    example: [ERole.PLATFORM_ADMINISTRATOR],
     description: 'user role',
     isArray: true,
     enum: ERole,
@@ -62,4 +79,13 @@ export class CreateUserDto {
   @IsNotEmpty()
   @IsEnum(ERole, { each: true })
   roles: ERole[];
+
+  @ApiProperty({
+    example: 1,
+    description: 'user job title ID',
+    required: true,
+  })
+  @IsNotEmpty()
+  @IsNumber()
+  jobTitleId: number;
 }

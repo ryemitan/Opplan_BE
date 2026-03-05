@@ -1,0 +1,105 @@
+import { CheckPermission } from '@common/decorators/permission.decorator';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
+import { commonValidationErrorResponse } from '@common/response-samples/common.response';
+import { IdDtoPG, PaginationDto } from '@common/validation/common.dto';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
+import { MeasureService } from '@modules/measure/measure.service';
+import { ManipulateMeasureDto } from '@modules/measure/dto/manipulate-measure.dto';
+import {
+  createMeasureResponse,
+  deleteMeasureResponse,
+  getMeasureResponse,
+  getMeasuresListResponse,
+  measureNotFoundResponse,
+  updateMeasureResponse,
+} from '@common/response-samples/measure';
+import {
+  TMeasureWithHasOPFlag,
+  TMeasureWithOPTitles,
+} from '@common/types/measure.types';
+import { MeasurePermissionEntity } from '@common/permissions/entities';
+
+@ApiTags('Measure')
+@Controller('measure')
+export class MeasureController {
+  constructor(protected readonly measureService: MeasureService) {}
+
+  @Post()
+  @UseGuards(OktaAuthGuard)
+  @ApiResponse(createMeasureResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(measureNotFoundResponse)
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_MEASURE,
+    MeasurePermissionEntity,
+  )
+  create(@Body() createMeasureDto: ManipulateMeasureDto) {
+    return this.measureService.create(createMeasureDto);
+  }
+
+  @Get('/')
+  @UseGuards(OktaAuthGuard)
+  @ApiResponse(getMeasuresListResponse)
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_MEASURE,
+    MeasurePermissionEntity,
+  )
+  findAll(
+    @Query() paginationDto: PaginationDto,
+  ): Promise<{ rows: TMeasureWithHasOPFlag[]; count: number }> {
+    return this.measureService.findAll(paginationDto);
+  }
+
+  @Get(':id')
+  @UseGuards(OktaAuthGuard)
+  @ApiResponse(getMeasureResponse)
+  @ApiResponse(measureNotFoundResponse)
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_MEASURE,
+    MeasurePermissionEntity,
+  )
+  findById(@Param() idDto: IdDtoPG): Promise<TMeasureWithOPTitles> {
+    return this.measureService.findById(idDto.id);
+  }
+
+  @Put(':id')
+  @UseGuards(OktaAuthGuard)
+  @ApiResponse(measureNotFoundResponse)
+  @ApiResponse(updateMeasureResponse)
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_MEASURE,
+    MeasurePermissionEntity,
+  )
+  update(
+    @Param() idDto: IdDtoPG,
+    @Body() manipulateMeasureDto: ManipulateMeasureDto,
+  ): Promise<void> {
+    return this.measureService.updateById(idDto.id, manipulateMeasureDto);
+  }
+
+  @Delete(':id')
+  @ApiResponse(measureNotFoundResponse)
+  @ApiResponse(deleteMeasureResponse)
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_MEASURE,
+    MeasurePermissionEntity,
+  )
+  delete(@Param() idDto: IdDtoPG): Promise<number> {
+    return this.measureService.deleteById(idDto.id);
+  }
+}

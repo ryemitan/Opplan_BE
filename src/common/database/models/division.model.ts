@@ -1,3 +1,5 @@
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import {
   BelongsTo,
   BelongsToMany,
@@ -7,15 +9,18 @@ import {
   Model,
   Table,
 } from 'sequelize-typescript';
-import { User } from '@common/database/models/user.model';
 import { Cluster } from '@common/database/models/cluster.model';
-import { DivisionPersonalAssistant } from '@common/database/models/division-personal-assistant.model';
 import { Department } from '@common/database/models/department.model';
-import { DivisionOfficeManager } from '@common/database/models/division-office-manager.model';
+import { Unit } from '@common/database/models/unit.model';
+import { Objective } from '@common/database/models/objective.model';
+import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
+import { WorkProgram } from './work-program.model';
+import { WorkProgramToDivision } from './work-programs-to-divisions.model';
+import { CrrGlSubheadVersionRow } from './crr-gl-subhead-version-row.model';
 
 @Table({ tableName: 'division' })
 export class Division extends Model {
-  @Column({ allowNull: true })
+  @Column({ allowNull: false, unique: true })
   shortName: string;
 
   @Column({ allowNull: true })
@@ -25,25 +30,36 @@ export class Division extends Model {
   @Column({ allowNull: true })
   clusterId: number;
 
-  @ForeignKey(() => User)
-  @Column({ allowNull: true })
-  managingDirectorId: number;
-
   @Column({ allowNull: false, defaultValue: true })
+  canHasAnOpPlan: boolean;
+
+  @Column({ allowNull: false, defaultValue: false })
   hasAnOpPlan: boolean;
 
   @BelongsTo(() => Cluster)
   cluster: Cluster;
 
-  @BelongsTo(() => User)
-  managingDirector: User;
-
-  @BelongsToMany(() => User, () => DivisionPersonalAssistant)
-  personalAssistant: User[];
-
-  @BelongsToMany(() => User, () => DivisionOfficeManager)
-  divisionOfficeManager: User[];
-
   @HasMany(() => Department)
   departments: Department[];
+
+  @HasMany(() => RoleAssignment, {
+    foreignKey: 'entityId',
+    constraints: false,
+    scope: {
+      entityType: EUserAssignment.DIVISION,
+    },
+  })
+  roleAssignments: RoleAssignment[];
+
+  @HasMany(() => Unit)
+  units: Unit[];
+
+  @HasMany(() => CrrGlSubheadVersionRow)
+  crrGlSubheadVersionRows: CrrGlSubheadVersionRow[];
+
+  @BelongsToMany(() => Objective, () => ObjectiveToDivision)
+  objectives: Objective[];
+
+  @BelongsToMany(() => WorkProgram, () => WorkProgramToDivision)
+  workPrograms: WorkProgram[];
 }

@@ -3,57 +3,11 @@ export interface ErrorDetail {
   message: string;
 }
 
-export interface ICommonError {
-  [key: string]: ErrorDetail;
-}
-
 export interface IDuplicateErrorDetail {
   error_code: number;
   count: number;
 }
 
-export interface ICommonErrorVocabulary {
-  ENTITY_NOT_FOUND: ErrorDetail;
-  FORBIDDEN: ErrorDetail;
-}
-
-export interface ISystemErrorVocabulary {
-  DUPLICATE_ERROR_CODE: ErrorDetail;
-}
-
-export interface IContentErrorVocabulary {
-  EMPTY_FILE_PROVIDED: ErrorDetail;
-  MAX_FILE_SIZE_REACHED: ErrorDetail;
-  INVALID_FILE_TYPE: ErrorDetail;
-  DUPLICATE_EMAIL_IN_USERS_CSV: ErrorDetail;
-}
-
-export interface IUserErrorVocabulary {
-  USER_NOT_FOUND: ErrorDetail;
-  EMAIL_ALREADY_EXISTS: ErrorDetail;
-  EMPLOYEE_ID_ALREADY_EXISTS: ErrorDetail;
-}
-
-export interface IClusterErrorVocabulary {
-  CLUSTER_NOT_FOUND: ErrorDetail;
-  CLUSTER_CAN_NOT_BE_DELETED: ErrorDetail;
-}
-
-export interface IDivisionErrorVocabulary {
-  DIVISION_NOT_FOUND: ErrorDetail;
-  DIVISION_CAN_NOT_BE_DELETED: ErrorDetail;
-}
-
-export interface IDepartmentErrorVocabulary {
-  DEPARTMENT_NOT_FOUND: ErrorDetail;
-}
-
-export interface IJobTitleErrorVocabulary {
-  JOB_TITLE_WITH_SUCH_SHORT_NAME_ALREADY_EXISTS: ErrorDetail;
-  JOB_TITLE_WITH_SUCH_FULL_NAME_ALREADY_EXISTS: ErrorDetail;
-}
-
-export interface IOperationPlanErrorVocabulary {
-  WRONG_OPERATION_PLAN_ENTITY_TYPE: ErrorDetail;
-  OPERATION_PLAN_NOT_FOUND: ErrorDetail;
+export interface IErrorVocabulary {
+  [key: string]: ErrorDetail;
 }

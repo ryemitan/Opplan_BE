@@ -5,20 +5,46 @@ import { IMongoAbstractRepository } from '@common/interfaces/mongo-abstract-repo
 export class MongoAbstractRepository<T> implements IMongoAbstractRepository<T> {
   constructor(@InjectModel('MODEL') private readonly model: Model<T>) {}
 
-  async create(item: Partial<T>): Promise<any> {
+  async create(item: any): Promise<any> {
     const newItem = new this.model(item);
-    return newItem.save();
+    const result = await newItem.save();
+
+    return result.toObject();
   }
 
-  async findAll(): Promise<any[]> {
-    return this.model.find().lean().exec();
+  async insertMany(items: T[]): Promise<void> {
+    await this.model.insertMany(items);
+  }
+
+  async findAll(): Promise<T[]> {
+    const result = await this.model.find().lean().exec();
+    return result as T[];
+  }
+
+  async findAndCountAll(
+    filter: any,
+    options: { page?: number; limit?: number; sort?: any } = {},
+  ) {
+    const { page, limit, sort } = options;
+    const [rows, count] = await Promise.all([
+      this.model
+        .find(filter)
+        .skip((page - 1) * limit)
+        .limit(limit ? limit : 10)
+        .sort(sort)
+        .lean()
+        .exec(),
+      this.model.countDocuments(filter).exec(),
+    ]);
+
+    return { rows, count };
   }
 
   async findOne(id: string): Promise<any> {
     return this.model.findById(id).lean().exec();
   }
 
-  async update(id: string, item: T): Promise<T> {
+  async update(id: string, item: Partial<T>): Promise<T> {
     return this.model.findByIdAndUpdate(id, item, { new: true }).exec();
   }
 

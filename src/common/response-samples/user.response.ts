@@ -1,11 +1,13 @@
-import { UserRole } from '@common/database/models/user-role.model';
-import { User } from '@common/database/models/user.model';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
 import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { ICreateUserResponse } from '@modules/user/interfaces/create-user-response.interface';
 import { HttpStatus } from '@nestjs/common';
+import { divisionWithDepartments } from '@common/response-samples/division.response';
+import { departmentBaseWithoutJoins } from '@common/response-samples/department.response';
+import { TUserBase } from '@common/types/user.types';
 
 export const uploadUsersFromCSVResponse: {
   status: number;
@@ -29,18 +31,6 @@ export const uploadUsersFromCSVResponse: {
   },
 };
 
-export const invalidFileTypeResponse = {
-  status: HttpStatus.BAD_REQUEST,
-  description: 'BadRequest',
-  schema: {
-    example: {
-      statusCode: HttpStatus.BAD_REQUEST,
-      message: CONTENT_ERROR_VOCABULARY.INVALID_FILE_TYPE.message,
-      error: 'BadRequest',
-    },
-  },
-};
-
 export const userNotFoundResponse = {
   status: HttpStatus.NOT_FOUND,
   description: 'User not found',
@@ -53,24 +43,27 @@ export const userNotFoundResponse = {
   },
 };
 
-export const userBaseResponse: Partial<User> = {
+export const userBaseWithoutJoins = {
   id: 1,
   firstName: 'test',
   lastName: 'test',
   email: 'test@gmail.com',
   employeeId: 'string',
   assignment: EUserAssignment.DEPARTMENT,
-  roles: [
-    {
-      id: 1,
-      userId: 1,
-      role: ERole.DEPARTMENT_ADMINISTRATOR,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    } as unknown as UserRole,
-  ],
+  jobTitleId: 1,
   createdAt: new Date(),
   updatedAt: new Date(),
+};
+
+export const userBaseResponse: ICreateUserResponse = {
+  ...userBaseWithoutJoins,
+  roles: [
+    {
+      role: ERole.DEPARTMENT_ADMINISTRATOR,
+      assignment: EUserAssignment.DEPARTMENT,
+      assignmentId: 1,
+    },
+  ],
 };
 
 export const getUsersResponse: IBaseResponseSample = {
@@ -79,7 +72,47 @@ export const getUsersResponse: IBaseResponseSample = {
   schema: {
     example: {
       count: 1,
-      rows: [userBaseResponse],
+      rows: [
+        {
+          designation: 'ceo-mac',
+          assignment: {
+            id: 1,
+            type: 'department',
+            shortName: 'mac',
+          },
+          jobTitle: {
+            id: 1,
+            shortName: 'CEO',
+            fullName: 'Chief Executive Officer',
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+          ...userBaseResponse,
+        },
+      ],
+    },
+  },
+};
+
+export const getManPowerResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Get man power',
+  schema: {
+    example: {
+      count: 1,
+      rows: [
+        {
+          firstName: 'John',
+          lastName: 'Wick',
+          jobTitle: {
+            id: 1,
+            shortName: 'CEO',
+            fullName: 'Chief Executive Officer',
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        },
+      ],
     },
   },
 };
@@ -125,4 +158,76 @@ export const updateUserResponse: IBaseResponseSample = {
 export const deleteUserResponse: IBaseResponseSample = {
   status: 201,
   description: 'Delete user',
+  schema: {
+    example: userBaseWithoutJoins,
+  },
+};
+
+export const userGetMeResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Get all users',
+  schema: {
+    example: {
+      id: 4,
+      firstName: 'John',
+      lastName: 'Wick',
+      email: 'johnwick@example.com',
+      employeeId: 'b391cb9f-7cf1-4761-a185-7eb205f1b1f9',
+      jobTitleId: 1,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      roles: [
+        {
+          id: 1,
+          userId: 4,
+          role: ERole.STANDARD_USER,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          roleAssignments: [
+            {
+              id: 1,
+              roleId: 1,
+              entityId: 5,
+              entityType: EUserAssignment.CLUSTER,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            },
+            {
+              id: 2,
+              roleId: 2,
+              entityId: 3,
+              entityType: EUserAssignment.DIVISION,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+              division: divisionWithDepartments,
+            },
+            {
+              id: 3,
+              roleId: 3,
+              entityId: 4,
+              entityType: EUserAssignment.DEPARTMENT,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+              department: departmentBaseWithoutJoins,
+            },
+          ],
+        },
+      ],
+    },
+  },
+};
+
+export const userBaseMinimal: TUserBase = {
+  id: 1,
+  email: 'example@example.com',
+  firstName: 'test',
+  lastName: 'test',
+};
+
+export const activateUserResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'User activated successfully',
+  schema: {
+    example: userBaseResponse,
+  },
 };

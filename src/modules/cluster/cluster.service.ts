@@ -1,5 +1,6 @@
-import { Op, Transaction } from 'sequelize';
+import { Transaction } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
+
 import {
   BadRequestException,
   HttpException,
@@ -7,40 +8,34 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ClusterRepository } from '@modules/cluster/repositories/cluster.repository';
-import { IManipulateClusterRequest } from '@modules/cluster/interfaces/cluster.interface';
-import { ClusterDelegatedAuthorityRepository } from '@modules/cluster/repositories/cluster-delegated-authority.repository';
-import { ClusterPersonalAssistantRepository } from '@modules/cluster/repositories/cluster-personal-assistant.repository';
-import { ClusterSpecialAssistantRepository } from '@modules/cluster/repositories/cluster-special-assistant.repository';
 import { UserService } from '@modules/user/user.service';
-import { Cluster } from '@common/database/models/cluster.model';
-import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
-import { GetAllClustersDto } from '@modules/cluster/dto/cluster.dto';
+import {
+  GetAllClustersDto,
+  UpdateClusterDto,
+} from '@modules/cluster/dto/cluster.dto';
 import { CLUSTER_ERROR_VOCABULARY } from '@common/error-vocabularies/cluster.error.vocabulary';
 import { CLUSTER_RELATIONS } from '@modules/cluster/constants/constants';
-import { Department } from '@common/database/models/department.model';
-import { Division } from '@common/database/models/division.model';
-import { ClusterOfficeManagerRepository } from '@modules/cluster/repositories/cluster-office-manager.repository';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { clusterMapper } from '@common/mappers/cluster.mapper';
+import {
+  IClusterByShortName,
+  IManipulateClusterRequest,
+} from '@common/interfaces/cluster.interface';
+import { TClusterResponse } from '@common/types/cluster.types';
+import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
+import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
+import { UserRoleService } from '@modules/user-role/user-role.service';
 
 @Injectable()
 export class ClusterService {
   constructor(
     private readonly clusterRepository: ClusterRepository,
+    private readonly managementUnitService: ManagementUnitService,
     private readonly userService: UserService,
-    private readonly clusterDelegatedAuthorityRepository: ClusterDelegatedAuthorityRepository,
-    private readonly clusterPersonalAssistantRepository: ClusterPersonalAssistantRepository,
-    private readonly clusterSpecialAssistantRepository: ClusterSpecialAssistantRepository,
-    private readonly clusterOfficeManagerRepository: ClusterOfficeManagerRepository,
     private readonly sequelize: Sequelize,
+    private readonly userRoleService: UserRoleService,
   ) {}
-
-  prepareRelationsDataToSave(clusterId: number, userIdsArr: number[]) {
-    return userIdsArr.map((userId) => {
-      return {
-        clusterId,
-        userId,
-      };
-    });
-  }
 
   async create(createClusterReq: IManipulateClusterRequest): Promise<void> {
     const {
@@ -52,107 +47,88 @@ export class ClusterService {
       fullName,
       officeManager,
     } = createClusterReq;
+    await this.managementUnitService.checkIfShortNameAlreadyUsed(shortName);
+
     const transaction = await this.sequelize.transaction();
 
     try {
-      if (executive) {
-        await this.userService.findById(executive, true);
-      }
-
       const cluster = await this.clusterRepository.create(
         {
-          executiveId: executive,
           shortName,
           fullName,
         },
         transaction,
       );
 
-      if (delegatedAuthority && delegatedAuthority.length) {
-        await this.userService.checkIfAllUsersExistInDb(delegatedAuthority);
-        const delegatedAuthorityToStore = this.prepareRelationsDataToSave(
-          cluster.id,
-          delegatedAuthority,
-        );
+      await this.userService.addRolesAndAssignment(
+        executive ? [executive] : [],
+        ERole.EXECUTIVE,
+        EUserAssignment.CLUSTER,
+        cluster.id,
+        transaction,
+      );
 
-        await this.clusterDelegatedAuthorityRepository.bulkCreate(
-          delegatedAuthorityToStore,
-          transaction,
-        );
-      }
+      await this.managementUnitService.saveShortName(shortName, transaction);
 
-      if (personalAssistant && personalAssistant.length) {
-        await this.userService.checkIfAllUsersExistInDb(personalAssistant);
-        const personalAssistantToStore = this.prepareRelationsDataToSave(
-          cluster.id,
-          personalAssistant,
-        );
+      await this.userService.addRolesAndAssignment(
+        delegatedAuthority,
+        ERole.DELEGATED_AUTHORITY,
+        EUserAssignment.CLUSTER,
+        cluster.id,
+        transaction,
+      );
 
-        await this.clusterPersonalAssistantRepository.bulkCreate(
-          personalAssistantToStore,
-          transaction,
-        );
-      }
+      await this.userService.addRolesAndAssignment(
+        personalAssistant,
+        ERole.PERSONAL_ASSISTANT,
+        EUserAssignment.CLUSTER,
+        cluster.id,
+        transaction,
+      );
 
-      if (specialAssistant && specialAssistant.length) {
-        await this.userService.checkIfAllUsersExistInDb(specialAssistant);
-        const specialAssistantToStore = this.prepareRelationsDataToSave(
-          cluster.id,
-          specialAssistant,
-        );
+      await this.userService.addRolesAndAssignment(
+        specialAssistant,
+        ERole.SPECIAL_ASSISTANT,
+        EUserAssignment.CLUSTER,
+        cluster.id,
+        transaction,
+      );
 
-        await this.clusterSpecialAssistantRepository.bulkCreate(
-          specialAssistantToStore,
-          transaction,
-        );
-      }
-
-      if (officeManager && officeManager.length) {
-        await this.userService.checkIfAllUsersExistInDb(officeManager);
-        const officeManagerToStore = this.prepareRelationsDataToSave(
-          cluster.id,
-          officeManager,
-        );
-
-        await this.clusterOfficeManagerRepository.bulkCreate(
-          officeManagerToStore,
-          transaction,
-        );
-      }
+      await this.userService.addRolesAndAssignment(
+        officeManager,
+        ERole.OFFICE_MANAGER,
+        EUserAssignment.CLUSTER,
+        cluster.id,
+        transaction,
+      );
 
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
-      throw new HttpException(error?.response, error?.status || 500);
+      throw new HttpException(
+        error?.response || error?.message,
+        error?.status || 500,
+      );
     }
   }
 
   async findAll(
     paginationDto: GetAllClustersDto,
-  ): Promise<{ rows: Cluster[]; count: number }> {
-    const { search, page, limit } = paginationDto;
+  ): Promise<{ rows: TClusterResponse[] | []; count: number }> {
+    const result =
+      await this.clusterRepository.findAndCountAllClusters(paginationDto);
 
-    const where: {
-      shortName?: string;
-      fullName?: string;
-    } = {};
-
-    if (search) {
-      where[Op.or] = [
-        { shortName: { [Op.iLike]: `%${search}%` } },
-        { fullName: { [Op.iLike]: `%${search}%` } },
-      ];
-    }
-
-    return this.clusterRepository.findAndCountAll({
-      page,
-      limit,
-      where,
-      include: CLUSTER_RELATIONS,
-    });
+    return {
+      rows: clusterMapper(result.rows),
+      count: result.count,
+    };
   }
 
-  async findById(id: number, throwError = false, transaction?: Transaction) {
+  async findById(
+    id: number,
+    throwError = true,
+    transaction?: Transaction,
+  ): Promise<TClusterResponse> {
     const cluster = await this.clusterRepository.findOne(
       id,
       transaction,
@@ -162,31 +138,23 @@ export class ClusterService {
     if (!cluster && throwError) {
       throw new NotFoundException(CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND);
     }
+    const [mappedCluster] = clusterMapper([cluster]);
 
-    return cluster;
+    return mappedCluster;
   }
 
   async deleteById(id: number): Promise<number> {
-    const clusterWithRelations = await this.clusterRepository.findOne(
-      id,
-      null,
-      [
-        {
-          model: Division,
-          as: 'divisions',
-          required: false,
-        },
-        {
-          model: Department,
-          as: 'departments',
-          required: false,
-        },
-      ],
-    );
+    const clusterWithRelations =
+      await this.clusterRepository.getClusterWithRelations(id);
 
     if (!clusterWithRelations) {
       throw new NotFoundException(CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND);
     }
+
+    await this.userRoleService.checkIsAnyRolesAssignedToEntity(
+      id,
+      EUserAssignment.CLUSTER,
+    );
 
     if (
       clusterWithRelations &&
@@ -197,15 +165,34 @@ export class ClusterService {
         CLUSTER_ERROR_VOCABULARY.CLUSTER_CAN_NOT_BE_DELETED,
       );
     }
+    const transaction = await this.sequelize.transaction();
 
-    return this.clusterRepository.delete({
-      where: {
-        id,
-      },
-    });
+    try {
+      const result = await this.clusterRepository.delete({
+        where: {
+          id,
+        },
+        transaction,
+      });
+
+      await this.managementUnitService.deleteByShortName(
+        clusterWithRelations.shortName,
+        transaction,
+      );
+
+      await transaction.commit();
+
+      return result;
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
+    }
   }
 
-  async updateById(id: number, changeClusterReq: IManipulateClusterRequest) {
+  async updateById(id: number, changeClusterReq: UpdateClusterDto) {
     const {
       executive,
       delegatedAuthority,
@@ -214,17 +201,24 @@ export class ClusterService {
       shortName,
       fullName,
       officeManager,
-    } = removeEmptyValuesFromObject(
-      changeClusterReq,
-    ) as IManipulateClusterRequest;
-
-    await this.findById(id, true);
+    } = changeClusterReq;
+    const cluster = await this.findById(id, true);
     const transaction = await this.sequelize.transaction();
 
     try {
-      if (executive || shortName || fullName) {
-        if (executive) {
-          await this.userService.findById(executive, true, transaction);
+      if (shortName || fullName) {
+        if (shortName && shortName !== cluster.shortName) {
+          await this.managementUnitService.checkIfShortNameAlreadyUsed(
+            shortName,
+          );
+
+          await Promise.all([
+            this.managementUnitService.deleteByShortName(
+              cluster.shortName,
+              transaction,
+            ),
+            this.managementUnitService.saveShortName(shortName, transaction),
+          ]);
         }
 
         await this.clusterRepository.update(
@@ -238,86 +232,41 @@ export class ClusterService {
         );
       }
 
-      if (delegatedAuthority && delegatedAuthority.length) {
-        await this.userService.checkIfAllUsersExistInDb(delegatedAuthority);
-        const delegatedAuthorityToStore = this.prepareRelationsDataToSave(
-          id,
-          delegatedAuthority,
-        );
-
-        await this.clusterDelegatedAuthorityRepository.delete({
-          where: {
-            clusterId: id,
+      await this.userService.changeRolesAssignment({
+        roles: {
+          [EUserAssignment.CLUSTER]: {
+            executive,
+            delegatedAuthority,
+            officeManager,
+            specialAssistant,
+            personalAssistant,
           },
-          transaction,
-        });
-        await this.clusterDelegatedAuthorityRepository.bulkCreate(
-          delegatedAuthorityToStore,
-          transaction,
-        );
-      }
-
-      if (personalAssistant && personalAssistant.length) {
-        await this.userService.checkIfAllUsersExistInDb(personalAssistant);
-        const personalAssistantToStore = this.prepareRelationsDataToSave(
-          id,
-          personalAssistant,
-        );
-
-        await this.clusterPersonalAssistantRepository.delete({
-          where: {
-            clusterId: id,
-          },
-          transaction,
-        });
-        await this.clusterPersonalAssistantRepository.bulkCreate(
-          personalAssistantToStore,
-          transaction,
-        );
-      }
-
-      if (specialAssistant && specialAssistant.length) {
-        await this.userService.checkIfAllUsersExistInDb(specialAssistant);
-        const specialAssistantToStore = this.prepareRelationsDataToSave(
-          id,
-          specialAssistant,
-        );
-
-        await this.clusterSpecialAssistantRepository.delete({
-          where: {
-            clusterId: id,
-          },
-          transaction,
-        });
-        await this.clusterSpecialAssistantRepository.bulkCreate(
-          specialAssistantToStore,
-          transaction,
-        );
-      }
-
-      if (officeManager && officeManager.length) {
-        await this.userService.checkIfAllUsersExistInDb(officeManager);
-        const officeManagerToStore = this.prepareRelationsDataToSave(
-          id,
-          officeManager,
-        );
-
-        await this.clusterOfficeManagerRepository.delete({
-          where: {
-            clusterId: id,
-          },
-          transaction,
-        });
-        await this.clusterOfficeManagerRepository.bulkCreate(
-          officeManagerToStore,
-          transaction,
-        );
-      }
+          [EUserAssignment.DEPARTMENT]: {},
+          [EUserAssignment.DIVISION]: {},
+          [EUserAssignment.SUBSIDIARY]: {},
+        },
+        entity: cluster,
+        entityType: EUserAssignment.CLUSTER,
+        transaction,
+      });
 
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
-      throw new HttpException(error?.response, error?.status || 500);
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
     }
+  }
+
+  async findByShortNamesArr(
+    shortNamesArr: string[],
+    transaction?: Transaction,
+  ): Promise<IClusterByShortName[]> {
+    return this.clusterRepository.findAllByShortNames(
+      shortNamesArr,
+      transaction,
+    );
   }
 }

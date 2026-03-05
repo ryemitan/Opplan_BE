@@ -1,9 +1,10 @@
 import { IClusterBaseResponse } from '@common/interfaces/cluster.interface';
-import { User } from '@common/database/models/user.model';
 import { EDepartmentType } from '@common/enums/department';
-import { IDivisionBaseResponse } from '@common/interfaces/division.interface';
+import { IDivisionWithoutJoins } from '@common/interfaces/division.interface';
+import { IUserWithoutJoinsResponse } from '@common/interfaces/user.interface';
+import { Transaction } from 'sequelize';
 
-export interface IDepartmentBaseResponse {
+export interface IDepartmentBaseResponseWithoutJoins {
   id: number;
   type?: EDepartmentType;
   shortName?: string;
@@ -11,12 +12,37 @@ export interface IDepartmentBaseResponse {
   clusterId?: number;
   divisionId?: number;
   headOfDepartmentOrManagementUnitId?: number;
-  headOfDepartmentOrManagementUnit: Partial<User>;
-  hasAnOpPlan?: boolean;
-  cluster: IClusterBaseResponse;
-  division: IDivisionBaseResponse;
-  personalAssistant?: Partial<User>[];
-  officeManager?: Partial<User>[];
+  hasAnOpPlan: boolean;
+  canHasAnOpPlan: boolean;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface IDepartmentBaseResponse
+  extends IDepartmentBaseResponseWithoutJoins {
+  headOfDepartmentOrManagementUnit: IUserWithoutJoinsResponse;
+  cluster: IClusterBaseResponse;
+  division: IDivisionWithoutJoins;
+  personalAssistant?: IUserWithoutJoinsResponse[];
+  officeManager?: IUserWithoutJoinsResponse[];
+  assignmentsOnUserLevelCount: number;
+}
+
+export interface IChangeDepartmentRoleAssignment {
+  headOfDepartmentOrManagementUnitId?: number;
+  personalAssistant?: number[];
+  officeManager?: number[];
+}
+
+export interface IDepartmentByShortName {
+  id: number;
+  shortName: string;
+}
+
+export interface ICountAllDepartmentsOptions {
+  transaction?: Transaction;
+  search?: string;
+  idsArr?: number[];
+  tierId?: number;
+  canGetAllDepartments: boolean;
 }

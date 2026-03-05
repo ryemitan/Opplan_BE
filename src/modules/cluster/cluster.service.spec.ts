@@ -3,53 +3,36 @@ import { ClusterService } from './cluster.service';
 import { ClusterRepository } from './repositories/cluster.repository';
 import { UserService } from '../user/user.service';
 import { Sequelize } from 'sequelize-typescript';
-import { ClusterDelegatedAuthorityRepository } from './repositories/cluster-delegated-authority.repository';
-import { ClusterPersonalAssistantRepository } from './repositories/cluster-personal-assistant.repository';
-import { ClusterSpecialAssistantRepository } from './repositories/cluster-special-assistant.repository';
-import { faker } from '@faker-js/faker';
 import { GetAllClustersDto } from './dto/cluster.dto';
-import { Op } from 'sequelize';
 import { CLUSTER_RELATIONS } from './constants/constants';
-import {
-  BadRequestException,
-  HttpException,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { CLUSTER_ERROR_VOCABULARY } from '../../common/error-vocabularies/cluster.error.vocabulary';
-import { IManipulateClusterRequest } from './interfaces/cluster.interface';
-import { ClusterOfficeManagerRepository } from './repositories/cluster-office-manager.repository';
+import { ManagementUnitService } from '../management-unit/management-unit.service';
+import { UserRoleService } from '../user-role/user-role.service';
 
 const mockClusterRepository = () => ({
   create: jest.fn(),
-  findAndCountAll: jest.fn(),
+  findAndCountAllClusters: jest.fn(),
   findOne: jest.fn(),
   delete: jest.fn(),
   update: jest.fn(),
+  getClusterWithRelations: jest.fn(),
+  findAllByShortNames: jest.fn(),
 });
 
 const mockUserService = () => ({
-  findById: jest.fn(),
-  checkIfAllUsersExistInDb: jest.fn(),
+  addRolesAndAssignment: jest.fn(),
+  changeRolesAssignment: jest.fn(),
 });
 
-const mockClusterDelegatedAuthorityRepository = () => ({
-  bulkCreate: jest.fn(),
-  delete: jest.fn(),
+const mockManagementUnitService = () => ({
+  checkIfShortNameAlreadyUsed: jest.fn(),
+  saveShortName: jest.fn(),
+  deleteByShortName: jest.fn(),
 });
 
-const mockClusterSpecialAssistantRepository = () => ({
-  bulkCreate: jest.fn(),
-  delete: jest.fn(),
-});
-
-const mockClusterOfficeManagerRepository = () => ({
-  bulkCreate: jest.fn(),
-  delete: jest.fn(),
-});
-
-const mockClusterPersonalAssistantRepository = () => ({
-  bulkCreate: jest.fn(),
-  delete: jest.fn(),
+const mockUserRoleService = () => ({
+  checkIsAnyRolesAssignedToEntity: jest.fn(),
 });
 
 const mockSequelize = () => ({
@@ -61,12 +44,11 @@ const mockSequelize = () => ({
 
 describe('ClusterService', () => {
   let clusterService: ClusterService;
-  let userService;
-  let sequelize;
-  let clusterRepository;
-  let clusterDelegatedAuthorityRepository;
-  let clusterPersonalAssistantRepository;
-  let clusterSpecialAssistantRepository;
+  let clusterRepository: any;
+  let userService: any;
+  let managementUnitService: any;
+  let userRoleService: any;
+  let sequelize: any;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -76,42 +58,32 @@ describe('ClusterService', () => {
           provide: ClusterRepository,
           useFactory: mockClusterRepository,
         },
-        { provide: UserService, useFactory: mockUserService },
         {
-          provide: ClusterDelegatedAuthorityRepository,
-          useFactory: mockClusterDelegatedAuthorityRepository,
+          provide: UserService,
+          useFactory: mockUserService,
         },
         {
-          provide: ClusterPersonalAssistantRepository,
-          useFactory: mockClusterPersonalAssistantRepository,
+          provide: ManagementUnitService,
+          useFactory: mockManagementUnitService,
         },
         {
-          provide: ClusterSpecialAssistantRepository,
-          useFactory: mockClusterSpecialAssistantRepository,
+          provide: UserRoleService,
+          useFactory: mockUserRoleService,
         },
         {
-          provide: ClusterOfficeManagerRepository,
-          useFactory: mockClusterOfficeManagerRepository,
+          provide: Sequelize,
+          useFactory: mockSequelize,
         },
-        { provide: Sequelize, useFactory: mockSequelize },
       ],
     }).compile();
 
     clusterService = module.get<ClusterService>(ClusterService);
-    userService = module.get<UserService>(UserService);
     clusterRepository = module.get<ClusterRepository>(ClusterRepository);
-    clusterDelegatedAuthorityRepository =
-      module.get<ClusterDelegatedAuthorityRepository>(
-        ClusterDelegatedAuthorityRepository,
-      );
-    clusterPersonalAssistantRepository =
-      module.get<ClusterPersonalAssistantRepository>(
-        ClusterPersonalAssistantRepository,
-      );
-    clusterSpecialAssistantRepository =
-      module.get<ClusterSpecialAssistantRepository>(
-        ClusterSpecialAssistantRepository,
-      );
+    userService = module.get<UserService>(UserService);
+    managementUnitService = module.get<ManagementUnitService>(
+      ManagementUnitService,
+    );
+    userRoleService = module.get<UserRoleService>(UserRoleService);
     sequelize = module.get<Sequelize>(Sequelize);
   });
 
@@ -119,139 +91,183 @@ describe('ClusterService', () => {
     expect(clusterService).toBeDefined();
   });
 
-  describe('create()', () => {
-    it('should create cluster and commit transaction', async () => {
-      const clusterBase = {
-        shortName: faker.lorem.word(),
-        fullName: faker.lorem.word(),
-        executive: faker.number.int(),
-        personalAssistant: [faker.number.int()],
-        specialAssistant: [faker.number.int()],
-        delegatedAuthority: [faker.number.int()],
-      };
+  describe('findAll()', () => {
+    it('should return all clusters with pagination', async () => {
+      const paginationDto = {
+        page: 1,
+        limit: 10,
+        search: '',
+      } as GetAllClustersDto;
 
-      userService.findById.mockResolvedValue({});
-      userService.checkIfAllUsersExistInDb.mockResolvedValue({});
-      clusterRepository.create.mockResolvedValue({ id: 1 });
-
-      const result = await clusterService.create(clusterBase);
-
-      expect(userService.findById).toHaveBeenCalledWith(
-        clusterBase.executive,
-        true,
-      );
-
-      expect(clusterRepository.create).toHaveBeenCalledWith(
+      const mockClusters = [
         {
-          executiveId: clusterBase.executive,
-          shortName: clusterBase.shortName,
-          fullName: clusterBase.fullName,
+          id: 1,
+          shortName: 'TEST',
+          fullName: 'Test Cluster',
+          roleAssignments: [],
+          get: jest.fn().mockReturnValue({
+            id: 1,
+            shortName: 'TEST',
+            fullName: 'Test Cluster',
+            roleAssignments: [],
+          }),
         },
-        expect.any(Object),
-      );
+        {
+          id: 2,
+          shortName: 'DEV',
+          fullName: 'Development Cluster',
+          roleAssignments: [],
+          get: jest.fn().mockReturnValue({
+            id: 2,
+            shortName: 'DEV',
+            fullName: 'Development Cluster',
+            roleAssignments: [],
+          }),
+        },
+      ];
 
-      expect(
-        clusterDelegatedAuthorityRepository.bulkCreate,
-      ).toHaveBeenCalledWith(
-        [{ clusterId: 1, userId: clusterBase.delegatedAuthority[0] }],
-        expect.any(Object),
-      );
-
-      expect(userService.checkIfAllUsersExistInDb).toHaveBeenCalledTimes(3);
-
-      expect(
-        clusterPersonalAssistantRepository.bulkCreate,
-      ).toHaveBeenCalledWith(
-        [{ clusterId: 1, userId: clusterBase.personalAssistant[0] }],
-        expect.any(Object),
-      );
-
-      expect(clusterSpecialAssistantRepository.bulkCreate).toHaveBeenCalledWith(
-        [{ clusterId: 1, userId: clusterBase.specialAssistant[0] }],
-        expect.any(Object),
-      );
-
-      expect(sequelize.transaction().commit).toHaveBeenCalled();
-      expect(result).toBe(undefined);
-    });
-  });
-
-  describe('findAll', () => {
-    it('should return all clusters with pagination and search', async () => {
-      const paginationDto: GetAllClustersDto = {
-        search: 'test',
-        page: 1,
-        limit: 10,
+      const expectedResult = {
+        rows: mockClusters,
+        count: 2,
       };
 
-      const result = { rows: [], count: 0 };
-      clusterRepository.findAndCountAll.mockResolvedValue(result);
+      clusterRepository.findAndCountAllClusters.mockResolvedValue(
+        expectedResult,
+      );
 
-      expect(await clusterService.findAll(paginationDto)).toEqual(result);
-      expect(clusterRepository.findAndCountAll).toHaveBeenCalledWith({
+      const result = await clusterService.findAll(paginationDto);
+
+      expect(clusterRepository.findAndCountAllClusters).toHaveBeenCalledWith(
+        paginationDto,
+      );
+      expect(result.count).toBe(2);
+      expect(Array.isArray(result.rows)).toBe(true);
+    });
+
+    it('should return empty result when no clusters found', async () => {
+      const paginationDto = {
         page: 1,
         limit: 10,
-        where: {
-          [Op.or]: [
-            { shortName: { [Op.iLike]: '%test%' } },
-            { fullName: { [Op.iLike]: '%test%' } },
-          ],
-        },
-        include: CLUSTER_RELATIONS,
-      });
+        search: 'nonexistent',
+      } as GetAllClustersDto;
+
+      const expectedResult = {
+        rows: [],
+        count: 0,
+      };
+
+      clusterRepository.findAndCountAllClusters.mockResolvedValue(
+        expectedResult,
+      );
+
+      const result = await clusterService.findAll(paginationDto);
+
+      expect(result.count).toBe(0);
+      expect(result.rows).toEqual([]);
     });
   });
 
-  describe('findById', () => {
-    it('should return an cluster by id', async () => {
-      const cluster = { id: 1 };
-      clusterRepository.findOne.mockResolvedValue(cluster);
+  describe('findById()', () => {
+    it('should return a cluster by id', async () => {
+      const mockCluster = {
+        id: 1,
+        shortName: 'TEST',
+        fullName: 'Test Cluster',
+        roleAssignments: [],
+        get: jest.fn().mockReturnValue({
+          id: 1,
+          shortName: 'TEST',
+          fullName: 'Test Cluster',
+          roleAssignments: [],
+        }),
+      };
 
-      expect(await clusterService.findById(1)).toEqual(cluster);
+      clusterRepository.findOne.mockResolvedValue(mockCluster);
+
+      const result = await clusterService.findById(1);
+
+      expect(clusterRepository.findOne).toHaveBeenCalledWith(
+        1,
+        undefined,
+        CLUSTER_RELATIONS,
+      );
+      expect(result).toBeDefined();
+    });
+
+    it('should throw NotFoundException when cluster not found and throwError is true', async () => {
+      clusterRepository.findOne.mockResolvedValue(null);
+
+      await expect(clusterService.findById(1, true)).rejects.toThrow(
+        new NotFoundException(CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND),
+      );
+
       expect(clusterRepository.findOne).toHaveBeenCalledWith(
         1,
         undefined,
         CLUSTER_RELATIONS,
       );
     });
+  });
 
-    it('should throw NotFoundException if cluster not found and throwError is true', async () => {
-      clusterRepository.findOne.mockResolvedValue(null);
+  describe('findByShortNamesArr()', () => {
+    it('should return clusters by short names array', async () => {
+      const shortNames = ['TEST', 'DEV'];
+      const mockClusters = [
+        { id: 1, shortName: 'TEST' },
+        { id: 2, shortName: 'DEV' },
+      ];
 
-      await expect(clusterService.findById(1, true)).rejects.toThrow(
-        new NotFoundException(CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND),
+      clusterRepository.findAllByShortNames.mockResolvedValue(mockClusters);
+
+      const result = await clusterService.findByShortNamesArr(shortNames);
+
+      expect(clusterRepository.findAllByShortNames).toHaveBeenCalledWith(
+        shortNames,
+        undefined,
       );
+      expect(result).toEqual(mockClusters);
+    });
+
+    it('should handle empty short names array', async () => {
+      const shortNames: string[] = [];
+
+      clusterRepository.findAllByShortNames.mockResolvedValue([]);
+
+      const result = await clusterService.findByShortNamesArr(shortNames);
+
+      expect(clusterRepository.findAllByShortNames).toHaveBeenCalledWith(
+        shortNames,
+        undefined,
+      );
+      expect(result).toEqual([]);
     });
   });
 
-  describe('deleteById', () => {
-    it('should delete an cluster by id', async () => {
-      const clusterWithRelations = { id: 1, departments: [], divisions: [] };
-      clusterRepository.findOne.mockResolvedValue(clusterWithRelations);
-      clusterRepository.delete.mockResolvedValue(1);
-
-      expect(await clusterService.deleteById(1)).toEqual(1);
-      expect(clusterRepository.findOne).toHaveBeenCalledWith(
-        1,
-        null,
-        expect.any(Array),
-      );
-      expect(clusterRepository.delete).toHaveBeenCalledWith({
-        where: { id: 1 },
-      });
-    });
-
-    it('should throw NotFoundException if cluster not found', async () => {
-      clusterRepository.findOne.mockResolvedValue(null);
+  describe('deleteById()', () => {
+    it('should throw NotFoundException when cluster not found', async () => {
+      clusterRepository.getClusterWithRelations.mockResolvedValue(null);
 
       await expect(clusterService.deleteById(1)).rejects.toThrow(
         new NotFoundException(CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND),
       );
+
+      expect(clusterRepository.getClusterWithRelations).toHaveBeenCalledWith(1);
     });
 
-    it('should throw BadRequestException if cluster has relations', async () => {
-      const clusterWithRelations = { id: 1, departments: [{}], divisions: [] };
-      clusterRepository.findOne.mockResolvedValue(clusterWithRelations);
+    it('should throw BadRequestException when cluster has departments', async () => {
+      const clusterWithRelations = {
+        id: 1,
+        shortName: 'TEST',
+        departments: [{ id: 1 }], // Has departments
+        divisions: [],
+      };
+
+      clusterRepository.getClusterWithRelations.mockResolvedValue(
+        clusterWithRelations,
+      );
+      userRoleService.checkIsAnyRolesAssignedToEntity.mockResolvedValue(
+        undefined,
+      );
 
       await expect(clusterService.deleteById(1)).rejects.toThrow(
         new BadRequestException(
@@ -259,78 +275,27 @@ describe('ClusterService', () => {
         ),
       );
     });
-  });
 
-  describe('updateById', () => {
-    it('should update an cluster and commit transaction', async () => {
-      const changeClusterReq: IManipulateClusterRequest = {
-        executive: faker.number.int(),
-        delegatedAuthority: [faker.number.int()],
-        personalAssistant: [faker.number.int()],
-        specialAssistant: [faker.number.int()],
-        shortName: faker.lorem.word(),
-        fullName: faker.lorem.word(),
+    it('should throw BadRequestException when cluster has divisions', async () => {
+      const clusterWithRelations = {
+        id: 1,
+        shortName: 'TEST',
+        departments: [],
+        divisions: [{ id: 1 }], // Has divisions
       };
 
-      clusterService.findById = jest.fn().mockResolvedValue({});
-      userService.findById.mockResolvedValue({});
-      userService.checkIfAllUsersExistInDb.mockResolvedValue({});
-      clusterRepository.update.mockResolvedValue([1]);
-
-      await clusterService.updateById(1, changeClusterReq);
-
-      expect(clusterService.findById).toHaveBeenCalledWith(1, true);
-      expect(userService.findById).toHaveBeenCalledWith(
-        changeClusterReq.executive,
-        true,
-        expect.any(Object),
+      clusterRepository.getClusterWithRelations.mockResolvedValue(
+        clusterWithRelations,
       );
-      expect(clusterRepository.update).toHaveBeenCalledWith(
-        {
-          executive: changeClusterReq.executive,
-          shortName: changeClusterReq.shortName,
-          fullName: changeClusterReq.fullName,
-        },
-        { where: { id: 1 }, transaction: expect.any(Object) },
-      );
-      expect(userService.checkIfAllUsersExistInDb).toHaveBeenCalledTimes(3);
-      expect(
-        clusterDelegatedAuthorityRepository.bulkCreate,
-      ).toHaveBeenCalledWith(
-        [{ clusterId: 1, userId: changeClusterReq.delegatedAuthority[0] }],
-        expect.any(Object),
-      );
-      expect(
-        clusterPersonalAssistantRepository.bulkCreate,
-      ).toHaveBeenCalledWith(
-        [{ clusterId: 1, userId: changeClusterReq.personalAssistant[0] }],
-        expect.any(Object),
+      userRoleService.checkIsAnyRolesAssignedToEntity.mockResolvedValue(
+        undefined,
       );
 
-      expect(clusterSpecialAssistantRepository.bulkCreate).toHaveBeenCalledWith(
-        [{ clusterId: 1, userId: changeClusterReq.specialAssistant[0] }],
-        expect.any(Object),
+      await expect(clusterService.deleteById(1)).rejects.toThrow(
+        new BadRequestException(
+          CLUSTER_ERROR_VOCABULARY.CLUSTER_CAN_NOT_BE_DELETED,
+        ),
       );
-      expect(sequelize.transaction().commit).toHaveBeenCalled();
-    });
-
-    it('should rollback transaction on error and throw HttpException', async () => {
-      const changeClusterReq: IManipulateClusterRequest = {
-        executive: faker.number.int(),
-        delegatedAuthority: [faker.number.int()],
-        personalAssistant: [faker.number.int()],
-        specialAssistant: [faker.number.int()],
-        shortName: faker.lorem.word(),
-        fullName: faker.lorem.word(),
-      };
-
-      clusterService.findById = jest.fn().mockResolvedValue({});
-      userService.findById.mockRejectedValue(new Error('User not found'));
-
-      await expect(
-        clusterService.updateById(1, changeClusterReq),
-      ).rejects.toThrow(HttpException);
-      expect(sequelize.transaction().rollback).toHaveBeenCalledWith();
     });
   });
 });

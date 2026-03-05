@@ -1,0 +1,326 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/sequelize';
+import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
+import { Department } from '@common/database/models/department.model';
+import { IncludeOptions, Op, Transaction, WhereOptions } from 'sequelize';
+import {
+  ICountAllDepartmentsOptions,
+  IDepartmentByShortName,
+} from '@common/interfaces/department.interface';
+import { DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { UserRole } from '@common/database/models/user-role.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { User } from '@common/database/models/user.model';
+import { IFindAndCountAllDepartmentsOptions } from './interfaces/department.interface';
+import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+
+@Injectable()
+export class DepartmentRepository extends PostgresAbstractRepository<Department> {
+  constructor(
+    @InjectModel(Department)
+    private readonly departmentModel: typeof Department,
+  ) {
+    super(departmentModel);
+  }
+
+  async findDepartmentByShortNames(
+    shortNamesArr: string[],
+    transaction?: Transaction,
+  ): Promise<IDepartmentByShortName[]> {
+    return (await this.departmentModel.findAll({
+      where: {
+        shortName: {
+          [Op.in]: shortNamesArr,
+        },
+      },
+      attributes: ['id', 'shortName'],
+      transaction,
+    })) as IDepartmentByShortName[];
+  }
+
+  async findAllByDivisionIdsArr(divisionIds: number[], tx?: Transaction) {
+    return this.departmentModel.findAll({
+      where: {
+        divisionId: {
+          [Op.in]: divisionIds,
+        },
+      },
+      attributes: ['id'],
+      transaction: tx,
+    });
+  }
+
+  async countByIds(ids: number[]): Promise<number> {
+    return await this.departmentModel.count({
+      where: { id: { [Op.in]: ids } },
+    });
+  }
+
+  async updateHasAnOpPlanColumn(
+    id: number,
+    hasAnOpPlan = true,
+    transaction?: Transaction,
+  ) {
+    await this.departmentModel.update(
+      {
+        hasAnOpPlan,
+      },
+      {
+        where: {
+          id,
+        },
+        transaction,
+      },
+    );
+  }
+
+  async getHasAnOpPlanColumn(id: number): Promise<{
+    hasAnOpPlan: boolean;
+    canHasAnOpPlan: boolean;
+    divisionId: number;
+  }> {
+    return this.departmentModel.findOne({
+      where: {
+        id,
+      },
+      attributes: ['hasAnOpPlan', 'divisionId', 'canHasAnOpPlan'],
+    });
+  }
+
+  async findAndCountAllDepartments(
+    params: IFindAndCountAllDepartmentsOptions,
+  ): Promise<{ rows: Department[]; count: number }> {
+    const {
+      page,
+      limit,
+      search,
+      transaction,
+      idsArr,
+      divisionId,
+      canGetAllDepartments,
+      clusters,
+      divisions,
+      canHasAnOpPlan,
+      tierId,
+      excludeRelations,
+    } = params;
+    const offset = (page - 1) * limit;
+    const and: WhereOptions[] = [];
+    const orFilters: WhereOptions[] = [];
+
+    if (search) {
+      const additionalSearch = [];
+
+      if (!excludeRelations) {
+        additionalSearch.push(
+          { '$division.shortName$': { [Op.iLike]: `%${search}%` } },
+          { '$cluster.shortName$': { [Op.iLike]: `%${search}%` } },
+          {
+            '$roleAssignmentsSearch.userRoleSearch.userSearch.firstName$': {
+              [Op.iLike]: `%${search}%`,
+            },
+          },
+          {
+            '$roleAssignmentsSearch.userRoleSearch.userSearch.lastName$': {
+              [Op.iLike]: `%${search}%`,
+            },
+          },
+        );
+      }
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
+          ...additionalSearch,
+        ],
+      });
+    }
+
+    // Filter by tier: Tier 2 = standalone departments (no division), Tier 2.5 = departments with division
+    if (tierId) {
+      if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+        // Tier 2: only standalone departments
+        and.push({ divisionId: { [Op.is]: null } });
+      } else if (tierId === EAssessmentLevelIdObjective.TIER_2_5) {
+        // Tier 2.5: only departments with division
+        and.push({ divisionId: { [Op.ne]: null } });
+      }
+    }
+
+    if (idsArr && idsArr.length && !canGetAllDepartments) {
+      and.push({ id: { [Op.in]: idsArr } });
+    }
+    if (divisionId) {
+      and.push({ divisionId, canHasAnOpPlan: false });
+    }
+    if (clusters?.length) {
+      orFilters.push({ clusterId: { [Op.in]: clusters } });
+    }
+    if (divisions?.length) {
+      orFilters.push({ divisionId: { [Op.in]: divisions } });
+    }
+    if (typeof canHasAnOpPlan === 'boolean') {
+      orFilters.push({ canHasAnOpPlan });
+    }
+    if (orFilters.length) {
+      and.push({ [Op.or]: orFilters });
+    }
+
+    const whereClause: WhereOptions = and.length ? { [Op.and]: and } : {};
+
+    const roleAssignmentRelation = search
+      ? this.buildRoleAssignmentIncludeForSearch(search)
+      : null;
+
+    const include: object[] = [
+      ...DEPARTMENT_RELATIONS,
+      roleAssignmentRelation,
+    ].filter(Boolean);
+
+    const departments = await this.departmentModel.findAll({
+      where: whereClause,
+      order: [['createdAt', 'DESC']],
+      ...(search ? { subQuery: false } : {}),
+      transaction,
+      include: excludeRelations ? [] : include,
+    });
+
+    // @TDOD: Move pagination logic to sequelize if possible
+    const depMap = new Map<number, Department>();
+    for (const department of departments) {
+      if (!depMap.has(department.id)) depMap.set(department.id, department);
+    }
+    const uniqueDepartments = Array.from(depMap.values());
+    const pagedDepartments = uniqueDepartments.slice(offset, offset + limit);
+
+    return {
+      rows: pagedDepartments,
+      count: uniqueDepartments.length,
+    };
+  }
+
+  async countAllDepartments(
+    params: ICountAllDepartmentsOptions,
+  ): Promise<number> {
+    const { search, transaction, idsArr, tierId, canGetAllDepartments } =
+      params;
+    const and: WhereOptions[] = [];
+    const orFilters: WhereOptions[] = [];
+
+    if (search) {
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
+        ],
+      });
+    }
+
+    if (tierId) {
+      if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+        and.push({ divisionId: { [Op.is]: null } });
+      } else if (tierId === EAssessmentLevelIdObjective.TIER_2_5) {
+        and.push({ divisionId: { [Op.ne]: null } });
+      }
+    }
+
+    if (idsArr && idsArr.length && !canGetAllDepartments) {
+      and.push({ id: { [Op.in]: idsArr } });
+    }
+
+    if (orFilters.length) {
+      and.push({ [Op.or]: orFilters });
+    }
+
+    const whereClause: WhereOptions = and.length ? { [Op.and]: and } : {};
+
+    return this.departmentModel.count({
+      where: whereClause,
+      ...(search ? { subQuery: false } : {}),
+      transaction,
+    });
+  }
+
+  private buildRoleAssignmentIncludeForSearch(
+    search?: string,
+  ): IncludeOptions | null {
+    if (!search) return null;
+
+    return {
+      model: RoleAssignment,
+      as: 'roleAssignmentsSearch',
+      required: false,
+      attributes: [],
+      where: { entityType: EUserAssignment.DEPARTMENT },
+      include: [
+        {
+          model: UserRole,
+          as: 'userRoleSearch',
+          required: false,
+          attributes: [],
+          where: {
+            role: {
+              [Op.in]: [
+                ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+                ERole.PERSONAL_ASSISTANT,
+              ],
+            },
+          },
+          include: [
+            {
+              model: User,
+              as: 'userSearch',
+              required: false,
+              attributes: [],
+              where: { isActive: true },
+            },
+          ],
+        },
+      ],
+    };
+  }
+
+  async getAllIds(divisionId?: number, tx?: Transaction): Promise<number[]> {
+    return (
+      await this.departmentModel.findAll({
+        attributes: ['id'],
+        where: {
+          divisionId,
+        },
+        transaction: tx,
+      })
+    ).map((department) => department.id);
+  }
+
+  async findAllDivisionIdsForDepartments(
+    departmentIds: number[],
+    tx?: Transaction,
+  ): Promise<number[]> {
+    const result = await this.departmentModel.findAll({
+      attributes: ['divisionId'],
+      where: {
+        id: {
+          [Op.in]: departmentIds,
+        },
+      },
+      transaction: tx,
+    });
+    return result.map((item) => item.divisionId);
+  }
+
+  async findStandAloneDepartmentsByIds(ids: number[]): Promise<Department[]> {
+    return await this.departmentModel.findAll({
+      where: {
+        id: {
+          [Op.in]: ids,
+        },
+        divisionId: {
+          [Op.is]: null,
+        },
+      },
+      attributes: ['id'],
+    });
+  }
+}
