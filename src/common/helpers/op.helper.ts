@@ -1,4 +1,27 @@
-import { ISubsectionIncludedStyles } from '@common/interfaces/operation-plan.interface';
+import {
+  ISubsectionIncludedStyles,
+  ISubsectionSubsectionChildrenStyles,
+} from '@common/interfaces/operation-plan.interface';
+
+export const createSubsectionRootStyles = () => ({
+  direction: null,
+  format: '',
+  indent: 0,
+  type: 'root',
+  version: 1,
+});
+
+export const createSubsectionChildrenStyles =
+  (): ISubsectionSubsectionChildrenStyles => ({
+    children: [],
+    direction: null,
+    format: '',
+    indent: 0,
+    type: 'paragraph',
+    version: 1,
+    textFormat: 0,
+    textStyle: '',
+  });
 
 export const createIncludedChildrenStyles = (): ISubsectionIncludedStyles => ({
   detail: 0,
@@ -9,33 +32,25 @@ export const createIncludedChildrenStyles = (): ISubsectionIncludedStyles => ({
   version: 1,
 });
 
-export const createSubsectionRootStyles = () => ({
-  direction: 'ltr',
-  format: '',
-  indent: 0,
-  type: 'root',
-  version: 1,
-});
-
-export const createSubsectionChildrenStyles = () => ({
-  direction: 'ltr',
-  format: '',
-  indent: 0,
-  type: 'paragraph',
-  version: 1,
-});
-
 export const createSubsectionObject = (
   children?: ISubsectionIncludedStyles & { text: string },
 ) => ({
   root: {
     children: [
       {
-        children: children ? [children] : [],
         ...createSubsectionChildrenStyles(),
+        direction: 'ltr',
+        children: [
+          {
+            ...createSubsectionChildrenStyles(),
+            direction: 'ltr',
+            children: children ? [children] : [],
+          },
+        ],
       },
     ],
     ...createSubsectionRootStyles(),
+    direction: 'ltr',
   },
 });
 
@@ -44,13 +59,12 @@ export const createDescriptionObject = () => {
     root: {
       children: [
         {
+          ...createSubsectionChildrenStyles(),
           children: [
             {
-              ...createIncludedChildrenStyles(),
-              text: '',
+              ...createSubsectionChildrenStyles(),
             },
           ],
-          ...createSubsectionChildrenStyles(),
         },
       ],
       ...createSubsectionRootStyles(),

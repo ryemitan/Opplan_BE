@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import {
+  GeneralSettingsConfig,
   RedisConfig,
   SESConfig,
   SMTPConfig,
@@ -45,7 +46,11 @@ export class AppConfigService {
 
     if (password && username) {
       const caCertPath = path.resolve(__dirname, '../../../global-bundle.pem');
-      return `mongodb://${username}:${password}@${host}:27017/?tls=true&tlsCAFile=${caCertPath}&readPreference=secondaryPreferred&retryWrites=false`;
+      // allow connect to dev db from local
+      if (this.appEnv === ENodeEnv.LOCAL) {
+        return `mongodb://${username}:${password}@${host}:27017/?tls=true&tlsCAFile=${caCertPath}&readPreference=secondaryPreferred&retryWrites=false&tlsAllowInvalidHostnames=true&directConnection=true`;
+      }
+      return `mongodb://${username}:${password}@${host}:27017/?tls=true&tlsCAFile=${caCertPath}&readPreference=secondaryPreferred&retryWrites=false&directConnection=true`;
     }
 
     return `mongodb://${host}:${port}/${name}`;
@@ -98,6 +103,32 @@ export class AppConfigService {
     );
   }
 
+  get awsS3BucketNameWorkEntitiesImportTemplate(): string {
+    return this.configService.get<string>(
+      'aws.s3.workEntitiesImportTemplateBucketName',
+    );
+  }
+
+  get awsS3WorkEntitiesImportTemplateFileName(): string {
+    return this.configService.get<string>(
+      'aws.s3.workEntitiesImportTemplateFileName',
+    );
+  }
+
+  get awsS3CrrImportTemplateFileName(): string {
+    return this.configService.get<string>('aws.s3.crrImportTemplateFileName');
+  }
+
+  get awsS3CrrImportTemplateFileNameXlsx(): string {
+    return this.configService.get<string>(
+      'aws.s3.crrImportTemplateFileNameXlsx',
+    );
+  }
+
+  get awsS3BucketNameCrrImportTemplate(): string {
+    return this.configService.get<string>('aws.s3.crrImportTemplateBucketName');
+  }
+
   get sesConfig(): SESConfig {
     return this.configService.get('aws.ses');
   }
@@ -121,6 +152,19 @@ export class AppConfigService {
       port: Number(this.configService.get<string>('redis.port')),
       passwordTLS: this.configService.get<string>('redis.passwordTLS'),
       tlsEnabled: this.appEnv !== ENodeEnv.LOCAL,
+    };
+  }
+
+  get sqsPdfGenerationQueue(): string {
+    return this.configService.get('aws.sqs.pdfGenerationLambdaQueue');
+  }
+
+  get generalSettingsConfig(): GeneralSettingsConfig {
+    return {
+      opYears: {
+        earliest: this.configService.get<number>('general.opYears.earliest'),
+        window: this.configService.get<number>('general.opYears.window'),
+      },
     };
   }
 }

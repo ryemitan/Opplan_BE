@@ -1,6 +1,7 @@
 export enum EOperationPlanEntityType {
   DEPARTMENT = 'Department',
   DIVISION = 'Division',
+  SUBSIDIARY = 'Subsidiary',
 }
 
 export enum EOperationPlanFilter {
@@ -8,10 +9,16 @@ export enum EOperationPlanFilter {
   PREVIOUS = 'previous',
 }
 
+export enum EOperationPlanAdminTab {
+  MY_OP_PLANS = 'my_op_plans',
+  OTHER_OP_PLANS = 'other_op_plans',
+}
+
 export enum EOperationPlanSubsectionEntityType {
-  ACTIVITY = 'ACTIVITY',
-  INITIATIVE = 'INITIATIVE',
-  PROGRAMME = 'PROGRAMME',
+  INITIATIVE = 1, //'INITIATIVE',
+  PROGRAMME = 2, //'PROGRAMME',
+  PROJECT = 3, //'PROJECT',
+  ACTIVITY = 4, //'ACTIVITY' || 'KEY_ACTIVITY',
   UNIT = 'UNIT',
   DEPARTMENT = 'DEPARTMENT',
   STEP = 'STEP',

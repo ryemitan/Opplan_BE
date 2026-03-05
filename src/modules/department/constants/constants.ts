@@ -4,6 +4,9 @@ import { Division } from '@common/database/models/division.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { UserRole } from '@common/database/models/user-role.model';
+import { Unit } from '@common/database/models/unit.model';
+import { Objective } from '@common/database/models/objective.model';
+import { WorkProgram } from '@common/database/models/work-program.model';
 
 export const DEPARTMENT_RELATIONS = [
   {
@@ -36,5 +39,26 @@ export const DEPARTMENT_RELATIONS = [
         ],
       },
     ],
+  },
+  {
+    model: Objective,
+    as: 'objectives',
+    required: false,
+  },
+  {
+    model: WorkProgram,
+    as: 'workPrograms',
+    required: false,
+    attributes: ['id', 'name'],
+    through: { attributes: [] },
+  },
+];
+
+export const EXTENDED_DEPARTMENT_RELATIONS = [
+  ...DEPARTMENT_RELATIONS,
+  {
+    model: Unit,
+    as: 'units',
+    required: false,
   },
 ];

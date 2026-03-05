@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsNotEmpty, IsString } from 'class-validator';
 
 export class FeedbackResponseDataDto {
   @ApiProperty({
@@ -7,6 +8,8 @@ export class FeedbackResponseDataDto {
     description: 'Response for review feedback',
     required: false,
   })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsNotEmpty()
   @IsString()
   response: string;
 }

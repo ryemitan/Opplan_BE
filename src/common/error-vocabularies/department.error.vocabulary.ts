@@ -5,4 +5,8 @@ export const DEPARTMENT_ERROR_VOCABULARY = {
     error_code: 11,
     message: 'Department not found',
   },
+  DEPARTMENT_CAN_NOT_BE_DELETED: {
+    error_code: 99,
+    message: 'Department with associations can not be deleted',
+  },
 } as const satisfies IErrorVocabulary;

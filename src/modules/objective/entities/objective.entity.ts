@@ -1,5 +1,6 @@
 import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
 import { IDbObjective } from '@modules/objective/interfaces/db-objective.interface';
+import { PickType } from '@nestjs/swagger';
 
 export class ObjectiveEntity {
   id: number;
@@ -8,6 +9,8 @@ export class ObjectiveEntity {
   tier: ObjectiveTierEntity;
   departments: ObjectiveDepartmentEntity[];
   divisions: ObjectiveDivisionEntity[];
+  parents: ObjectiveBriefDto[];
+  hasChildren?: boolean;
   createdAt: Date;
   updatedAt: Date;
 
@@ -18,6 +21,8 @@ export class ObjectiveEntity {
     hasAnOpPlan: boolean;
     departments: ObjectiveDepartmentEntity[];
     divisions: ObjectiveDivisionEntity[];
+    parents: ObjectiveBriefDto[];
+    hasChildren?: boolean;
     createdAt: Date;
     updatedAt: Date;
   }) {
@@ -27,6 +32,8 @@ export class ObjectiveEntity {
     this.hasAnOpPlan = data.hasAnOpPlan;
     this.departments = data.departments;
     this.divisions = data.divisions;
+    this.parents = data.parents;
+    this.hasChildren = data.hasChildren;
     this.createdAt = data.createdAt;
     this.updatedAt = data.updatedAt;
   }
@@ -41,7 +48,13 @@ export class ObjectiveEntity {
       departments,
       divisions,
       objectivesToOperationPlans,
+      parents,
     } = dbObjective;
+
+    const hasChildren = (dbObjective as any).get
+      ? (dbObjective as any).get('hasChildren')
+      : (dbObjective as any).hasChildren;
+
     const hasAnOpPlan = !!(
       objectivesToOperationPlans && objectivesToOperationPlans.length
     );
@@ -63,6 +76,8 @@ export class ObjectiveEntity {
       tier: new ObjectiveTierEntity(tier),
       departments: objectiveDepartments,
       divisions: objectiveDivisions,
+      parents,
+      hasChildren: hasChildren ?? false,
     });
   }
 }
@@ -83,11 +98,18 @@ export class ObjectiveDepartmentEntity {
   id: number;
   shortName: string;
   hasAnOpPlan: boolean;
+  divisionId?: number;
 
-  constructor(data: { id: number; shortName: string; hasAnOpPlan: boolean }) {
+  constructor(data: {
+    id: number;
+    shortName: string;
+    hasAnOpPlan: boolean;
+    divisionId?: number;
+  }) {
     this.id = data.id;
     this.shortName = data.shortName;
     this.hasAnOpPlan = data.hasAnOpPlan;
+    this.divisionId = data.divisionId;
   }
 }
 
@@ -100,5 +122,32 @@ export class ObjectiveDivisionEntity {
     this.id = data.id;
     this.shortName = data.shortName;
     this.hasAnOpPlan = data.hasAnOpPlan;
+  }
+}
+
+export class ObjectiveEdgeEntity {
+  parentId: number;
+  childId: number;
+
+  constructor(data: { parentId: number; childId: number }) {
+    this.parentId = data.parentId;
+    this.childId = data.childId;
+  }
+}
+
+export class ObjectiveBriefDto extends PickType(ObjectiveEntity, [
+  'id',
+  'name',
+] as const) {
+  constructor(data: { id: number; name: string }) {
+    super();
+    this.id = data.id;
+    this.name = data.name;
+  }
+  static fromDbObjective(dbObjective: IDbObjective): ObjectiveBriefDto {
+    return new ObjectiveBriefDto({
+      id: dbObjective.id,
+      name: dbObjective.name,
+    });
   }
 }

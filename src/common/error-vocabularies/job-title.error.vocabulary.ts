@@ -13,4 +13,8 @@ export const JOB_TITLE_ERROR_VOCABULARY = {
     error_code: 47,
     message: 'Job title not found',
   },
+  JOB_TITLE_IN_USE: {
+    error_code: 98,
+    message: 'Job title used by users can not be deleted',
+  },
 } as const satisfies IErrorVocabulary;

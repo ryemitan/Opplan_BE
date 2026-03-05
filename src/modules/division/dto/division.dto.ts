@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -17,8 +17,9 @@ export class CreateDivisionDto {
     description: 'short name',
     required: false,
   })
-  @IsNotEmpty()
   @IsString()
+  @Transform(({ value }) => value.trim())
+  @IsNotEmpty()
   shortName: string;
 
   @ApiProperty({
@@ -26,8 +27,9 @@ export class CreateDivisionDto {
     description: 'full name',
     required: false,
   })
-  @IsNotEmpty()
   @IsString()
+  @Transform(({ value }) => value.trim())
+  @IsNotEmpty()
   fullName: string;
 
   @ApiProperty({
@@ -78,6 +80,17 @@ export class CreateDivisionDto {
   @Type(() => Number)
   @IsInt({ each: true })
   officeManager: number[];
+
+  @ApiProperty({
+    example: [1, 2, 5],
+    description: 'Work-Program IDs linked to this division',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  workProgramIds?: number[];
 }
 
 export class GetAllDivisionsDto extends GetAllClustersDto {
@@ -90,6 +103,29 @@ export class GetAllDivisionsDto extends GetAllClustersDto {
   @Type(() => Number)
   @IsInt()
   tierId?: number;
+
+  @ApiProperty({
+    example: [1, 2],
+    description: 'List of cluster IDs',
+    required: false,
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    Array.isArray(value) ? value.map(Number) : [Number(value)],
+  )
+  @IsInt({ each: true })
+  @IsArray()
+  clusters?: number[];
+
+  @ApiProperty({
+    example: true,
+    description: 'Can have an OP Plan',
+    required: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  @Transform(({ value }) => value === 'true' || value === true)
+  canHasAnOpPlan?: boolean;
 }
 
 export class UpdateDivisionDto {
@@ -166,4 +202,15 @@ export class UpdateDivisionDto {
   @Type(() => Number)
   @IsInt({ each: true })
   officeManager: number[];
+
+  @ApiProperty({
+    example: [1, 2, 5],
+    description: 'Work-Program IDs linked to this division',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  workProgramIds?: number[];
 }

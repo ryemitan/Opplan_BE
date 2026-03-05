@@ -16,6 +16,7 @@ export const departmentMapper = (
       plain: true,
     });
 
+    const hasObjectives = !!departmentRest.objectives?.length;
     const personalAssistant: User[] = [];
     const officeManager: User[] = [];
     const headOfDepartmentOrManagementUnit = {};
@@ -27,6 +28,7 @@ export const departmentMapper = (
         officeManager,
         headOfDepartmentOrManagementUnit: null,
         assignmentsOnUserLevelCount: 0,
+        hasObjectives,
       };
     }
 
@@ -50,6 +52,12 @@ export const departmentMapper = (
       }
     });
 
+    let assignmentsOnUserLevelCount =
+      personalAssistant.length + officeManager.length;
+    if (Object.keys(headOfDepartmentOrManagementUnit).length) {
+      assignmentsOnUserLevelCount += 1;
+    }
+
     return {
       ...departmentRest,
       personalAssistant,
@@ -59,7 +67,8 @@ export const departmentMapper = (
       ).length
         ? headOfDepartmentOrManagementUnit
         : null,
-      assignmentsOnUserLevelCount: roleAssignments.length,
+      assignmentsOnUserLevelCount,
+      hasObjectives,
     };
   }) as TDepartmentResponse[];
 };

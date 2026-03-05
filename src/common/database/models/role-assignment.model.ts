@@ -10,6 +10,7 @@ import {
 } from 'sequelize-typescript';
 import { Division } from '@common/database/models/division.model';
 import { Department } from '@common/database/models/department.model';
+import { Subsidiary } from './subsidiary.model';
 
 @Table({ tableName: 'role_assignment' })
 export class RoleAssignment extends Model {
@@ -29,6 +30,9 @@ export class RoleAssignment extends Model {
   @BelongsTo(() => UserRole, { foreignKey: 'roleId' })
   userRole: UserRole;
 
+  @BelongsTo(() => UserRole, { foreignKey: 'roleId', constraints: false })
+  userRoleSearch: UserRole;
+
   @BelongsTo(() => Division, { foreignKey: 'entityId', constraints: false })
   division: Division;
 
@@ -37,4 +41,7 @@ export class RoleAssignment extends Model {
 
   @BelongsTo(() => Cluster, { foreignKey: 'entityId', constraints: false })
   cluster: Cluster;
+
+  @BelongsTo(() => Subsidiary, { foreignKey: 'entityId', constraints: false })
+  subsidiary: Subsidiary;
 }
