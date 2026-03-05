@@ -20,4 +20,24 @@ export class CreateOperationPlanDto {
   @Type(() => Number)
   @IsInt()
   entityId: number;
+
+  @ApiProperty({
+    example: 2023,
+    description: 'year',
+    required: true,
+  })
+  @Type(() => Number)
+  @IsInt()
+  year: number;
+}
+
+export class CreateOperationPlanFromCopyDto {
+  @ApiProperty({
+    example: 2023,
+    description: 'year',
+    required: true,
+  })
+  @Type(() => Number)
+  @IsInt()
+  year: number;
 }

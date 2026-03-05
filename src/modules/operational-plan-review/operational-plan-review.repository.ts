@@ -5,6 +5,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Attributes, Transaction, WhereOptions } from 'sequelize';
 import { User } from '@common/database/models/user.model';
+import { EOperationalPlanReviewStage } from './enums/operational-plan-review-stage.enum';
 
 @Injectable()
 export class OperationalPlanReviewRepository extends PostgresAbstractRepository<OperationalPlanReview> {
@@ -46,6 +47,49 @@ export class OperationalPlanReviewRepository extends PostgresAbstractRepository<
           attributes: ['id', 'firstName', 'lastName'],
         },
       ],
+    });
+  }
+
+  async deleteByDocumentId(
+    documentId: string,
+    reviewStage: EOperationalPlanReviewStage,
+    transaction?: Transaction,
+  ): Promise<void> {
+    await this.operationalPlanReviewModel.destroy({
+      where: {
+        documentId,
+        reviewStage,
+      },
+      transaction,
+    });
+  }
+
+  async bulkDeleteByDocumentId(
+    documentId: string,
+    reviewStages?: EOperationalPlanReviewStage[],
+    transaction?: Transaction,
+  ): Promise<void> {
+    await this.operationalPlanReviewModel.destroy({
+      where: {
+        documentId,
+        reviewStage: reviewStages,
+      },
+      transaction,
+    });
+  }
+
+  async updateByDocumentId(
+    documentId: string,
+    reviewStage: EOperationalPlanReviewStage,
+    data: Partial<OperationalPlanReview>,
+    transaction?: Transaction,
+  ): Promise<void> {
+    await this.operationalPlanReviewModel.update(data, {
+      where: {
+        documentId,
+        reviewStage,
+      },
+      transaction,
     });
   }
 }

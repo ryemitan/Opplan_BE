@@ -8,8 +8,11 @@ export type TDepartmentResponse = Omit<Department, 'roleAssignments'> & {
   personalAssistant: User[] | [];
   officeManager: User[] | [];
   assignmentsOnUserLevelCount: number;
+  hasObjectives: boolean;
 };
 
 export type TChangeDepartmentRoleAssignment = {
   [EUserAssignment.DEPARTMENT]: IChangeDepartmentRoleAssignment;
 };
+
+export type TDepartmentCrrSnapshot = Pick<Department, 'id' | 'shortName'>;

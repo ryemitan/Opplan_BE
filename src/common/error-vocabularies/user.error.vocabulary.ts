@@ -26,6 +26,10 @@ export const USER_ERROR_VOCABULARY = {
     error_code: 31,
     message: `Assigment division can have only ${ERole.PLATFORM_ADMINISTRATOR}, ${ERole.DIVISION_ADMINISTRATOR} roles`,
   },
+  ASSIGMENT_SUBSIDIARY_CAN_HAVE_ONLY_SPECIFIED_ROLES: {
+    error_code: 160,
+    message: `Assignment subsidiary can have only ${ERole.PLATFORM_ADMINISTRATOR}, ${ERole.SUBSIDIARY_ADMINISTRATOR} roles`,
+  },
   WRONG_ASSIGNMENT_TYPE: {
     error_code: 40,
     message: 'Wrong assignment type',
@@ -42,5 +46,9 @@ export const USER_ERROR_VOCABULARY = {
     error_code: 69,
     message:
       'User is deactivated or does not exist in system, please contact administrator',
+  },
+  CRR_ADMINISTRATOR_MUST_HAVE_PLATFORM_ADMINISTRATOR_ROLE: {
+    error_code: 148,
+    message: 'CRR administrator must have platform administrator role',
   },
 } as const satisfies IErrorVocabulary;
