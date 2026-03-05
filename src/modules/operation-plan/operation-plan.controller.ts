@@ -31,21 +31,27 @@ import { IdDtoMongo, IdDtoPG } from '@common/validation/common.dto';
 import {
   cancelOpEditResponse,
   createOperationPlanResponse,
+  getAllowedYearsResponse,
   getCheckIfUpdatedInfo,
   getDiffBetweenTwoOPVersions,
   getEditingUsers,
   getOpAttachmentsResponse,
+  getOperationPlanPermisionsByIdsResponse,
   getOperationPlanResponse,
   getOpPlanListResponse,
   getOpPlanSettingResponse,
   getYearsFilterResponse,
   operationPLanNotFoundResponse,
+  closeOpEditResponse,
   updateOperationPlanResponse,
 } from '@common/response-samples/operation-plan.response';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
-import { CreateOperationPlanDto } from '@modules/operation-plan/dto/create-operation-plan.dto';
+import {
+  CreateOperationPlanDto,
+  CreateOperationPlanFromCopyDto,
+} from '@modules/operation-plan/dto/create-operation-plan.dto';
 import { GetOperationPlanListDto } from '@modules/operation-plan/dto/get-operation-plan-list.dto';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
@@ -53,8 +59,6 @@ import { GetOperationPlanPermissionsDto } from '@modules/operation-plan/dto/get-
 import { GetObjectivesByOpDto } from '@modules/operation-plan/dto/get-objectives-by-op.dto';
 import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
 import { ApiPagePaginatedRes } from '@common/open-api/decorators/api-page-pagineted-res.decorator';
-import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities-by-op.dto';
-import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { TDepartmentResponse } from '@common/types/department.types';
 import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
@@ -78,9 +82,20 @@ import { FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { TEN_MEGA_BYTES_IN_BYTES } from '@common/constanst/constants';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
-import { invalidFileTypeResponse } from '@common/response-samples/user.response';
+import { invalidFileTypeResponse } from '@common/response-samples/common.response';
 import { GetAttachmentListDto } from '@modules/operation-plan/dto/get-attachment-list.dto';
 import { GetOpQueryParamsDto } from '@modules/operation-plan/dto/get-op-query-params.dto';
+import { DeleteOperationPlanDto } from '@modules/operation-plan/dto/delete-operation-plan.dto';
+import { ENodeEnv } from '@common/enums/node-env.enum';
+import { AppConfigService } from '@modules/app-config/app-config.service';
+import { OPCopyDto } from './dto/op-copy.dto';
+import {
+  GetAllowedYearsParamsDto,
+  GetAllowedYearsQueryDto,
+} from './dto/get-allowed-years.dto';
+import { GetOperationPlanPermissionsByIdsDto } from './dto/get-operation-plan-permissions-by-ids.dto';
+import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto';
+import { subsidiaryNotFoundResponse } from '@common/response-samples/subsidiary.response';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -89,6 +104,7 @@ export class OperationPlanController {
     protected readonly operationPlanService: OperationPlanService,
     protected readonly operationPlanEventService: OperationPlanEventService,
     private readonly logger: AppLogger,
+    protected readonly appConfigService: AppConfigService,
   ) {}
 
   @Post()
@@ -100,6 +116,7 @@ export class OperationPlanController {
   @ApiBearerAuth()
   @ApiResponse(createOperationPlanResponse)
   @ApiResponse(departmentNotFoundResponse)
+  @ApiResponse(subsidiaryNotFoundResponse)
   async create(
     @GetUser() user: User,
     @Body() createOperationPlanDto: CreateOperationPlanDto,
@@ -113,8 +130,22 @@ export class OperationPlanController {
     OperationPlanPermissionEntity,
   )
   @ApiResponse(getYearsFilterResponse)
-  async getYearsForFilter() {
-    return this.operationPlanService.getYearsForFilter();
+  async getYearsForFilter(@Query() dto: GetYearsForFilterQueryDto) {
+    return this.operationPlanService.getYearsForFilter(dto);
+  }
+
+  @Get('/copy')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiResponse(getOpPlanListResponse)
+  async findPrevious(@Query() opCopy: OPCopyDto) {
+    return this.operationPlanService.getOPPlanListForEntity(
+      opCopy.entityType,
+      opCopy.entityId,
+    );
   }
 
   @Get(':id')
@@ -130,7 +161,12 @@ export class OperationPlanController {
     @Param() idDto: IdDtoMongo,
     @Query() query: GetOpQueryParamsDto,
   ) {
-    return this.operationPlanService.findOne(idDto.id, user, query.isCopy);
+    return this.operationPlanService.findOne({
+      id: idDto.id,
+      user,
+      copy: query.isCopy,
+      includeDuplicatedActivitiesCount: true,
+    });
   }
 
   @Get('/')
@@ -211,6 +247,38 @@ export class OperationPlanController {
     );
   }
 
+  @UseGuards(OktaAuthGuard)
+  @Post('permissions/ids')
+  @ApiResponse(getOperationPlanPermisionsByIdsResponse)
+  async getOperationPlanPermisionsByIds(
+    @GetUser() user: User,
+    @Body()
+    getOperationPlanPermissionsByIdsDto: GetOperationPlanPermissionsByIdsDto,
+  ) {
+    return this.operationPlanService.getOPPermissionsByOpIds(
+      user,
+      getOperationPlanPermissionsByIdsDto.ids,
+      getOperationPlanPermissionsByIdsDto.actions,
+    );
+  }
+
+  @Post('/copy/:id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.CREATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiResponse(getOperationPlanResponse)
+  async createOpPlanFromCopy(
+    @Param() idDto: IdDtoMongo,
+    @Body() createOperationPlanFromCopyDto: CreateOperationPlanFromCopyDto,
+  ) {
+    return this.operationPlanService.createOpPlanFromCopy(
+      idDto.id,
+      createOperationPlanFromCopyDto.year,
+    );
+  }
+
   @Post(':id/edit/start')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
@@ -241,6 +309,21 @@ export class OperationPlanController {
     return this.operationPlanService.editCancel(idDto.id, user);
   }
 
+  @Post(':id/edit/close')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiResponse(closeOpEditResponse)
+  async operationPlanEditClose(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoMongo,
+  ): Promise<void> {
+    return this.operationPlanService.editClose(idDto.id, user);
+  }
+
   @Post(':id/edit/publish')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
@@ -267,16 +350,15 @@ export class OperationPlanController {
       operationPlanId: result?.id,
     });
 
+    if (result.generatePDF) {
+      try {
+        await this.operationPlanService.saveOpPdf(result.id, user['token']);
+      } catch (e) {
+        this.logger.log('OP_FAILED_GENERATE_PDF', e);
+      }
+    }
+
     res.json(result);
-    // disabled due stability issue
-    // this.operationPlanService
-    //   .saveOpPdf(result.id, user['token'])
-    //   .then(() => {
-    //     this.logger.log('OP_PDF_GENERATION_AFTER_PUBLISH_SUCCESS');
-    //   })
-    //   .catch((e) => {
-    //     this.logger.log('OP_PDF_GENERATION_AFTER_PUBLISH_FAILED');
-    //   });
   }
 
   @Get(':id/edit/get/changes')
@@ -354,23 +436,6 @@ export class OperationPlanController {
     );
   }
 
-  @Get('/available/activities')
-  @UseGuards(OktaAuthGuard)
-  @CheckPermission(
-    EPermissionAction.UPDATE_OP_PLAN,
-    OperationPlanPermissionEntity,
-  )
-  @ApiPagePaginatedRes(ActivityEntity)
-  findAvailableActivities(
-    @GetUser() user: User,
-    @Query() getActivitiesByOpDto: GetActivitiesByOpDto,
-  ): Promise<{ rows: ActivityEntity[]; count: number }> {
-    return this.operationPlanService.getAvailableActivitiesByOP(
-      getActivitiesByOpDto,
-      user,
-    );
-  }
-
   @Get('/available/department/:id')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
@@ -428,6 +493,24 @@ export class OperationPlanController {
     @Query() paginationDto: GetAvailableMeasureDto,
   ): Promise<{ rows: Measure[]; count: number }> {
     return this.operationPlanService.getMeasuresList(paginationDto);
+  }
+
+  @Get('available/years/:entityId')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiResponse(getAllowedYearsResponse)
+  async getAllowedYears(
+    @GetUser() user: User,
+    @Param() getAllowedYearsParamsDto: GetAllowedYearsParamsDto,
+    @Query() getAllowedYearsQueryDto: GetAllowedYearsQueryDto,
+  ): Promise<number[]> {
+    return this.operationPlanService.getAllowedOpYearsByEntityIdAndType(
+      getAllowedYearsParamsDto,
+      getAllowedYearsQueryDto,
+    );
   }
 
   @Post('/attachment/:id')
@@ -523,5 +606,22 @@ export class OperationPlanController {
   @Get('/manpower/migrate')
   async modifyManpower() {
     return this.operationPlanService.manpowerMigrate();
+  }
+
+  @Delete(':id')
+  @CheckPermission(
+    EPermissionAction.DELETE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  async delete(
+    @Param('id') id: string,
+    @Query() deleteOperationPlanDto: DeleteOperationPlanDto,
+  ) {
+    const env = this.appConfigService.appEnv;
+    if (env === ENodeEnv.PRODUCTION) {
+      return;
+    }
+
+    await this.operationPlanService.delete(id, deleteOperationPlanDto);
   }
 }

@@ -50,6 +50,17 @@ import { EFileType } from '@modules/file/enums/file-type.enum';
 import { UploadedFileRepository } from '@modules/file/uploaded-file.repository';
 import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { ISubsidiaryByShortName } from '@common/interfaces/subsidiary.interface';
+import { SUBSIDIARY_ERROR_VOCABULARY } from '@common/error-vocabularies/subsidiary.error.vocabulary';
+import { SubsidiaryService } from '@modules/subsidiary/subsidiary.service';
+
+async function streamToBuffer(stream: Readable): Promise<Buffer> {
+  const chunks: any[] = [];
+  for await (const chunk of stream) {
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
 
 @Injectable()
 export class FileService {
@@ -62,6 +73,7 @@ export class FileService {
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
     private readonly clusterService: ClusterService,
+    private readonly subsidiaryService: SubsidiaryService,
     private readonly sequelize: Sequelize,
     private readonly appConfigService: AppConfigService,
     private logger: AppLogger,
@@ -138,6 +150,10 @@ export class FileService {
     ]);
   }
 
+  async fetchPdfFromS3(fileName: string) {
+    return await this.buildSignedUrlResponse(fileName, {});
+  }
+
   async saveUsersAssignment({
     firstName,
     lastName,
@@ -197,6 +213,7 @@ export class FileService {
       departmentsFromDb: IDepartmentByShortName[];
       divisionsFromDb: IDivisionByShortName[];
       clustersFromDb: IClusterByShortName[];
+      subsidiariesFromDb: ISubsidiaryByShortName[];
     },
     transaction: Transaction,
   ): Promise<void> {
@@ -206,6 +223,7 @@ export class FileService {
       departmentsFromDb,
       divisionsFromDb,
       clustersFromDb,
+      subsidiariesFromDb,
     } = mappedCSVUsersData;
 
     for (const userData of mappedUsers) {
@@ -276,6 +294,23 @@ export class FileService {
             firstName,
           });
           break;
+        case EUserAssignment.SUBSIDIARY:
+          const subsidiary = findManagementUnitByShortName(
+            subsidiariesFromDb,
+            assignmentShortName,
+          );
+          await this.saveUsersAssignment({
+            entityId: subsidiary.id,
+            role,
+            email,
+            jobTitleId: jobTitle.id,
+            transaction,
+            employeeId,
+            lastName,
+            assignmentType,
+            firstName,
+          });
+          break;
         default:
           break;
       }
@@ -297,6 +332,7 @@ export class FileService {
       const departmentsFromDb: IDepartmentByShortName[] = [];
       const divisionsFromDb: IDivisionByShortName[] = [];
       const clustersFromDb: IClusterByShortName[] = [];
+      const subsidiariesFromDb: ISubsidiaryByShortName[] = [];
 
       const usersData = mapUserUploadCSVFields(records);
       const { emails, mappedUsers, employeeIds, assignments, jobTitles } =
@@ -407,6 +443,25 @@ export class FileService {
         clustersFromDb.push(...clusters);
       }
 
+      if (assignments[EUserAssignment.SUBSIDIARY].length) {
+        const subsidiaryShortNames = Array.from(
+          new Set(assignments[EUserAssignment.SUBSIDIARY]),
+        );
+
+        const subsidiaries =
+          await this.subsidiaryService.findByShortNamesArr(
+            subsidiaryShortNames,
+          );
+
+        if (subsidiaries.length < subsidiaryShortNames.length) {
+          throw new NotFoundException(
+            SUBSIDIARY_ERROR_VOCABULARY.SUBSIDIARY_NOT_FOUND,
+          );
+        }
+
+        subsidiariesFromDb.push(...subsidiaries);
+      }
+
       await this.prepareUsersAndSave(
         {
           mappedUsers,
@@ -414,6 +469,7 @@ export class FileService {
           departmentsFromDb,
           divisionsFromDb,
           clustersFromDb,
+          subsidiariesFromDb,
         },
         transaction,
       );
@@ -437,17 +493,23 @@ export class FileService {
 
   async uploadBase64ImageToS3(base64Image: string) {
     if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
-      const buffer = Buffer.from(base64Image, 'base64');
+      const matches = base64Image.match(/^data:(.+);base64,(.*)$/);
+
+      if (!matches) {
+        throw new Error('Invalid base64 data URI');
+      }
+      const mimeType = matches[1];
+      const base64 = matches[2];
+
       const fileName = `${crypto.randomUUID()}.jpg`;
-      const uploadParams = {
-        Bucket: process.env.S3_BUCKET_NAME,
+      const buffer = Buffer.from(base64, 'base64');
+      const command = new PutObjectCommand({
+        Bucket: this.appConfigService.awsS3BucketNameOpPlan,
         Key: fileName,
         Body: buffer,
         ContentEncoding: 'base64',
-        ContentType: 'image/jpeg',
-      };
-
-      const command = new PutObjectCommand(uploadParams);
+        ContentType: mimeType,
+      });
       await this.s3.send(command);
 
       return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${fileName}`;
@@ -456,9 +518,53 @@ export class FileService {
     return `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/${new Date().getTime()}`;
   }
 
+  async getImageFromBucketAsBase64(url: string) {
+    const res = url.split(
+      `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/`,
+    );
+
+    if (res.length !== 2) {
+      return url;
+    }
+
+    const fileName = res[1];
+
+    const command = new GetObjectCommand({
+      Bucket: this.appConfigService.awsS3BucketNameOpPlan,
+      Key: fileName,
+    });
+
+    try {
+      const result = await this.s3.send(command);
+
+      const buffer = await streamToBuffer(result.Body as Readable);
+      const base64Image = buffer.toString('base64');
+
+      const dataUri = `data:${result.ContentType};base64,${base64Image}`;
+      return dataUri;
+    } catch (e) {
+      this.logger.warn('FAILED_LOAD_IMAGE', {
+        message: e.message,
+        fileName,
+      });
+      return url;
+    }
+  }
+
   isBase64Image(str: string): boolean {
     const base64Regex = /^data:image\/[a-zA-Z]+;base64,/;
     return base64Regex.test(str);
+  }
+
+  isUrlImage(url: string): boolean {
+    const res = url.split(
+      `https://${this.appConfigService.awsS3BucketNameOpPlan}.s3.${AWS_REGION}.amazonaws.com/`,
+    );
+
+    if (res.length === 2) {
+      return true;
+    }
+    return false;
   }
 
   async processObjectAndUploadImages(
@@ -497,12 +603,57 @@ export class FileService {
 
     for (const sectionKey in obj.sections) {
       const section = obj.sections[sectionKey];
-      section.content = await processContent(section.content);
+      if (section && typeof section === 'object') {
+        section.content = await processContent(section.content);
+      }
     }
 
     return {
       updatedOpPlan: obj,
       newImageUrls,
+    };
+  }
+
+  async processObjectAndDownloadImages(
+    obj: OperationPlan | OperationPlanCopy,
+  ): Promise<{
+    updatedOpPlan: OperationPlan | OperationPlanCopy;
+  }> {
+    const processContent = async (
+      content: Comment,
+    ): Promise<string | Comment> => {
+      if (typeof content === 'string') {
+        try {
+          const parsedContent = JSON.parse(content);
+
+          return JSON.stringify(await processContent(parsedContent));
+        } catch (e) {
+          if (this.isUrlImage(content)) {
+            const image = await this.getImageFromBucketAsBase64(content);
+            return image;
+          } else {
+            return content;
+          }
+        }
+      } else if (typeof content === 'object' && content !== null) {
+        for (const key in content) {
+          content[key] = await processContent(content[key]);
+        }
+        return content;
+      } else {
+        return content;
+      }
+    };
+
+    for (const sectionKey in obj.sections) {
+      const section = obj.sections[sectionKey];
+      if (section && typeof section === 'object') {
+        section.content = await processContent(section.content);
+      }
+    }
+
+    return {
+      updatedOpPlan: obj,
     };
   }
 

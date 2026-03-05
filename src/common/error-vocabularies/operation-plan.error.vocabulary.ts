@@ -49,4 +49,36 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     error_code: 89,
     message: 'Forbidden to get an attachment',
   },
+  DEPARTMENT_NOT_FOUND: {
+    error_code: 102,
+    message: 'Department not found',
+  },
+  UNIT_NOT_FOUND: {
+    error_code: 103,
+    message: 'Unit not found',
+  },
+  DIVISION_NOT_FOUND: {
+    error_code: 104,
+    message: 'Division not found',
+  },
+  WORK_PROGRAMS_NOT_FOUND: {
+    error_code: 128,
+    message: 'Work programs not found',
+  },
+  OPERATION_PLAN_YEAR_NOT_ALLOWED: {
+    error_code: 131,
+    message: 'Operation plan year is not allowed',
+  },
+  OPERATION_PLAN_CONFIG_NOT_FOUND: {
+    error_code: 132,
+    message: 'Operation plan config not found',
+  },
+  SUBSIDIARY_NOT_FOUND: {
+    error_code: 161,
+    message: 'Subsidiary not found',
+  },
+  INVALID_ENTITY_TYPE: {
+    error_code: 162,
+    message: 'Invalid entity type',
+  },
 } as const satisfies IErrorVocabulary;

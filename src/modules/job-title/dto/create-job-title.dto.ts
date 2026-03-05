@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsNotEmpty, IsString } from 'class-validator';
 
 export class CreateJobTitleDto {
   @ApiProperty({
@@ -8,6 +9,8 @@ export class CreateJobTitleDto {
     required: true,
   })
   @IsString()
+  @Transform(({ value }) => value.trim())
+  @IsNotEmpty()
   shortName: string;
 
   @ApiProperty({
@@ -16,5 +19,7 @@ export class CreateJobTitleDto {
     required: true,
   })
   @IsString()
+  @Transform(({ value }) => value.trim())
+  @IsNotEmpty()
   fullName: string;
 }

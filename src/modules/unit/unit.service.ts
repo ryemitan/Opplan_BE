@@ -60,10 +60,11 @@ export class UnitService {
   async findMany(
     query: GetUnitListDto,
   ): Promise<PaginationOutputEntity<UnitEntity>> {
-    const { search, limit, page } = query;
+    const { search, limit, page, departments, divisions } = query;
+    const pagination = { limit, page };
 
     return await this.unitRepository
-      .findMany({ limit, page }, search)
+      .findMany({ pagination, search, departments, divisions })
       .then(({ rows, count }) => {
         return {
           count,
@@ -139,7 +140,7 @@ export class UnitService {
       const dbDto: IUpdateDbUnitInput = {
         fullName,
         shortName,
-        headOfUnitId,
+        headOfUnitId: headOfUnitId ?? null,
         divisionId: association === Association.Division ? associationId : null,
         departmentId:
           association === Association.Department ? associationId : null,

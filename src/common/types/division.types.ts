@@ -13,3 +13,5 @@ export type TDivisionResponse = Omit<Division, 'roleAssignments'> & {
 export type TChangeDivisionRoleAssignment = {
   [EUserAssignment.DIVISION]: IChangeDivisionRoleAssignment;
 };
+
+export type TDivisionCrrSnapshot = Pick<Division, 'id' | 'shortName'>;

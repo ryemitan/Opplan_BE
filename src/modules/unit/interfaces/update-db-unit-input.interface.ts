@@ -3,5 +3,5 @@ export interface IUpdateDbUnitInput {
   fullName: string;
   divisionId?: number;
   departmentId?: number;
-  headOfUnitId?: number;
+  headOfUnitId?: number | null;
 }

@@ -1,8 +1,11 @@
+/* eslint-disable no-console */
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import {
   BadRequestException,
   ForbiddenException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -48,9 +51,6 @@ import {
   EAssessmentLevelOP,
   EAssessmentLevelType,
 } from '@common/enums/assessment-level.enum';
-import { GetActivitiesByOpDto } from '@modules/operation-plan/dto/get-activities-by-op.dto';
-import { ActivityService } from '@modules/activity/activity.service';
-import { ActivityEntity } from '@modules/activity/entities/activity.entity';
 import { EActivityType } from '@common/enums/activity-type.enum';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { GetOpUnitsDto } from '@modules/operation-plan/dto/get-op-units.dto';
@@ -68,8 +68,11 @@ import { DashboardDataRepository } from '@modules/operation-plan/repositories/da
 import { OperationalPlanVersionService } from '@modules/operational-plan-version/operational-plan-version.service';
 import { PdfService } from '@modules/pdf/pdf.service';
 import { EPdfType } from '@modules/pdf/enums/pdf-type.enum';
-import { ActivityStepRepository } from '@modules/activity/repositories/activity-step.repository';
-import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
+import {
+  IActivityEntity,
+  IObjectiveActivityEntity,
+  IObjectiveActivityNode,
+} from '@modules/operation-plan/interfaces/activity-entity.interface';
 import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
 import { TOperationPlanCopyWithEntity } from '@common/types/operation-plan.types';
@@ -88,6 +91,49 @@ import { OpAttachmentRepository } from '@modules/operation-plan/repositories/op-
 import * as dayjs from 'dayjs';
 import { OperationalPlanReviewRepository } from '@modules/operational-plan-review/operational-plan-review.repository';
 import { EOperationalPlanReviewStatus } from '@modules/operational-plan-review/enums/operational-plan-review-status.enum';
+import { DeleteOperationPlanDto } from '@modules/operation-plan/dto/delete-operation-plan.dto';
+import { StuUserActivitiesRepository } from '@modules/operation-plan/repositories/stu-user-activities.repository';
+import { StuTableInfoRepository } from '@modules/operation-plan/repositories/stu-table-info.repository';
+import { StuInternalActivitiesRepository } from '@modules/operation-plan/repositories/stu-internal-activities.repository';
+import { StuExternalActivitiesRepository } from '@modules/operation-plan/repositories/stu-external-activities.repository';
+import { HdExternalActivitiesRepository } from '@modules/operation-plan/repositories/hd-external-activities.repository';
+import { HdItemsDataRepository } from '@modules/operation-plan/repositories/hd-items-data.repository';
+import { HdOtherActivitiesRepository } from '@modules/operation-plan/repositories/hd-other-activities.repository';
+import { HdTopInfoRepository } from '@modules/operation-plan/repositories/hd-top-info.repository';
+import { HdTotalActivitiesRepository } from '@modules/operation-plan/repositories/hd-total-activities.repository';
+import { HdTableInfoRepository } from '@modules/operation-plan/repositories/hd-table-info.repository';
+import { MdExternalActivitiesRepository } from '@modules/operation-plan/repositories/md-external-activities.repository';
+import { MdOtherActivitiesRepository } from '@modules/operation-plan/repositories/md-other-activities.repository';
+import { MdTotalActivitiesRepository } from '@modules/operation-plan/repositories/md-total-activities.repository';
+import { MdItemsDataRepository } from '@modules/operation-plan/repositories/md-items-data.repository';
+import { MdTableInfoRepository } from '@modules/operation-plan/repositories/md-table-info.repository';
+import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top-info.repository';
+import { Manpower } from '@common/database/schemas/manpower.schema';
+import { ManpowerStaff } from '@common/database/schemas/manpower-staff.schema';
+import { JobTitleService } from '@modules/job-title/job-title.service';
+import { ObjectiveForObjectivesActivitiesHierarchy } from '@modules/objective/interfaces/db-objective.interface';
+import { randomUUID } from 'node:crypto';
+import { ExItemsDataRepository } from './repositories/ex-items-data.repository';
+import { ExGeneralMetricsRepository } from './repositories/ex-general-metrics.repository';
+import { ExTopInfoRepository } from './repositories/ex-top-info.repository';
+import { DashboardObjectiveDataRepository } from './repositories/dashboard-objective-data.repository';
+import { HdObjectiveRepository } from './repositories/hd-objective.repository';
+import { MdObjectiveRepository } from './repositories/md-objective.repository';
+import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
+import { WorkProgramService } from '@modules/work-program/work-program.service';
+import { OperationalPlanReviewService } from '@modules/operational-plan-review/operational-plan-review.service';
+import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
+import { AppConfigService } from '@modules/app-config/app-config.service';
+import {
+  GetAllowedYearsParamsDto,
+  GetAllowedYearsQueryDto,
+} from './dto/get-allowed-years.dto';
+import { WorkEntityService } from '@modules/work-entity/work-entity.service';
+import { WorkEntityStepRepository } from '@modules/work-entity/repositories/work-entity-step.repository';
+import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto';
+import { Content } from '@common/database/schemas/content.schema';
+import { SubsidiaryService } from '@modules/subsidiary/subsidiary.service';
+import { TSubsidiaryResponse } from '@common/types/subsidiary.types';
 
 @Injectable()
 export class OperationPlanService {
@@ -96,15 +142,14 @@ export class OperationPlanService {
     private readonly operationPlanImageRepository: OperationPlanImageRepository,
     private readonly dashboardDataRepository: DashboardDataRepository,
     private readonly dashboardItemsDataRepository: DashboardItemsDataRepository,
-    private readonly activityStepRepository: ActivityStepRepository,
     private readonly operationPlanCopyRepository: OperationPlanCopyRepository,
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
     private readonly userService: UserService,
     private readonly fileService: FileService,
+    private readonly jobTitleService: JobTitleService,
     private readonly objectiveService: ObjectiveService,
     private readonly assessmentLevelService: AssessmentLevelService,
-    private readonly activityService: ActivityService,
     private readonly unitService: UnitService,
     private readonly pdfService: PdfService,
     private readonly sequelize: Sequelize,
@@ -115,8 +160,39 @@ export class OperationPlanService {
     private readonly progressReportingService: ProgressReportingService,
     private readonly opAttachmentRepository: OpAttachmentRepository,
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
+    private readonly activityDuplicateService: ActivityDuplicateService,
+    private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
     @InjectModel(Measure) private readonly measureModel: typeof Measure,
     private readonly logger: AppLogger,
+    private readonly stuUserActivitiesRepository: StuUserActivitiesRepository,
+    private readonly stuTableInfoRepository: StuTableInfoRepository,
+    private readonly stuInternalActivitiesRepository: StuInternalActivitiesRepository,
+    private readonly stuExternalActivitiesRepository: StuExternalActivitiesRepository,
+    private readonly hdExternalActivitiesRepository: HdExternalActivitiesRepository,
+    private readonly hdItemsDataRepository: HdItemsDataRepository,
+    private readonly hdOtherActivitiesRepository: HdOtherActivitiesRepository,
+    private readonly hdTopInfoRepository: HdTopInfoRepository,
+    private readonly hdTotalActivitiesRepository: HdTotalActivitiesRepository,
+    private readonly hdTableInfoRepository: HdTableInfoRepository,
+    private readonly mdExternalActivitiesRepository: MdExternalActivitiesRepository,
+    private readonly mdOtherActivitiesRepository: MdOtherActivitiesRepository,
+    private readonly mdTotalActivitiesRepository: MdTotalActivitiesRepository,
+    private readonly mdItemsDataRepository: MdItemsDataRepository,
+    private readonly mdTableInfoRepository: MdTableInfoRepository,
+    private readonly mdTopInfoRepository: MdTopInfoRepository,
+    private readonly exGeneralMetricsRepository: ExGeneralMetricsRepository,
+    private readonly exItemsDataRepository: ExItemsDataRepository,
+    private readonly exTopInfoRepository: ExTopInfoRepository,
+    private readonly dashboardObjectiveDataRepository: DashboardObjectiveDataRepository,
+    private readonly hdObjectiveRepository: HdObjectiveRepository,
+    private readonly mdObjectiveRepository: MdObjectiveRepository,
+    private readonly workProgramService: WorkProgramService,
+    @Inject(forwardRef(() => OperationalPlanReviewService))
+    private readonly operationalPlanReviewService: OperationalPlanReviewService,
+    private readonly appConfigService: AppConfigService,
+    private readonly workEntityService: WorkEntityService,
+    private readonly workEntityStepRepository: WorkEntityStepRepository,
+    private readonly subsidiaryService: SubsidiaryService,
   ) {}
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
@@ -126,7 +202,9 @@ export class OperationPlanService {
     const updated =
       mainOperationPlan.publishedAt && dayjs(mainOperationPlan.publishedAt);
     const create = dayjs(operationPlanCopy.createdAt);
-    const lastTimeResolved = operationPlanCopy.lastTimeResolved && dayjs(operationPlanCopy.lastTimeResolved);
+    const lastTimeResolved =
+      operationPlanCopy.lastTimeResolved &&
+      dayjs(operationPlanCopy.lastTimeResolved);
     if (!updated || updated.isBefore(create) || updated.isSame(create)) {
       return [];
     }
@@ -162,6 +240,247 @@ export class OperationPlanService {
     );
   }
 
+  async getOPByStatusesAndEntityId(
+    statuses: EOperationPlanStatus[],
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+  ) {
+    return this.operationPlanRepository.getOPByStatusesAndEntityId(
+      statuses,
+      entityId,
+      entityType,
+    );
+  }
+
+  //list should match cleared, executive review, or approved statuses
+  async getOPPlanListForEntity(
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ) {
+    const opList = await this.operationPlanRepository.findPriorOPPlansForEntity(
+      entityType,
+      entityId,
+    );
+    if (!opList.rows.length) {
+      return {
+        count: 0,
+        rows: [],
+      };
+    }
+    // Replace _id to id for each row
+    return {
+      ...opList,
+      rows: opList.rows.map(({ _id, ...rest }) => ({
+        id: _id,
+        ...rest,
+      })),
+    };
+  }
+
+  async createOpPlanFromCopy(id: string, year: number) {
+    const opOriginal = await this.getOPById(id);
+    if (!opOriginal) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+      );
+    }
+
+    const { entityId, entityType } = opOriginal;
+    const allowedYears = this.getAllowedOpYears();
+    if (!allowedYears.includes(year)) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_YEAR_NOT_ALLOWED,
+      );
+    }
+    const existingOPYears =
+      await this.operationPlanRepository.getOPYearsByEntity(
+        entityId,
+        entityType,
+      );
+    if (existingOPYears.includes(year)) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ALREADY_EXISTS,
+      );
+    }
+
+    const opCopyData = {
+      ...(opOriginal.toObject?.() ?? opOriginal),
+      sections: new Map(Object.entries(opOriginal.sections || {})),
+    };
+
+    // Clear specific sections
+
+    opCopyData.sections.delete('section5');
+    delete opCopyData.pdfFilename;
+
+    const { result, sectionFourTitle } = await this.getTitleForOP(
+      opOriginal,
+      year,
+    );
+
+    opCopyData._id = undefined;
+    opCopyData.status = EOperationPlanStatus.DRAFT;
+    opCopyData.year = year;
+    opCopyData.createdAt = new Date();
+    opCopyData.title = result;
+
+    if (entityType !== EOperationPlanEntityType.SUBSIDIARY) {
+      const section4 = {
+        title: sectionFourTitle,
+        entities: [],
+        objectives: null,
+        manpower: null,
+        objectviesActivitiesHierarchy: null,
+        workPrograms: null,
+      };
+      opCopyData.sections.set('section4', section4);
+
+      //unit actualization section
+      const section6 = opCopyData.sections.get('section6');
+
+      if (section6?.manpower?.length) {
+        const originalManpower = section6.manpower;
+
+        const cleanedManpower: Manpower[] = [];
+
+        for (const manpower of originalManpower) {
+          const unitId = manpower.unit.id;
+          const isPresent = await this.isUnitPresent(unitId);
+          if (isPresent) {
+            cleanedManpower.push(manpower);
+          } else {
+            console.log('Removing manpower with unit ID:', unitId);
+          }
+        }
+
+        section6.manpower = cleanedManpower;
+        opCopyData.sections.set('section6', section6);
+      }
+
+      // job title actualization section
+      const section6Staff = opCopyData.sections.get('section6');
+
+      if (section6Staff?.manpower?.length) {
+        const updatedManpower: Manpower[] = [];
+
+        for (const manpower of section6Staff.manpower) {
+          const filteredCurrentStaff: ManpowerStaff[] = [];
+          const filteredRequiredStaff: ManpowerStaff[] = [];
+
+          // Handle currentStaff
+          for (const staff of manpower.currentStaff) {
+            const isPresent = await this.isJobTitlePresent(staff.jobTitle.id);
+            if (isPresent) {
+              filteredCurrentStaff.push(staff);
+            } else {
+              console.log(
+                'Removing currentStaff with job title ID:',
+                staff.jobTitle.id,
+              );
+            }
+          }
+
+          // Handle requiredStaff
+          for (const staff of manpower.requiredStaff) {
+            const isPresent = await this.isJobTitlePresent(staff.jobTitle.id);
+            if (isPresent) {
+              filteredRequiredStaff.push(staff);
+            } else {
+              console.log(
+                'Removing requiredStaff with job title ID:',
+                staff.jobTitle.id,
+              );
+            }
+          }
+
+          // Only keep manpower if at least one of the staff arrays is not empty
+          if (filteredCurrentStaff.length || filteredRequiredStaff.length) {
+            updatedManpower.push({
+              ...manpower,
+              currentStaff: filteredCurrentStaff,
+              requiredStaff: filteredRequiredStaff,
+            });
+          }
+        }
+
+        section6Staff.manpower = updatedManpower;
+        opCopyData.sections.set('section6', section6Staff);
+      }
+    }
+
+    const opCopy = await this.operationPlanRepository.create(opCopyData);
+    const fullOPCopy = await this.getOPById(opCopy._id);
+    return fullOPCopy;
+  }
+
+  async isUnitPresent(id: number): Promise<boolean> {
+    const unit = await this.unitService.findById(id);
+    if (!unit) {
+      return false;
+    }
+    return true;
+  }
+
+  async isJobTitlePresent(id: number): Promise<boolean> {
+    const jobTitle = await this.jobTitleService.findOne(id);
+    if (!jobTitle) {
+      return false;
+    }
+    return true;
+  }
+
+  async getTitleForOP(op: OperationPlan, year: number) {
+    const entityType = op.entityType;
+    let shortName = '';
+    let fullName = '';
+    switch (entityType) {
+      case EOperationPlanEntityType.DEPARTMENT: {
+        const department = await this.departmentService.findById(op.entityId);
+        if (!department) {
+          throw new NotFoundException(
+            OPERATION_PLAN_ERROR_VOCABULARY.DIVISION_NOT_FOUND,
+          );
+        }
+        shortName = department.shortName;
+        fullName = department.fullName;
+        break;
+      }
+      case EOperationPlanEntityType.DIVISION: {
+        const division = await this.divisionService.findById(op.entityId);
+        if (!division) {
+          throw new NotFoundException(
+            OPERATION_PLAN_ERROR_VOCABULARY.DIVISION_NOT_FOUND,
+          );
+        }
+        shortName = division.shortName;
+        fullName = division.fullName;
+        break;
+      }
+      case EOperationPlanEntityType.SUBSIDIARY: {
+        const subsidiary = await this.subsidiaryService.findById(op.entityId);
+        if (!subsidiary) {
+          throw new NotFoundException(
+            OPERATION_PLAN_ERROR_VOCABULARY.SUBSIDIARY_NOT_FOUND,
+          );
+        }
+        shortName = subsidiary.shortName;
+        fullName = subsidiary.fullName;
+        break;
+      }
+      default:
+        throw new BadRequestException(
+          OPERATION_PLAN_ERROR_VOCABULARY.INVALID_ENTITY_TYPE,
+        );
+    }
+
+    const result = `${fullName} ${entityType} (${shortName}) ${year} Operational Plan`;
+    const sectionFourTitle = `${shortName}'s Operational Plan for ${year}`;
+    return {
+      result,
+      sectionFourTitle,
+    };
+  }
+
   async getAlteredStatusByOpPlan(opplanId: string) {
     const altered = await this.operationalPlanReviewRepository.findAll(null, {
       documentId: opplanId,
@@ -172,7 +491,7 @@ export class OperationPlanService {
     else return true;
   }
 
-  async isRecallAvailible(opplanId: string) {
+  async isRecallAvailible(opplanId: string, user: User) {
     const callbackStatus = await this.operationalPlanReviewRepository.findAll(
       null,
       {
@@ -182,44 +501,51 @@ export class OperationPlanService {
       },
     );
     if (!callbackStatus.length) return false;
-    else return true;
+    const isAllowed =
+      await this.operationalPlanReviewService.checkIfUserCanRecallOp(
+        callbackStatus[0],
+        user,
+      );
+    return isAllowed;
   }
 
-  async standardUserCreateOPLogic(role: UserRole) {
+  async standardUserCreateOPLogic(role: UserRole, year: number) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
 
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
         case EUserAssignment.DEPARTMENT: {
-          const { hasAnOpPlan, divisionId, canHasAnOpPlan } =
-            await this.departmentService.getHasAnOpPlanColumnValue(
-              assignment.entityId,
+          const {
+            hasAnOpPlan: departmentHasAnOp,
+            divisionId,
+            canHasAnOpPlan,
+          } = await this.departmentService.getHasAnOpPlanColumnValue(
+            assignment.entityId,
+          );
+          const departmentAllowedYearsToCreateOP =
+            await this.getAllowedOpYearsByEntityIdAndType(
+              { entityId: assignment.entityId },
+              { entityType: EOperationPlanEntityType.DEPARTMENT },
             );
-          const hasThisYearOpPlan =
-            !!(await this.operationPlanRepository.getThisYearOpByEntity(
-              assignment.entityId,
-              EOperationPlanEntityType.DEPARTMENT,
-            ));
 
-          if ((!hasAnOpPlan || !hasThisYearOpPlan) && canHasAnOpPlan) {
+          if (departmentAllowedYearsToCreateOP.length > 0 && canHasAnOpPlan) {
             departmentIds.push(assignment.entityId);
           } else {
-            const {
-              hasAnOpPlan: divisionHasOP,
-              canHasAnOpPlan: divisionCanHasAnOpPlan,
-            } =
+            const { canHasAnOpPlan: divisionCanHasAnOpPlan } =
               await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
 
-            const divisionHasThisYearOpPlan =
-              !!(await this.operationPlanRepository.getThisYearOpByEntity(
-                divisionId,
-                EOperationPlanEntityType.DIVISION,
-              ));
+            const divisionAllowedYearsToCreateOP =
+              await this.getAllowedOpYearsByEntityIdAndType(
+                { entityId: assignment.entityId },
+                { entityType: EOperationPlanEntityType.DIVISION },
+              );
 
             if (
-              (!divisionHasOP || !divisionHasThisYearOpPlan) &&
-              divisionCanHasAnOpPlan
+              divisionAllowedYearsToCreateOP.length > 0 &&
+              divisionCanHasAnOpPlan &&
+              !departmentHasAnOp
             ) {
               divisionIds.push(divisionId);
             }
@@ -234,17 +560,38 @@ export class OperationPlanService {
           } = await this.divisionService.getHasAnOpPlanColumnValue(
             assignment.entityId,
           );
-          const divisionHasThisYearOpPlan =
-            !!(await this.operationPlanRepository.getThisYearOpByEntity(
-              assignment.entityId,
-              EOperationPlanEntityType.DIVISION,
-            ));
+          const divisionAllowedYearsToCreateOP =
+            await this.getAllowedOpYearsByEntityIdAndType(
+              { entityId: assignment.entityId },
+              { entityType: EOperationPlanEntityType.DIVISION },
+            );
 
           if (
-            (!divisionHasOP || !divisionHasThisYearOpPlan) &&
+            (!divisionHasOP || divisionAllowedYearsToCreateOP.length > 0) &&
             divisionCanHasOP
           ) {
             divisionIds.push(assignment.entityId);
+          }
+          break;
+        }
+        case EUserAssignment.SUBSIDIARY: {
+          const {
+            hasAnOpPlan: subsidiaryHasOP,
+            canHasAnOpPlan: subsidiaryCanHasOP,
+          } = await this.subsidiaryService.getHasAnOpPlanColumnValue(
+            assignment.entityId,
+          );
+          const subsidiaryAllowedYearsToCreateOP =
+            await this.getAllowedOpYearsByEntityIdAndType(
+              { entityId: assignment.entityId },
+              { entityType: EOperationPlanEntityType.SUBSIDIARY },
+            );
+
+          if (
+            (!subsidiaryHasOP || subsidiaryAllowedYearsToCreateOP.length > 0) &&
+            subsidiaryCanHasOP
+          ) {
+            subsidiaryIds.push(assignment.entityId);
           }
           break;
         }
@@ -256,12 +603,14 @@ export class OperationPlanService {
     return {
       canManipulateDiv: divisionIds,
       canManipulateDep: departmentIds,
+      canManipulateSubsidiary: subsidiaryIds,
     };
   }
 
   async standardUserSendOPToReviewLogic(role: UserRole) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
 
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
@@ -272,8 +621,12 @@ export class OperationPlanService {
             );
 
           if (hasAnOpPlan) {
-            const op = await this.getOPByStatusAndEntityId(
-              EOperationPlanStatus.DRAFT,
+            // Check for OP Plans that can be sent for review (DRAFT or DEPARTMENT_REVIEW for recall)
+            const op = await this.getOPByStatusesAndEntityId(
+              [
+                EOperationPlanStatus.DRAFT,
+                EOperationPlanStatus.DEPARTMENT_REVIEW,
+              ],
               assignment.entityId,
               EOperationPlanEntityType.DEPARTMENT,
             );
@@ -286,8 +639,12 @@ export class OperationPlanService {
               await this.divisionService.getHasAnOpPlanColumnValue(divisionId);
 
             if (divisionHasOP) {
-              const op = await this.getOPByStatusAndEntityId(
-                EOperationPlanStatus.DRAFT,
+              // Check for OP Plans that can be sent for review (DRAFT or DIVISION_REVIEW for recall)
+              const op = await this.getOPByStatusesAndEntityId(
+                [
+                  EOperationPlanStatus.DRAFT,
+                  EOperationPlanStatus.DIVISION_REVIEW,
+                ],
                 divisionId,
                 EOperationPlanEntityType.DIVISION,
               );
@@ -305,8 +662,12 @@ export class OperationPlanService {
             );
 
           if (divisionHasOP) {
-            const op = await this.getOPByStatusAndEntityId(
-              EOperationPlanStatus.DRAFT,
+            // Check for OP Plans that can be sent for review (DRAFT or DIVISION_REVIEW for recall)
+            const op = await this.getOPByStatusesAndEntityId(
+              [
+                EOperationPlanStatus.DRAFT,
+                EOperationPlanStatus.DIVISION_REVIEW,
+              ],
               assignment.entityId,
               EOperationPlanEntityType.DIVISION,
             );
@@ -316,18 +677,43 @@ export class OperationPlanService {
             }
           }
           break;
+        case EUserAssignment.SUBSIDIARY:
+          const { hasAnOpPlan: subsidiaryHasOP } =
+            await this.subsidiaryService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+
+          if (subsidiaryHasOP) {
+            const op = await this.getOPByStatusesAndEntityId(
+              [
+                EOperationPlanStatus.DRAFT,
+                EOperationPlanStatus.SUBSIDIARY_REVIEW,
+              ],
+              assignment.entityId,
+              EOperationPlanEntityType.SUBSIDIARY,
+            );
+
+            if (op) {
+              subsidiaryIds.push(assignment.entityId);
+            }
+          }
+          break;
+        case EUserAssignment.CLUSTER:
+          break;
       }
     }
 
     return {
       canSendToReviewDiv: divisionIds,
       canSendToReviewDep: departmentIds,
+      canSendToReviewSubsidiary: subsidiaryIds,
     };
   }
 
   async sendExecutiveReviewLogic(role: UserRole) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
 
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
@@ -407,12 +793,33 @@ export class OperationPlanService {
             }),
           );
           break;
+        case EUserAssignment.SUBSIDIARY:
+          const { hasAnOpPlan: subsidiaryHasOP } =
+            await this.subsidiaryService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+
+          if (subsidiaryHasOP) {
+            const op = await this.getOPByStatusAndEntityId(
+              EOperationPlanStatus.CLEARED,
+              assignment.entityId,
+              EOperationPlanEntityType.SUBSIDIARY,
+            );
+
+            if (op) {
+              subsidiaryIds.push(assignment.entityId);
+            }
+          }
+          break;
+        case EUserAssignment.CLUSTER:
+          break;
       }
     }
 
     return {
       canSendToReviewDiv: divisionIds,
       canSendToReviewDep: departmentIds,
+      canSendToReviewSubsidiary: subsidiaryIds,
     };
   }
 
@@ -422,6 +829,7 @@ export class OperationPlanService {
   ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
 
     for (const assignment of role.roleAssignments) {
       switch (assignment.entityType) {
@@ -486,6 +894,25 @@ export class OperationPlanService {
             }
           }
           break;
+        case EUserAssignment.SUBSIDIARY:
+          const { hasAnOpPlan: subsidiaryHasAnOpPlan } =
+            await this.subsidiaryService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+
+          if (subsidiaryHasAnOpPlan) {
+            const draftSubsidiaryOP =
+              await this.operationPlanRepository.getOPbyEntityEndStatuses(
+                [assignment.entityId],
+                EOperationPlanEntityType.SUBSIDIARY,
+                [EOperationPlanStatus.DRAFT],
+              );
+
+            if (draftSubsidiaryOP && draftSubsidiaryOP.length) {
+              subsidiaryIds.push(assignment.entityId);
+            }
+          }
+          break;
         default:
           break;
       }
@@ -494,6 +921,7 @@ export class OperationPlanService {
     return {
       canUpdateDiv: divisionIds,
       canUpdateDep: departmentIds,
+      canUpdateSubsidiary: subsidiaryIds,
     };
   }
 
@@ -502,6 +930,7 @@ export class OperationPlanService {
     action: EPermissionAction,
     role: UserRole,
     hasOpFlacCheckNeeded = true,
+    year?: number,
   ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
@@ -538,7 +967,7 @@ export class OperationPlanService {
 
       case EPermissionAction.CREATE_OP_PLAN:
         const { canManipulateDiv, canManipulateDep } =
-          await this.standardUserCreateOPLogic(role);
+          await this.standardUserCreateOPLogic(role, year);
 
         if (canManipulateDiv.length) {
           divisionIds.push(...canManipulateDiv);
@@ -713,6 +1142,7 @@ export class OperationPlanService {
     action: EPermissionAction,
     role: UserRole,
     hasOpFlacCheckNeeded = true,
+    year?: number,
   ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
@@ -735,7 +1165,7 @@ export class OperationPlanService {
         break;
       case EPermissionAction.CREATE_OP_PLAN:
         const { canManipulateDiv, canManipulateDep } =
-          await this.standardUserCreateOPLogic(role);
+          await this.standardUserCreateOPLogic(role, year);
 
         if (canManipulateDiv.length) {
           divisionIds.push(...canManipulateDiv);
@@ -801,14 +1231,19 @@ export class OperationPlanService {
     action: EPermissionAction,
     role: UserRole,
     hasOpFlacCheckNeeded = true,
+    year?: number,
   ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
 
     switch (action) {
       case EPermissionAction.VIEW_OP_PLAN:
-        const { divisionIds: opDivisionIds, departmentIds: opDepartmentIds } =
-          await this.getOPEntityIds();
+        const {
+          divisionIds: opDivisionIds,
+          departmentIds: opDepartmentIds,
+          subsidiaryIds: opSubsidiaryIds,
+        } = await this.getOPEntityIds();
 
         if (opDivisionIds && opDivisionIds.length) {
           divisionIds.push(...opDivisionIds);
@@ -817,21 +1252,27 @@ export class OperationPlanService {
         if (opDepartmentIds && opDepartmentIds.length) {
           departmentIds.push(...opDepartmentIds);
         }
+
+        if (opSubsidiaryIds && opSubsidiaryIds.length) {
+          subsidiaryIds.push(...opSubsidiaryIds);
+        }
         break;
       case EPermissionAction.UPDATE_OP_PLAN:
         if (role.role !== ERole.PLATFORM_ADMINISTRATOR) {
           break;
         }
 
-        const { canUpdateDep, canUpdateDiv } =
+        const { canUpdateDep, canUpdateDiv, canUpdateSubsidiary } =
           await this.standardUserUpdateOPLogic(role, hasOpFlacCheckNeeded);
 
         if (canUpdateDiv.length) {
           divisionIds.push(...canUpdateDiv);
         }
-
         if (canUpdateDep.length) {
           departmentIds.push(...canUpdateDep);
+        }
+        if (canUpdateSubsidiary.length) {
+          subsidiaryIds.push(...canUpdateSubsidiary);
         }
 
         const platformAdminReviewOP =
@@ -848,6 +1289,9 @@ export class OperationPlanService {
               case EOperationPlanEntityType.DEPARTMENT:
                 departmentIds.push(op.entityId);
                 break;
+              case EOperationPlanEntityType.SUBSIDIARY:
+                subsidiaryIds.push(op.entityId);
+                break;
               default:
                 break;
             }
@@ -860,15 +1304,17 @@ export class OperationPlanService {
           break;
         }
 
-        const { canManipulateDiv, canManipulateDep } =
-          await this.standardUserCreateOPLogic(role);
+        const { canManipulateDiv, canManipulateDep, canManipulateSubsidiary } =
+          await this.standardUserCreateOPLogic(role, year);
 
         if (canManipulateDiv.length) {
           divisionIds.push(...canManipulateDiv);
         }
-
         if (canManipulateDep.length) {
           departmentIds.push(...canManipulateDep);
+        }
+        if (canManipulateSubsidiary.length) {
+          subsidiaryIds.push(...canManipulateSubsidiary);
         }
 
         break;
@@ -879,6 +1325,7 @@ export class OperationPlanService {
         const {
           divisionIds: allDivisionsIds,
           departmentIds: allDepartmentsIds,
+          subsidiaryIds: allSubsidiaryIds,
         } = await this.getOPEntityIds();
 
         if (allDivisionsIds.length) {
@@ -889,6 +1336,10 @@ export class OperationPlanService {
           departmentIds.push(...allDepartmentsIds);
         }
 
+        if (allSubsidiaryIds?.length) {
+          subsidiaryIds.push(...allSubsidiaryIds);
+        }
+
         break;
       default:
         break;
@@ -897,6 +1348,7 @@ export class OperationPlanService {
     return {
       divisionIds,
       departmentIds,
+      subsidiaryIds,
     };
   }
 
@@ -905,14 +1357,19 @@ export class OperationPlanService {
     action: EPermissionAction,
     role: UserRole,
     hasOpFlacCheckNeeded = true,
+    year?: number,
   ) {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
 
     switch (action) {
-      case EPermissionAction.REQUEST_DOCUMENT_REVIEW:
-        const { canSendToReviewDiv, canSendToReviewDep } =
-          await this.standardUserSendOPToReviewLogic(role);
+      case EPermissionAction.REQUEST_DOCUMENT_REVIEW: {
+        const {
+          canSendToReviewDiv,
+          canSendToReviewDep,
+          canSendToReviewSubsidiary,
+        } = await this.standardUserSendOPToReviewLogic(role);
 
         if (canSendToReviewDiv.length) {
           divisionIds.push(...canSendToReviewDiv);
@@ -922,7 +1379,12 @@ export class OperationPlanService {
           departmentIds.push(...canSendToReviewDep);
         }
 
+        if (canSendToReviewSubsidiary?.length) {
+          subsidiaryIds.push(...canSendToReviewSubsidiary);
+        }
+
         break;
+      }
       case EPermissionAction.VIEW_OP_PLAN:
         for (const assignment of role.roleAssignments) {
           switch (assignment.entityType) {
@@ -955,34 +1417,47 @@ export class OperationPlanService {
                 divisionIds.push(assignment.entityId);
               }
               break;
+            case EUserAssignment.SUBSIDIARY:
+              const { hasAnOpPlan: subsidiaryHasOP } =
+                await this.subsidiaryService.getHasAnOpPlanColumnValue(
+                  assignment.entityId,
+                );
+
+              if (subsidiaryHasOP) {
+                subsidiaryIds.push(assignment.entityId);
+              }
+              break;
             case EUserAssignment.CLUSTER:
               break;
           }
         }
         break;
       case EPermissionAction.CREATE_OP_PLAN:
-        const { canManipulateDiv, canManipulateDep } =
-          await this.standardUserCreateOPLogic(role);
+        const { canManipulateDiv, canManipulateDep, canManipulateSubsidiary } =
+          await this.standardUserCreateOPLogic(role, year);
 
         if (canManipulateDiv.length) {
           divisionIds.push(...canManipulateDiv);
         }
-
         if (canManipulateDep.length) {
           departmentIds.push(...canManipulateDep);
         }
-
+        if (canManipulateSubsidiary.length) {
+          subsidiaryIds.push(...canManipulateSubsidiary);
+        }
         break;
       case EPermissionAction.UPDATE_OP_PLAN:
-        const { canUpdateDep, canUpdateDiv } =
+        const { canUpdateDep, canUpdateDiv, canUpdateSubsidiary } =
           await this.standardUserUpdateOPLogic(role, hasOpFlacCheckNeeded);
 
         if (canUpdateDiv.length) {
           divisionIds.push(...canUpdateDiv);
         }
-
         if (canUpdateDep.length) {
           departmentIds.push(...canUpdateDep);
+        }
+        if (canUpdateSubsidiary.length) {
+          subsidiaryIds.push(...canUpdateSubsidiary);
         }
         break;
     }
@@ -990,12 +1465,80 @@ export class OperationPlanService {
     return {
       divisionIds,
       departmentIds,
+      subsidiaryIds,
+    };
+  }
+
+  // ERole.SUBSIDIARY_CEO && ERole.SUBSIDIARY_ADMINISTRATOR
+  async roleGroupSubsidiaryPermissions(
+    action: EPermissionAction,
+    role: UserRole,
+    _hasOpFlacCheckNeeded = true,
+    year?: number,
+  ) {
+    const departmentIds: number[] = [];
+    const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
+
+    switch (action) {
+      case EPermissionAction.VIEW_OP_PLAN:
+        for (const assignment of role.roleAssignments) {
+          if (assignment.entityType === EUserAssignment.SUBSIDIARY) {
+            const { hasAnOpPlan: subsidiaryHasOP } =
+              await this.subsidiaryService.getHasAnOpPlanColumnValue(
+                assignment.entityId,
+              );
+            if (subsidiaryHasOP) {
+              subsidiaryIds.push(assignment.entityId);
+            }
+          }
+        }
+        break;
+      case EPermissionAction.REQUEST_DOCUMENT_REVIEW: {
+        const { canSendToReviewSubsidiary } =
+          await this.standardUserSendOPToReviewLogic(role);
+        if (canSendToReviewSubsidiary?.length) {
+          subsidiaryIds.push(...canSendToReviewSubsidiary);
+        }
+        break;
+      }
+      case EPermissionAction.REQUEST_EXECUTIVE_REVIEW: {
+        const { canSendToReviewSubsidiary } =
+          await this.sendExecutiveReviewLogic(role);
+        if (canSendToReviewSubsidiary?.length) {
+          subsidiaryIds.push(...canSendToReviewSubsidiary);
+        }
+        break;
+      }
+      case EPermissionAction.CREATE_OP_PLAN: {
+        const { canManipulateSubsidiary } =
+          await this.standardUserCreateOPLogic(role, year ?? 0);
+        subsidiaryIds.push(...canManipulateSubsidiary);
+        break;
+      }
+      case EPermissionAction.UPDATE_OP_PLAN: {
+        const { canUpdateSubsidiary } = await this.standardUserUpdateOPLogic(
+          role,
+          _hasOpFlacCheckNeeded,
+        );
+        subsidiaryIds.push(...canUpdateSubsidiary);
+        break;
+      }
+      default:
+        break;
+    }
+
+    return {
+      divisionIds,
+      departmentIds,
+      subsidiaryIds,
     };
   }
 
   async getOPEntityIds() {
     const divisionIds: number[] = [];
     const departmentIds: number[] = [];
+    const subsidiaryIds: number[] = [];
     const opEntities = await this.operationPlanRepository.getAllOPEntities();
 
     opEntities.forEach((entity) => {
@@ -1006,6 +1549,9 @@ export class OperationPlanService {
         case EOperationPlanEntityType.DIVISION:
           divisionIds.push(entity.entityId);
           break;
+        case EOperationPlanEntityType.SUBSIDIARY:
+          subsidiaryIds.push(entity.entityId);
+          break;
         default:
           break;
       }
@@ -1014,15 +1560,18 @@ export class OperationPlanService {
     return {
       divisionIds,
       departmentIds,
+      subsidiaryIds,
     };
   }
 
   async getUserOPPermissions(
     user: User,
     action: EPermissionAction,
+    year?: number,
   ): Promise<IOPEntityIds> {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
     for (const role of user.roles) {
       if (
         [
@@ -1031,9 +1580,15 @@ export class OperationPlanService {
           ERole.DELEGATED_AUTHORITY,
         ].includes(role.role)
       ) {
-        const result = await this.roleGroupThreePermissions(action, role);
+        const result = await this.roleGroupThreePermissions(
+          action,
+          role,
+          true,
+          year,
+        );
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
+        subsidiaryIds.push(...(result.subsidiaryIds || []));
         // break;
       }
 
@@ -1044,6 +1599,8 @@ export class OperationPlanService {
         [ERole.MANAGING_DIRECTOR]: this.roleGroupTwoPermissions,
         [ERole.DIVISION_ADMINISTRATOR]: this.roleGroupTwoPermissions,
         [ERole.STANDARD_USER]: this.roleGroupFourPermissions,
+        [ERole.SUBSIDIARY_CEO]: this.roleGroupSubsidiaryPermissions,
+        [ERole.SUBSIDIARY_ADMINISTRATOR]: this.roleGroupSubsidiaryPermissions,
       };
 
       if (role.role === ERole.PERSONAL_ASSISTANT) {
@@ -1056,6 +1613,8 @@ export class OperationPlanService {
           const personalAssistantAccess = await this.roleGroupOnePermissions(
             action,
             role,
+            true,
+            year,
           );
 
           departmentIds.push(...personalAssistantAccess.departmentIds);
@@ -1070,25 +1629,46 @@ export class OperationPlanService {
           const personalAssistantAccess = await this.roleGroupTwoPermissions(
             action,
             role,
+            true,
+            year,
           );
 
           departmentIds.push(...personalAssistantAccess.departmentIds);
           divisionIds.push(...personalAssistantAccess.divisionIds);
         }
+
+        if (
+          role.roleAssignments.find(
+            (assignment) =>
+              assignment.entityType === EUserAssignment.SUBSIDIARY,
+          )
+        ) {
+          const personalAssistantAccess =
+            await this.roleGroupSubsidiaryPermissions(action, role, true, year);
+          subsidiaryIds.push(...personalAssistantAccess.subsidiaryIds);
+        }
       }
 
       const getPermissions = groupPermissions[role.role];
       if (getPermissions) {
-        const result = await getPermissions.call(this, action, role);
+        const result = await getPermissions.call(
+          this,
+          action,
+          role,
+          true,
+          year,
+        );
 
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
+        subsidiaryIds.push(...(result.subsidiaryIds || []));
       }
     }
 
     return {
       departmentIds: Array.from(new Set(departmentIds)).filter((item) => item),
       divisionIds: Array.from(new Set(divisionIds)).filter((item) => item),
+      subsidiaryIds: Array.from(new Set(subsidiaryIds)).filter((item) => item),
     };
   }
 
@@ -1098,6 +1678,7 @@ export class OperationPlanService {
   ): Promise<number[] | IOPEntityIds> {
     const departmentIds: number[] = [];
     const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
     for (const role of user.roles) {
       if ([ERole.PLATFORM_ADMINISTRATOR, ERole.EXECUTIVE].includes(role.role)) {
         const result = await this.roleGroupThreePermissions(
@@ -1107,6 +1688,7 @@ export class OperationPlanService {
         );
         departmentIds.push(...result.departmentIds);
         divisionIds.push(...result.divisionIds);
+        subsidiaryIds.push(...result.subsidiaryIds);
       }
 
       const groupPermissions = {
@@ -1138,6 +1720,9 @@ export class OperationPlanService {
         departmentIds: Array.from(new Set(departmentIds)).filter(
           (item) => item,
         ),
+        subsidiaryIds: Array.from(new Set(subsidiaryIds)).filter(
+          (item) => item,
+        ),
       };
     }
 
@@ -1154,12 +1739,14 @@ export class OperationPlanService {
   async getOpPlanEntity(
     entityType: EOperationPlanEntityType,
     entityId: number,
-  ): Promise<TDepartmentResponse | TDivisionResponse> {
+  ): Promise<TDepartmentResponse | TDivisionResponse | TSubsidiaryResponse> {
     switch (entityType) {
       case EOperationPlanEntityType.DEPARTMENT:
         return this.departmentService.findById(entityId, true);
       case EOperationPlanEntityType.DIVISION:
         return this.divisionService.findById(entityId, true);
+      case EOperationPlanEntityType.SUBSIDIARY:
+        return this.subsidiaryService.findById(entityId, true);
       default:
         throw new BadRequestException(
           OPERATION_PLAN_ERROR_VOCABULARY.WRONG_OPERATION_PLAN_ENTITY_TYPE,
@@ -1180,6 +1767,11 @@ export class OperationPlanService {
         );
       case EOperationPlanEntityType.DIVISION:
         return this.divisionService.changeHasAnOpPlanValue(entityId, hasOpPlan);
+      case EOperationPlanEntityType.SUBSIDIARY:
+        return this.subsidiaryService.changeHasAnOpPlanValue(
+          entityId,
+          hasOpPlan,
+        );
       default:
         throw new BadRequestException(
           OPERATION_PLAN_ERROR_VOCABULARY.WRONG_OPERATION_PLAN_ENTITY_TYPE,
@@ -1187,16 +1779,15 @@ export class OperationPlanService {
     }
   }
 
-  getOpPlanPreFilledFields(
-    opPlanEntity: TDepartmentResponse | TDivisionResponse,
+  async getOpPlanPreFilledFields(
+    opPlanEntity: TDepartmentResponse | TDivisionResponse | TSubsidiaryResponse,
     opPlanYear: number,
     entityType: EOperationPlanEntityType,
   ) {
     let title: string;
     let sectionOneTitle: string;
-    let sectionTwoTitle: string;
+    let sectionOneGoalSubsectionTitle: string;
     let sectionThreeTitle: string;
-    let sectionStrategicObjectiveTitle: string;
     const sectionThreeTable: Table = {
       columns: [
         {
@@ -1214,6 +1805,7 @@ export class OperationPlanService {
       ],
       data: [
         {
+          rowId: randomUUID(),
           keyProcesses: '',
           outcomes: '',
           deliverables: '',
@@ -1263,17 +1855,13 @@ export class OperationPlanService {
             ? `Overview of the ${shortName} Unit`
             : `Overview of the ${shortName} Department`;
 
-        sectionTwoTitle =
+        sectionOneGoalSubsectionTitle =
           type === EDepartmentType.MANAGEMENT_UNIT
             ? 'Management Unit Goal'
             : 'Departmental Goal';
         sectionThreeTitle = `${shortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${shortName}'s Operational Plan for ${opPlanYear}`;
         sectionManPowerResourcesTitle = `Manpower Resources needed to support ${shortName}'s ${opPlanYear} Operational Plan`;
-        sectionStrategicObjectiveTitle =
-          type === EDepartmentType.MANAGEMENT_UNIT
-            ? 'Alignment (Mapping) of Enterprise Strategic Objective, Management Unit Strategic Objectives and Operational Level Action Plan'
-            : 'Alignment (Mapping) of Enterprise Strategic Objective, Departmental Strategic Objectives and Operational Level Action Plan';
         break;
       case EOperationPlanEntityType.DIVISION:
         const { shortName: divisionShortName, fullName: divisionFullName } =
@@ -1281,159 +1869,330 @@ export class OperationPlanService {
         title = `${divisionFullName} Division (${divisionShortName}) ${opPlanYear} Operational Plan`;
 
         sectionOneTitle = `Overview of the ${divisionShortName} Division`;
-        sectionTwoTitle = 'Division Goal';
+        sectionOneGoalSubsectionTitle = 'Division Goal';
         sectionThreeTitle = `${divisionShortName} Collaboration and Synergies across the Bank`;
         sectionFourTitle = `${divisionShortName}'s Operational Plan for ${opPlanYear}`;
         sectionManPowerResourcesTitle = `Manpower Resources needed to support ${divisionShortName}'s ${opPlanYear} Operational Plan`;
-        sectionStrategicObjectiveTitle =
-          'Alignment (Mapping) of Enterprise Strategic Objective, Divisional Strategic Objectives and Operational Level Action Plan';
+        break;
+      case EOperationPlanEntityType.SUBSIDIARY:
+        const { shortName: subsidiaryShortName, fullName: subsidiaryFullName } =
+          opPlanEntity as TSubsidiaryResponse;
+        title = `${subsidiaryFullName} Subsidiary (${subsidiaryShortName}) ${opPlanYear} Operational Plan`;
         break;
       default:
         break;
     }
 
+    const workPrograms = await this.workProgramService.findMany();
+    if (!workPrograms || workPrograms.length < 12) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.WORK_PROGRAMS_NOT_FOUND,
+      );
+    }
+    workPrograms.forEach((workProgram, index) => {
+      if (!workProgram.name || !workProgram.id) {
+        throw new BadRequestException(
+          OPERATION_PLAN_ERROR_VOCABULARY.WORK_PROGRAMS_NOT_FOUND,
+        );
+      }
+    });
+    const strategicTableTitleMain = 'Strategic Initiatives and Activities';
+    const strategicTableTitlePillar4 =
+      'Strategic Initiatives, Activities, Funding strategies, Equity mobilisation plan';
+    const workProgramStrategicTable: Table = {
+      columns: [],
+      data: [
+        {
+          activityToBeImplemented: '',
+          detailedDescription: '',
+          specificActivitiesInvolved: '',
+          measurableTargets: '',
+          timeline: '',
+        },
+      ],
+    };
+    const workProgramFundingStrategiesTable: Table = {
+      columns: [],
+      data: [
+        {
+          fundingStrategies: '',
+          detailedDescription: '',
+          specificActivitiesInvolved: '',
+          measurableTargets: '',
+          timeline: '',
+        },
+      ],
+    };
+    const workProgramNewProductsTable: Table = {
+      columns: [],
+      data: [
+        {
+          proposedProduct: '',
+          briefDescription: '',
+          implementationTimeline: '',
+        },
+      ],
+    };
+
+    const workProgramSection = {
+      title: 'Work Programmes',
+      subtitle:
+        'KEY STRATEGIC INITIATIVES & ACTIVITIES (AT THE CORPORATE LEVEL) UNDER THE RELEVANT STRATEGIC PILLARS/OBJECTIVES : TIER 1',
+      workPrograms: [
+        {
+          id: workPrograms[0].id,
+          name: workPrograms[0].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[1].id,
+          name: workPrograms[1].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[2].id,
+          name: workPrograms[2].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[3].id,
+          name: workPrograms[3].name,
+          strategicTableTitle: strategicTableTitlePillar4,
+          strategicTable: workProgramStrategicTable,
+          fundingStrategiesTable: workProgramFundingStrategiesTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[4].id,
+          name: workPrograms[4].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[5].id,
+          name: workPrograms[5].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[6].id,
+          name: workPrograms[6].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[7].id,
+          name: workPrograms[7].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[8].id,
+          name: workPrograms[8].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[9].id,
+          name: workPrograms[9].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[10].id,
+          name: workPrograms[10].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+        {
+          id: workPrograms[11].id,
+          name: workPrograms[11].name,
+          strategicTableTitle: strategicTableTitleMain,
+          strategicTable: workProgramStrategicTable,
+          newProductsTable: workProgramNewProductsTable,
+        },
+      ],
+      content: null,
+      entities: null,
+      objectives: null,
+      manpower: null,
+      objectviesActivitiesHierarchy: null,
+    };
+
+    const subsidiaryOpSections = {
+      section2: workProgramSection,
+    };
+
     return {
       title,
-      sections: {
-        section1: {
-          title: sectionOneTitle,
-          content: [
-            {
-              type: ESectionContentType.SUBSECTION,
-              value: createSubsectionObject({
-                ...includedChildrenStyles,
-                text: `${opPlanEntity.shortName} Mission`,
-              }),
-            },
-            {
-              type: ESectionContentType.DESCRIPTION,
-              value: createDescriptionObject(),
-            },
-            {
-              type: ESectionContentType.SUBSECTION,
-              value: createSubsectionObject({
-                ...includedChildrenStyles,
-                text: `${opPlanEntity.shortName} Structure and Governance`,
-              }),
-            },
-            {
-              type: ESectionContentType.DESCRIPTION,
-              value: createDescriptionObject(),
-            },
-          ],
-          entities: null,
-          objectives: null,
-          manpower: null,
-        },
-        section2: {
-          title: sectionTwoTitle,
-          entities: null,
-          objectives: null,
-          manpower: null,
-        },
-        section3: {
-          title: sectionThreeTitle,
-          table: sectionThreeTable,
-          entities: null,
-          objectives: null,
-          manpower: null,
-        },
-        section4: {
-          title: sectionFourTitle,
-          entities: [],
-          objectives: null,
-          manpower: null,
-        },
-        section5: {
-          title: sectionStrategicObjectiveTitle,
-          entities: null,
-          objectives: [],
-          manpower: null,
-        },
-        section6: {
-          title: sectionManPowerResourcesTitle,
-          manpower: [],
-          entities: null,
-          content: [
-            {
-              type: ESectionContentType.SUBSECTION,
-              value: createSubsectionObject({
-                ...includedChildrenStyles,
-                text: 'Required Manpower',
-              }),
-            },
-            {
-              type: ESectionContentType.DESCRIPTION,
-              value: createDescriptionObject(),
-            },
-          ],
-          objectives: null,
-        },
-        section7: {
-          title: 'Budget',
-          content: [],
-          budget: '',
-          budgetData: {
-            revenue: {
-              interest: null,
-              fees: null,
-              other: null,
-            },
-            expenditure: {
-              capital: {
-                vehicle: null,
-                it: null,
-                equipment: null,
-                software: null,
+      sections:
+        entityType === EOperationPlanEntityType.SUBSIDIARY
+          ? subsidiaryOpSections
+          : {
+              section1: {
+                title: sectionOneTitle,
+                content: [
+                  {
+                    type: ESectionContentType.SUBSECTION,
+                    value: createSubsectionObject({
+                      ...includedChildrenStyles,
+                      text: `${opPlanEntity.shortName} Mission`,
+                    }),
+                  },
+                  {
+                    type: ESectionContentType.DESCRIPTION,
+                    value: createDescriptionObject(),
+                  },
+                  {
+                    type: ESectionContentType.SUBSECTION,
+                    value: createSubsectionObject({
+                      ...includedChildrenStyles,
+                      text: `${opPlanEntity.shortName} Structure and Governance`,
+                    }),
+                  },
+                  {
+                    type: ESectionContentType.DESCRIPTION,
+                    value: createDescriptionObject(),
+                  },
+                  {
+                    type: ESectionContentType.SUBSECTION,
+                    value: createSubsectionObject({
+                      ...includedChildrenStyles,
+                      text: `${sectionOneGoalSubsectionTitle}`,
+                    }),
+                  },
+                  {
+                    type: ESectionContentType.DESCRIPTION,
+                    value: createDescriptionObject(),
+                  },
+                ],
+                entities: null,
+                objectives: null,
+                manpower: null,
+                objectviesActivitiesHierarchy: null,
+                workPrograms: null,
               },
-              operating: {
-                salaries: null,
-                pension: null,
-                education: null,
-                insurance: null,
-                recruitment: null,
-                housing: null,
-                leave: null,
-                staff: null,
-                other: null,
+              section2: workProgramSection,
+              section3: {
+                title: sectionThreeTitle,
+                keyProcessesTable: sectionThreeTable,
+                entities: null,
+                objectives: null,
+                manpower: null,
+                objectviesActivitiesHierarchy: null,
+                workPrograms: null,
               },
-              serviceFee: {
-                subscription: null,
-                audit: null,
-                itMaintenance: null,
-                itSoftware: null,
-                translation: null,
-                legal: null,
-                launching: null,
-                consulting: null,
+              section4: {
+                title: sectionFourTitle,
+                entities: [],
+                objectives: null,
+                manpower: null,
+                objectviesActivitiesHierarchy: null,
+                workPrograms: null,
               },
-              general: {
-                office: null,
-                books: null,
-                printing: null,
-                contingencies: null,
-                other: null,
-                transportation: null,
+              section6: {
+                title: sectionManPowerResourcesTitle,
+                manpower: [],
+                entities: null,
+                content: [
+                  {
+                    type: ESectionContentType.SUBSECTION,
+                    value: createSubsectionObject({
+                      ...includedChildrenStyles,
+                      text: 'Required Manpower',
+                    }),
+                  },
+                  {
+                    type: ESectionContentType.DESCRIPTION,
+                    value: createDescriptionObject(),
+                  },
+                ],
+                objectives: null,
+                objectviesActivitiesHierarchy: null,
+                workPrograms: null,
               },
-              travel: {
-                conferences: null,
-                business: null,
-                forums: null,
+              section7: {
+                title: 'Budget',
+                content: [],
+                budget: '',
+                budgetData: {
+                  revenue: {
+                    interest: null,
+                    fees: null,
+                    other: null,
+                  },
+                  expenditure: {
+                    capital: {
+                      vehicle: null,
+                      it: null,
+                      equipment: null,
+                      software: null,
+                    },
+                    operating: {
+                      salaries: null,
+                      pension: null,
+                      education: null,
+                      insurance: null,
+                      recruitment: null,
+                      housing: null,
+                      leave: null,
+                      staff: null,
+                      other: null,
+                    },
+                    serviceFee: {
+                      subscription: null,
+                      audit: null,
+                      itMaintenance: null,
+                      itSoftware: null,
+                      translation: null,
+                      legal: null,
+                      launching: null,
+                      consulting: null,
+                    },
+                    general: {
+                      office: null,
+                      books: null,
+                      printing: null,
+                      contingencies: null,
+                      other: null,
+                      transportation: null,
+                    },
+                    travel: {
+                      conferences: null,
+                      business: null,
+                      forums: null,
+                    },
+                  },
+                },
+                entities: null,
+                objectives: null,
+                manpower: null,
+                objectviesActivitiesHierarchy: null,
+                workPrograms: null,
+              },
+              section8: {
+                title: 'Risks and Mitigants',
+                table: sectionRisksTable,
+                entities: null,
+                objectives: null,
+                manpower: null,
+                objectviesActivitiesHierarchy: null,
+                workPrograms: null,
               },
             },
-          },
-          entities: null,
-          objectives: null,
-          manpower: null,
-        },
-        section8: {
-          title: 'Risks and mitigants',
-          table: sectionRisksTable,
-          entities: null,
-          objectives: null,
-          manpower: null,
-        },
-      },
     };
   }
 
@@ -1442,8 +2201,9 @@ export class OperationPlanService {
     entityId: number,
     entityType: EOperationPlanEntityType,
     action: EPermissionAction,
+    year?: number,
   ) {
-    const opPlanEntityIds = await this.getUserOPPermissions(user, action);
+    const opPlanEntityIds = await this.getUserOPPermissions(user, action, year);
 
     switch (entityType) {
       case EOperationPlanEntityType.DIVISION:
@@ -1460,26 +2220,38 @@ export class OperationPlanService {
           );
         }
         break;
+      case EOperationPlanEntityType.SUBSIDIARY:
+        if (!opPlanEntityIds.subsidiaryIds.includes(entityId)) {
+          throw new ForbiddenException(
+            OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ACCESS_DENIED,
+          );
+        }
+        break;
       default:
         break;
     }
   }
 
   async create(data: CreateOperationPlanDto, user: User) {
-    const { entityType, entityId } = data;
+    const { entityType, entityId, year } = data;
     const opPlanEntity = await this.getOpPlanEntity(entityType, entityId);
-    const hasThisYearOp =
-      !!(await this.operationPlanRepository.getThisYearOpByEntity(
+
+    const allowedYears = this.getAllowedOpYears();
+    if (!allowedYears.includes(year)) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_YEAR_NOT_ALLOWED,
+      );
+    }
+    const existingOPYears =
+      await this.operationPlanRepository.getOPYearsByEntity(
         entityId,
         entityType,
-      ));
-
-    if (opPlanEntity.hasAnOpPlan && hasThisYearOp) {
+      );
+    if (existingOPYears.includes(year)) {
       throw new BadRequestException(
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ALREADY_EXISTS,
       );
     }
-
     if (!opPlanEntity.canHasAnOpPlan) {
       throw new BadRequestException(
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_CAN_NOT_BE_CREATED,
@@ -1491,21 +2263,19 @@ export class OperationPlanService {
       entityId,
       entityType,
       EPermissionAction.CREATE_OP_PLAN,
+      year,
     );
 
-    const currentYear = new Date().getFullYear();
-    const nextYear = currentYear + 1;
-
-    const opPlanPreFieldData = this.getOpPlanPreFilledFields(
+    const opPlanPreFieldData = await this.getOpPlanPreFilledFields(
       opPlanEntity,
-      nextYear,
+      year,
       entityType,
     );
 
     const result = await this.operationPlanRepository.create({
       entityType,
       entityId,
-      year: nextYear,
+      year,
       status: EOperationPlanStatus.DRAFT,
       createdByUser: user.id,
       ...opPlanPreFieldData,
@@ -1536,8 +2306,18 @@ export class OperationPlanService {
     return op;
   }
 
-  async findOne(id: string, user: User, copy = false) {
-    const operationPlan = copy
+  async findOne({
+    id,
+    user,
+    copy = false,
+    includeDuplicatedActivitiesCount = false,
+  }: {
+    id: string;
+    user: User;
+    copy?: boolean;
+    includeDuplicatedActivitiesCount?: boolean;
+  }) {
+    let operationPlan = copy
       ? await this.getOpCopyById(id, user.id)
       : await this.getOPById(id, true);
 
@@ -1557,6 +2337,11 @@ export class OperationPlanService {
           return {};
         }
         break;
+      case EOperationPlanEntityType.SUBSIDIARY:
+        if (!opPlanEntityIds.subsidiaryIds.includes(operationPlan.entityId)) {
+          return {};
+        }
+        break;
       default:
         break;
     }
@@ -1571,6 +2356,7 @@ export class OperationPlanService {
     );
 
     let changedByUser = null;
+    let formatedOpResponse = null;
 
     if (!copy) {
       const op = operationPlan as OperationPlan;
@@ -1583,23 +2369,39 @@ export class OperationPlanService {
           operationPlan as OperationPlan,
         ]);
 
-      return {
-        id: operationPlan._id,
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(operationPlan);
+      operationPlan = operationPlanWithImages.updatedOpPlan;
+
+      formatedOpResponse = {
+        id: operationPlan._id.toString(),
         ...operationPlan,
         changedByUser,
         createdByUser,
         previousVersions: opWithVersion.previousVersions,
         [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
       };
+    } else {
+      formatedOpResponse = {
+        id: operationPlan._id.toString(),
+        ...operationPlan,
+        changedByUser,
+        createdByUser,
+        [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
+      };
     }
 
-    return {
-      id: operationPlan._id,
-      ...operationPlan,
-      changedByUser,
-      createdByUser,
-      [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
-    };
+    if (
+      this.checkIfOpNeedsDuplicatesCounter(user) &&
+      includeDuplicatedActivitiesCount
+    ) {
+      formatedOpResponse['duplicatedActivitiesCount'] =
+        await this.activityDuplicateService.countRelativeOpDuplicates(
+          formatedOpResponse.id,
+        );
+    }
+
+    return formatedOpResponse;
   }
 
   sortByPriority(
@@ -1636,7 +2438,7 @@ export class OperationPlanService {
 
   async findAll(operationalPlanListDto: GetOperationPlanListDto, user: User) {
     try {
-      const { opPlanFilter } = operationalPlanListDto;
+      const { opPlanFilter, adminTabType } = operationalPlanListDto;
 
       let opPlanEntityIds;
       try {
@@ -1651,7 +2453,8 @@ export class OperationPlanService {
 
       if (
         !opPlanEntityIds?.divisionIds?.length &&
-        !opPlanEntityIds?.departmentIds?.length
+        !opPlanEntityIds?.departmentIds?.length &&
+        !opPlanEntityIds?.subsidiaryIds?.length
       ) {
         return { count: 0, rows: [] };
       }
@@ -1661,9 +2464,10 @@ export class OperationPlanService {
         ({ rows, count } =
           await this.operationPlanRepository.findAndCountAllOpPlans(
             opPlanFilter,
+            adminTabType,
             opPlanEntityIds,
             { sort: { title: 1 } },
-            user.id,
+            user,
           ));
       } catch (error) {
         this.logger.error('Failed to fetch operation plans:', error);
@@ -1742,12 +2546,14 @@ export class OperationPlanService {
                   return false;
                 },
               ),
-              this.isRecallAvailible(opPlan._id.toString()).catch((error) => {
-                return false;
-              }),
+              this.isRecallAvailible(opPlan._id.toString(), user).catch(
+                (error) => {
+                  return false;
+                },
+              ),
             ]);
 
-            return {
+            const formatedResponse = {
               ...opPlan,
               copies: opPlan.copies
                 ? opPlan.copies.map((copy) => copy._id)
@@ -1759,6 +2565,15 @@ export class OperationPlanService {
               isRecallAvailible,
               [String(opPlan.entityType).toLowerCase()]: operationPlanEntity,
             };
+
+            if (this.checkIfOpNeedsDuplicatesCounter(user)) {
+              formatedResponse['duplicatedActivitiesCount'] =
+                await this.activityDuplicateService.countRelativeOpDuplicates(
+                  opPlan._id.toString(),
+                );
+            }
+
+            return formatedResponse;
           } catch (error) {
             this.logger.error(
               `Error processing operation plan ${opPlan._id}:`,
@@ -1784,6 +2599,10 @@ export class OperationPlanService {
 
   async findAllByIds(opIdsArr: string[]) {
     return this.operationPlanRepository.findAllByIdsArr(opIdsArr); //- test
+  }
+
+  async findAllForDCR() {
+    return this.operationPlanRepository.findAll();
   }
 
   async getAvailableObjectivesByOP(
@@ -1830,54 +2649,6 @@ export class OperationPlanService {
         return this.objectiveService.findAllWithoutRestrictions({
           divisionIds,
           ...filters,
-        });
-      default:
-        break;
-    }
-  }
-
-  async getAvailableActivitiesByOP(
-    data: GetActivitiesByOpDto,
-    user: User,
-  ): Promise<{ rows: ActivityEntity[]; count: number }> {
-    const { divisionIds, departmentIds } =
-      (await this.getUserOPUpdatePermissions(user)) as IOPEntityIds;
-    const { entityId, entityType, onlyEntityActivities, ...pagination } = data;
-
-    switch (entityType) {
-      case EOperationPlanEntityType.DEPARTMENT:
-        if (!departmentIds.length || !departmentIds.includes(entityId)) {
-          return {
-            count: 0,
-            rows: [],
-          };
-        }
-
-        const department = await this.departmentService.findById(entityId);
-        return this.activityService.findManyByOP({
-          departmentsIds: [department.id],
-          divisionsIds:
-            department.divisionId && !onlyEntityActivities
-              ? [department.divisionId]
-              : [],
-          ...pagination,
-        });
-      case EOperationPlanEntityType.DIVISION:
-        if (!divisionIds.length || !divisionIds.includes(entityId)) {
-          return {
-            count: 0,
-            rows: [],
-          };
-        }
-
-        const departmentsIds =
-          await this.departmentService.getDepartmentIdsByDivisionIdsArr([
-            entityId,
-          ]);
-        return this.activityService.findManyByOP({
-          departmentsIds: onlyEntityActivities ? [] : departmentsIds,
-          divisionsIds: [entityId],
-          ...pagination,
         });
       default:
         break;
@@ -2017,6 +2788,7 @@ export class OperationPlanService {
     }
   }
 
+  // *deprecated*
   findEntityIds(data: OperationPlan | OperationPlanCopy): number[] {
     const activityIds = [];
 
@@ -2038,27 +2810,15 @@ export class OperationPlanService {
     return activityIds;
   }
 
-  getObjectiveItemsId(data: OperationPlan | OperationPlanCopy) {
-    const ids: number[] = [];
+  private findWorkEntityIds(data: OperationPlan | OperationPlanCopy): number[] {
+    const activityIds = [];
 
     function recurse(obj) {
       if (Array.isArray(obj)) {
         obj.forEach((item) => recurse(item));
       } else if (typeof obj === 'object' && obj !== null) {
-        if (obj.objectives && Array.isArray(obj.objectives)) {
-          obj.objectives.forEach((objective) => {
-            if (objective.item && objective.item.id) {
-              ids.push(objective.item.id);
-            }
-            if (objective.children && Array.isArray(objective.children)) {
-              objective.children.forEach((child) => {
-                if (child && child.item && child.item.id) {
-                  ids.push(child.item.id);
-                }
-              });
-            }
-            recurse(objective.children);
-          });
+        if (obj.item && obj.item.id) {
+          activityIds.push(obj.item.id);
         }
 
         Object.keys(obj).forEach((key) => {
@@ -2068,7 +2828,32 @@ export class OperationPlanService {
     }
 
     recurse(data);
-    return ids;
+    return activityIds;
+  }
+
+  getObjectiveItemsId(document: OperationPlan | OperationPlanCopy) {
+    const section4 = document.sections?.['section4'];
+    if (!section4 || !section4.objectviesActivitiesHierarchy) {
+      return [];
+    }
+    const root = section4?.objectviesActivitiesHierarchy;
+    const ids = new Set<number>();
+
+    function recurse(node: any) {
+      if (Array.isArray(node)) {
+        node.forEach(recurse);
+      } else if (typeof node === 'object' && node !== null) {
+        if (node.id != null && node.tierId != null) {
+          ids.add(Number(node.id));
+        }
+        if (node.children && Array.isArray(node.children)) {
+          node.children.forEach(recurse);
+        }
+      }
+    }
+
+    recurse(root);
+    return Array.from(new Set(ids)) ?? [];
   }
 
   collectMeasureIds(obj) {
@@ -2103,6 +2888,9 @@ export class OperationPlanService {
     changedByUser: number | CreatedByUser,
     isCopy = false,
   ): Promise<OperationPlan> {
+    if (updatedOpPlan.sections) {
+      this.cleanNullValuesFromContent(updatedOpPlan);
+    }
     const operationPlanFields = {
       ...updatedOpPlan,
       changedByUser,
@@ -2123,6 +2911,27 @@ export class OperationPlanService {
     return (await this.operationPlanRepository.findOne(id)) as OperationPlan;
   }
 
+  private cleanNullValuesFromContent(
+    operationPlan:
+      | OperationPlan
+      | Partial<OperationPlan>
+      | Partial<OperationPlanCopy>,
+  ): void {
+    if (!operationPlan.sections) {
+      return;
+    }
+
+    for (const sectionKey in operationPlan.sections) {
+      const section = operationPlan.sections[sectionKey];
+      if (section && section.content && Array.isArray(section.content)) {
+        section.content = section.content.filter(
+          (item: Content): item is Content =>
+            item !== null && item !== undefined,
+        );
+      }
+    }
+  }
+
   async updateOpPlan(
     id: string,
     data: OperationPlan,
@@ -2130,9 +2939,14 @@ export class OperationPlanService {
     isConflictsResolved = false,
   ) {
     const transaction = await this.sequelize.transaction();
+
     try {
       const { entityType, entityId } = data;
-      const opDocument = await this.findOne(id, user, true);
+      const opDocument = await this.findOne({
+        id,
+        user,
+        copy: true,
+      });
 
       await this.checkOPermissions(
         user,
@@ -2141,8 +2955,12 @@ export class OperationPlanService {
         EPermissionAction.UPDATE_OP_PLAN,
       );
 
-      const { updatedOpPlan, newImageUrls } =
+      this.cleanNullValuesFromContent(data);
+
+      const processObjectAndUploadImagesResp =
         await this.fileService.processObjectAndUploadImages(data);
+      let updatedOpPlan = processObjectAndUploadImagesResp.updatedOpPlan;
+      const newImageUrls = processObjectAndUploadImagesResp.newImageUrls;
 
       await this.removeUnusedOpPlanImages(newImageUrls, id);
       await this.operationPlanImageRepository.insertMany(
@@ -2156,14 +2974,30 @@ export class OperationPlanService {
 
       await this.updateOpAndRelatedEntity(id, updatedOpPlan, user.id, true);
 
-      await this.operationPlanCopyRepository.update(id, {
-        pdfFilename: 'generating',
+      const opCopy = opDocument as OperationPlanCopy;
+      const mainOpPlan =
+        typeof opCopy.mainOpPlanId === 'object' &&
+        opCopy.mainOpPlanId !== null &&
+        '_id' in opCopy.mainOpPlanId
+          ? opCopy.mainOpPlanId
+          : ({ _id: opCopy.mainOpPlanId } as unknown as OperationPlan);
+
+      const updatePayload: Partial<OperationPlanCopy> = {
         isConflictsResolved,
-        lastTimeResolved: isConflictsResolved
-          ? new Date()
-          : (opDocument as OperationPlanCopy).lastTimeResolved,
-        mainOpPlanId: new Types.ObjectId(opDocument['mainOpPlanId']),
-      } as unknown as OperationPlanCopy);
+        mainOpPlanId: mainOpPlan,
+      };
+
+      if (isConflictsResolved) {
+        updatePayload.lastTimeResolved = new Date();
+      } else if (opCopy.lastTimeResolved) {
+        updatePayload.lastTimeResolved = opCopy.lastTimeResolved;
+      }
+
+      await this.operationPlanCopyRepository.update(id, updatePayload);
+
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(updatedOpPlan);
+      updatedOpPlan = operationPlanWithImages.updatedOpPlan;
 
       await transaction.commit();
 
@@ -2173,21 +3007,32 @@ export class OperationPlanService {
       };
     } catch (error) {
       await transaction.rollback();
+      this.logger.error('UPDATE_OP_PLAN_FAILED', error);
       throw new HttpException(error?.response, error?.status || 500);
     }
   }
 
   async saveOpPdf(documentId: string, token: string) {
     const document = await this.operationPlanRepository.findOne(documentId);
-    await this.pdfService.generatePDF(
+    const { fileName } = await this.pdfService.generatePDF(
       {
         documentId,
         filename: document.title,
-        type: EPdfType.OPERATIONAL_PLAN,
+        type:
+          document.entityType === EOperationPlanEntityType.SUBSIDIARY
+            ? EPdfType.SUBSIDIARY_OPERATIONAL_PLAN
+            : EPdfType.OPERATIONAL_PLAN,
         isCopy: false,
       },
       token,
     );
+    await this.operationPlanRepository.update(documentId, {
+      pdfFilename: 'generating',
+    });
+
+    return {
+      fileName,
+    };
   }
 
   async createAndAddStepsToOp(
@@ -2195,12 +3040,12 @@ export class OperationPlanService {
     transaction?: Transaction,
   ) {
     const existedStepsIds = (
-      await this.activityStepRepository.findAll(transaction, {
+      await this.workEntityStepRepository.findAll(transaction, {
         documentId: operationPlan._id.toString(),
       })
     ).map((step) => step.id);
 
-    if (existedStepsIds.length) {
+    if (existedStepsIds.length && operationPlan.sections.get('section4')) {
       const stepsFromOp = operationPlan.sections
         .get('section4')
         .entities.map((entity) => this.findStepsIds(entity))
@@ -2209,7 +3054,7 @@ export class OperationPlanService {
         (stepId) => !stepsFromOp.includes(stepId),
       );
 
-      await this.activityStepRepository.delete(
+      await this.workEntityStepRepository.delete(
         {
           where: {
             id: {
@@ -2222,7 +3067,10 @@ export class OperationPlanService {
     }
 
     const modifiedEntities = [];
-    if (operationPlan.sections.get('section4')?.entities) {
+    if (
+      operationPlan.sections.get('section4') &&
+      operationPlan.sections.get('section4')?.entities
+    ) {
       for (const entity of operationPlan.sections.get('section4').entities) {
         const modifiedEntity = await this.mapActivities(
           entity,
@@ -2250,10 +3098,10 @@ export class OperationPlanService {
   ) {
     if (entity.type === 'STEP' && !entity.item) {
       if (this.PREVIOUS_ACTIVITY.item) {
-        const step = await this.activityStepRepository.create(
+        const step = await this.workEntityStepRepository.create(
           {
             documentId,
-            activityId: this.PREVIOUS_ACTIVITY.item.id,
+            workEntityId: this.PREVIOUS_ACTIVITY.item.id,
           },
           transaction,
         );
@@ -2261,11 +3109,12 @@ export class OperationPlanService {
       }
     }
 
-    if (entity.type === EActivityType.ACTIVITY) {
+    // @TODO: remove EActivityType.ACTIVITY when ready
+    if (entity.type === EActivityType.ACTIVITY || entity.type === 4) {
       this.PREVIOUS_ACTIVITY = entity;
     }
 
-    if (entity.children.length) {
+    if (entity.type !== 'STEP' && entity.children?.length) {
       const modifiedChildren = [];
       for (const child of entity.children) {
         const modifiedChild = await this.mapActivities(
@@ -2288,7 +3137,7 @@ export class OperationPlanService {
       ids.push(entity.item.id);
     }
 
-    if (entity.children.length) {
+    if (entity.type !== 'STEP' && entity.children?.length) {
       const childrenIds = [];
       for (const child of entity.children) {
         const childIds = this.findStepsIds(child);
@@ -2320,6 +3169,13 @@ export class OperationPlanService {
         [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
         [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
       },
+      [EOperationPlanEntityType.SUBSIDIARY]: {
+        [EPermissionAction.CREATE_OP_PLAN]: [],
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [],
+        [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+        [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
+      },
     };
 
     if (!sessionUser.roles?.length) {
@@ -2333,7 +3189,8 @@ export class OperationPlanService {
 
     if (
       !opPlanEntityIds.divisionIds.length &&
-      !opPlanEntityIds.departmentIds.length
+      !opPlanEntityIds.departmentIds.length &&
+      !opPlanEntityIds.subsidiaryIds.length
     ) {
       return opPlanPermissions;
     }
@@ -2341,6 +3198,8 @@ export class OperationPlanService {
     opPlanPermissions.Department[action].push(...opPlanEntityIds.departmentIds);
 
     opPlanPermissions.Division[action].push(...opPlanEntityIds.divisionIds);
+
+    opPlanPermissions.Subsidiary[action].push(...opPlanEntityIds.subsidiaryIds);
 
     return opPlanPermissions;
   }
@@ -2368,16 +3227,160 @@ export class OperationPlanService {
         [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
         [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
       },
+      [EOperationPlanEntityType.SUBSIDIARY]: {
+        [EPermissionAction.CREATE_OP_PLAN]: [],
+        [EPermissionAction.UPDATE_OP_PLAN]: [],
+        [EPermissionAction.VIEW_OP_PLAN]: [],
+        [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: [],
+        [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: [],
+      },
     };
 
     for (const action of actions) {
       const result = await this.getOpPermissions(sessionUser, action);
       opPlanPermissions.Division[action].push(...result.Division[action]);
       opPlanPermissions.Department[action].push(...result.Department[action]);
+      opPlanPermissions.Subsidiary[action].push(...result.Subsidiary[action]);
     }
 
     return opPlanPermissions;
   }
+
+  async getOPPermissionsByOpIds(
+    user: User,
+    opIds: string[],
+    actions: EPermissionAction[] = [
+      EPermissionAction.VIEW_OP_PLAN,
+      EPermissionAction.UPDATE_OP_PLAN,
+      EPermissionAction.REQUEST_DOCUMENT_REVIEW,
+      EPermissionAction.REQUEST_EXECUTIVE_REVIEW,
+    ],
+  ) {
+    const documents = await this.operationPlanRepository.findAllByIdsArr(
+      opIds,
+      {
+        _id: 1,
+        entityId: 1,
+        entityType: 1,
+        status: 1,
+        year: 1,
+      },
+    );
+
+    const entityGrants = await this.getOPPermissionsByActionsArray(
+      user,
+      actions,
+    );
+
+    const allowedEntities = {
+      Division: Object.fromEntries(
+        actions.map((a) => [a, new Set(entityGrants.Division[a] || [])]),
+      ),
+      Department: Object.fromEntries(
+        actions.map((a) => [a, new Set(entityGrants.Department[a] || [])]),
+      ),
+      Subsidiary: Object.fromEntries(
+        actions.map((a) => [a, new Set(entityGrants.Subsidiary[a] || [])]),
+      ),
+    };
+
+    const result: Record<
+      string,
+      Partial<Record<EPermissionAction, boolean>>
+    > = {};
+
+    for (const doc of documents) {
+      const perOp: Partial<Record<EPermissionAction, boolean>> = {};
+      for (const action of actions) {
+        const entitySet = allowedEntities[doc.entityType]?.[action] as
+          | Set<number>
+          | undefined;
+        const entityAllowed = entitySet?.has(doc.entityId) ?? false;
+        perOp[action] = this.canActOnDoc(user, action, doc, entityAllowed);
+      }
+      result[String(doc._id)] = perOp;
+    }
+    return result;
+  }
+
+  private canActOnDoc(
+    user: User,
+    action: EPermissionAction,
+    doc: {
+      status: EOperationPlanStatus;
+      year: number;
+      entityType: EOperationPlanEntityType;
+    },
+    entityAllowed: boolean,
+  ): boolean {
+    if (!entityAllowed) return false;
+    if (action === EPermissionAction.VIEW_OP_PLAN) return true;
+
+    const allowedByStatus = this.allowedStatusesFor(user, action);
+    if (allowedByStatus.has(doc.status)) return true;
+    return false;
+  }
+
+  private allowedStatusesFor(
+    user: User,
+    action: EPermissionAction,
+  ): Set<EOperationPlanStatus> {
+    const policy = this.roleStatusPolicy[action] || {};
+    const union: Set<EOperationPlanStatus> = new Set();
+    for (const r of user.roles ?? []) {
+      const status = policy[r.role];
+      if (status) status.forEach((s) => union.add(s));
+    }
+    return union;
+  }
+
+  private readonly roleStatusPolicy: Partial<
+    Record<EPermissionAction, Partial<Record<ERole, Set<EOperationPlanStatus>>>>
+  > = {
+    [EPermissionAction.UPDATE_OP_PLAN]: {
+      [ERole.STANDARD_USER]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]: new Set([
+        EOperationPlanStatus.DRAFT,
+        EOperationPlanStatus.DEPARTMENT_REVIEW,
+      ]),
+      [ERole.DEPARTMENT_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.PERSONAL_ASSISTANT]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.MANAGING_DIRECTOR]: new Set([
+        EOperationPlanStatus.DRAFT,
+        EOperationPlanStatus.DIVISION_REVIEW,
+      ]),
+      [ERole.DIVISION_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.PLATFORM_ADMINISTRATOR]: new Set([
+        EOperationPlanStatus.DRAFT,
+        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
+      ]),
+      [ERole.SUBSIDIARY_CEO]: new Set([
+        EOperationPlanStatus.DRAFT,
+        EOperationPlanStatus.SUBSIDIARY_REVIEW,
+      ]),
+      [ERole.SUBSIDIARY_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+    },
+    [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: {
+      [ERole.STANDARD_USER]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]: new Set([
+        EOperationPlanStatus.DRAFT,
+      ]),
+      [ERole.DEPARTMENT_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.PERSONAL_ASSISTANT]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.MANAGING_DIRECTOR]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.DIVISION_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+    },
+    [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: {
+      [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]: new Set([
+        EOperationPlanStatus.CLEARED,
+      ]),
+      [ERole.DEPARTMENT_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.PERSONAL_ASSISTANT]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.MANAGING_DIRECTOR]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.DIVISION_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.PLATFORM_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
+    },
+  };
 
   async getOPCopyByOPIdForEdit(
     mainOperationPlanId: string,
@@ -2428,10 +3431,7 @@ export class OperationPlanService {
       userId: user.id,
     });
 
-    const previouslyCreatedCopy = await this.getOPCopyByOPIdForEdit(
-      id,
-      user.id,
-    );
+    let previouslyCreatedCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
 
     if (previouslyCreatedCopy) {
       const operationPlanEntity = await this.getOpPlanEntity(
@@ -2440,6 +3440,13 @@ export class OperationPlanService {
       );
 
       await this.operationPlanEventService.addUserToEditList(id, user.id);
+
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(
+          previouslyCreatedCopy,
+        );
+      previouslyCreatedCopy =
+        operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
       return {
         id: previouslyCreatedCopy._id,
@@ -2465,7 +3472,7 @@ export class OperationPlanService {
     });
 
     await this.operationPlanEventService.addUserToEditList(id, user.id);
-    const newCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
+    let newCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
     await this.operationPlanRepository.pushCopyIdToOPCopies(
       id,
       newCopy._id as ObjectId,
@@ -2481,6 +3488,10 @@ export class OperationPlanService {
       operationPlan.entityType,
       operationPlan.entityId,
     );
+
+    const operationPlanWithImages =
+      await this.fileService.processObjectAndDownloadImages(newCopy);
+    newCopy = operationPlanWithImages.updatedOpPlan as OperationPlanCopy;
 
     return {
       id: newCopy._id,
@@ -2558,11 +3569,46 @@ export class OperationPlanService {
     });
   }
 
+  async editClose(id: string, user: User): Promise<void> {
+    const copy = await this.getOpCopyById(id, user.id, true);
+    if (copy.createdByUser !== user.id) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+      );
+    }
+    const { entityType, entityId } = copy;
+    await this.checkOPermissions(
+      user,
+      entityId,
+      entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+    );
+
+    const mainOperationPlanId = copy.mainOpPlanId.toString();
+    const main = await this.getOPById(mainOperationPlanId, true);
+    const differences = compareObjects(main, copy);
+
+    if (!differences?.length) {
+      await this.operationPlanEventService.removeUserFromEditList(
+        mainOperationPlanId,
+        user.id,
+      );
+      await this.operationPlanRepository.pullCopyIdFromOPCopies(
+        mainOperationPlanId,
+        new Types.ObjectId(id),
+      );
+      await this.operationPlanCopyRepository.delete(id);
+    }
+  }
+
   async getCopiesByOpId(id: string) {
     return this.operationPlanCopyRepository.getCopiesByDocumentId(id);
   }
 
-  async publishEditResult(id: string, user: User): Promise<OperationPlan> {
+  async publishEditResult(
+    id: string,
+    user: User,
+  ): Promise<OperationPlan & { generatePDF: boolean }> {
     const transaction = await this.sequelize.transaction();
     try {
       const copy = await this.getOpCopyById(id, user.id, true);
@@ -2593,8 +3639,28 @@ export class OperationPlanService {
         );
       }
 
-      const { updatedOpPlan, newImageUrls } =
+      const changesInMainOp = compareObjects(mainOp, copy);
+      if (!changesInMainOp?.length) {
+        await this.operationPlanEventService.removeUserFromEditList(
+          mainOperationPlanId,
+          user.id,
+        );
+        await this.operationPlanRepository.pullCopyIdFromOPCopies(
+          mainOperationPlanId,
+          new Types.ObjectId(id),
+        );
+        await this.operationPlanCopyRepository.delete(id);
+        await transaction.rollback();
+        return { ...mainOp, generatePDF: false } as OperationPlan & {
+          generatePDF: boolean;
+        };
+      }
+
+      const processObjectAndUploadImagesResp =
         await this.fileService.processObjectAndUploadImages(copy);
+
+      const newImageUrls = processObjectAndUploadImagesResp.newImageUrls;
+      let updatedOpPlan = processObjectAndUploadImagesResp.updatedOpPlan;
 
       await this.removeUnusedOpPlanImages(
         newImageUrls,
@@ -2611,26 +3677,44 @@ export class OperationPlanService {
       );
 
       delete updatedOpPlan?._id;
-      await this.updateOpAndRelatedEntity(
+
+      // Save the current state of the plan before updating
+      const previousOpPlan = { ...mainOp };
+
+      updatedOpPlan = await this.updateOpAndRelatedEntity(
         mainOperationPlanId,
         updatedOpPlan,
         user.id,
       );
+      delete updatedOpPlan?._id;
 
-      await this.activityService.unAssignActivitiesFromOP(
+      // update upsertObjectivesActivitiesHierarchy in section4
+      await this.upsertObjectivesActivitiesHierarchy(
         mainOperationPlanId,
-        null,
+        updatedOpPlan,
+        user.id,
         transaction,
       );
 
-      const usedActivities = this.findEntityIds(copy);
-
-      if (usedActivities.length) {
-        await this.activityService.assignActivityToOP(
-          usedActivities,
+      let activitiesChanged = false;
+      await this.workEntityService.unAssignWorkEntitiesFromOP(
+        mainOperationPlanId,
+        transaction,
+      );
+      const usedWorkEntities = this.findWorkEntityIds(copy);
+      if (usedWorkEntities.length) {
+        await this.workEntityService.assignWorkEntityToOP(
+          usedWorkEntities,
           mainOperationPlanId,
           transaction,
         );
+        activitiesChanged = true;
+      } else {
+        // handle deleted work entities
+        const existingWorkEntities = this.findWorkEntityIds(mainOp);
+        if (existingWorkEntities.length) {
+          activitiesChanged = true;
+        }
       }
 
       await this.objectiveService.unAssignObjectiveFromOP(
@@ -2639,7 +3723,7 @@ export class OperationPlanService {
         transaction,
       );
 
-      const usedObjectives = this.getObjectiveItemsId(copy);
+      const usedObjectives = this.getObjectiveItemsId(updatedOpPlan);
 
       if (usedObjectives.length) {
         await this.objectiveService.assignObjectiveToOP(
@@ -2664,11 +3748,6 @@ export class OperationPlanService {
         );
       }
 
-      // await this.operationPlanRepository.update(mainOperationPlanId, {
-      //   pdfFilename: 'generating',
-      // } as unknown as OperationPlan);
-
-      // TODO ask about dashboard
       try {
         await this.updateDashBoardData();
       } catch (error) {
@@ -2679,6 +3758,7 @@ export class OperationPlanService {
         mainOperationPlanId,
         user.id,
       );
+
       this.operationPlanEventService.emitDocumentUpdate(
         getOPOnEditEventKey(mainOperationPlanId),
         {
@@ -2697,12 +3777,32 @@ export class OperationPlanService {
         new Types.ObjectId(id),
       );
       await this.operationPlanCopyRepository.delete(id);
+
+      if (activitiesChanged) {
+        // Handle activity name changes for duplicate detection
+        await this.activityDuplicateDetectionService.handleActivityNameChanges(
+          previousOpPlan as OperationPlan,
+          updatedOpPlan as OperationPlan,
+          transaction,
+        );
+      }
+      // Re-run the duplicate detection
+      await this.activityDuplicateDetectionService.findDuplicateActivities(
+        mainOperationPlanId,
+        transaction,
+      );
+
+      const operationPlanWithImages =
+        await this.fileService.processObjectAndDownloadImages(updatedOpPlan);
+      updatedOpPlan = operationPlanWithImages.updatedOpPlan;
+
       await transaction.commit();
 
       return {
         id: mainOperationPlanId,
         ...updatedOpPlan,
-      } as OperationPlan;
+        generatePDF: true,
+      } as OperationPlan & { generatePDF: boolean };
     } catch (error) {
       await transaction.rollback();
       this.logger.error('PUBLISH_FAILED', error);
@@ -2718,19 +3818,222 @@ export class OperationPlanService {
   private async updateDashBoardData() {
     const data = await this.operationPlanRepository.collectDashboardData();
     await this.dashboardDataRepository.clearCollection();
-    await this.dashboardDataRepository.bulkCreate(data);
+    await this.dashboardDataRepository.bulkCreate(
+      data.map((d) => {
+        const tiers = d.tier ?? [];
+        const manPower =
+          d.manpower?.map((m) => m.id)?.filter((m) => typeof m === 'number') ??
+          [];
+
+        let divisionId: number;
+        let departmentId: number;
+
+        if (d.entity_type === EOperationPlanEntityType.DIVISION) {
+          divisionId = d.entity_id;
+          departmentId = d.department_id;
+        } else if (d.entity_type === EOperationPlanEntityType.DEPARTMENT) {
+          departmentId = d.department_id || d.entity_id;
+        }
+        return {
+          opplan_id: d.opplan_id.toString(),
+          created_at: d.created_at ? new Date(d.created_at) : undefined,
+          status: d.status,
+          title: d.title,
+          year: d.year,
+          entity_type: d.entity_type,
+          entity_id: d.entity_id,
+          division_id: divisionId,
+          department_id: departmentId,
+          activity_id: d.activity_id,
+          step_name: d.step_name,
+          step_budget: d.step_budget,
+          step_status: d.step_status,
+          manpower_ids: manPower,
+          tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
+          tier_25: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2_5),
+          tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
+          tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
+          target_date: d.target_date ? new Date(d.target_date) : undefined,
+          timeline: d.timeline,
+          total_expenses: d.total_expenses,
+        };
+      }),
+    );
 
     const itemsData =
       await this.operationPlanRepository.collectDashboardItemsData();
     await this.dashboardItemsDataRepository.clearCollection();
-    await this.dashboardItemsDataRepository.bulkCreate(itemsData);
+    await this.dashboardItemsDataRepository.bulkCreate(
+      itemsData.map((i) => {
+        const tiers = i.tier ?? [];
+
+        let divisionId: number;
+        let departmentId: number;
+
+        if (i.entity_type === EOperationPlanEntityType.DIVISION) {
+          divisionId = i.entity_id;
+          departmentId = i.department_id;
+        } else if (i.entity_type === EOperationPlanEntityType.DEPARTMENT) {
+          departmentId = i.department_id || i.entity_id;
+        }
+        // map types
+        let mappedType: 'INITIATIVE' | 'PROGRAMME' | 'PROJECT' | 'ACTIVITY';
+        switch (i.type) {
+          case 1:
+            mappedType = 'INITIATIVE';
+            break;
+          case 2:
+            mappedType = 'PROGRAMME';
+            break;
+          case 3:
+            mappedType = 'PROJECT';
+            break;
+          case 4:
+            mappedType = 'ACTIVITY';
+            break;
+          default:
+            mappedType = i.type;
+        }
+
+        return {
+          status: i.status,
+          opplan_id: i.opplan_id.toString(),
+          title: i.title,
+          year: i.year,
+          entity_type: i.entity_type,
+          entity_id: i.entity_id,
+          division_id: divisionId,
+          department_id: departmentId,
+          object_id: i.object_id,
+          object_name: i.object_name,
+          object_budget: i.object_budget,
+          object_status: i.object_status,
+          step_count: i.step_count,
+          type: mappedType,
+          tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
+          tier_25: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2_5),
+          tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
+          tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
+        };
+      }),
+    );
+
+    const objectivesData =
+      await this.operationPlanRepository.collectDashboardObjectivesData();
+    await this.dashboardObjectiveDataRepository.clearCollection();
+    await this.dashboardObjectiveDataRepository.bulkCreate(
+      objectivesData.map((o) => {
+        let divisionId: number;
+        let departmentId: number;
+
+        if (o.entity_type === EOperationPlanEntityType.DIVISION) {
+          divisionId = o.entity_id;
+          departmentId = o.department_id;
+        } else if (o.entity_type === EOperationPlanEntityType.DEPARTMENT) {
+          departmentId = o.department_id || o.entity_id;
+        }
+
+        return {
+          opplan_id: o.opplan_id.toString(),
+          created_at: o.created_at,
+          status: o.status,
+          title: o.title,
+          year: o.year,
+          entity_type: o.entity_type,
+          entity_id: o.entity_id,
+          department_id: departmentId,
+          division_id: divisionId,
+          main_objective_id: o.main_objective_id,
+          main_objective_name: o.main_objective_name,
+          main_objective_tier: o.main_objective_tier,
+          child_objective_id: o.child_objective_id,
+          child_objective_name: o.child_objective_name,
+          child_objective_tier: o.child_objective_tier,
+          child_objective_key_activities_count:
+            o.child_objective_key_activities_count,
+          child_objective_initiatives_count:
+            o.child_objective_initiatives_count,
+          child_objective_programmes_count: o.child_objective_programmes_count,
+          child_objective_activities_count: o.child_objective_activities_count,
+          child_objective_projects: o.child_objective_projects,
+        };
+      }),
+    );
+
+    await this.stuUserActivitiesRepository.clearCollection();
+    await this.stuUserActivitiesRepository.fillData();
+
+    await this.stuTableInfoRepository.clearCollection();
+    await this.stuTableInfoRepository.fillData();
+
+    await this.stuInternalActivitiesRepository.clearCollection();
+    await this.stuInternalActivitiesRepository.fillData();
+
+    await this.stuExternalActivitiesRepository.clearCollection();
+    await this.stuExternalActivitiesRepository.fillData();
+
+    await this.hdExternalActivitiesRepository.clearCollection();
+    await this.hdExternalActivitiesRepository.fillData();
+
+    await this.hdItemsDataRepository.clearCollection();
+    await this.hdItemsDataRepository.fillData();
+
+    await this.hdOtherActivitiesRepository.clearCollection();
+    await this.hdOtherActivitiesRepository.fillData();
+
+    await this.hdTopInfoRepository.clearCollection();
+    await this.hdTopInfoRepository.fillData();
+
+    await this.hdTotalActivitiesRepository.clearCollection();
+    await this.hdTotalActivitiesRepository.fillData();
+
+    await this.hdTableInfoRepository.clearCollection();
+    await this.hdTableInfoRepository.fillData();
+
+    await this.mdExternalActivitiesRepository.clearCollection();
+    await this.mdExternalActivitiesRepository.fillData();
+
+    await this.mdOtherActivitiesRepository.clearCollection();
+    await this.mdOtherActivitiesRepository.fillData();
+
+    await this.mdTotalActivitiesRepository.clearCollection();
+    await this.mdTotalActivitiesRepository.fillData();
+
+    await this.mdItemsDataRepository.clearCollection();
+    await this.mdItemsDataRepository.fillData();
+
+    await this.mdTableInfoRepository.clearCollection();
+    await this.mdTableInfoRepository.fillData();
+
+    await this.mdTopInfoRepository.clearCollection();
+    await this.mdTopInfoRepository.fillData();
+
+    await this.exItemsDataRepository.clearCollection();
+    await this.exItemsDataRepository.fillData();
+
+    await this.exGeneralMetricsRepository.clearCollection();
+    await this.exGeneralMetricsRepository.fillData();
+
+    await this.exTopInfoRepository.clearCollection();
+    await this.exTopInfoRepository.fillData();
+
+    await this.hdObjectiveRepository.clearCollection();
+    await this.hdObjectiveRepository.fillData();
+
+    await this.mdObjectiveRepository.clearCollection();
+    await this.mdObjectiveRepository.fillData();
   }
 
-  async getYearsForFilter() {
-    const opPlans = await this.operationPlanRepository.findAll();
-    const years = opPlans.map((op) => op.year);
+  async getYearsForFilter(dto: GetYearsForFilterQueryDto): Promise<number[]> {
+    if (!dto.all) {
+      const opPlans = await this.operationPlanRepository.findAll();
+      const years = opPlans.map((op) => op.year);
 
-    return [...new Set(years)].sort();
+      return [...new Set(years)].sort();
+    } else {
+      const years = this.getAllowedOpYears();
+      return [...new Set(years)].sort();
+    }
   }
 
   async getEditingUsers(
@@ -2952,5 +4255,163 @@ export class OperationPlanService {
   async manpowerMigrate() {
     await this.operationPlanRepository.migrateManpower();
     return 'Success';
+  }
+
+  async delete(id: string, data: DeleteOperationPlanDto) {
+    const { entityType, entityId } = data;
+
+    await this.operationPlanRepository.delete(id);
+    const existing = await this.operationPlanRepository.getOPYearsByEntity(
+      entityId,
+      entityType,
+    );
+    if (existing.length === 0) {
+      await this.changeHasOpFlag(entityType, entityId, false);
+    }
+
+    try {
+      await this.updateDashBoardData();
+    } catch (error) {
+      this.logger.error('Error updating dashboard data:', error);
+    }
+  }
+
+  async upsertObjectivesActivitiesHierarchy(
+    id: string,
+    updatedOpPlan: OperationPlan | OperationPlanCopy,
+    changedByUser: number | CreatedByUser,
+    transaction?: Transaction,
+  ) {
+    if (
+      !updatedOpPlan.sections['section4'] ||
+      !updatedOpPlan.sections['section4'].entities
+    ) {
+      return;
+    }
+
+    const entities = updatedOpPlan.sections['section4']
+      .entities as IActivityEntity[];
+
+    const objectivesActivities =
+      this.buildObjectivesActivitiesLinksMap(entities);
+    const objectiveIds = objectivesActivities.map((item) => item.objectiveId);
+    const objectives =
+      await this.objectiveService.getObjectivesHierarchyFromBottomToTop(
+        objectiveIds,
+        transaction,
+      );
+
+    const objectviesActivitiesHierarchy =
+      this.buildObjectivesActivitiesHierarchy(objectives, objectivesActivities);
+
+    updatedOpPlan.sections['section4'].objectviesActivitiesHierarchy =
+      objectviesActivitiesHierarchy;
+
+    await this.updateOpAndRelatedEntity(id, updatedOpPlan, changedByUser);
+    return;
+  }
+
+  private buildObjectivesActivitiesLinksMap(
+    entities: IActivityEntity[],
+  ): IObjectiveActivityEntity[] {
+    const result = [];
+
+    function traverse(list: IActivityEntity[]) {
+      for (const entity of list) {
+        if (entity.type !== 'UNIT' && entity.item && entity.objective) {
+          result.push({
+            entityId: entity.item.id,
+            entityName:
+              entity.item.name ||
+              (entity.type === 'STEP' && entity.description),
+            objectiveId: entity.objective.id,
+            objectiveName: entity.objective.name,
+            type: entity.type,
+          });
+        }
+
+        if (entity.children && entity.children.length) {
+          traverse(entity.children);
+        }
+      }
+    }
+
+    traverse(entities);
+    return result;
+  }
+
+  private buildObjectivesActivitiesHierarchy(
+    objectives: ObjectiveForObjectivesActivitiesHierarchy[],
+    activitiesObjectives: IObjectiveActivityEntity[],
+  ): IObjectiveActivityNode[] {
+    const nodes = new Map<number, IObjectiveActivityNode>();
+    for (const o of objectives) {
+      nodes.set(o.id, {
+        id: o.id,
+        name: o.name,
+        tierId: o.tierId,
+        children: [],
+      });
+    }
+    for (const o of objectives) {
+      if (o.parentId !== null) {
+        nodes.get(o.parentId)!.children.push(nodes.get(o.id)!);
+      }
+    }
+
+    const byObjective = new Map<number, IObjectiveActivityNode>();
+    nodes.forEach((n) => byObjective.set(n.id, n));
+    for (const ao of activitiesObjectives) {
+      const node = byObjective.get(ao.objectiveId);
+      if (node) {
+        (node.activities ||= []).push({
+          id: ao.entityId,
+          name: ao.entityName,
+          type: ao.type,
+        });
+      }
+    }
+
+    return [...nodes.values()].filter((n) =>
+      objectives.every((o) => o.id !== n.id || o.parentId === null),
+    );
+  }
+
+  private checkIfOpNeedsDuplicatesCounter(user: User): boolean {
+    if (user.roles.find(({ role }) => role === ERole.PLATFORM_ADMINISTRATOR)) {
+      return true;
+    }
+    return false;
+  }
+
+  private getAllowedOpYears(): number[] {
+    const { earliest, window } =
+      this.appConfigService.generalSettingsConfig?.opYears;
+    if (!earliest || !window) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_CONFIG_NOT_FOUND,
+      );
+    }
+
+    const end = dayjs().year() + 1;
+    const start = Math.max(earliest, end - (window - 1));
+    const length = Math.max(0, end - start + 1);
+    return Array.from({ length }, (_, i) => start + i);
+  }
+
+  async getAllowedOpYearsByEntityIdAndType(
+    getAllowedYearsParamsDto: GetAllowedYearsParamsDto,
+    getAllowedYearsDto: GetAllowedYearsQueryDto,
+  ): Promise<number[]> {
+    const { entityId } = getAllowedYearsParamsDto;
+    const { entityType } = getAllowedYearsDto;
+    const allowed = this.getAllowedOpYears();
+    const existing = await this.operationPlanRepository.getOPYearsByEntity(
+      entityId,
+      entityType,
+    );
+
+    const taken = new Set((existing ?? []).map(Number));
+    return allowed.filter((year) => !taken.has(year));
   }
 }
