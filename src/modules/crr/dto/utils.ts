@@ -1,7 +1,7 @@
-import { ECRRGlSubheadVersionFunction as F } from '@common/enums/crr-subcategory-version-function.enum';
 import {
   GL_SUBHEAD_VERSION_CSV_COLUMNS,
   TGLSubheadVersionCsvColumn,
+  TRowValidationWithErrors,
 } from '@common/types/crr.types';
 
 // Decimal-string validator: up to 18 digits, up to 4 decimals
@@ -10,25 +10,6 @@ export const CRR_DECIMAL_RE = /^(?:\d{1,18})(?:\.\d{1,4})?$/;
 // CRR Period validator: YYYY-MM or YYYY-MM-DD
 export const CRR_PERIOD_RE =
   /^(?:\d{4})-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?$/;
-
-// CRR Function enum canonicalization
-const FUNCTION_CANON: Record<string, F> = {
-  stpd: F.STPD,
-  inte: F.INTE,
-  finance: F.FINANCE,
-  procurement: F.PROCUREMENT,
-  compliance: F.COMPLIANCE,
-  hr: F.HR,
-  marketing: F.MARKETING,
-  administration: F.ADMINISTRATION,
-};
-export function canonFunction(value: unknown): F {
-  const k = String(value ?? '')
-    .trim()
-    .toLowerCase();
-  const mapped = FUNCTION_CANON[k];
-  return mapped;
-}
 
 // normalization helpers
 // normalize "1500" -> "1500.00", "1500.7" -> "1500.70"; preserve leading minus; strip leading zeros in integer part
@@ -74,6 +55,21 @@ export function sortCsvRowsDeterministically(
     for (const k of GL_SUBHEAD_VERSION_CSV_COLUMNS) {
       const va = a[k] ?? '';
       const vb = b[k] ?? '';
+      if (va < vb) return -1;
+      if (va > vb) return 1;
+    }
+    return 0;
+  });
+}
+
+// temp for error reports
+export function sortValidationRowsDeterministically(
+  rows: TRowValidationWithErrors[],
+) {
+  rows.sort((a, b) => {
+    for (const k of GL_SUBHEAD_VERSION_CSV_COLUMNS) {
+      const va = a.raw[k] ?? '';
+      const vb = b.raw[k] ?? '';
       if (va < vb) return -1;
       if (va > vb) return 1;
     }

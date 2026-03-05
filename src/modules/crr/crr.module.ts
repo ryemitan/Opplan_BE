@@ -14,6 +14,10 @@ import { CrrGlSubhead } from '@common/database/models/crr-gl-subhead.model';
 import { CrrGlSubheadRepository } from './repositories/crr-gl-subhead.repository';
 import { CrrGlSubheadVersionRowRepository } from './repositories/crr-gl-subhead-version-row.repository';
 import { CrrGlSubheadVersionRow } from '@common/database/models/crr-gl-subhead-version-row.model';
+import { Division } from '@common/database/models/division.model';
+import { Department } from '@common/database/models/department.model';
+import { DivisionRepository } from '@modules/division/division.repository';
+import { DepartmentRepository } from '@modules/department/department.repository';
 
 @Module({
   imports: [
@@ -23,6 +27,8 @@ import { CrrGlSubheadVersionRow } from '@common/database/models/crr-gl-subhead-v
       CrrGlSubhead,
       CrrGlSubheadVersion,
       CrrGlSubheadVersionRow,
+      Division,
+      Department,
     ]),
     UserModule,
     FileModule,
@@ -34,6 +40,8 @@ import { CrrGlSubheadVersionRow } from '@common/database/models/crr-gl-subhead-v
     CrrGlSubheadRepository,
     CrrGlSubheadVersionRepository,
     CrrGlSubheadVersionRowRepository,
+    DivisionRepository,
+    DepartmentRepository,
   ],
   controllers: [CrrController],
   exports: [],

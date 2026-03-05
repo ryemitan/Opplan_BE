@@ -6,9 +6,12 @@ import {
   Model,
   Table,
 } from 'sequelize-typescript';
-import { ECRRGlSubheadVersionFunction } from '@common/enums/crr-subcategory-version-function.enum';
 import { ECrrSupportedCurrencies } from '@modules/crr/constants/crr-supported-currencies.enum';
 import { CrrGlSubheadVersion } from './crr-gl-subhead-version.model';
+import { Division } from './division.model';
+import { Department } from './department.model';
+import { TDepartmentCrrSnapshot } from '@common/types/department.types';
+import { TDivisionCrrSnapshot } from '@common/types/division.types';
 
 @Table({ tableName: 'crr_gl_subhead_version_row' })
 export class CrrGlSubheadVersionRow extends Model {
@@ -16,12 +19,29 @@ export class CrrGlSubheadVersionRow extends Model {
   @Column({ allowNull: false })
   versionId: number;
 
+  @ForeignKey(() => Division)
+  @Column({ allowNull: true })
+  divisionId: number | null;
+
+  @ForeignKey(() => Department)
+  @Column({ allowNull: true })
+  departmentId: number | null;
+
+  @Column({ allowNull: true, type: DataType.JSONB })
+  divisionSnapshot: TDivisionCrrSnapshot | null;
+
+  @Column({ allowNull: true, type: DataType.JSONB })
+  departmentSnapshot: TDepartmentCrrSnapshot | null;
+
+  @Column({ allowNull: true, type: DataType.TEXT, defaultValue: null })
+  validationError: string | null;
+
   // imported columns
   @Column({ allowNull: false })
   recordId: string;
 
   @Column({ allowNull: false })
-  businessFunction: ECRRGlSubheadVersionFunction;
+  businessFunction: string;
 
   @Column({ allowNull: false })
   department: string;
@@ -89,4 +109,13 @@ export class CrrGlSubheadVersionRow extends Model {
     onDelete: 'CASCADE',
   })
   version: CrrGlSubheadVersion;
+
+  @BelongsTo(() => Division, { foreignKey: 'divisionId', onDelete: 'SET NULL' })
+  divisionRel: Division;
+
+  @BelongsTo(() => Department, {
+    foreignKey: 'departmentId',
+    onDelete: 'SET NULL',
+  })
+  departmentRel: Department;
 }

@@ -10,6 +10,7 @@ import { UserRoleModule } from '@modules/user-role/user-role.module';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { UploadedFile } from '@common/database/models/uploaded-file.model';
 import { UploadedFileRepository } from '@modules/file/uploaded-file.repository';
+import { SubsidiaryModule } from '@modules/subsidiary/subsidiary.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { UploadedFileRepository } from '@modules/file/uploaded-file.repository';
     ClusterModule,
     DivisionModule,
     DepartmentModule,
+    SubsidiaryModule,
     JobTitleModule,
     UserRoleModule,
     SequelizeModule.forFeature([UploadedFile]),
