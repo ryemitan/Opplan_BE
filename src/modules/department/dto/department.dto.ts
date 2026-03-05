@@ -1,13 +1,15 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
   IsEnum,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { GetAllClustersDto } from '@modules/cluster/dto/cluster.dto';
 import { EDepartmentType } from '@common/enums/department';
@@ -27,8 +29,9 @@ export class CreateDepartmentDto {
     description: 'short name',
     required: false,
   })
-  @IsOptional()
   @IsString()
+  @Transform(({ value }) => value.trim())
+  @IsNotEmpty()
   shortName: string;
 
   @ApiProperty({
@@ -36,8 +39,9 @@ export class CreateDepartmentDto {
     description: 'full name',
     required: false,
   })
-  @IsOptional()
   @IsString()
+  @Transform(({ value }) => value.trim())
+  @IsNotEmpty()
   fullName: string;
 
   @ApiProperty({
@@ -97,6 +101,17 @@ export class CreateDepartmentDto {
   @Type(() => Number)
   @IsInt({ each: true })
   officeManager: number[];
+
+  @ApiProperty({
+    example: [1, 2, 5],
+    description: 'Work-Program IDs linked to this department',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  workProgramIds?: number[];
 }
 
 export class GetAllDepartmentsDto extends GetAllClustersDto {
@@ -109,6 +124,34 @@ export class GetAllDepartmentsDto extends GetAllClustersDto {
   @Type(() => Number)
   @IsInt()
   tierId?: number;
+
+  @ApiProperty({
+    example: [1, 2],
+    description: 'List of cluster IDs',
+    required: false,
+  })
+  @IsOptional()
+  @IsArray()
+  clusters?: number[];
+
+  @ApiProperty({
+    example: [3, 1],
+    description: 'List of division IDs',
+    required: false,
+  })
+  @IsOptional()
+  @IsArray()
+  divisions?: number[];
+
+  @ApiProperty({
+    example: true,
+    description: 'Can have an OP Plan',
+    required: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  @Transform(({ value }) => value === 'true' || value === true)
+  canHasAnOpPlan?: boolean;
 }
 
 export class UpdateDepartmentDto {
@@ -205,4 +248,50 @@ export class UpdateDepartmentDto {
   @Type(() => Number)
   @IsInt({ each: true })
   officeManager: number[];
+
+  @ApiProperty({
+    example: [
+      {
+        objectiveId: 211,
+        parentIds: [120, 121],
+      },
+    ],
+    description: 'List of objectives with their parent IDs',
+    required: false,
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ObjectiveParentMapDto)
+  objectivesMap?: ObjectiveParentMapDto[];
+
+  @ApiProperty({
+    example: [1, 2, 5],
+    description: 'Work-Program IDs linked to this department',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  workProgramIds?: number[];
+}
+
+export class ObjectiveParentMapDto {
+  @ApiProperty({
+    example: 211,
+    description: 'Objective ID',
+    required: true,
+  })
+  @IsInt()
+  objectiveId: number;
+
+  @ApiProperty({
+    example: [120, 121],
+    description: 'List of parent objective IDs',
+    required: true,
+  })
+  @IsArray()
+  @IsInt({ each: true })
+  parentIds: number[];
 }

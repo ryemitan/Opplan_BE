@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   Controller,
+  Delete,
   Get,
   Post,
+  Put,
   Res,
   UploadedFile,
   UseInterceptors,
@@ -21,22 +23,20 @@ import { validateCsvData } from '@common/helpers/csv-validation';
 import { TEN_MEGA_BYTES_IN_BYTES } from '@common/constanst/constants';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
 import { IAddUsersFromFileResponse } from '@modules/user/interfaces/user.interface';
-import {
-  invalidFileTypeResponse,
-  uploadUsersFromCSVResponse,
-} from '@common/response-samples/user.response';
+import { uploadUsersFromCSVResponse } from '@common/response-samples/user.response';
 import { UploadUserFromCsvDto } from '@modules/user/dto/upload-user-from-csv.dto';
 import { FileService } from '@modules/file/file.service';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { ENodeEnv } from '@common/enums/node-env.enum';
-import {
-  getUsersBulkUploadTemplateSummary,
-  getUsersBulkUploadTemplateNotFoundResponse,
-  getUsersBulkUploadTemplateResponse,
-} from '@common/response-samples/file.response';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
-import { UserPermissionEntity } from '@common/permissions/entities';
+import {
+  UserGuidePermissionEntity,
+  UserPermissionEntity,
+} from '@common/permissions/entities';
+import { Readable } from 'stream';
+import { ApiCsvDownload } from '@common/decorators/api.csv.decorator';
+import { invalidFileTypeResponse } from '@common/response-samples/common.response';
 
 @ApiTags('File')
 @Controller('file')
@@ -45,6 +45,53 @@ export class FileController {
     protected readonly fileService: FileService,
     protected readonly appConfigService: AppConfigService,
   ) {}
+
+  @ApiOperation({ summary: 'Get user guide metadata' })
+  @CheckPermission(EPermissionAction.READ, UserGuidePermissionEntity)
+  @Get('user-guide')
+  async getUserGuideMeta() {
+    const userGuideMeta = await this.fileService.fetchUserGuideMeta();
+    return userGuideMeta;
+  }
+
+  @ApiOperation({ summary: 'Get user guide preview url' })
+  @CheckPermission(EPermissionAction.READ, UserGuidePermissionEntity)
+  @Get('user-guide/preview')
+  async getUserGuidePreview() {
+    const userGuidePreviewUrl =
+      await this.fileService.fetchUserGuidePreviewUrl();
+    return userGuidePreviewUrl;
+  }
+
+  @ApiOperation({ summary: 'Upload user guide to S3' })
+  @ApiConsumes('multipart/form-data')
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_USER_GUIDE,
+    UserGuidePermissionEntity,
+  )
+  @Put('user-guide')
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadUserGuide(
+    @UploadedFile() file: Express.Multer.File,
+  ): Promise<void> {
+    const stream = Readable.from(file.buffer);
+    await this.fileService.uploadUserGuideStream(
+      stream,
+      file.originalname,
+      file.mimetype,
+      file.size,
+    );
+  }
+
+  @Delete('user-guide')
+  @ApiOperation({ summary: 'Delete user guide' })
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_USER_GUIDE,
+    UserGuidePermissionEntity,
+  )
+  async deleteUserGuide(): Promise<void> {
+    await this.fileService.deleteUserGuide();
+  }
 
   @ApiOperation({ summary: 'Add users from CSV file' })
   @ApiConsumes('multipart/form-data')
@@ -87,9 +134,10 @@ export class FileController {
     return this.fileService.processFile(file);
   }
 
-  @ApiOperation(getUsersBulkUploadTemplateSummary)
-  @ApiResponse(getUsersBulkUploadTemplateResponse)
-  @ApiResponse(getUsersBulkUploadTemplateNotFoundResponse)
+  @ApiCsvDownload(
+    'Download CSV file from S3',
+    'CSV file successfully retrieved and returned.',
+  )
   @CheckPermission(EPermissionAction.MANIPULATE_USER, UserPermissionEntity)
   @Get('users/template/users-upload')
   async downloadUsersBulkUploadTemplate(@Res() res: Response): Promise<void> {

@@ -1,5 +1,10 @@
 import { Sequelize } from 'sequelize-typescript';
-import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { ClusterService } from '@modules/cluster/cluster.service';
 import { Op, Transaction } from 'sequelize';
@@ -7,7 +12,7 @@ import { DepartmentRepository } from '@modules/department/department.repository'
 import { IManipulateDepartmentRequest } from '@modules/department/interfaces/department.interface';
 import { DivisionService } from '@modules/division/division.service';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
-import { DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
+import { EXTENDED_DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
 import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
@@ -20,6 +25,8 @@ import { UserRoleService } from '@modules/user-role/user-role.service';
 import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
 import { User } from '@common/database/models/user.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { ObjectiveRepository } from '@modules/objective/repositories/objective.repository';
+import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
 
 @Injectable()
 export class DepartmentService {
@@ -32,6 +39,7 @@ export class DepartmentService {
     private readonly managementUnitService: ManagementUnitService,
     private readonly userRoleService: UserRoleService,
     private readonly assessmentLevelService: AssessmentLevelService,
+    private objectiveRepository: ObjectiveRepository,
   ) {}
 
   async create(createClusterReq: IManipulateDepartmentRequest): Promise<void> {
@@ -45,6 +53,7 @@ export class DepartmentService {
       headOfDepartmentOrManagementUnitId,
       type,
       officeManager,
+      workProgramIds,
     } = createClusterReq;
     await this.managementUnitService.checkIfShortNameAlreadyUsed(shortName);
     const transaction = await this.sequelize.transaction();
@@ -97,6 +106,13 @@ export class DepartmentService {
         transaction,
       );
 
+      // upsert WPs
+      if (workProgramIds?.length) {
+        await department.$set('workPrograms', workProgramIds, {
+          transaction,
+        });
+      }
+
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
@@ -115,18 +131,21 @@ export class DepartmentService {
       );
 
       for (const role of user.roles) {
+        // Executive roles can see all departments for Tier 2 and Tier 2.5
         if (
           [
             ERole.EXECUTIVE,
             ERole.DELEGATED_AUTHORITY,
             ERole.PLATFORM_ADMINISTRATOR,
           ].includes(role.role) &&
-          assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2
+          (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2 ||
+            assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2_5)
         ) {
           canGetAllDepartments = true;
           break;
         }
 
+        // Department roles - can see their departments
         if (
           [
             ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
@@ -134,7 +153,10 @@ export class DepartmentService {
             ERole.PERSONAL_ASSISTANT,
           ].includes(role.role)
         ) {
-          if (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2) {
+          if (
+            assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2 ||
+            assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2_5
+          ) {
             role.roleAssignments.forEach((assignment) => {
               switch (assignment.entityType) {
                 case EUserAssignment.DEPARTMENT:
@@ -147,6 +169,9 @@ export class DepartmentService {
           }
         }
 
+        // Division roles - can see departments under their divisions
+        // For Tier 2: Division roles don't see departments (Tier 2 is for standalone departments)
+        // For Tier 2.5: Division roles see departments under their divisions
         if (
           [
             ERole.MANAGING_DIRECTOR,
@@ -157,7 +182,10 @@ export class DepartmentService {
           for (const assignment of role.roleAssignments) {
             switch (assignment.entityType) {
               case EUserAssignment.DIVISION:
-                if (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2) {
+                // Only for Tier 2.5: show departments under division
+                if (
+                  assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2_5
+                ) {
                   const childDepartmentIds =
                     await this.divisionService.findAllDepartmentIdsForDivisions(
                       [assignment.entityId],
@@ -239,7 +267,7 @@ export class DepartmentService {
     const department = await this.departmentRepository.findOne(
       id,
       transaction,
-      DEPARTMENT_RELATIONS,
+      EXTENDED_DEPARTMENT_RELATIONS,
     );
 
     if (!department && throwError) {
@@ -259,6 +287,17 @@ export class DepartmentService {
       id,
       EUserAssignment.DEPARTMENT,
     );
+    if (department?.units?.length) {
+      throw new BadRequestException(
+        DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_CAN_NOT_BE_DELETED,
+      );
+    }
+    if (department?.hasAnOpPlan) {
+      throw new BadRequestException(
+        DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_CAN_NOT_BE_DELETED,
+      );
+    }
+
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -329,7 +368,7 @@ export class DepartmentService {
           await this.divisionService.findById(divisionId, true, transaction);
         }
 
-        await this.departmentRepository.update(
+        const departmentInstance = await this.departmentRepository.update(
           {
             ...removeEmptyValuesFromObject(departmentRest),
             divisionId: divisionId ?? null,
@@ -340,7 +379,24 @@ export class DepartmentService {
             },
             transaction,
           },
+          true,
         );
+
+        // upsert WPs
+        if (changeDepartmentReq.workProgramIds?.length) {
+          await departmentInstance.$set(
+            'workPrograms',
+            changeDepartmentReq.workProgramIds,
+            {
+              transaction,
+            },
+          );
+        } else {
+          await departmentInstance.$set('workPrograms', [], { transaction });
+        }
+
+        // reassign  objectives
+        await this.reassignObjectives(id, changeDepartmentReq, transaction);
       }
 
       await this.userService.changeRolesAssignment({
@@ -352,6 +408,7 @@ export class DepartmentService {
             headOfDepartmentOrManagementUnitId,
           },
           [EUserAssignment.CLUSTER]: {},
+          [EUserAssignment.SUBSIDIARY]: {},
         },
         entity: department,
         entityType: EUserAssignment.DEPARTMENT,
@@ -410,6 +467,91 @@ export class DepartmentService {
       id: {
         [Op.in]: ids,
       },
+    });
+  }
+
+  private async reassignObjectives(
+    id: number,
+    changeDepartmentReq: IManipulateDepartmentRequest,
+    transaction?: Transaction,
+  ) {
+    const { objectivesMap, clusterId, divisionId } = changeDepartmentReq;
+    if (
+      !objectivesMap ||
+      !objectivesMap.length ||
+      (!clusterId && !divisionId)
+    ) {
+      return;
+    }
+
+    // Validate objectives in dto
+    const objectiveIdsFromMap = objectivesMap.map((obj) => obj.objectiveId);
+    const existingObjectives =
+      await this.objectiveRepository.findAllByIds(objectiveIdsFromMap);
+    const existingObjectiveIds: number[] = existingObjectives.map(
+      (obj) => obj.id,
+    );
+
+    const nonExistentObjectiveIds = objectiveIdsFromMap.filter(
+      (id) => !existingObjectiveIds.includes(id),
+    );
+
+    if (nonExistentObjectiveIds.length) {
+      throw new BadRequestException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND);
+    }
+
+    // @TODO: Add additional validation for parents - confirm parent obejctives correspond to the tierId of department's parent
+
+    // Determine the correct tierId based on department structure:
+    // - Tier 2: standalone Department (no divisionId) → Cluster
+    // - Tier 2.5: Department → Division → Cluster
+    const tierId = divisionId
+      ? EAssessmentLevelIdObjective.TIER_2_5
+      : EAssessmentLevelIdObjective.TIER_2;
+
+    // Reassign each objective in the map
+    for (const objective of objectivesMap) {
+      const existingObjective = existingObjectives.find(
+        (obj) => obj.id === objective.objectiveId,
+      );
+      if (!existingObjective?.name) {
+        throw new NotFoundException(OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND);
+      }
+
+      await this.objectiveRepository.update(
+        objective.objectiveId,
+        {
+          tierId,
+          name: existingObjective.name,
+          departmentId: id,
+          parentIds: objective.parentIds,
+        },
+        transaction,
+      );
+    }
+
+    return;
+  }
+
+  async findAllDivisionIdsForDepartments(
+    departmentIds: number[],
+  ): Promise<number[]> {
+    return this.departmentRepository.findAllDivisionIdsForDepartments(
+      departmentIds,
+    );
+  }
+
+  async countAllDepartments(
+    search: string,
+    tierId: EAssessmentLevelIdObjective,
+    idsArr: number[],
+    canGetAllDepartments: boolean,
+  ): Promise<number> {
+    return this.departmentRepository.countAllDepartments({
+      search,
+      idsArr,
+      canGetAllDepartments,
+      tierId,
     });
   }
 }

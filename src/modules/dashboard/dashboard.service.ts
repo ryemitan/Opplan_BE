@@ -1,11 +1,8 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
-import { GetImageDto } from '@modules/dashboard/dto/get-image.dto';
+import { GenerateImageDto } from '@modules/dashboard/dto/generate-image.dto';
 import { PdfService } from '@modules/pdf/pdf.service';
-import { Readable } from 'stream';
-import { ENodeEnv } from '@common/enums/node-env.enum';
-import * as fs from 'fs';
 import { User } from '@common/database/models/user.model';
 
 @Injectable()
@@ -32,7 +29,8 @@ export class DashboardService {
         refresh: true,
       }),
     });
-    return (await response.json()).access_token;
+    const r = (await response.json()).access_token;
+    return r;
   }
 
   private async getCSRFToken(
@@ -47,9 +45,11 @@ export class DashboardService {
       headers: myHeaders,
     });
 
+    const r = (await response.json()).result;
+
     return {
-      cookie: response.headers.get('set-cookie').split(';')[0],
-      csrfToken: (await response.json()).result,
+      cookie: response.headers.get('set-cookie')?.split(';')[0],
+      csrfToken: r,
     };
   }
 
@@ -61,13 +61,15 @@ export class DashboardService {
     resources: { id: string; type: string }[],
   ) {
     const myHeaders = new Headers();
+    const { url } = this.config.supersetConfig;
     myHeaders.append('X-CSRFToken', csrfToken);
     myHeaders.append('Cookie', cookie);
     myHeaders.append('Content-Type', 'application/json');
     myHeaders.append('Authorization', `Bearer ${accessToken}`);
+    myHeaders.append('Referer', url);
 
-    const { url } = this.config.supersetConfig;
     const username = email.split('@')[0];
+
     const response = await fetch(`${url}/api/v1/security/guest_token/`, {
       method: 'POST',
       headers: myHeaders,
@@ -81,7 +83,8 @@ export class DashboardService {
       }),
     });
 
-    return (await response.json()).token;
+    const r = (await response.json()).token;
+    return r;
   }
 
   async getTokens(ids: string[], user: User) {
@@ -89,6 +92,7 @@ export class DashboardService {
       const resources = ids.map((id) => ({ id, type: 'dashboard' }));
       const accessToken = await this.getAccessToken(user.email);
       const { csrfToken, cookie } = await this.getCSRFToken(accessToken);
+
       const guestToken = await this.getGuestToken(
         accessToken,
         csrfToken,
@@ -104,38 +108,11 @@ export class DashboardService {
     }
   }
 
-  async getImage(data: GetImageDto, token: string) {
-    const { global_filters, local_filters } = data;
-    const filters = [];
+  async generateImage(data: GenerateImageDto, token: string) {
+    return this.pdfService.generateImagePdf(data, token);
+  }
 
-    if (global_filters) {
-      filters.push(`global_filters=${global_filters}`);
-    }
-
-    if (local_filters) {
-      filters.push(`local_filters=${local_filters}`);
-    }
-
-    const link =
-      global_filters || local_filters
-        ? `${this.config.clientUrl}/dashboard/preview-content?for=image&${filters.join('&')}`
-        : '${this.config.clientUrl}/dashboard/preview-content?for=pdf';
-
-    const imageBuffer = await this.pdfService.generatePDFBuffer({
-      link,
-      token,
-      landscape: false,
-      image: true,
-      selector: '#dashboard-preview',
-    });
-
-    const base64 = Buffer.from(imageBuffer).toString('base64');
-
-    if (this.config.appEnv === ENodeEnv.LOCAL) {
-      fs.writeFileSync(`${data.filename}.png`, base64, 'base64');
-      return 'Image generated';
-    }
-
-    return Readable.from(base64);
+  async getImageByFilename(filename: string) {
+    return this.pdfService.getImagePdfByFilename(filename);
   }
 }

@@ -93,6 +93,19 @@ export const onlyHeadOfDepartmentCanApproveResponse: IBaseResponseSample = {
   },
 };
 
+export const onlyCeoCanApproveResponse: IBaseResponseSample = {
+  status: 400,
+  description: 'Only CEO of subsidiary can approve',
+  schema: {
+    example: {
+      error_code:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_CEO_CAN_APPROVE.error_code,
+      message:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_CEO_CAN_APPROVE.message,
+    },
+  },
+};
+
 export const onlyPlatformAdminCanRejectResponse: IBaseResponseSample = {
   status: 400,
   description: 'Only platform admin can reject',
@@ -134,6 +147,19 @@ export const onlyHeadOfDepartmentCanRejectResponse: IBaseResponseSample = {
       message:
         OPERATION_PLAN_REVIEW_ERROR_VOCABULARY
           .ONLY_HEAD_OF_DEPARTMENT_CAN_REJECT.message,
+    },
+  },
+};
+
+export const onlyCeoCanRejectResponse: IBaseResponseSample = {
+  status: 400,
+  description: 'Only CEO of subsidiary can reject',
+  schema: {
+    example: {
+      error_code:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_CEO_CAN_REJECT.error_code,
+      message:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_CEO_CAN_REJECT.message,
     },
   },
 };

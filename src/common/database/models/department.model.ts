@@ -15,6 +15,9 @@ import { Division } from '@common/database/models/division.model';
 import { Unit } from '@common/database/models/unit.model';
 import { ObjectiveToDepartment } from '@common/database/models/objectives-to-departments.model';
 import { Objective } from '@common/database/models/objective.model';
+import { WorkProgram } from './work-program.model';
+import { WorkProgramToDepartment } from './work-programs-to-departments.model';
+import { CrrGlSubheadVersionRow } from './crr-gl-subhead-version-row.model';
 
 @Table({ tableName: 'department' })
 export class Department extends Model {
@@ -56,9 +59,24 @@ export class Department extends Model {
   })
   roleAssignments: RoleAssignment[];
 
+  @HasMany(() => RoleAssignment, {
+    foreignKey: 'entityId',
+    constraints: false,
+    scope: {
+      entityType: EUserAssignment.DEPARTMENT,
+    },
+  })
+  roleAssignmentsSearch: RoleAssignment[];
+
   @HasMany(() => Unit)
   units: Unit[];
 
+  @HasMany(() => CrrGlSubheadVersionRow)
+  crrGlSubheadVersionRows: CrrGlSubheadVersionRow[];
+
   @BelongsToMany(() => Objective, () => ObjectiveToDepartment)
   objectives: Objective[];
+
+  @BelongsToMany(() => WorkProgram, () => WorkProgramToDepartment)
+  workPrograms: WorkProgram[];
 }

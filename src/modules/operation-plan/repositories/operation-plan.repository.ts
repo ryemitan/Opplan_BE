@@ -4,13 +4,16 @@ import { InjectModel } from '@nestjs/mongoose';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { MongoAbstractRepository } from '@common/helpers/mongo-abstract.repository';
 import {
+  EOperationPlanAdminTab,
   EOperationPlanEntityType,
   EOperationPlanFilter,
 } from '@common/enums/operation-plan.enum';
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
-import * as dayjs from 'dayjs';
+import { User } from '@common/database/models/user.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 
 @Injectable()
 export class OperationPlanRepository extends MongoAbstractRepository<OperationPlan> {
@@ -29,12 +32,13 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
 
   async findAndCountAllOpPlans(
     filter: EOperationPlanFilter,
+    tab: EOperationPlanAdminTab | undefined,
     opPlanEntityIds: IOPEntityIds,
     options: { page?: number; limit?: number; sort?: any } = {},
-    userId: number,
+    user: User,
   ) {
     const { page, limit, sort } = options;
-    const { departmentIds, divisionIds } = opPlanEntityIds;
+    const { departmentIds, divisionIds, subsidiaryIds } = opPlanEntityIds;
     const currentYear = new Date().getFullYear();
 
     const filterObj: {
@@ -52,6 +56,61 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         break;
     }
 
+    // ADMIN FLOW
+    let isPlatformAdministrator = false;
+    let entityType: string | null = null;
+    let entityId: number | null = null;
+
+    const platformAdminRole = user.roles.find(
+      (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
+    );
+    if (platformAdminRole) {
+      isPlatformAdministrator = true;
+      const assignment = platformAdminRole.roleAssignments?.[0];
+      if (assignment) {
+        // Map EUserAssignment to capitalized string format
+        const entityTypeMap = {
+          [EUserAssignment.DIVISION]: 'Division',
+          [EUserAssignment.DEPARTMENT]: 'Department',
+          [EUserAssignment.SUBSIDIARY]: 'Subsidiary',
+        };
+        entityType = entityTypeMap[assignment.entityType];
+        entityId = assignment.entityId;
+      }
+    }
+
+    if (isPlatformAdministrator && entityId && entityType) {
+      let filterForTab: any = { ...filterObj };
+
+      if (tab === EOperationPlanAdminTab.MY_OP_PLANS) {
+        filterForTab = { ...filterObj, entityId, entityType };
+      } else if (tab === EOperationPlanAdminTab.OTHER_OP_PLANS) {
+        filterForTab = { ...filterObj, $nor: [{ entityId, entityType }] };
+      }
+
+      const [rows, count] = await Promise.all([
+        this.operationPlanModel
+          .find(filterForTab)
+          .populate({
+            path: 'copies',
+            model: OperationPlanCopy.name,
+            select: ['_id'],
+            match: {
+              createdByUser: user.id,
+            },
+          })
+          .skip((page - 1) * limit)
+          .limit(limit)
+          .sort(sort)
+          .lean()
+          .exec(),
+        this.operationPlanModel.countDocuments(filterForTab),
+      ]);
+
+      return { rows, count };
+    }
+
+    // BASE USER FLOW
     const queryConditions = [];
 
     if (divisionIds.length > 0) {
@@ -68,6 +127,13 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       });
     }
 
+    if (subsidiaryIds.length > 0) {
+      queryConditions.push({
+        entityId: { $in: subsidiaryIds },
+        entityType: EOperationPlanEntityType.SUBSIDIARY,
+      });
+    }
+
     const [rows, count] = await Promise.all([
       this.operationPlanModel
         .find({
@@ -79,7 +145,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           model: OperationPlanCopy.name,
           select: ['_id'],
           match: {
-            createdByUser: userId,
+            createdByUser: user.id,
           },
         })
         .skip((page - 1) * limit)
@@ -98,6 +164,52 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     return { rows, count };
   }
 
+  async findPriorOPPlansForEntity(
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ) {
+    const currentYear = new Date().getFullYear();
+
+    const queryConditions = [];
+
+    if (entityType === EOperationPlanEntityType.DEPARTMENT) {
+      queryConditions.push({
+        entityId: entityId,
+        entityType: EOperationPlanEntityType.DEPARTMENT,
+      });
+    } else if (entityType === EOperationPlanEntityType.DIVISION) {
+      queryConditions.push({
+        entityId: entityId,
+        entityType: EOperationPlanEntityType.DIVISION,
+      });
+    } else if (entityType === EOperationPlanEntityType.SUBSIDIARY) {
+      queryConditions.push({
+        entityId: entityId,
+        entityType: EOperationPlanEntityType.SUBSIDIARY,
+      });
+    }
+
+    const queryFilter =
+      queryConditions.length > 1
+        ? { $and: queryConditions }
+        : queryConditions[0] ?? {};
+
+    queryFilter.status = {
+      $in: [
+        EOperationPlanStatus.CLEARED,
+        EOperationPlanStatus.EXECUTIVE_REVIEW,
+        EOperationPlanStatus.APPROVED,
+      ],
+    };
+
+    const [rows, count] = await Promise.all([
+      this.operationPlanModel.find(queryFilter).lean().exec(),
+      this.operationPlanModel.countDocuments(queryFilter).exec(),
+    ]);
+
+    return { count, rows };
+  }
+
   async getAllOPEntities() {
     return this.operationPlanModel
       .find({}, { entityId: 1, entityType: 1 })
@@ -108,11 +220,22 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
   async getThisYearOpByEntity(
     entityId: number,
     entityType: EOperationPlanEntityType,
+    year: number,
   ) {
     return this.operationPlanModel
-      .findOne({ entityId, entityType, year: dayjs().year() + 1 })
+      .findOne({ entityId, entityType, year })
       .lean()
       .exec();
+  }
+
+  async getOPYearsByEntity(
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+  ): Promise<number[]> {
+    return this.operationPlanModel.distinct('year', {
+      entityId,
+      entityType,
+    });
   }
 
   async getAllOPTitlesByIds(opPlanIds: string[]) {
@@ -167,13 +290,26 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec();
   }
 
-  async findAllByIdsArr(opIds: string[]) {
-    return this.operationPlanModel
+  async findAllByYear(planId: string, year: number) {
+    return await this.operationPlanModel
       .find({
-        _id: {
-          $in: opIds,
-        },
+        _id: { $ne: planId },
+        year,
       })
+      .lean()
+      .exec();
+  }
+
+  async findAllByIdsArr(opIds: string[], projection?: Record<string, number>) {
+    return this.operationPlanModel
+      .find(
+        {
+          _id: {
+            $in: opIds,
+          },
+        },
+        projection,
+      )
       .lean()
       .exec();
   }
@@ -210,6 +346,44 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec()) as unknown as { _id: string; status: EOperationPlanStatus };
   }
 
+  async getOPByStatusesAndEntityId(
+    statuses: EOperationPlanStatus[],
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+  ) {
+    return (await this.operationPlanModel
+      .findOne(
+        {
+          status: { $in: statuses },
+          entityId,
+          entityType,
+        },
+        { _id: 1, status: 1 },
+      )
+      .lean()
+      .exec()) as unknown as {
+      _id: string;
+      status: EOperationPlanStatus;
+    } | null;
+  }
+
+  async getOPEntityIdAndType(opId: string) {
+    return (await this.operationPlanModel
+      .findOne(
+        {
+          _id: opId,
+        },
+        { entityId: 1, entityType: 1 },
+      )
+      .lean()
+      .exec()) as unknown as {
+      entityId: number;
+      entityType: EOperationPlanEntityType;
+      year: number;
+    };
+  }
+
+  // https://github.com/africanexportimportbank/operation-plan-superset/blob/staging/backup/queries/mongo_db_pipelines/pipelines.txt
   async collectDashboardData() {
     const layer1 = await this.operationPlanModel.aggregate([
       {
@@ -235,6 +409,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
+          allExpenditures: {
+            $objectToArray: '$sections.section7.budgetData.expenditure',
+          },
         },
       },
       {
@@ -243,9 +420,37 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       },
       {
+        $addFields: {
+          allValues: {
+            $reduce: {
+              input: '$allExpenditures',
+              initialValue: [],
+              in: {
+                $concatArrays: [
+                  '$$value',
+                  {
+                    $cond: [
+                      { $isArray: { $objectToArray: '$$this.v' } },
+                      {
+                        $map: {
+                          input: { $objectToArray: '$$this.v' },
+                          as: 'item',
+                          in: '$$item.v',
+                        },
+                      },
+                      [],
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+      {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -253,16 +458,44 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          total_expenses: {
+            $ifNull: [
+              {
+                $sum: {
+                  $filter: {
+                    input: '$allValues',
+                    as: 'v',
+                    cond: { $ne: ['$$v', null] },
+                  },
+                },
+              },
+              0,
+            ],
+          },
           tier: '$sections.section4.entities.children.tierTrackingLevel',
           activity_id: {
             $ifNull: ['$sections.section4.entities.item.id', null],
           },
+          step_name: {
+            $ifNull: ['$sections.section4.entities.children.description', null],
+          },
+          step_status: {
+            $ifNull: [
+              '$sections.section4.entities.children.info.status',
+              'incomplete',
+            ],
+          },
           step_budget: {
             $ifNull: ['$sections.section4.entities.children.budget', null],
           },
-          step: '$sections.section4.entities.children',
           manpower: {
             $ifNull: ['$sections.section4.entities.children.manpower', []],
+          },
+          timeline: {
+            $ifNull: ['$sections.section4.entities.children.timeline', 0],
+          },
+          target_date: {
+            $ifNull: ['$sections.section4.entities.children.targetDate', null],
           },
         },
       },
@@ -292,6 +525,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
+          allExpenditures: {
+            $objectToArray: '$sections.section7.budgetData.expenditure',
+          },
         },
       },
       {
@@ -306,9 +542,37 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       },
       {
+        $addFields: {
+          allValues: {
+            $reduce: {
+              input: '$allExpenditures',
+              initialValue: [],
+              in: {
+                $concatArrays: [
+                  '$$value',
+                  {
+                    $cond: [
+                      { $isArray: { $objectToArray: '$$this.v' } },
+                      {
+                        $map: {
+                          input: { $objectToArray: '$$this.v' },
+                          as: 'item',
+                          in: '$$item.v',
+                        },
+                      },
+                      [],
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+      {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -316,9 +580,35 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          total_expenses: {
+            $ifNull: [
+              {
+                $sum: {
+                  $filter: {
+                    input: '$allValues',
+                    as: 'v',
+                    cond: { $ne: ['$$v', null] },
+                  },
+                },
+              },
+              0,
+            ],
+          },
           tier: '$sections.section4.entities.children.children.tierTrackingLevel',
           activity_id: {
             $ifNull: ['$sections.section4.entities.children.item.id', null],
+          },
+          step_name: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.description',
+              null,
+            ],
+          },
+          step_status: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.info.status',
+              'incomplete',
+            ],
           },
           step_budget: {
             $ifNull: [
@@ -326,11 +616,22 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               null,
             ],
           },
-          step: '$sections.section4.entities.children.children',
           manpower: {
             $ifNull: [
               '$sections.section4.entities.children.children.manpower',
               [],
+            ],
+          },
+          timeline: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.timeline',
+              0,
+            ],
+          },
+          target_date: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.targetDate',
+              null,
             ],
           },
         },
@@ -361,6 +662,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
+          allExpenditures: {
+            $objectToArray: '$sections.section7.budgetData.expenditure',
+          },
         },
       },
       {
@@ -381,9 +685,37 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       },
       {
+        $addFields: {
+          allValues: {
+            $reduce: {
+              input: '$allExpenditures',
+              initialValue: [],
+              in: {
+                $concatArrays: [
+                  '$$value',
+                  {
+                    $cond: [
+                      { $isArray: { $objectToArray: '$$this.v' } },
+                      {
+                        $map: {
+                          input: { $objectToArray: '$$this.v' },
+                          as: 'item',
+                          in: '$$item.v',
+                        },
+                      },
+                      [],
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+      {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -391,11 +723,37 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          total_expenses: {
+            $ifNull: [
+              {
+                $sum: {
+                  $filter: {
+                    input: '$allValues',
+                    as: 'v',
+                    cond: { $ne: ['$$v', null] },
+                  },
+                },
+              },
+              0,
+            ],
+          },
           tier: '$sections.section4.entities.children.children.children.tierTrackingLevel',
           activity_id: {
             $ifNull: [
               '$sections.section4.entities.children.children.item.id',
               null,
+            ],
+          },
+          step_name: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.description',
+              null,
+            ],
+          },
+          step_status: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.info.status',
+              'incomplete',
             ],
           },
           step_budget: {
@@ -404,11 +762,22 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               null,
             ],
           },
-          step: '$sections.section4.entities.children.children.children',
           manpower: {
             $ifNull: [
               '$sections.section4.entities.children.children.children.manpower',
               [],
+            ],
+          },
+          timeline: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.timeline',
+              0,
+            ],
+          },
+          target_date: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.targetDate',
+              null,
             ],
           },
         },
@@ -438,6 +807,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               then: '$sections.section4.entities.id',
               else: null,
             },
+          },
+          allExpenditures: {
+            $objectToArray: '$sections.section7.budgetData.expenditure',
           },
         },
       },
@@ -466,9 +838,37 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       },
       {
+        $addFields: {
+          allValues: {
+            $reduce: {
+              input: '$allExpenditures',
+              initialValue: [],
+              in: {
+                $concatArrays: [
+                  '$$value',
+                  {
+                    $cond: [
+                      { $isArray: { $objectToArray: '$$this.v' } },
+                      {
+                        $map: {
+                          input: { $objectToArray: '$$this.v' },
+                          as: 'item',
+                          in: '$$item.v',
+                        },
+                      },
+                      [],
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+      {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -476,11 +876,37 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          total_expenses: {
+            $ifNull: [
+              {
+                $sum: {
+                  $filter: {
+                    input: '$allValues',
+                    as: 'v',
+                    cond: { $ne: ['$$v', null] },
+                  },
+                },
+              },
+              0,
+            ],
+          },
           tier: '$sections.section4.entities.children.children.children.children.tierTrackingLevel',
           activity_id: {
             $ifNull: [
               '$sections.section4.entities.children.children.children.item.id',
               null,
+            ],
+          },
+          step_name: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.children.description',
+              null,
+            ],
+          },
+          step_status: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.children.info.status',
+              'incomplete',
             ],
           },
           step_budget: {
@@ -489,11 +915,22 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               null,
             ],
           },
-          step: '$sections.section4.entities.children.children.children.children',
           manpower: {
             $ifNull: [
               '$sections.section4.entities.children.children.children.children.manpower',
               [],
+            ],
+          },
+          timeline: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.children.timeline',
+              0,
+            ],
+          },
+          target_date: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.children.targetDate',
+              null,
             ],
           },
         },
@@ -512,9 +949,21 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       },
       {
-        $unwind: {
-          path: '$sections.section4.entities.children',
-          preserveNullAndEmptyArrays: true,
+        $match: {
+          $or: [
+            {
+              'sections.section4.entities.type': 4,
+            },
+            {
+              'sections.section4.entities.type': 2,
+            },
+            {
+              'sections.section4.entities.type': 1,
+            },
+            {
+              'sections.section4.entities.type': 3,
+            },
+          ],
         },
       },
       {
@@ -528,21 +977,52 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
-        },
-      },
-      {
-        $match: {
-          $or: [
-            { 'sections.section4.entities.type': 'ACTIVITY' },
-            { 'sections.section4.entities.type': 'PROGRAMME' },
-            { 'sections.section4.entities.type': 'INITIATIVE' },
-          ],
+          step_count: {
+            $cond: {
+              if: { $eq: ['$sections.section4.entities.type', 4] },
+              then: {
+                $size: {
+                  $filter: {
+                    input: {
+                      $ifNull: ['$sections.section4.entities.children', []],
+                    },
+                    as: 'child',
+                    cond: { $eq: ['$$child.type', 'STEP'] },
+                  },
+                },
+              },
+              else: null,
+            },
+          },
+          type: {
+            $switch: {
+              branches: [
+                {
+                  case: { $eq: ['$sections.section4.entities.type', 1] },
+                  then: 'INITIATIVE',
+                },
+                {
+                  case: { $eq: ['$sections.section4.entities.type', 2] },
+                  then: 'PROGRAMME',
+                },
+                {
+                  case: { $eq: ['$sections.section4.entities.type', 3] },
+                  then: 'PROJECT',
+                },
+                {
+                  case: { $eq: ['$sections.section4.entities.type', 4] },
+                  then: 'ACTIVITY',
+                },
+              ],
+              default: null,
+            },
+          },
         },
       },
       {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -550,11 +1030,67 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          object_id: {
+            $ifNull: ['$sections.section4.entities.item.id', null],
+          },
+          object_name: {
+            $ifNull: ['$sections.section4.entities.item.name', null],
+          },
           tier: {
             $ifNull: ['$sections.section4.entities.tierTrackingLevel', null],
           },
-          type: {
-            $ifNull: ['$sections.section4.entities.type', null],
+          object_status: {
+            $ifNull: ['$sections.section4.entities.info.status', 'incompleted'],
+          },
+          object_budget: {
+            $ifNull: ['$sections.section4.entities.budget', null],
+          },
+          type: '$type',
+          step_count: {
+            $ifNull: ['$step_count', null],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            opplan_id: '$opplan_id',
+            created_at: '$created_at',
+            status: '$status',
+            title: '$title',
+            year: '$year',
+            entity_type: '$entity_type',
+            entity_id: '$entity_id',
+            department_id: '$department_id',
+            object_id: '$object_id',
+            object_name: '$object_name',
+            object_budget: '$object_budget',
+            tier: '$tier',
+            object_status: '$object_status',
+            type: '$type',
+            step_count: '$step_count',
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          opplan_id: '$_id.opplan_id',
+          created_at: '$_id.created_at',
+          status: '$_id.status',
+          title: '$_id.title',
+          year: '$_id.year',
+          entity_type: '$_id.entity_type',
+          entity_id: '$_id.entity_id',
+          department_id: '$_id.department_id',
+          object_id: '$_id.object_id',
+          object_name: '$_id.object_name',
+          object_budget: '$_id.object_budget',
+          tier: '$_id.tier',
+          object_status: '$_id.object_status',
+          type: '$_id.type',
+          step_count: {
+            $ifNull: ['$_id.step_count', null],
           },
         },
       },
@@ -574,6 +1110,24 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       },
       {
+        $match: {
+          $or: [
+            {
+              'sections.section4.entities.children.type': 4,
+            },
+            {
+              'sections.section4.entities.children.type': 2,
+            },
+            {
+              'sections.section4.entities.children.type': 1,
+            },
+            {
+              'sections.section4.entities.children.type': 3,
+            },
+          ],
+        },
+      },
+      {
         $addFields: {
           department_id: {
             $cond: {
@@ -584,27 +1138,63 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
-        },
-      },
-      {
-        $unwind: {
-          path: '$sections.section4.entities.children',
-          preserveNullAndEmptyArrays: true,
-        },
-      },
-      {
-        $match: {
-          $or: [
-            { 'sections.section4.entities.children.type': 'ACTIVITY' },
-            { 'sections.section4.entities.children.type': 'PROGRAMME' },
-            { 'sections.section4.entities.children.type': 'INITIATIVE' },
-          ],
+          step_count: {
+            $cond: {
+              if: { $eq: ['$sections.section4.entities.children.type', 4] },
+              then: {
+                $size: {
+                  $filter: {
+                    input: {
+                      $ifNull: [
+                        '$sections.section4.entities.children.children',
+                        [],
+                      ],
+                    },
+                    as: 'child',
+                    cond: { $eq: ['$$child.type', 'STEP'] },
+                  },
+                },
+              },
+              else: null,
+            },
+          },
+          type: {
+            $switch: {
+              branches: [
+                {
+                  case: {
+                    $eq: ['$sections.section4.entities.children.type', 1],
+                  },
+                  then: 'INITIATIVE',
+                },
+                {
+                  case: {
+                    $eq: ['$sections.section4.entities.children.type', 2],
+                  },
+                  then: 'PROGRAMME',
+                },
+                {
+                  case: {
+                    $eq: ['$sections.section4.entities.children.type', 3],
+                  },
+                  then: 'PROJECT',
+                },
+                {
+                  case: {
+                    $eq: ['$sections.section4.entities.children.type', 4],
+                  },
+                  then: 'ACTIVITY',
+                },
+              ],
+              default: null,
+            },
+          },
         },
       },
       {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -612,14 +1202,73 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          object_id: {
+            $ifNull: ['$sections.section4.entities.children.item.id', null],
+          },
+          object_name: {
+            $ifNull: ['$sections.section4.entities.children.item.name', null],
+          },
           tier: {
             $ifNull: [
               '$sections.section4.entities.children.tierTrackingLevel',
               null,
             ],
           },
-          type: {
-            $ifNull: ['$sections.section4.entities.children.type', null],
+          object_status: {
+            $ifNull: [
+              '$sections.section4.entities.children.info.status',
+              'incompleted',
+            ],
+          },
+          object_budget: {
+            $ifNull: ['$sections.section4.entities.children.budget', null],
+          },
+          type: '$type',
+          step_count: {
+            $ifNull: ['$step_count', null],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            opplan_id: '$opplan_id',
+            created_at: '$created_at',
+            status: '$status',
+            title: '$title',
+            year: '$year',
+            entity_type: '$entity_type',
+            entity_id: '$entity_id',
+            department_id: '$department_id',
+            object_id: '$object_id',
+            object_name: '$object_name',
+            object_budget: '$object_budget',
+            tier: '$tier',
+            object_status: '$object_status',
+            type: '$type',
+            step_count: '$step_count',
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          opplan_id: '$_id.opplan_id',
+          created_at: '$_id.created_at',
+          status: '$_id.status',
+          title: '$_id.title',
+          year: '$_id.year',
+          entity_type: '$_id.entity_type',
+          entity_id: '$_id.entity_id',
+          department_id: '$_id.department_id',
+          object_id: '$_id.object_id',
+          object_name: '$_id.object_name',
+          object_budget: '$_id.object_budget',
+          tier: '$_id.tier',
+          object_status: '$_id.object_status',
+          type: '$_id.type',
+          step_count: {
+            $ifNull: ['$_id.step_count', null],
           },
         },
       },
@@ -639,6 +1288,30 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         },
       },
       {
+        $unwind: {
+          path: '$sections.section4.entities.children.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $match: {
+          $or: [
+            {
+              'sections.section4.entities.children.children.type': 4,
+            },
+            {
+              'sections.section4.entities.children.children.type': 2,
+            },
+            {
+              'sections.section4.entities.children.children.type': 1,
+            },
+            {
+              'sections.section4.entities.children.children.type': 3,
+            },
+          ],
+        },
+      },
+      {
         $addFields: {
           department_id: {
             $cond: {
@@ -649,37 +1322,77 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
-        },
-      },
-      {
-        $unwind: {
-          path: '$sections.section4.entities.children',
-          preserveNullAndEmptyArrays: true,
-        },
-      },
-      {
-        $unwind: {
-          path: '$sections.section4.entities.children.children',
-          preserveNullAndEmptyArrays: true,
-        },
-      },
-      {
-        $match: {
-          $or: [
-            { 'sections.section4.entities.children.children.type': 'ACTIVITY' },
-            {
-              'sections.section4.entities.children.children.type': 'PROGRAMME',
+          step_count: {
+            $cond: {
+              if: {
+                $eq: ['$sections.section4.entities.children.children.type', 4],
+              },
+              then: {
+                $size: {
+                  $filter: {
+                    input: {
+                      $ifNull: [
+                        '$sections.section4.entities.children.children.children',
+                        [],
+                      ],
+                    },
+                    as: 'child',
+                    cond: { $eq: ['$$child.type', 'STEP'] },
+                  },
+                },
+              },
+              else: null,
             },
-            {
-              'sections.section4.entities.children.children.type': 'INITIATIVE',
+          },
+          type: {
+            $switch: {
+              branches: [
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.type',
+                      1,
+                    ],
+                  },
+                  then: 'INITIATIVE',
+                },
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.type',
+                      2,
+                    ],
+                  },
+                  then: 'PROGRAMME',
+                },
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.type',
+                      3,
+                    ],
+                  },
+                  then: 'PROJECT',
+                },
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.type',
+                      4,
+                    ],
+                  },
+                  then: 'ACTIVITY',
+                },
+              ],
+              default: null,
             },
-          ],
+          },
         },
       },
       {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -687,9 +1400,33 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          object_id: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.item.id',
+              null,
+            ],
+          },
+          object_name: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.item.name',
+              null,
+            ],
+          },
           tier: {
             $ifNull: [
               '$sections.section4.entities.children.children.tierTrackingLevel',
+              null,
+            ],
+          },
+          object_status: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.info.status',
+              'incompleted',
+            ],
+          },
+          object_budget: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.budget',
               null,
             ],
           },
@@ -698,6 +1435,52 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               '$sections.section4.entities.children.children.type',
               null,
             ],
+          },
+          step_count: {
+            $ifNull: ['$step_count', null],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            opplan_id: '$opplan_id',
+            created_at: '$created_at',
+            status: '$status',
+            title: '$title',
+            year: '$year',
+            entity_type: '$entity_type',
+            entity_id: '$entity_id',
+            department_id: '$department_id',
+            object_id: '$object_id',
+            object_name: '$object_name',
+            object_budget: '$object_budget',
+            tier: '$tier',
+            object_status: '$object_status',
+            type: '$type',
+            step_count: '$step_count',
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          opplan_id: '$_id.opplan_id',
+          created_at: '$_id.created_at',
+          status: '$_id.status',
+          title: '$_id.title',
+          year: '$_id.year',
+          entity_type: '$_id.entity_type',
+          entity_id: '$_id.entity_id',
+          department_id: '$_id.department_id',
+          object_id: '$_id.object_id',
+          object_name: '$_id.object_name',
+          object_budget: '$_id.object_budget',
+          tier: '$_id.tier',
+          object_status: '$_id.object_status',
+          type: '$_id.type',
+          step_count: {
+            $ifNull: ['$_id.step_count', null],
           },
         },
       },
@@ -708,25 +1491,6 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         $unwind: {
           path: '$sections.section4.entities',
           preserveNullAndEmptyArrays: true,
-        },
-      },
-      {
-        $unwind: {
-          path: '$sections.section4.entities.children',
-          preserveNullAndEmptyArrays: true,
-        },
-      },
-      {
-        $addFields: {
-          department_id: {
-            $cond: {
-              if: {
-                $eq: ['$sections.section4.entities.type', 'DEPARTMENT'],
-              },
-              then: '$sections.section4.entities.id',
-              else: null,
-            },
-          },
         },
       },
       {
@@ -751,24 +1515,105 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         $match: {
           $or: [
             {
-              'sections.section4.entities.children.children.children.type':
-                'ACTIVITY',
+              'sections.section4.entities.children.children.children.type': 4,
             },
             {
-              'sections.section4.entities.children.children.children.type':
-                'PROGRAMME',
+              'sections.section4.entities.children.children.children.type': 2,
             },
             {
-              'sections.section4.entities.children.children.children.type':
-                'INITIATIVE',
+              'sections.section4.entities.children.children.children.type': 1,
+            },
+            {
+              'sections.section4.entities.children.children.children.type': 3,
             },
           ],
         },
       },
       {
+        $addFields: {
+          department_id: {
+            $cond: {
+              if: {
+                $eq: ['$sections.section4.entities.type', 'DEPARTMENT'],
+              },
+              then: '$sections.section4.entities.id',
+              else: null,
+            },
+          },
+          step_count: {
+            $cond: {
+              if: {
+                $eq: [
+                  '$sections.section4.entities.children.children.children.type',
+                  4,
+                ],
+              },
+              then: {
+                $size: {
+                  $filter: {
+                    input: {
+                      $ifNull: [
+                        '$sections.section4.entities.children.children.children.children',
+                        [],
+                      ],
+                    },
+                    as: 'child',
+                    cond: { $eq: ['$$child.type', 'STEP'] },
+                  },
+                },
+              },
+              else: null,
+            },
+          },
+          type: {
+            $switch: {
+              branches: [
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.children.type',
+                      1,
+                    ],
+                  },
+                  then: 'INITIATIVE',
+                },
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.children.type',
+                      2,
+                    ],
+                  },
+                  then: 'PROGRAMME',
+                },
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.children.type',
+                      3,
+                    ],
+                  },
+                  then: 'PROJECT',
+                },
+                {
+                  case: {
+                    $eq: [
+                      '$sections.section4.entities.children.children.children.type',
+                      4,
+                    ],
+                  },
+                  then: 'ACTIVITY',
+                },
+              ],
+              default: null,
+            },
+          },
+        },
+      },
+      {
         $project: {
           _id: 0,
-          id: '$_id',
+          opplan_id: '$_id',
           created_at: '$createdAt',
           status: '$status',
           title: '$title',
@@ -776,23 +1621,417 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          object_id: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.item.id',
+              null,
+            ],
+          },
+          object_name: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.item.name',
+              null,
+            ],
+          },
           tier: {
             $ifNull: [
               '$sections.section4.entities.children.children.children.tierTrackingLevel',
               null,
             ],
           },
-          type: {
+          object_status: {
             $ifNull: [
-              '$sections.section4.entities.children.children.children.type',
+              '$sections.section4.entities.children.children.children.info.status',
+              'incompleted',
+            ],
+          },
+          object_budget: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.budget',
               null,
             ],
+          },
+          type: '$type',
+          step_count: {
+            $ifNull: ['$step_count', null],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            opplan_id: '$opplan_id',
+            created_at: '$created_at',
+            status: '$status',
+            title: '$title',
+            year: '$year',
+            entity_type: '$entity_type',
+            entity_id: '$entity_id',
+            department_id: '$department_id',
+            object_id: '$object_id',
+            object_name: '$object_name',
+            object_budget: '$object_budget',
+            tier: '$tier',
+            object_status: '$object_status',
+            type: '$type',
+            step_count: '$step_count',
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          opplan_id: '$_id.opplan_id',
+          created_at: '$_id.created_at',
+          status: '$_id.status',
+          title: '$_id.title',
+          year: '$_id.year',
+          entity_type: '$_id.entity_type',
+          entity_id: '$_id.entity_id',
+          department_id: '$_id.department_id',
+          object_id: '$_id.object_id',
+          object_name: '$_id.object_name',
+          object_budget: '$_id.object_budget',
+          tier: '$_id.tier',
+          object_status: '$_id.object_status',
+          type: '$_id.type',
+          step_count: {
+            $ifNull: ['$_id.step_count', null],
           },
         },
       },
     ]);
 
     return [...layer1, ...layer2, ...layer3, ...layer4];
+  }
+
+  async collectDashboardObjectivesData() {
+    const lvl2 = await this.operationPlanModel.aggregate([
+      {
+        $match: {
+          'sections.section4.objectviesActivitiesHierarchy.children.0': {
+            $exists: true,
+          },
+          'sections.section4.objectviesActivitiesHierarchy.children.children.0':
+            { $exists: false },
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.objectviesActivitiesHierarchy',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.objectviesActivitiesHierarchy.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $addFields: {
+          department_id: {
+            $cond: {
+              if: {
+                $eq: ['$sections.section4.entities.type', 'DEPARTMENT'],
+              },
+              then: '$sections.section4.entities.id',
+              else: null,
+            },
+          },
+          child_objective_key_activities: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 4] },
+            },
+          },
+          child_objective_initiatives: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 1] },
+            },
+          },
+          child_objective_programmes: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 2] },
+            },
+          },
+          child_objective_projects: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 3] },
+            },
+          },
+          child_objective_activities: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 'STEP'] },
+            },
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          opplan_id: '$_id',
+          created_at: '$createdAt',
+          status: '$status',
+          title: '$title',
+          year: '$year',
+          entity_type: '$entityType',
+          entity_id: '$entityId',
+          department_id: '$department_id',
+          main_objective_id: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.id',
+              null,
+            ],
+          },
+          main_objective_name: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.name',
+              null,
+            ],
+          },
+          main_objective_tier: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.tierId',
+              null,
+            ],
+          },
+          child_objective_id: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.children.id',
+              null,
+            ],
+          },
+          child_objective_name: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.children.name',
+              null,
+            ],
+          },
+          child_objective_tier: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.children.tierId',
+              null,
+            ],
+          },
+          child_objective_key_activities_count: {
+            $cond: {
+              if: { $isArray: '$child_objective_key_activities' },
+              then: { $size: '$child_objective_key_activities' },
+              else: 0,
+            },
+          },
+          child_objective_initiatives_count: {
+            $cond: {
+              if: { $isArray: '$child_objective_initiatives' },
+              then: { $size: '$child_objective_initiatives' },
+              else: 0,
+            },
+          },
+          child_objective_programmes_count: {
+            $cond: {
+              if: { $isArray: '$child_objective_programmes' },
+              then: { $size: '$child_objective_programmes' },
+              else: 0,
+            },
+          },
+          child_objective_projects: {
+            $cond: {
+              if: { $isArray: '$child_objective_projects' },
+              then: { $size: '$child_objective_projects' },
+              else: 0,
+            },
+          },
+          child_objective_activities_count: {
+            $cond: {
+              if: { $isArray: '$child_objective_activities' },
+              then: { $size: '$child_objective_activities' },
+              else: 0,
+            },
+          },
+        },
+      },
+    ]);
+
+    const lvl3 = await this.operationPlanModel.aggregate([
+      {
+        $match: {
+          'sections.section4.objectviesActivitiesHierarchy.children.children.0':
+            { $exists: true },
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.objectviesActivitiesHierarchy',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.objectviesActivitiesHierarchy.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $unwind: {
+          path: '$sections.section4.objectviesActivitiesHierarchy.children.children',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $addFields: {
+          department_id: {
+            $cond: {
+              if: {
+                $eq: ['$sections.section4.entities.type', 'DEPARTMENT'],
+              },
+              then: '$sections.section4.entities.id',
+              else: null,
+            },
+          },
+          child_objective_key_activities: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 4] },
+            },
+          },
+          child_objective_initiatives: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 1] },
+            },
+          },
+          child_objective_programmes: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 2] },
+            },
+          },
+          child_objective_projects: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 3] },
+            },
+          },
+          child_objective_activities: {
+            $filter: {
+              input:
+                '$sections.section4.objectviesActivitiesHierarchy.children.children.activities',
+              as: 'act',
+              cond: { $eq: ['$$act.type', 'STEP'] },
+            },
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          opplan_id: '$_id',
+          created_at: '$createdAt',
+          status: '$status',
+          title: '$title',
+          year: '$year',
+          entity_type: '$entityType',
+          entity_id: '$entityId',
+          department_id: '$department_id',
+          main_objective_id: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.children.id',
+              null,
+            ],
+          },
+          main_objective_name: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.children.name',
+              null,
+            ],
+          },
+          main_objective_tier: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.children.tierId',
+              null,
+            ],
+          },
+          child_objective_id: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.children.children.id',
+              null,
+            ],
+          },
+          child_objective_name: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.children.children.name',
+              null,
+            ],
+          },
+          child_objective_tier: {
+            $ifNull: [
+              '$sections.section4.objectviesActivitiesHierarchy.children.children.tierId',
+              null,
+            ],
+          },
+          child_objective_key_activities_count: {
+            $cond: {
+              if: { $isArray: '$child_objective_key_activities' },
+              then: { $size: '$child_objective_key_activities' },
+              else: 0,
+            },
+          },
+          child_objective_initiatives_count: {
+            $cond: {
+              if: { $isArray: '$child_objective_initiatives' },
+              then: { $size: '$child_objective_initiatives' },
+              else: 0,
+            },
+          },
+          child_objective_programmes_count: {
+            $cond: {
+              if: { $isArray: '$child_objective_programmes' },
+              then: { $size: '$child_objective_programmes' },
+              else: 0,
+            },
+          },
+          child_objective_projects: {
+            $cond: {
+              if: { $isArray: '$child_objective_projects' },
+              then: { $size: '$child_objective_projects' },
+              else: 0,
+            },
+          },
+          child_objective_activities_count: {
+            $cond: {
+              if: { $isArray: '$child_objective_activities' },
+              then: { $size: '$child_objective_activities' },
+              else: 0,
+            },
+          },
+        },
+      },
+    ]);
+
+    return [...lvl2, ...lvl3];
   }
 
   async findDocumentIdByStepId(stepId: number) {
@@ -1605,5 +2844,320 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       })
       .lean()
       .exec();
+  }
+
+  // Add this method to your OperationPlanRepository
+
+  async findStepsByDescriptions(stepIds: number[]): Promise<any[]> {
+    // Layer 1: Find steps directly under entities.children
+    const layer1 = await this.operationPlanModel
+      .aggregate([
+        {
+          $unwind: {
+            path: '$sections.section4.entities',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $match: {
+            'sections.section4.entities.type': 4,
+            'sections.section4.entities.children.type': 'STEP',
+            'sections.section4.entities.children.description': {
+              $exists: true,
+              $ne: null,
+            },
+            'sections.section4.entities.children.item.id': {
+              $exists: true,
+              $ne: null,
+            },
+          },
+        },
+        {
+          $addFields: {
+            itemIds: {
+              $map: {
+                input: {
+                  $ifNull: ['$sections.section4.entities.children', []],
+                },
+                as: 'child',
+                in: '$$child.item.id',
+              },
+            },
+          },
+        },
+        {
+          $unwind: {
+            path: '$itemIds',
+          },
+        },
+        {
+          $match: {
+            itemIds: { $in: stepIds },
+          },
+        },
+        {
+          $project: {
+            _id: '$itemIds',
+            keyActivityName: '$sections.section4.entities.item.name',
+            keyActivityId: '$sections.section4.entities.item.id',
+            opplanInfo: {
+              id: '$_id',
+              name: '$title',
+              entityType: '$entityType',
+              status: '$status',
+            },
+            stepsToParse: '$sections.section4.entities.children',
+          },
+        },
+      ])
+      .exec();
+
+    // Layer 2: Find steps under entities.children.children
+    const layer2 = await this.operationPlanModel
+      .aggregate([
+        {
+          $unwind: {
+            path: '$sections.section4.entities',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $unwind: {
+            path: '$sections.section4.entities.children',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $match: {
+            'sections.section4.entities.children.type': 4,
+            'sections.section4.entities.children.children.type': 'STEP',
+            'sections.section4.entities.children.children.description': {
+              $exists: true,
+              $ne: null,
+            },
+            'sections.section4.entities.children.children.item.id': {
+              $exists: true,
+              $ne: null,
+            },
+          },
+        },
+        {
+          $addFields: {
+            itemIds: {
+              $map: {
+                input: {
+                  $ifNull: [
+                    '$sections.section4.entities.children.children',
+                    [],
+                  ],
+                },
+                as: 'child',
+                in: '$$child.item.id',
+              },
+            },
+          },
+        },
+        {
+          $unwind: {
+            path: '$itemIds',
+          },
+        },
+        {
+          $match: {
+            itemIds: { $in: stepIds },
+          },
+        },
+        {
+          $project: {
+            _id: '$itemIds',
+            keyActivityName: '$sections.section4.entities.children.item.name',
+            keyActivityId: '$sections.section4.entities.children.item.id',
+            opplanInfo: {
+              id: '$_id',
+              name: '$title',
+              entityType: '$entityType',
+              status: '$status',
+            },
+            stepsToParse: '$sections.section4.entities.children.children',
+          },
+        },
+      ])
+      .exec();
+
+    // Layer 3: Find steps under entities.children.children.children
+    const layer3 = await this.operationPlanModel
+      .aggregate([
+        {
+          $unwind: {
+            path: '$sections.section4.entities',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $unwind: {
+            path: '$sections.section4.entities.children',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $unwind: {
+            path: '$sections.section4.entities.children.children',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $match: {
+            'sections.section4.entities.children.children.type': 4,
+            'sections.section4.entities.children.children.children.type':
+              'STEP',
+            'sections.section4.entities.children.children.children.description':
+              {
+                $exists: true,
+                $ne: null,
+              },
+            'sections.section4.entities.children.children.children.item.id': {
+              $exists: true,
+              $ne: null,
+            },
+          },
+        },
+        {
+          $addFields: {
+            itemIds: {
+              $map: {
+                input: {
+                  $ifNull: [
+                    '$sections.section4.entities.children.children.children',
+                    [],
+                  ],
+                },
+                as: 'child',
+                in: '$$child.item.id',
+              },
+            },
+          },
+        },
+        {
+          $unwind: {
+            path: '$itemIds',
+          },
+        },
+        {
+          $match: {
+            itemIds: { $in: stepIds },
+          },
+        },
+        {
+          $project: {
+            _id: '$itemIds',
+            keyActivityName:
+              '$sections.section4.entities.children.children.item.name',
+            keyActivityId:
+              '$sections.section4.entities.children.children.item.id',
+            opplanInfo: {
+              id: '$_id',
+              name: '$title',
+              entityType: '$entityType',
+              status: '$status',
+            },
+            stepsToParse:
+              '$sections.section4.entities.children.children.children',
+          },
+        },
+      ])
+      .exec();
+
+    // Layer 4: Find steps under entities.children.children.children.children
+    const layer4 = await this.operationPlanModel
+      .aggregate([
+        {
+          $unwind: {
+            path: '$sections.section4.entities',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $unwind: {
+            path: '$sections.section4.entities.children',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $unwind: {
+            path: '$sections.section4.entities.children.children',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $unwind: {
+            path: '$sections.section4.entities.children.children.children',
+            preserveNullAndEmptyArrays: false,
+          },
+        },
+        {
+          $match: {
+            'sections.section4.entities.children.children.children.type': 4,
+            'sections.section4.entities.children.children.children.children.type':
+              'STEP',
+            'sections.section4.entities.children.children.children.children.description':
+              {
+                $exists: true,
+                $ne: null,
+              },
+            'sections.section4.entities.children.children.children.children.item.id':
+              {
+                $exists: true,
+                $ne: null,
+              },
+          },
+        },
+        {
+          $addFields: {
+            itemIds: {
+              $map: {
+                input: {
+                  $ifNull: [
+                    '$sections.section4.entities.children.children.children.children',
+                    [],
+                  ],
+                },
+                as: 'child',
+                in: '$$child.item.id',
+              },
+            },
+          },
+        },
+        {
+          $unwind: {
+            path: '$itemIds',
+          },
+        },
+        {
+          $match: {
+            itemIds: { $in: stepIds },
+          },
+        },
+        {
+          $project: {
+            _id: '$itemIds',
+            keyActivityName:
+              '$sections.section4.entities.children.children.children.item.name',
+            keyActivityId:
+              '$sections.section4.entities.children.children.children.item.id',
+            opplanInfo: {
+              id: '$_id',
+              name: '$title',
+              entityType: '$entityType',
+              status: '$status',
+            },
+            stepsToParse:
+              '$sections.section4.entities.children.children.children.children',
+          },
+        },
+      ])
+      .exec();
+
+    // Combine all layers
+    return [...layer1, ...layer2, ...layer3, ...layer4];
   }
 }

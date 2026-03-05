@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsInt,
@@ -17,8 +17,9 @@ export class CreateClusterDto {
     description: 'short name',
     required: false,
   })
-  @IsNotEmpty()
   @IsString()
+  @Transform(({ value }) => value.trim())
+  @IsNotEmpty()
   shortName: string;
 
   @ApiProperty({
@@ -26,8 +27,9 @@ export class CreateClusterDto {
     description: 'full name',
     required: false,
   })
-  @IsNotEmpty()
   @IsString()
+  @Transform(({ value }) => value.trim())
+  @IsNotEmpty()
   fullName: string;
 
   @ApiProperty({

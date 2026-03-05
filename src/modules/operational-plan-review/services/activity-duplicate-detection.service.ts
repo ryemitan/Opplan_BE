@@ -1,0 +1,481 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/sequelize';
+import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
+import { ActivityDuplicate } from '@common/database/models/activity-duplicate.model';
+import { ActivityDuplicationGroup } from '@common/database/models/activity-duplication-group.model';
+import { Op, Transaction } from 'sequelize';
+import {
+  CompleteDuplicateActivityInfo,
+  DuplicateCheckResponse,
+} from '@modules/operational-plan-review/types/activity-duplicate.types';
+import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
+import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
+import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-review/activity-duplication-group.repository';
+import { logger } from 'sequelize/lib/utils/logger';
+
+interface Step {
+  id: number;
+  description: string;
+  activityName: string;
+}
+
+@Injectable()
+export class ActivityDuplicateDetectionService {
+  constructor(
+    private readonly operationPlanRepository: OperationPlanRepository,
+    private readonly activityDuplicationGroupRepository: ActivityDuplicationGroupRepository,
+    @InjectModel(ActivityDuplicate)
+    private readonly activityDuplicateModel: typeof ActivityDuplicate,
+    @InjectModel(ActivityDuplicationGroup)
+    private readonly activityDuplicationGroupModel: typeof ActivityDuplicationGroup,
+  ) {}
+
+  async findDuplicateActivities(
+    documentId: string,
+    transaction?: Transaction,
+  ): Promise<DuplicateCheckResponse> {
+    const currentPlan = await this.operationPlanRepository.findOne(documentId);
+    if (
+      !currentPlan ||
+      !currentPlan.sections ||
+      !currentPlan.sections['section4'] ||
+      !currentPlan.sections['section4']?.entities
+    ) {
+      return { rows: [], count: 0 };
+    }
+
+    const otherPlans = await this.operationPlanRepository.findAllByYear(
+      documentId,
+      currentPlan.year,
+    );
+
+    const currentSteps = this.extractSteps(currentPlan);
+    const duplicates: CompleteDuplicateActivityInfo[] = [];
+
+    for (const otherPlan of otherPlans) {
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-expect-error
+      const otherSteps = this.extractSteps(otherPlan);
+
+      for (const currentStep of currentSteps) {
+        for (const otherStep of otherSteps) {
+          if (
+            currentStep.activityName === otherStep.activityName &&
+            currentStep.description === otherStep.description
+          ) {
+            // Check if this duplicate combination already exists
+            let activityDuplicate = await this.activityDuplicateModel.findOne({
+              where: {
+                keyActivityName: currentStep.activityName,
+                stepDescription: currentStep.description,
+              },
+            });
+
+            // check if duplicate group is of the same year
+            if (activityDuplicate) {
+              const dupGroup = await this.activityDuplicationGroupModel.findOne(
+                {
+                  where: {
+                    activityDuplicateId: activityDuplicate?.id,
+                  },
+                },
+              );
+              const testOpPlan = await this.operationPlanRepository.findOne(
+                dupGroup.documentId,
+              );
+              if (testOpPlan?.year !== currentPlan.year) {
+                activityDuplicate = null;
+              }
+            }
+
+            if (!activityDuplicate) {
+              activityDuplicate = await this.activityDuplicateModel.create(
+                {
+                  keyActivityName: currentStep.activityName,
+                  stepDescription: currentStep.description,
+                },
+                { transaction },
+              );
+            }
+
+            // Create or update group entries for both steps
+            await this.processDuplicationGroupMatch({
+              activityDuplicateId: activityDuplicate.id,
+              documentId: documentId,
+              stepId: currentStep.id,
+              transaction,
+            });
+            await this.processDuplicationGroupMatch({
+              activityDuplicateId: activityDuplicate.id,
+              documentId: otherPlan._id.toString(),
+              stepId: otherStep.id,
+              transaction,
+            });
+
+            const stepInfo: CompleteDuplicateActivityInfo = {
+              id: otherStep.id,
+              description: currentStep.description,
+              keyActivityId: activityDuplicate.id,
+              keyActivityName: currentStep.activityName,
+              opPlan: {
+                id: otherPlan._id.toString(),
+                name: otherPlan.title,
+                entityType: otherPlan.entityType,
+                status: otherPlan.status,
+              },
+            };
+
+            duplicates.push(stepInfo);
+          }
+        }
+      }
+    }
+
+    return {
+      rows: duplicates || [],
+      count: duplicates.length || 0,
+    };
+  }
+
+  private async processDuplicationGroupMatch({
+    activityDuplicateId,
+    documentId,
+    stepId,
+    transaction,
+  }: {
+    activityDuplicateId: number;
+    documentId: string;
+    stepId: number;
+    transaction?: Transaction;
+  }) {
+    if (!activityDuplicateId || !documentId || !stepId) {
+      logger.error(
+        `Error - incomplete data for duplicate check: ${{ activityDuplicateId, documentId, stepId }}`,
+      );
+    }
+
+    try {
+      const existedStepDuplicate =
+        await this.activityDuplicationGroupModel.findOne({
+          where: {
+            stepId,
+          },
+        });
+
+      if (!existedStepDuplicate) {
+        return this.activityDuplicationGroupModel.create(
+          {
+            activityDuplicateId,
+            documentId,
+            stepId,
+          },
+          { transaction },
+        );
+      } else if (
+        !existedStepDuplicate?.isResolved ||
+        existedStepDuplicate.activityDuplicateId !== activityDuplicateId
+      ) {
+        return this.activityDuplicationGroupModel.update(
+          {
+            isResolved: false,
+            activityDuplicateId,
+            documentId,
+          },
+          {
+            where: {
+              stepId,
+            },
+            transaction,
+          },
+        );
+      } else if (
+        !existedStepDuplicate?.isResolved ||
+        existedStepDuplicate.activityDuplicateId === activityDuplicateId
+      ) {
+        return existedStepDuplicate;
+      }
+    } catch (error) {
+      logger.error(
+        `Error persisting activity duplicate for document ${documentId}: ${error.message}`,
+      );
+    }
+  }
+
+  private handleEmptyResponses(group) {
+    if (!group) {
+      throw new NotFoundException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_FIND_DUPLICATE,
+      );
+    }
+    if (group.isResolved) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.DUPLICATE_WAS_HANDLED,
+      );
+    }
+    return group;
+  }
+
+  private async fetchOrFailStep(stepId): Promise<ActivityDuplicationGroup> {
+    return await this.activityDuplicationGroupModel
+      .findOne({
+        where: { stepId },
+      })
+      .then(this.handleEmptyResponses.bind(this));
+  }
+
+  private async fetchOrFailByOp(
+    documentId: string,
+  ): Promise<ActivityDuplicationGroup> {
+    return await this.activityDuplicationGroupModel
+      .findOne({
+        where: { documentId },
+      })
+      .then(this.handleEmptyResponses.bind(this));
+  }
+
+  async fetchDuplicateGroups(
+    documentId: string,
+  ): Promise<ActivityDuplicationGroup[]> {
+    return await this.activityDuplicationGroupModel.findAll({
+      where: { documentId },
+    });
+  }
+
+  async markAsNonDuplicate(stepId: number): Promise<void> {
+    await this.fetchOrFailStep(stepId);
+
+    // check if OP is in PLATFORM_ADMINISTRATOR_REVIEW status
+    const duplicationGroupRecords =
+      await this.activityDuplicationGroupRepository.findDuplicationGroupByStepId(
+        stepId,
+      );
+    const documentIds = duplicationGroupRecords.map(
+      (record) => record.documentId,
+    );
+    const operationPlans = await this.operationPlanRepository.findAllByIdsArr(
+      documentIds,
+      {
+        _id: 1,
+        status: 1,
+      },
+    );
+    const invalidPlans = operationPlans.filter(
+      (plan) =>
+        plan.status !== EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
+    );
+    if (invalidPlans.length > 0) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.DUPLICATE_CANNOT_BE_HANDLED_WRONG_OP_STATUS,
+      );
+    }
+
+    const directDuplicatedActivityRecords =
+      await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
+        stepId,
+        false,
+      );
+
+    const relatedDuplicatesIds = directDuplicatedActivityRecords.map(
+      (relatedDuplicate) => relatedDuplicate.stepId,
+    );
+
+    if (directDuplicatedActivityRecords?.length === 1) {
+      await this.activityDuplicationGroupModel.update(
+        { isResolved: true },
+        {
+          where: {
+            stepId: { [Op.in]: [stepId, relatedDuplicatesIds[0]] },
+          },
+        },
+      );
+      return;
+    }
+
+    await this.activityDuplicationGroupModel.update(
+      { isResolved: true },
+      {
+        where: {
+          stepId,
+        },
+      },
+    );
+  }
+
+  // @TODO: Remove if deprecated
+  async markAsNonDuplicatesByOp(
+    documentId: string,
+    throwException = false,
+  ): Promise<void> {
+    if (throwException) await this.fetchOrFailByOp(documentId);
+
+    await this.activityDuplicationGroupModel.update(
+      { isResolved: true },
+      {
+        where: {
+          documentId,
+        },
+      },
+    );
+  }
+
+  // @TODO: Remove if deprecated
+  async deleteDuplicatesByStepIds({
+    stepIds,
+    transaction,
+  }: {
+    stepIds: number[];
+    transaction?: Transaction;
+  }): Promise<void> {
+    const deleteOptions: {
+      where: {
+        stepId: { [Op.in]: number[] };
+      };
+      transaction?: Transaction;
+    } = {
+      where: { stepId: { [Op.in]: stepIds } },
+    };
+
+    if (transaction) {
+      deleteOptions.transaction = transaction;
+    }
+
+    await this.activityDuplicationGroupRepository.delete(deleteOptions);
+  }
+
+  private extractSteps(plan: OperationPlan): Step[] {
+    const steps: Step[] = [];
+
+    const processEntity = (entity: any, parentActivityName?: string) => {
+      if (entity?.type === 'STEP' && entity?.description && entity?.item?.id) {
+        steps.push({
+          id: entity?.item?.id,
+          description: entity.description,
+          activityName:
+            parentActivityName ||
+            entity?.item?.name ||
+            `Unknown Activity-of-step-${entity?.item?.id}`,
+        });
+      }
+
+      if (['ACTIVITY', 4].includes(entity.type) && entity?.item?.name) {
+        const activityName = entity?.item?.name;
+        if (entity.children) {
+          entity.children.forEach((child) =>
+            processEntity(child, activityName),
+          );
+        }
+      } else if (entity.children) {
+        entity.children.forEach((child) =>
+          processEntity(child, parentActivityName),
+        );
+      }
+    };
+
+    if (plan.sections['section4']?.entities) {
+      plan.sections['section4'].entities.forEach((entity) =>
+        processEntity(entity),
+      );
+    }
+
+    return steps;
+  }
+
+  async handleActivityNameChanges(
+    prevOperationPlan: OperationPlan | null,
+    currOperationPlan: OperationPlan,
+    transaction?: Transaction,
+  ): Promise<void> {
+    // Only process if we have a previous plan to compare with and the current plan is in PLATFORM_ADMINISTRATOR_REVIEW
+    if (!prevOperationPlan) {
+      return;
+    }
+
+    const prevSteps = prevOperationPlan
+      ? this.extractSteps(prevOperationPlan)
+      : [];
+    const currSteps = this.extractSteps(currOperationPlan);
+
+    // Map previous step IDs to their activity names for easy lookup
+    const prevStepMap = new Map<
+      number,
+      { activityName: string; description: string }
+    >();
+    prevSteps.forEach((step) => {
+      prevStepMap.set(step.id, {
+        activityName: step.activityName,
+        description: step.description,
+      });
+    });
+
+    // handle deleted steps
+    const currIdsSet = new Set(currSteps.map((step) => step.id));
+    const deletedStepIds = prevSteps
+      .map((step) => step.id)
+      .filter((id) => !currIdsSet.has(id));
+
+    // Find steps where the activity name changed
+    for (const currStep of currSteps) {
+      const prevStep = prevStepMap.get(currStep.id);
+
+      // If this step exists in the previous plan but with a different activity name or description
+      if (
+        prevStep &&
+        (prevStep.activityName !== currStep.activityName ||
+          prevStep.description !== currStep.description)
+      ) {
+        // find duplication group for current step
+        const dupGroups =
+          await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
+            currStep.id,
+          );
+
+        // delete current step from duplication group
+        await this.activityDuplicationGroupModel.destroy({
+          where: { stepId: currStep.id },
+          transaction,
+        });
+
+        // if there is only one duplicate left in the group, destroy it and ActivityDuplicate record
+        await this.cleanUpDuplicatesRecords(dupGroups, transaction);
+      }
+    }
+
+    // handle deleted steps
+    for (const stepId of deletedStepIds) {
+      const dupGroups =
+        await this.activityDuplicationGroupRepository.findDuplicatesByStepId(
+          stepId,
+        );
+      if (!dupGroups?.length) continue;
+      await this.activityDuplicationGroupModel.destroy({
+        where: { stepId },
+        transaction,
+      });
+
+      // if there is only one duplicate left in the group, destroy it and ActivityDuplicate record
+      await this.cleanUpDuplicatesRecords(dupGroups, transaction);
+    }
+  }
+
+  private async cleanUpDuplicatesRecords(
+    dupGroups: ActivityDuplicationGroup[],
+    transaction: Transaction,
+  ): Promise<void> {
+    if (dupGroups?.length !== 1) return;
+    const activityDuplicateId = dupGroups[0]?.activityDuplicateId;
+    if (!activityDuplicateId) return;
+    await this.activityDuplicationGroupModel.destroy({
+      where: { activityDuplicateId: activityDuplicateId },
+      transaction,
+    });
+    await this.activityDuplicateModel.destroy({
+      where: { id: activityDuplicateId },
+      transaction,
+    });
+  }
+}

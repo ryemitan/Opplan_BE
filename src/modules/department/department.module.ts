@@ -10,6 +10,7 @@ import { ClusterModule } from '@modules/cluster/cluster.module';
 import { ManagementUnitModule } from '@modules/management-unit/management-unit.module';
 import { UserRoleModule } from '@modules/user-role/user-role.module';
 import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
+import { ObjectiveDataModule } from '@modules/objective/objective-data.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { AssessmentLevelModule } from '@modules/assessment-level/assessment.leve
     ManagementUnitModule,
     UserRoleModule,
     AssessmentLevelModule,
+    ObjectiveDataModule,
   ],
   providers: [DepartmentService, DepartmentRepository],
   controllers: [DepartmentController],

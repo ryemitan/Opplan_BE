@@ -1,6 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEnum } from 'class-validator';
-import { EOperationPlanFilter } from '@common/enums/operation-plan.enum';
+import { IsEnum, IsOptional } from 'class-validator';
+import {
+  EOperationPlanAdminTab,
+  EOperationPlanFilter,
+} from '@common/enums/operation-plan.enum';
 import { PaginationDto } from '@common/validation/common.dto';
 
 export class GetOperationPlanListDto extends PaginationDto {
@@ -11,4 +14,13 @@ export class GetOperationPlanListDto extends PaginationDto {
   })
   @IsEnum(EOperationPlanFilter)
   opPlanFilter: EOperationPlanFilter;
+
+  @ApiProperty({
+    example: EOperationPlanAdminTab.MY_OP_PLANS,
+    description: `admin tab type`,
+    required: false,
+  })
+  @IsOptional()
+  @IsEnum(EOperationPlanAdminTab)
+  adminTabType: EOperationPlanAdminTab | null;
 }

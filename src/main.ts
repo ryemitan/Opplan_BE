@@ -18,19 +18,9 @@ import { AllExceptionsFilter } from '@common/exception-filters/app.exception-fil
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { MAX_JSON_PAYLOAD_SIZE_MB } from '@common/constanst/constants';
 
-const API_SERVER_KEY = './certs/api-server-key.pem';
-const API_SERVER_CERT = './certs/api-server-cert.pem';
-
 (async () => {
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
-    httpsOptions:
-      fs.existsSync(API_SERVER_KEY) && fs.existsSync(API_SERVER_CERT)
-        ? {
-            key: fs.readFileSync(API_SERVER_KEY),
-            cert: fs.readFileSync(API_SERVER_CERT),
-          }
-        : null,
   });
 
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
@@ -50,6 +40,14 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
   const apiUrl = configService.get('app.apiUrl');
   const swaggerApiUrl =
     apiEnv === ENodeEnv.LOCAL ? `${apiUrl}:${port}` : apiUrl;
+
+  process.on('unhandledRejection', (reason) => {
+    logger.error('unhandledRejection', reason);
+  });
+
+  process.on('uncaughtException', (reason) => {
+    logger.error('uncaughtException', reason);
+  });
 
   if (apiEnv !== ENodeEnv.PRODUCTION) {
     const OPEN_API_URL = 'docs';
