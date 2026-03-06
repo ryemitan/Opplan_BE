@@ -87,7 +87,9 @@ import { HdObjectiveModel } from '@common/database/models/hd-objectives.model';
 import { MdObjectiveModel } from '@common/database/models/md-objectives.model';
 import { OperationPlanValidationService } from './operation-plan-validation.service';
 import { WorkProgramModule } from '@modules/work-program/work-program.module';
+import { WorkProgramToSubsidiary } from '@common/database/models/work-programs-to-subsidiaries.model';
 import { WorkEntityModule } from '@modules/work-entity/work-entity.module';
+import { SubsidiaryModule } from '@modules/subsidiary/subsidiary.module';
 
 @Module({
   imports: [
@@ -95,6 +97,7 @@ import { WorkEntityModule } from '@modules/work-entity/work-entity.module';
     SequelizeModule.forFeature([
       Measure,
       OpAttachment,
+      WorkProgramToSubsidiary,
       DashboardDataModel,
       DashboardItemsDataModel,
       StuUserActivitiesModel,
@@ -140,6 +143,7 @@ import { WorkEntityModule } from '@modules/work-entity/work-entity.module';
     JobTitleModule,
     WorkProgramModule,
     WorkEntityModule,
+    SubsidiaryModule,
   ],
   providers: [
     OperationPlanRepository,

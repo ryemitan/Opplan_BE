@@ -21,6 +21,8 @@ import {
   OPActivityDuplicatePermissionEntity,
   WorkProgramPermissionEntity,
   WorkEntityPermissionEntity,
+  CrrPermissionEntity,
+  SubsidiaryPermissionEntity,
 } from '@common/permissions/entities';
 import { AbilityBuilder, createMongoAbility } from '@casl/ability';
 import { User } from '@common/database/models/user.model';
@@ -311,6 +313,21 @@ export class CaslAbilityFactory {
           )
         ) {
           can(EPermissionAction.VIEW_DIVISION, DivisionPermissionEntity);
+        }
+
+        break;
+
+      case SubsidiaryPermissionEntity:
+        if (
+          user.roles.some((el) =>
+            [ERole.PLATFORM_ADMINISTRATOR].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.VIEW, SubsidiaryPermissionEntity);
+          can(
+            EPermissionAction.MANIPULATE_SUBSIDIARY,
+            SubsidiaryPermissionEntity,
+          );
         }
 
         break;
@@ -712,6 +729,8 @@ export class CaslAbilityFactory {
               ERole.EXECUTIVE,
               ERole.PERSONAL_ASSISTANT,
               ERole.DELEGATED_AUTHORITY,
+              ERole.SUBSIDIARY_CEO,
+              ERole.SUBSIDIARY_ADMINISTRATOR,
             ].includes(el.role),
           )
         ) {
@@ -733,6 +752,8 @@ export class CaslAbilityFactory {
               ERole.DIVISION_ADMINISTRATOR,
               ERole.PLATFORM_ADMINISTRATOR,
               ERole.PERSONAL_ASSISTANT,
+              ERole.SUBSIDIARY_CEO,
+              ERole.SUBSIDIARY_ADMINISTRATOR,
             ].includes(el.role),
           )
         ) {
@@ -749,6 +770,8 @@ export class CaslAbilityFactory {
               ERole.DIVISION_ADMINISTRATOR,
               ERole.PLATFORM_ADMINISTRATOR,
               ERole.PERSONAL_ASSISTANT,
+              ERole.SUBSIDIARY_CEO,
+              ERole.SUBSIDIARY_ADMINISTRATOR,
             ].includes(el.role),
           )
         ) {
@@ -777,6 +800,7 @@ export class CaslAbilityFactory {
               ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
               ERole.EXECUTIVE,
               ERole.DELEGATED_AUTHORITY,
+              ERole.SUBSIDIARY_CEO,
             ].includes(el.role),
           )
         ) {
@@ -797,6 +821,8 @@ export class CaslAbilityFactory {
               ERole.DIVISION_ADMINISTRATOR,
               ERole.DEPARTMENT_ADMINISTRATOR,
               ERole.PLATFORM_ADMINISTRATOR,
+              ERole.SUBSIDIARY_CEO,
+              ERole.SUBSIDIARY_ADMINISTRATOR,
             ].includes(el.role),
           )
         ) {
@@ -835,7 +861,8 @@ export class CaslAbilityFactory {
             personalAssistantForReview.roleAssignments.filter(
               (assignment) =>
                 assignment.entityType === EUserAssignment.DEPARTMENT ||
-                assignment.entityType === EUserAssignment.DIVISION,
+                assignment.entityType === EUserAssignment.DIVISION ||
+                assignment.entityType === EUserAssignment.SUBSIDIARY,
             );
 
           if (personalAssistantAssignment.length) {
@@ -1090,6 +1117,13 @@ export class CaslAbilityFactory {
           );
         }
 
+        break;
+      case CrrPermissionEntity:
+        can(EPermissionAction.VIEW, CrrPermissionEntity);
+        if (user.roles.some((el) => el.role === ERole.CRR_ADMINISTRATOR)) {
+          can(EPermissionAction.CREATE, CrrPermissionEntity);
+          can(EPermissionAction.DELETE, CrrPermissionEntity);
+        }
         break;
       default:
         // Documents

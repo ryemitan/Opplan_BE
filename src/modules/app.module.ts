@@ -50,6 +50,8 @@ import { ObjectiveDataModule } from './objective/objective-data.module';
 import { WorkProgramModule } from './work-program/work-program.module';
 import { WorkEntityModule } from './work-entity/work-entity.module';
 import { DataChangeRequestModule } from './data-change-request/data-change-request.module';
+import { CrrModule } from './crr/crr.module';
+import { SubsidiaryModule } from './subsidiary/subsidiary.module';
 
 @Module({
   imports: [
@@ -81,6 +83,7 @@ import { DataChangeRequestModule } from './data-change-request/data-change-reque
             ENodeEnv.PRODUCTION,
             ENodeEnv.DEVELOP,
             ENodeEnv.STAGING,
+            ENodeEnv.TESTING,
           ].includes(appConfigService.appEnv)
             ? {
                 ssl: {
@@ -169,6 +172,8 @@ import { DataChangeRequestModule } from './data-change-request/data-change-reque
     WorkProgramModule,
     WorkEntityModule,
     DataChangeRequestModule,
+    CrrModule,
+    SubsidiaryModule,
   ],
 })
 export class AppModule {}

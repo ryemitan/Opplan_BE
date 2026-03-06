@@ -3,7 +3,7 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op, Transaction, WhereOptions } from 'sequelize';
+import { Op, QueryTypes, Transaction, WhereOptions } from 'sequelize';
 import { UserRole } from '@common/database/models/user-role.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { Division } from '@common/database/models/division.model';
@@ -17,10 +17,15 @@ import {
 import { GetUserDto } from '@modules/user/dto/get-user.dto';
 import { Cluster } from '@common/database/models/cluster.model';
 import { JobTitle } from '@common/database/models/job-title.model';
+import { Subsidiary } from '@common/database/models/subsidiary.model';
 
 @Injectable()
 export class UserRepository extends PostgresAbstractRepository<User> {
-  constructor(@InjectModel(User) private readonly userModel: typeof User) {
+  constructor(
+    @InjectModel(User)
+    private readonly userModel: typeof User,
+    private readonly sequelize: Sequelize,
+  ) {
     super(userModel);
   }
 
@@ -63,13 +68,25 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     });
   }
 
+  async existsByEmail(email: string): Promise<boolean> {
+    const rows = await this.sequelize.query<{ one: number }>(
+      `SELECT 1 AS one FROM "user" WHERE email ILIKE :email LIMIT 1`,
+      { type: QueryTypes.SELECT, replacements: { email } },
+    );
+
+    return rows.length > 0;
+  }
+
   async findOneByEmployeeId(employeeId: string) {
     return this.userModel.findOne({
       where: { employeeId },
     });
   }
 
-  async getUserWithAssignedRoles(id: number | { id: number }) {
+  async getUserWithAssignedRoles(
+    id: number | { id: number },
+    transaction?: Transaction,
+  ) {
     const userId = typeof id === 'number' ? id : id.id;
     return this.userModel.findAll({
       where: { id: userId },
@@ -133,11 +150,20 @@ export class UserRepository extends PostgresAbstractRepository<User> {
                     },
                   ],
                 },
+                {
+                  model: Subsidiary,
+                  as: 'subsidiary',
+                  required: false,
+                  where: Sequelize.literal(
+                    `"roles->roleAssignments"."entityType" = '${EUserAssignment.SUBSIDIARY}'`,
+                  ),
+                },
               ],
             },
           ],
         },
       ],
+      transaction,
     });
   }
 
@@ -384,6 +410,7 @@ export class UserRepository extends PostgresAbstractRepository<User> {
                 { model: Department, as: 'department' },
                 { model: Division, as: 'division' },
                 Cluster,
+                { model: Subsidiary, as: 'subsidiary' },
               ],
             },
           ],
