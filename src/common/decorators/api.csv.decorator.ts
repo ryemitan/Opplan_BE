@@ -13,14 +13,13 @@ export function ApiCsvDownload(summary: string, okDescription: string) {
     ApiOperation({ summary }),
     ApiProduces('text/csv'),
     ApiOkResponse({
-      status: 200,
       description: okDescription,
       schema: {
         type: 'string',
         format: 'binary',
       },
     }),
-    ApiNotFoundResponse({ status: 404, description: 'File not found' }),
+    ApiNotFoundResponse({ description: 'File not found' }),
   );
 }
 
@@ -32,7 +31,6 @@ export function ApiTemplateDownload(summary: string, okDescription: string) {
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     ),
     ApiOkResponse({
-      status: 200,
       description: okDescription,
       content: {
         'text/csv': { schema: { type: 'string', format: 'binary' } },
@@ -41,7 +39,7 @@ export function ApiTemplateDownload(summary: string, okDescription: string) {
         },
       },
     }),
-    ApiNotFoundResponse({ status: 404, description: 'File not found' }),
+    ApiNotFoundResponse({ description: 'File not found' }),
   );
 }
 
@@ -79,7 +77,6 @@ export function ApiFileDownload(summary: string, okDescription: string) {
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     ),
     ApiOkResponse({
-      status: 200,
       description: okDescription,
       content: {
         'text/csv': { schema: { type: 'string', format: 'binary' } },
@@ -88,6 +85,6 @@ export function ApiFileDownload(summary: string, okDescription: string) {
         },
       },
     }),
-    ApiNotFoundResponse({ status: 404, description: 'File not found' }),
+    ApiNotFoundResponse({ description: 'File not found' }),
   );
 }
