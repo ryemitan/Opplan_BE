@@ -41,6 +41,9 @@ import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
 import { IUserRoleAssignment } from '@common/interfaces/role-assingment.interface';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { TUserBase } from '@common/types/user.types';
+import { TSubsidiaryResponse } from '@common/types/subsidiary.types';
+import { SUBSIDIARY_ERROR_VOCABULARY } from '@common/error-vocabularies/subsidiary.error.vocabulary';
+import { Subsidiary } from '@common/database/models/subsidiary.model';
 
 @Injectable()
 export class UserService {
@@ -53,14 +56,16 @@ export class UserService {
     @InjectModel(Division) private readonly divisionModel: typeof Division,
     @InjectModel(Department)
     private readonly departmentModel: typeof Department,
+    @InjectModel(Subsidiary)
+    private readonly subsidiaryModel: typeof Subsidiary,
   ) {}
 
   async create(
     createUserDto: ICreateUserRequest,
   ): Promise<ICreateUserResponse> {
-    const emailExists = await this.userRepository.findOneByEmail({
-      email: createUserDto.email,
-    });
+    const emailExists = await this.userRepository.existsByEmail(
+      createUserDto.email,
+    );
     if (emailExists) {
       throw new BadRequestException(USER_ERROR_VOCABULARY.EMAIL_ALREADY_EXISTS);
     }
@@ -115,27 +120,19 @@ export class UserService {
     const sortedUsers = users.sort((userA, userB) => {
       const hasTypeA = userA.roles.some((role) =>
         role.roleAssignments.some(
-          (assign) =>
-            assign.entityType === sortEntityType.toLowerCase() &&
-            (!sortEntityId || assign.entityId === sortEntityId),
+          (assign) => assign.entityType === sortEntityType.toLowerCase(),
         ),
       );
 
       const hasTypeB = userB.roles.some((role) =>
         role.roleAssignments.some(
-          (assign) =>
-            assign.entityType === sortEntityType.toLowerCase() &&
-            (!sortEntityId || assign.entityId === sortEntityId),
+          (assign) => assign.entityType === sortEntityType.toLowerCase(),
         ),
       );
 
-      if (hasTypeA && !hasTypeB) {
-        return -1;
-      } else if (!hasTypeA && hasTypeB) {
-        return 1;
-      } else {
-        return 0;
-      }
+      if (hasTypeA && !hasTypeB) return -1;
+      if (!hasTypeA && hasTypeB) return 1;
+      return 0;
     });
 
     const startIndex = (page - 1) * limit;
@@ -149,8 +146,6 @@ export class UserService {
     const result = await this.userRepository.findAndCountAllUsers({
       ...data,
       search: undefined,
-      page: undefined,
-      limit: undefined,
     });
 
     // Enrich users with computed fields
@@ -174,12 +169,12 @@ export class UserService {
         if (search) {
           const searchLower = search.toLowerCase();
           return (
-            user.firstName.toLowerCase().includes(searchLower) ||
-            user.lastName.toLowerCase().includes(searchLower) ||
-            user.email.toLowerCase().includes(searchLower) ||
-            user.employeeId.toLowerCase().includes(searchLower) ||
-            reportingTo.toLowerCase().includes(searchLower) ||
-            designation.toLowerCase().includes(searchLower) ||
+            user.firstName?.toLowerCase().includes(searchLower) ||
+            user.lastName?.toLowerCase().includes(searchLower) ||
+            user.email?.toLowerCase().includes(searchLower) ||
+            user.employeeId?.toLowerCase().includes(searchLower) ||
+            reportingTo?.toLowerCase().includes(searchLower) ||
+            designation?.toLowerCase().includes(searchLower) ||
             roleNames.some((role) =>
               role.toLowerCase().replaceAll('_', ' ').includes(searchLower),
             )
@@ -203,7 +198,14 @@ export class UserService {
             page,
             limit,
           )
-        : filteredRows.slice(startIndex, endIndex);
+        : filteredRows
+            .slice()
+            .sort((a, b) =>
+              a.firstName.localeCompare(b.firstName, 'en', {
+                sensitivity: 'base',
+              }),
+            )
+            .slice(startIndex, endIndex);
 
     // Final transformation
     const finalRows = await Promise.all(
@@ -248,6 +250,12 @@ export class UserService {
                   shortName: standardAssignment.department?.shortName,
                 };
                 break;
+              case EUserAssignment.SUBSIDIARY:
+                assignment = {
+                  id: standardAssignment.entityId,
+                  type: standardAssignment.entityType,
+                  shortName: standardAssignment.subsidiary?.shortName,
+                };
             }
           }
         });
@@ -466,11 +474,14 @@ export class UserService {
     const hasUsers = assignedUsers && assignedUsers.length > 0;
 
     if (userIdsToAssign && userIdsToAssign.length) {
-      const allIdsExist = userIdsToAssign.every((userId) =>
-        assignedUsers.some((user: User) => user.id === userId),
-      );
+      const currentIds = assignedUsers
+        ? assignedUsers.map((user: User) => user.id)
+        : [];
+      const setsAreEqual =
+        userIdsToAssign.length === currentIds.length &&
+        userIdsToAssign.every((id) => currentIds.includes(id));
 
-      if (!allIdsExist) {
+      if (!setsAreEqual) {
         if (hasUsers) {
           await this.userRoleService.removeRoleAssignment(
             entityId,
@@ -687,6 +698,45 @@ export class UserService {
         );
 
         break;
+      case EUserAssignment.SUBSIDIARY:
+        const subsidiaryPersonalAssistant = roles.subsidiary.personalAssistant;
+        const subsidiaryCeoId = roles.subsidiary.subsidiaryCeoId;
+
+        const subsidiaryUserIds = Array.from(
+          new Set(
+            [
+              ...(subsidiaryPersonalAssistant ?? []),
+              ...(subsidiaryCeoId !== null ? [subsidiaryCeoId] : []),
+            ].filter((id) => id),
+          ),
+        );
+
+        if (subsidiaryUserIds.length) {
+          await this.checkIfAllUsersExistInDb(subsidiaryUserIds);
+        }
+        const subsidiaryBeforeUpdate = entity as TSubsidiaryResponse;
+
+        await this.removeOrAddRole(
+          subsidiaryCeoId ? [subsidiaryCeoId] : [],
+          subsidiaryBeforeUpdate.subsidiaryCeo
+            ? [subsidiaryBeforeUpdate.subsidiaryCeo]
+            : [],
+          ERole.SUBSIDIARY_CEO,
+          entityType,
+          subsidiaryBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          subsidiaryPersonalAssistant,
+          subsidiaryBeforeUpdate.personalAssistant,
+          ERole.PERSONAL_ASSISTANT,
+          entityType,
+          subsidiaryBeforeUpdate.id,
+          transaction,
+        );
+
+        break;
       default:
         break;
     }
@@ -724,6 +774,9 @@ export class UserService {
         break;
       case EUserAssignment.DEPARTMENT:
         designation = `${user.jobTitle?.shortName}-${mainAssigment?.department?.shortName || ''}`;
+        break;
+      case EUserAssignment.SUBSIDIARY:
+        designation = `${user.jobTitle?.shortName}-${mainAssigment?.subsidiary?.shortName || ''}`;
         break;
     }
 
@@ -775,6 +828,17 @@ export class UserService {
         return headOfDepartment
           ? `${headOfDepartment.firstName} ${headOfDepartment.lastName}`
           : '';
+      case EUserAssignment.SUBSIDIARY:
+        const subsidiaryCeo =
+          await this.userRepository.getUserByRoleAndAssignment(
+            mainAssigment.entityId,
+            mainAssigment.entityType,
+            ERole.SUBSIDIARY_CEO,
+            transaction,
+          );
+        return subsidiaryCeo
+          ? `${subsidiaryCeo.firstName} ${subsidiaryCeo.lastName}`
+          : '';
     }
   }
 
@@ -823,6 +887,14 @@ export class UserService {
         if (!cluster.id) {
           throw new BadRequestException(
             CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND,
+          );
+        }
+        break;
+      case EUserAssignment.SUBSIDIARY:
+        const subsidiary = await this.subsidiaryModel.findByPk(assignmentId);
+        if (!subsidiary) {
+          throw new BadRequestException(
+            SUBSIDIARY_ERROR_VOCABULARY.SUBSIDIARY_NOT_FOUND,
           );
         }
         break;
@@ -888,5 +960,40 @@ export class UserService {
     }
 
     return [];
+  }
+
+  async activate(sessionUser: User, id: number) {
+    if (sessionUser.id === id) {
+      throw new BadRequestException(
+        USER_ERROR_VOCABULARY.USER_CANNOT_UPDATE_HIMSELF,
+      );
+    }
+    const transaction = await this.sequelize.transaction();
+
+    try {
+      const updated = await this.userRepository.update(
+        { isActive: true },
+        { where: { id }, transaction },
+      );
+      if (!updated) {
+        throw new NotFoundException(USER_ERROR_VOCABULARY.USER_NOT_FOUND);
+      }
+
+      const user = await this.userRepository.getUserWithAssignedRoles(
+        id,
+        transaction,
+      );
+      if (!user.length) {
+        throw new NotFoundException(USER_ERROR_VOCABULARY.USER_NOT_FOUND);
+      }
+      await transaction.commit();
+      return user[0];
+    } catch (error) {
+      await transaction.rollback();
+      throw new HttpException(
+        error?.response ? error.response : error?.message,
+        error?.status || 500,
+      );
+    }
   }
 }

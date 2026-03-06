@@ -2,16 +2,18 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Cluster } from '@common/database/models/cluster.model';
-import { Op, QueryTypes, Transaction } from 'sequelize';
+import { IncludeOptions, Op, Transaction, WhereOptions } from 'sequelize';
 import { IClusterByShortName } from '@common/interfaces/cluster.interface';
 import { Division } from '@common/database/models/division.model';
 import { Department } from '@common/database/models/department.model';
 import { Sequelize } from 'sequelize-typescript';
-import { TClusterResponse } from '@common/types/cluster.types';
-import { count } from 'console';
-import { number, string } from 'joi';
-import { async } from 'rxjs';
-import transaction from 'sequelize/types/transaction';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { CLUSTER_RELATIONS } from '../constants/constants';
+import { buildRoleAssignmentIncludeForSearch } from '@common/helpers/search-role-per-entity';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { UserRole } from '@common/database/models/user-role.model';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
@@ -22,152 +24,115 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
     super(clusterModel);
   }
 
-  async findAndCountAllClusters(data: {
+  async findAndCountAllClusters(params: {
     page?: number;
     limit?: number;
     search?: string;
-  }): Promise<{ rows: TClusterResponse[]; count: number }> {
-    const { page = 1, limit = 10, search } = data;
+    transaction?: Transaction;
+    idsArr?: number[];
+    canGetAllClusters?: boolean;
+  }): Promise<{ rows: Cluster[]; count: number }> {
+    const {
+      page = 1,
+      limit = 10,
+      search,
+      transaction,
+      idsArr,
+      canGetAllClusters,
+    } = params;
     const offset = (page - 1) * limit;
 
-    const replacements: any = {
-      limit,
-      offset,
-      search: `%${search || ''}%`,
-    };
+    const and: WhereOptions[] = [];
 
-    const baseQuery = `
-        FROM public.cluster c
-    
-        LEFT JOIN LATERAL (
-          SELECT json_agg(jsonb_build_object(
-            'id', u.id,
-            'firstName', u."firstName",
-            'lastName', u."lastName"
-          )) AS executives
-          FROM public.role_assignment ra
-          JOIN public.user_role ur ON ur.id = ra."roleId" AND ur.role = 'executive'
-          JOIN public."user" u ON u.id = ur."userId" AND u."isActive" = true
-          WHERE ra."entityId" = c.id AND ra."entityType" = 'cluster'
-        ) execs ON true
-    
-        LEFT JOIN LATERAL (
-          SELECT json_agg(jsonb_build_object(
-            'id', u.id,
-            'firstName', u."firstName",
-            'lastName', u."lastName"
-          )) AS personal_assistants
-          FROM public.role_assignment ra
-          JOIN public.user_role ur ON ur.id = ra."roleId" AND ur.role = 'personal_assistant'
-          JOIN public."user" u ON u.id = ur."userId" AND u."isActive" = true
-          WHERE ra."entityId" = c.id AND ra."entityType" = 'cluster'
-        ) pas ON true
-    
-        LEFT JOIN LATERAL (
-          SELECT json_agg(jsonb_build_object(
-            'id', u.id,
-            'firstName', u."firstName",
-            'lastName', u."lastName"
-          )) AS special_assistants
-          FROM public.role_assignment ra
-          JOIN public.user_role ur ON ur.id = ra."roleId" AND ur.role = 'special_assistant'
-          JOIN public."user" u ON u.id = ur."userId" AND u."isActive" = true
-          WHERE ra."entityId" = c.id AND ra."entityType" = 'cluster'
-        ) sas ON true
-    
-        LEFT JOIN LATERAL (
-          SELECT json_agg(jsonb_build_object(
-            'id', u.id,
-            'firstName', u."firstName",
-            'lastName', u."lastName"
-          )) AS delegated_authorities
-          FROM public.role_assignment ra
-          JOIN public.user_role ur ON ur.id = ra."roleId" AND ur.role = 'delegated_authority'
-          JOIN public."user" u ON u.id = ur."userId" AND u."isActive" = true
-          WHERE ra."entityId" = c.id AND ra."entityType" = 'cluster'
-        ) das ON true
-    
-        LEFT JOIN LATERAL (
-          SELECT json_agg(jsonb_build_object(
-            'id', d.id,
-            'shortName', d."shortName",
-            'fullName', d."fullName",
-            'type', d."type",
-            'divisionId', d."divisionId",
-            'hasAnOpPlan', d."hasAnOpPlan",
-            'canHasAnOpPlan', d."canHasAnOpPlan"
-          )) AS departments
-          FROM public.department d
-          WHERE d."clusterId" = c.id
-        ) depts ON true
-    
-        LEFT JOIN LATERAL (
-          SELECT json_agg(jsonb_build_object(
-            'id', d.id,
-            'shortName', d."shortName",
-            'fullName', d."fullName",
-            'hasAnOpPlan', d."hasAnOpPlan",
-            'canHasAnOpPlan', d."canHasAnOpPlan"
-          )) AS divisions
-          FROM public.division d
-          WHERE d."clusterId" = c.id
-        ) divs ON true
-       WHERE (
-          :search IS NULL OR 
-          c."shortName" ILIKE :search OR 
-          c."fullName" ILIKE :search OR
-          EXISTS (
-            SELECT 1
-            FROM public.role_assignment ra
-            JOIN public.user_role ur ON ur.id = ra."roleId"
-            JOIN public."user" u ON u.id = ur."userId"
-            WHERE ra."entityId" = c.id
-              AND ra."entityType" = 'cluster'
-              AND u."isActive" = true
-              AND (
-                CONCAT(u."firstName", ' ', u."lastName") ILIKE :search OR
-                u."firstName" ILIKE :search OR
-                u."lastName" ILIKE :search
-              )
-          )
-        )      
-      `;
+    if (search) {
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
+          {
+            '$roleAssignments.userRole.user.firstName$': {
+              [Op.iLike]: `%${search}%`,
+            },
+          },
+          {
+            '$roleAssignments.userRole.user.lastName$': {
+              [Op.iLike]: `%${search}%`,
+            },
+          },
+        ],
+      });
+    }
 
-    const dataQuery = `
-        SELECT
-          c."id",
-          c."shortName",
-          c."fullName",
-          execs.executives AS "Executives",
-          pas.personal_assistants AS "PersonalAssistants",
-          sas.special_assistants AS "SpecialAssistants",
-          das.delegated_authorities AS "DelegatedAuthorities",
-          depts.departments AS "Departments",
-          divs.divisions AS "Divisions"
-        ${baseQuery}
-        ORDER BY c."createdAt" DESC
-        LIMIT :limit OFFSET :offset
-      `;
+    if (idsArr?.length && !canGetAllClusters) {
+      and.push({ id: { [Op.in]: idsArr } });
+    }
 
-    const countQuery = `SELECT COUNT(*) AS "count" ${baseQuery}`;
+    const whereClause = and.length ? { [Op.and]: and } : {};
 
-    const [rows, countResult] = await Promise.all([
-      this.sequelize.query(dataQuery, {
-        replacements,
-        type: QueryTypes.SELECT,
-      }),
-      this.sequelize.query(countQuery, {
-        replacements,
-        type: QueryTypes.SELECT,
-      }),
-    ]);
+    const filterIncludes = search
+      ? [
+          {
+            model: RoleAssignment,
+            as: 'roleAssignments',
+            required: false,
+            where: { entityType: EUserAssignment.CLUSTER },
+            include: [
+              {
+                model: UserRole,
+                as: 'userRole',
+                required: false,
+                where: {
+                  role: {
+                    [Op.in]: [
+                      ERole.EXECUTIVE,
+                      ERole.PERSONAL_ASSISTANT,
+                      ERole.SPECIAL_ASSISTANT,
+                      ERole.DELEGATED_AUTHORITY,
+                    ],
+                  },
+                },
+                include: [
+                  {
+                    model: User,
+                    as: 'user',
+                    required: false,
+                    where: { isActive: true },
+                  },
+                ],
+              },
+            ],
+          },
+        ]
+      : [];
 
-    const count = (countResult[0] as { count: number }).count || 0;
+    const allMatching = await this.clusterModel.findAll({
+      attributes: ['id'],
+      where: whereClause,
+      include: filterIncludes,
+      order: [['createdAt', 'DESC']],
+      subQuery: false,
+      transaction,
+    });
 
-    return {
-      count,
-      rows: rows as TClusterResponse[],
-    };
+    const allIds = allMatching
+      .map((r) => r.id)
+      .filter((id): id is number => typeof id === 'number');
+
+    const total = allIds.length;
+    const pageIds = allIds.slice(offset, offset + limit);
+
+    if (!pageIds.length) {
+      return { rows: [], count: 0 };
+    }
+
+    const rows = await this.clusterModel.findAll({
+      where: { id: { [Op.in]: pageIds } },
+      include: [...CLUSTER_RELATIONS, ...filterIncludes],
+      order: [['createdAt', 'DESC']],
+      transaction,
+    });
+
+    return { rows, count: total };
   }
 
   async findAllByShortNames(
@@ -202,5 +167,42 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
       ],
       transaction,
     });
+  }
+
+  async findDivisionAndDepartmentIdsByClusterIds(
+    clusterIds: number[],
+    transaction?: Transaction,
+  ) {
+    const enrichedClusters = await this.clusterModel.findAll({
+      where: { id: { [Op.in]: clusterIds } },
+      include: [
+        {
+          model: Division,
+          as: 'divisions',
+          attributes: ['id'],
+          required: false,
+        },
+        {
+          model: Department,
+          as: 'departments',
+          attributes: ['id'],
+          required: false,
+        },
+      ],
+      transaction,
+    });
+
+    return {
+      divisionIds: enrichedClusters.flatMap((cluster) =>
+        cluster.divisions
+          ? cluster.divisions.map((division) => division.id)
+          : [],
+      ),
+      departmentIds: enrichedClusters.flatMap((cluster) =>
+        cluster.departments
+          ? cluster.departments.map((department) => department.id)
+          : [],
+      ),
+    };
   }
 }

@@ -48,6 +48,7 @@ export class DivisionService {
       shortName,
       fullName,
       officeManager,
+      workProgramIds,
     } = createClusterReq;
     await this.managementUnitService.checkIfShortNameAlreadyUsed(shortName);
     const transaction = await this.sequelize.transaction();
@@ -90,6 +91,15 @@ export class DivisionService {
         transaction,
       );
 
+      // upsert WPs
+      if (workProgramIds?.length) {
+        await division.$set('workPrograms', workProgramIds, {
+          transaction,
+        });
+      } else {
+        await division.$set('workPrograms', [], { transaction });
+      }
+
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
@@ -129,9 +139,7 @@ export class DivisionService {
           for (const assignment of role.roleAssignments) {
             switch (assignment.entityType) {
               case EUserAssignment.DIVISION:
-                if (
-                  assessmentLevel.id === EAssessmentLevelIdObjective.TIER_175
-                ) {
+                if (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2) {
                   divisionIds.push(assignment.entityId);
                 }
                 break;
@@ -153,24 +161,41 @@ export class DivisionService {
     paginationDto: GetAllDivisionsDto,
     user: User,
   ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    const { search, page = 1, limit = 10 } = paginationDto;
+    const { tierId } = paginationDto;
 
-    const result = await this.divisionRepository.findAndCountAllDivisions({
-      page,
-      limit,
-      search,
-    });
+    if (tierId) {
+      const { divisionIds, canGetAllDivisions } =
+        await this.getDivisionViewPermissionsByTierId(tierId, user);
 
-    const rows = result.rows || [];
-    const count = result.count || 0;
+      if (!divisionIds.length && !canGetAllDivisions) {
+        return {
+          rows: [],
+          count: 0,
+        };
+      }
+
+      const result = await this.divisionRepository.findAndCountAllDivisions({
+        ...paginationDto,
+        idsArr: divisionIds,
+        canGetAllDivisions,
+      });
+
+      return {
+        rows: divisionMapper(result.rows),
+        count: result.count,
+      };
+    }
+
+    const result =
+      await this.divisionRepository.findAndCountAllDivisions(paginationDto);
 
     return {
-      count,
-      rows: rows,
+      rows: divisionMapper(result.rows),
+      count: result.count,
     };
   }
 
-  async findById(id: number, throwError = false, transaction?: Transaction) {
+  async findById(id: number, throwError = true, transaction?: Transaction) {
     const division = await this.divisionRepository.findOne(
       id,
       transaction,
@@ -193,16 +218,20 @@ export class DivisionService {
     if (!divisionWithDepartments) {
       throw new NotFoundException(DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND);
     }
-
     await this.userRoleService.checkIsAnyRolesAssignedToEntity(
       id,
       EUserAssignment.DIVISION,
     );
-
     if (
       divisionWithDepartments &&
-      divisionWithDepartments?.departments?.length
+      (divisionWithDepartments?.departments?.length ||
+        divisionWithDepartments?.units?.length)
     ) {
+      throw new BadRequestException(
+        DIVISION_ERROR_VOCABULARY.DIVISION_CAN_NOT_BE_DELETED,
+      );
+    }
+    if (divisionWithDepartments?.hasAnOpPlan) {
       throw new BadRequestException(
         DIVISION_ERROR_VOCABULARY.DIVISION_CAN_NOT_BE_DELETED,
       );
@@ -244,6 +273,7 @@ export class DivisionService {
       canHasAnOpPlan,
       managingDirectorId,
       clusterId,
+      workProgramIds,
     } = changeDivisionReq;
     const division = await this.findById(id, true);
     const transaction = await this.sequelize.transaction();
@@ -270,7 +300,7 @@ export class DivisionService {
           await this.clusterService.findById(clusterId, true, transaction);
         }
 
-        await this.divisionRepository.update(
+        const divisionInstance = await this.divisionRepository.update(
           removeEmptyValuesFromObject({
             canHasAnOpPlan,
             shortName,
@@ -283,7 +313,17 @@ export class DivisionService {
             },
             transaction,
           },
+          true,
         );
+
+        // upsert WPs
+        if (workProgramIds?.length) {
+          await divisionInstance.$set('workPrograms', workProgramIds, {
+            transaction,
+          });
+        } else {
+          await divisionInstance.$set('workPrograms', [], { transaction });
+        }
       }
 
       await this.userService.changeRolesAssignment({
@@ -295,6 +335,7 @@ export class DivisionService {
           },
           [EUserAssignment.DEPARTMENT]: {},
           [EUserAssignment.CLUSTER]: {},
+          [EUserAssignment.SUBSIDIARY]: {},
         },
         entity: division,
         entityType: EUserAssignment.DIVISION,
@@ -316,22 +357,6 @@ export class DivisionService {
     transaction?: Transaction,
   ): Promise<IDivisionByShortName[]> {
     return this.divisionRepository.findByShortNames(shortNamesArr, transaction);
-  }
-
-  async findAllByIdsArr(
-    paginationDto: GetAllDivisionsDto,
-    idsArr: number[],
-  ): Promise<{ rows: TDivisionResponse[]; count: number }> {
-    const result = null;
-    // await this.divisionRepository.findAndCountAllDivisions({
-    //   ...paginationDto,
-    //   idsArr,
-    // });
-
-    return {
-      rows: divisionMapper(result.rows),
-      count: result.count,
-    };
   }
 
   async findAllDepartmentIdsForDivisions(
@@ -376,6 +401,18 @@ export class DivisionService {
       id: {
         [Op.in]: ids,
       },
+    });
+  }
+
+  async countAllDivisions(
+    search: string,
+    idsArr: number[],
+    canGetAllDivisions: boolean,
+  ): Promise<number> {
+    return this.divisionRepository.countAllDivisions({
+      search,
+      idsArr,
+      canGetAllDivisions,
     });
   }
 }

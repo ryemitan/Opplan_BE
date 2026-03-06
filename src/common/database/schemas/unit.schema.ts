@@ -5,10 +5,6 @@ import {
   ActivitySchema,
 } from '@common/database/schemas/activity.schema';
 import {
-  Programme,
-  ProgrammeSchema,
-} from '@common/database/schemas/programme.schema';
-import {
   Initiative,
   InitiativeSchema,
 } from '@common/database/schemas/initiative.schema';
@@ -26,10 +22,10 @@ export class Unit {
   fullName: string;
 
   @Prop({
-    type: [ActivitySchema, ProgrammeSchema, InitiativeSchema],
+    type: [ActivitySchema, InitiativeSchema],
     required: true,
   })
-  children: Types.Array<Activity | Programme | Initiative>;
+  children: Types.Array<Activity | Initiative>;
 }
 
 export const UnitSchema = SchemaFactory.createForClass(Unit);

@@ -2,14 +2,28 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { Division } from '@common/database/models/division.model';
-import { Op, QueryTypes, Transaction } from 'sequelize';
 import {
+  IncludeOptions,
+  Op,
+  QueryTypes,
+  Transaction,
+  WhereOptions,
+} from 'sequelize';
+import {
+  ICountAllDivisionsOptions,
   IDivisionByShortName,
   IGetDivisionOPPlanColumnResponse,
 } from '@common/interfaces/division.interface';
 import { Department } from '@common/database/models/department.model';
 import { Sequelize } from 'sequelize-typescript';
 import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { RoleAssignment } from '@common/database/models/role-assignment.model';
+import { UserRole } from '@common/database/models/user-role.model';
+import { User } from '@common/database/models/user.model';
+import { Cluster } from '@common/database/models/cluster.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { Unit } from '@common/database/models/unit.model';
 
 @Injectable()
 export class DivisionRepository extends PostgresAbstractRepository<Division> {
@@ -42,6 +56,11 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
         {
           model: Department,
           as: 'departments',
+          required: false,
+        },
+        {
+          model: Unit,
+          as: 'units',
           required: false,
         },
       ],
@@ -106,150 +125,208 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
   async findAndCountAllDivisions(data: {
     page?: number;
     limit?: number;
+    transaction?: Transaction;
     search?: string;
-  }): Promise<{ rows: any[]; count: number }> {
-    const { page = 1, limit = 10, search } = data;
+    idsArr?: number[];
+    clusterId?: number;
+    canGetAllDivisions?: boolean;
+    clusters?: number[];
+    canHasAnOpPlan?: boolean;
+    excludeRelations?: boolean;
+  }): Promise<{ rows: Division[]; count: number }> {
+    const {
+      page = 1,
+      limit = 10,
+      transaction,
+      search,
+      idsArr,
+      clusterId,
+      canGetAllDivisions,
+      clusters,
+      canHasAnOpPlan,
+      excludeRelations,
+    } = data;
     const offset = (page - 1) * limit;
 
-    const replacements: any = {
-      limit,
-      offset,
-      search: `%${search || ''}%`,
-    };
+    // Build filters
+    const and: WhereOptions[] = [];
+    if (idsArr?.length && !canGetAllDivisions) {
+      and.push({ id: { [Op.in]: idsArr } });
+    }
 
-    const baseQuery = `
-    FROM public.division d
-    LEFT JOIN public.cluster c ON c.id = d."clusterId"
-  
-    LEFT JOIN LATERAL (
-      SELECT json_agg(jsonb_build_object(
-        'id', u.id,
-        'firstName', u."firstName",
-        'lastName', u."lastName"
-      )) AS managing_directors
-      FROM public.role_assignment ra
-      JOIN public.user_role ur ON ur.id = ra."roleId" AND ur.role = 'managing_director'
-      JOIN public."user" u ON u.id = ur."userId" AND u."isActive" = true
-      WHERE ra."entityId" = d.id AND ra."entityType" = 'division'
-    ) mds ON true
-  
-    LEFT JOIN LATERAL (
-      SELECT json_agg(jsonb_build_object(
-        'id', u.id,
-        'firstName', u."firstName",
-        'lastName', u."lastName"
-      )) AS personal_assistants
-      FROM public.role_assignment ra
-      JOIN public.user_role ur ON ur.id = ra."roleId" AND ur.role = 'personal_assistant'
-      JOIN public."user" u ON u.id = ur."userId" AND u."isActive" = true
-      WHERE ra."entityId" = d.id AND ra."entityType" = 'division'
-    ) pas ON true
+    const orFilters: WhereOptions[] = [];
+    if (clusterId) {
+      orFilters.push({ clusterId });
+    }
+    if (clusters?.length) {
+      orFilters.push({ clusterId: { [Op.in]: clusters } });
+    }
+    if (typeof canHasAnOpPlan === 'boolean') {
+      orFilters.push({ canHasAnOpPlan });
+    }
+    if (orFilters.length) {
+      and.push({ [Op.or]: orFilters });
+    }
 
-    LEFT JOIN LATERAL (
-    SELECT u.id AS "executiveId"
-    FROM public.role_assignment ra
-    JOIN public.user_role ur ON ur.id = ra."roleId" AND ur.role = 'executive'
-    JOIN public."user" u ON u.id = ur."userId" AND u."isActive" = true
-    WHERE ra."entityId" = c.id
-      AND ra."entityType" = 'cluster'
-      AND ra."isMainAssignment" = true
-    LIMIT 1
-  ) exec_main ON true
+    if (search) {
+      const additionalSearch = [];
 
-  LEFT JOIN LATERAL (
-  SELECT json_agg(
-    jsonb_build_object(
-      'id', d.id,  -- Change div.id to d.id
-      'shortName', d."shortName",
-      'fullName', d."fullName",
-      'hasAnOpPlan', d."hasAnOpPlan",
-      'canHasAnOpPlan', d."canHasAnOpPlan",
-      'clusterId', d."clusterId",
-      'divisionId', d.id,
-      'headOfDepartmentOrManagementUnitId', (
-    SELECT u.id
-    FROM public.role_assignment ra
-    JOIN public.user_role ur ON ur.id = ra."roleId" AND ur.role = 'head_of_department_or_management_unit'
-    JOIN public."user" u ON u.id = ur."userId" AND u."isActive" = true
-    WHERE ra."entityId" = d.id  -- Change div.id to d.id
-      AND ra."entityType" = 'department'
-      AND ra."isMainAssignment" = true
-    LIMIT 1
-      )
-    )
-    ) AS departments
-    FROM public.department d
-    WHERE d."divisionId" = d.id  -- Change div.id to d.id
-    ) deps ON true
+      if (!excludeRelations) {
+        additionalSearch.push(
+          { '$cluster.shortName$': { [Op.iLike]: `%${search}%` } },
+          {
+            '$roleAssignments.userRole.user.firstName$': {
+              [Op.iLike]: `%${search}%`,
+            },
+          },
+          {
+            '$roleAssignments.userRole.user.lastName$': {
+              [Op.iLike]: `%${search}%`,
+            },
+          },
+        );
+      }
 
-    WHERE (
-      :search IS NULL OR
-      d."shortName" ILIKE :search OR
-      d."fullName" ILIKE :search OR
-      c."shortName" ILIKE :search OR
-      c."fullName" ILIKE :search OR
-      EXISTS (
-        SELECT 1
-        FROM public.role_assignment ra
-        JOIN public.user_role ur ON ur.id = ra."roleId"
-        JOIN public."user" u ON u.id = ur."userId"
-        WHERE ra."entityId" = d.id
-          AND ra."entityType" = 'division'
-          AND u."isActive" = true
-          AND (
-            u."firstName" ILIKE :search OR
-            u."lastName" ILIKE :search OR
-            CONCAT(u."firstName", ' ', u."lastName") ILIKE :search
-          )
-      )
-    )
-  `;
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
+          ...additionalSearch,
+        ],
+      });
+    }
 
-    const dataQuery = `
-    SELECT
-      d."id",
-      d."shortName",
-      d."fullName",
-      c."shortName" AS "clusterShortName",
-      c."fullName" AS "clusterFullName",
-      mds.managing_directors AS "managingDirectors",
-      pas.personal_assistants AS "personalAssistants",
-     jsonb_build_object(
-      'id', c.id,
-      'shortName', c."shortName",
-      'fullName', c."fullName",
-      'executiveId', exec_main."executiveId"
-    ) AS "Cluster",
-    deps.departments AS "Departments"
-    ${baseQuery}
-    ORDER BY d."createdAt" DESC
-    LIMIT :limit OFFSET :offset
-  `;
+    const whereClause = and.length ? { [Op.and]: and } : {};
+    const filterIncludes = [];
 
-    const countQuery = `SELECT COUNT(*) AS count ${baseQuery}`;
+    if (search && !excludeRelations) {
+      filterIncludes.push(
+        { model: Cluster, as: 'cluster', required: false },
+        {
+          model: RoleAssignment,
+          as: 'roleAssignments',
+          required: false,
+          where: { entityType: EUserAssignment.DIVISION },
+          include: [
+            {
+              model: UserRole,
+              as: 'userRole',
+              required: false,
+              where: {
+                role: {
+                  [Op.in]: [ERole.MANAGING_DIRECTOR, ERole.PERSONAL_ASSISTANT],
+                },
+              },
+              include: [
+                {
+                  model: User,
+                  as: 'user',
+                  required: false,
+                  where: { isActive: true },
+                },
+              ],
+            },
+          ],
+        },
+      );
+    }
 
-    const [rows, countResult] = await Promise.all([
-      this.sequelize.query(dataQuery, {
-        replacements,
-        type: QueryTypes.SELECT,
-      }),
-      this.sequelize.query(countQuery, {
-        replacements,
-        type: QueryTypes.SELECT,
-      }),
-    ]);
+    // 1. Filter all matching IDs
+    const allMatchingIds = await this.divisionModel.findAll({
+      attributes: ['id'],
+      where: whereClause,
+      include: filterIncludes,
+      order: [['createdAt', 'DESC']],
+      subQuery: false,
+      transaction,
+    });
 
-    const count = Number((countResult[0] as { count: string }).count) || 0;
+    const allIds = allMatchingIds
+      .map((r) => r.id)
+      .filter((id): id is number => typeof id === 'number');
 
-    return {
-      rows,
-      count,
-    };
+    // 2. Apply pagination to the list of IDs
+    const pageIds = allIds.slice(offset, offset + limit);
+
+    if (!pageIds.length) {
+      return { rows: [], count: 0 };
+    }
+
+    // 3. Get total count
+    const total = allIds.length;
+
+    // 4. Fetch full records for the paginated IDs
+    const rows = await this.divisionModel.findAll({
+      where: { id: { [Op.in]: pageIds } },
+      order: [['createdAt', 'DESC']],
+      transaction,
+      include: excludeRelations
+        ? []
+        : [
+            ...DIVISION_RELATIONS,
+            {
+              model: RoleAssignment,
+              as: 'roleAssignments',
+              required: false,
+              where: { entityType: EUserAssignment.DIVISION },
+              include: [
+                {
+                  model: UserRole,
+                  as: 'userRole',
+                  required: false,
+                  where: {
+                    role: {
+                      [Op.in]: [
+                        ERole.MANAGING_DIRECTOR,
+                        ERole.PERSONAL_ASSISTANT,
+                      ],
+                    },
+                  },
+                  include: [
+                    {
+                      model: User,
+                      as: 'user',
+                      required: false,
+                      where: { isActive: true },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+    });
+
+    return { rows, count: total };
   }
 
-  async getAllIds(): Promise<number[]> {
-    return (await this.divisionModel.findAll({ attributes: ['id'] })).map(
-      (division) => division.id,
-    );
+  async countAllDivisions(params: ICountAllDivisionsOptions): Promise<number> {
+    const { transaction, search, idsArr, canGetAllDivisions } = params;
+
+    const and: WhereOptions[] = [];
+    if (idsArr?.length && !canGetAllDivisions) {
+      and.push({ id: { [Op.in]: idsArr } });
+    }
+
+    const orFilters: WhereOptions[] = [];
+
+    if (orFilters.length) {
+      and.push({ [Op.or]: orFilters });
+    }
+
+    if (search) {
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
+        ],
+      });
+    }
+
+    const whereClause = and.length ? { [Op.and]: and } : {};
+
+    return this.divisionModel.count({
+      where: whereClause,
+      transaction,
+    });
   }
 }

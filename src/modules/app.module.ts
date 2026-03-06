@@ -20,7 +20,6 @@ import * as fs from 'fs';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { VersionModule } from '@modules/version/version.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
-import { ActivityModule } from './activity/activity.module';
 import { EmailModule } from '@common/email/email.module';
 import {
   EmailServiceToUse,
@@ -47,6 +46,12 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { OPRecallModule } from './operation-plan-recall/operational-plan-recall.module';
 import { FAQModule } from './faq/faq.module';
 import { SystemModule } from '@modules/system/system.module';
+import { ObjectiveDataModule } from './objective/objective-data.module';
+import { WorkProgramModule } from './work-program/work-program.module';
+import { WorkEntityModule } from './work-entity/work-entity.module';
+import { DataChangeRequestModule } from './data-change-request/data-change-request.module';
+import { CrrModule } from './crr/crr.module';
+import { SubsidiaryModule } from './subsidiary/subsidiary.module';
 
 @Module({
   imports: [
@@ -78,6 +83,7 @@ import { SystemModule } from '@modules/system/system.module';
             ENodeEnv.PRODUCTION,
             ENodeEnv.DEVELOP,
             ENodeEnv.STAGING,
+            ENodeEnv.TESTING,
           ].includes(appConfigService.appEnv)
             ? {
                 ssl: {
@@ -142,7 +148,6 @@ import { SystemModule } from '@modules/system/system.module';
     OperationPlanModule,
     VersionModule,
     UserRoleModule,
-    ActivityModule,
     OperationalPlanReviewModule,
     RoleAssignmentModule,
     FAQModule,
@@ -163,6 +168,12 @@ import { SystemModule } from '@modules/system/system.module';
     DashboardModule,
     EventEmitterModule.forRoot(),
     SystemModule,
+    ObjectiveDataModule,
+    WorkProgramModule,
+    WorkEntityModule,
+    DataChangeRequestModule,
+    CrrModule,
+    SubsidiaryModule,
   ],
 })
 export class AppModule {}

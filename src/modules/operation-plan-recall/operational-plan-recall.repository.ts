@@ -9,9 +9,12 @@ export class OPRecallRepository {
   constructor(
     @InjectModel(OPRecall)
     private opRecallModel: typeof OPRecall,
-  ) { }
+  ) {}
 
-  async findRecall(documentId: number, version: string): Promise<OPRecall | null> {
+  async findRecall(
+    documentId: number,
+    version: string,
+  ): Promise<OPRecall | null> {
     return this.opRecallModel.findOne({
       where: {
         documentId,
@@ -24,7 +27,7 @@ export class OPRecallRepository {
     documentId: number,
     version: string,
     isRecalled: boolean,
-    transaction?: Transaction
+    transaction?: Transaction,
   ): Promise<void> {
     await this.opRecallModel.update(
       {
@@ -42,12 +45,12 @@ export class OPRecallRepository {
     version: string,
     recallFromStage: string,
     canBeRecalled: boolean = false,
-    transaction?: Transaction
+    transaction?: Transaction,
   ): Promise<void> {
     await this.opRecallModel.update(
       {
         canBeRecalled,
-        recallFromStage
+        recallFromStage,
       },
       {
         where: { documentId, version },
@@ -61,7 +64,7 @@ export class OPRecallRepository {
     version: string,
     recallFromStage: string,
     docunentOwner: string,
-    transaction?: Transaction
+    transaction?: Transaction,
   ): Promise<OPRecall> {
     return this.opRecallModel.create(
       {
@@ -70,7 +73,7 @@ export class OPRecallRepository {
         isRecalled: false,
         recallFromStage,
         canBeRecalled: true,
-        docunentOwner
+        docunentOwner,
       },
       { transaction },
     );
@@ -79,14 +82,14 @@ export class OPRecallRepository {
   async resetRecall(
     documentId: number,
     version: string,
-    transaction?: Transaction
+    transaction?: Transaction,
   ): Promise<void> {
     await this.opRecallModel.update(
       {
         isRecalled: false,
         recallFromStage: '',
         canBeRecalled: true,
-        documentOwner: ''
+        documentOwner: '',
       },
       {
         where: { documentId, version },

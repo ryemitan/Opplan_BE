@@ -4,6 +4,7 @@ import { Department } from '@common/database/models/department.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { UserRole } from '@common/database/models/user-role.model';
+import { WorkProgram } from '@common/database/models/work-program.model';
 
 export const DIVISION_RELATIONS = [
   {
@@ -36,5 +37,12 @@ export const DIVISION_RELATIONS = [
     model: Department,
     as: 'departments',
     required: false,
+  },
+  {
+    model: WorkProgram,
+    as: 'workPrograms',
+    required: false,
+    attributes: ['id', 'name'],
+    through: { attributes: [] },
   },
 ];
