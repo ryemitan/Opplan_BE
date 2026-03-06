@@ -38,4 +38,16 @@ export const WORK_ENTITY_ERROR_VOCABULARY = {
     error_code: 141,
     message: 'Forbidden to access work entity',
   },
+  RESPONSIBLE_NOT_FOUND: {
+    error_code: 151,
+    message: 'Responsible division or department not found',
+  },
+  EMPTY_FILE_UPLOAD: {
+    error_code: 154,
+    message: 'The file is empty. Please fill in and upload again',
+  },
+  INVALID_IMPORT_HEADERS: {
+    error_code: 155,
+    message: 'File format is invalid or missing required columns.',
+  },
 } as const satisfies IErrorVocabulary;

@@ -6,6 +6,7 @@ import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-pl
 export enum ERecallPermissionType {
   DEPARTMENT_ROLES = 'department_roles',
   DIVISION_ROLES = 'division_roles',
+  SUBSIDIARY_ROLES = 'subsidiary_roles',
   GLOBAL_ROLES = 'global_roles',
 }
 
@@ -56,6 +57,19 @@ export const RECALL_PERMISSIONS_CONFIG: Record<string, IRecallStageConfig> = {
       entityIdField: 'departmentId',
     },
   },
+  [EOperationPlanStatus.SUBSIDIARY_REVIEW]: {
+    [ERecallPermissionType.SUBSIDIARY_ROLES]: {
+      roles: [
+        ERole.STANDARD_USER,
+        ERole.PERSONAL_ASSISTANT,
+        ERole.SUBSIDIARY_CEO,
+        ERole.SUBSIDIARY_ADMINISTRATOR,
+        ERole.PLATFORM_ADMINISTRATOR,
+      ],
+      entityType: EUserAssignment.SUBSIDIARY,
+      entityIdField: 'subsidiaryId',
+    },
+  },
   [EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW]: {
     [ERecallPermissionType.DEPARTMENT_ROLES]: {
       roles: [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT],
@@ -66,6 +80,11 @@ export const RECALL_PERMISSIONS_CONFIG: Record<string, IRecallStageConfig> = {
       roles: [ERole.MANAGING_DIRECTOR],
       entityType: EUserAssignment.DIVISION,
       entityIdField: 'divisionId',
+    },
+    [ERecallPermissionType.SUBSIDIARY_ROLES]: {
+      roles: [ERole.SUBSIDIARY_CEO],
+      entityType: EUserAssignment.SUBSIDIARY,
+      entityIdField: 'subsidiaryId',
     },
   },
   [EOperationPlanStatus.EXECUTIVE_REVIEW]: {

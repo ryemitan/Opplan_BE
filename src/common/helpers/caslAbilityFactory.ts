@@ -21,6 +21,8 @@ import {
   OPActivityDuplicatePermissionEntity,
   WorkProgramPermissionEntity,
   WorkEntityPermissionEntity,
+  CrrPermissionEntity,
+  SubsidiaryPermissionEntity,
 } from '@common/permissions/entities';
 import { AbilityBuilder, createMongoAbility } from '@casl/ability';
 import { User } from '@common/database/models/user.model';
@@ -126,12 +128,13 @@ export class CaslAbilityFactory {
     );
 
     can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-      tierId: EAssessmentLevelIdObjective.TIER_175,
+      tierId: EAssessmentLevelIdObjective.TIER_2,
       divisionIds: { $in: divisionIds },
     });
 
+    // Departments under divisions can create Tier 2.5 objectives
     can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-      tierId: EAssessmentLevelIdObjective.TIER_2,
+      tierId: EAssessmentLevelIdObjective.TIER_2_5,
       departmentIds: {
         $in: await this.departmentService.getDepartmentIdsByDivisionIdsArr(
           divisionIds,
@@ -142,11 +145,20 @@ export class CaslAbilityFactory {
 
   // ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT && DEPARTMENT_ADMINISTRATOR
   async defineRoleGroupOneAbilityToObjective(userRole: UserRole, can: any) {
+    const departmentIds = userRole.roleAssignments.map(
+      (assignment) => assignment.entityId,
+    );
+
+    // Departments can create Tier 2 objectives (if directly under cluster)
     can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
       tierId: EAssessmentLevelIdObjective.TIER_2,
-      departmentIds: {
-        $in: userRole.roleAssignments.map((assignment) => assignment.entityId),
-      },
+      departmentIds: { $in: departmentIds },
+    });
+
+    // Departments can create Tier 2.5 objectives (if under division)
+    can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
+      tierId: EAssessmentLevelIdObjective.TIER_2_5,
+      departmentIds: { $in: departmentIds },
     });
   }
 
@@ -301,6 +313,21 @@ export class CaslAbilityFactory {
           )
         ) {
           can(EPermissionAction.VIEW_DIVISION, DivisionPermissionEntity);
+        }
+
+        break;
+
+      case SubsidiaryPermissionEntity:
+        if (
+          user.roles.some((el) =>
+            [ERole.PLATFORM_ADMINISTRATOR].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.VIEW, SubsidiaryPermissionEntity);
+          can(
+            EPermissionAction.MANIPULATE_SUBSIDIARY,
+            SubsidiaryPermissionEntity,
+          );
         }
 
         break;
@@ -471,18 +498,19 @@ export class CaslAbilityFactory {
                   );
 
                 can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
-                  tierId: EAssessmentLevelIdObjective.TIER_175,
+                  tierId: EAssessmentLevelIdObjective.TIER_2,
+                  objectiveIds: {
+                    $in: await this.getObjectiveIdsByDivisionIds(divisionIds),
+                  },
+                });
+
+                // Departments under divisions can update Tier 2.5 objectives
+                can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
+                  tierId: EAssessmentLevelIdObjective.TIER_2_5,
                   objectiveIds: {
                     $in: await this.getObjectiveIdsByDepartmentIds(
                       departmentIds,
                     ),
-                  },
-                });
-
-                can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
-                  tierId: EAssessmentLevelIdObjective.TIER_2,
-                  objectiveIds: {
-                    $in: await this.getObjectiveIdsByDivisionIds(divisionIds),
                   },
                 });
               }
@@ -523,15 +551,6 @@ export class CaslAbilityFactory {
                         );
 
                       can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
-                        tierId: EAssessmentLevelIdObjective.TIER_175,
-                        objectiveIds: {
-                          $in: await this.getObjectiveIdsByDepartmentIds(
-                            departmentIds,
-                          ),
-                        },
-                      });
-
-                      can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
                         tierId: EAssessmentLevelIdObjective.TIER_2,
                         objectiveIds: {
                           $in: await this.getObjectiveIdsByDivisionIds(
@@ -539,17 +558,33 @@ export class CaslAbilityFactory {
                           ),
                         },
                       });
-                      break;
-                    case EUserAssignment.DEPARTMENT:
-                      can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-                        tierId: EAssessmentLevelIdObjective.TIER_2,
+
+                      // Departments under divisions can update Tier 2.5 objectives
+                      can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
+                        tierId: EAssessmentLevelIdObjective.TIER_2_5,
                         objectiveIds: {
                           $in: await this.getObjectiveIdsByDepartmentIds(
-                            personalAssistantRoleUpdate.roleAssignments.map(
-                              (assignment) => assignment.entityId,
-                            ),
+                            departmentIds,
                           ),
                         },
+                      });
+                      break;
+                    case EUserAssignment.DEPARTMENT:
+                      const departmentIdsPA =
+                        personalAssistantRoleUpdate.roleAssignments.map(
+                          (assignment) => assignment.entityId,
+                        );
+
+                      // Departments can create Tier 2 objectives (if directly under cluster)
+                      can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
+                        tierId: EAssessmentLevelIdObjective.TIER_2,
+                        departmentIds: { $in: departmentIdsPA },
+                      });
+
+                      // Departments can create Tier 2.5 objectives (if under division)
+                      can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
+                        tierId: EAssessmentLevelIdObjective.TIER_2_5,
+                        departmentIds: { $in: departmentIdsPA },
                       });
                       break;
                     default:
@@ -649,15 +684,21 @@ export class CaslAbilityFactory {
                       });
                       break;
                     case EUserAssignment.DEPARTMENT:
+                      const departmentIdsPADelete =
+                        personalAssistantRoleDelete.roleAssignments.map(
+                          (assignment) => assignment.entityId,
+                        );
+
+                      // Departments can create Tier 2 objectives (if directly under cluster)
                       can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
                         tierId: EAssessmentLevelIdObjective.TIER_2,
-                        objectiveIds: {
-                          $in: await this.getObjectiveIdsByDepartmentIds(
-                            personalAssistantRoleDelete.roleAssignments.map(
-                              (assignment) => assignment.entityId,
-                            ),
-                          ),
-                        },
+                        departmentIds: { $in: departmentIdsPADelete },
+                      });
+
+                      // Departments can create Tier 2.5 objectives (if under division)
+                      can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
+                        tierId: EAssessmentLevelIdObjective.TIER_2_5,
+                        departmentIds: { $in: departmentIdsPADelete },
                       });
                       break;
                     default:
@@ -688,6 +729,8 @@ export class CaslAbilityFactory {
               ERole.EXECUTIVE,
               ERole.PERSONAL_ASSISTANT,
               ERole.DELEGATED_AUTHORITY,
+              ERole.SUBSIDIARY_CEO,
+              ERole.SUBSIDIARY_ADMINISTRATOR,
             ].includes(el.role),
           )
         ) {
@@ -709,6 +752,8 @@ export class CaslAbilityFactory {
               ERole.DIVISION_ADMINISTRATOR,
               ERole.PLATFORM_ADMINISTRATOR,
               ERole.PERSONAL_ASSISTANT,
+              ERole.SUBSIDIARY_CEO,
+              ERole.SUBSIDIARY_ADMINISTRATOR,
             ].includes(el.role),
           )
         ) {
@@ -725,6 +770,8 @@ export class CaslAbilityFactory {
               ERole.DIVISION_ADMINISTRATOR,
               ERole.PLATFORM_ADMINISTRATOR,
               ERole.PERSONAL_ASSISTANT,
+              ERole.SUBSIDIARY_CEO,
+              ERole.SUBSIDIARY_ADMINISTRATOR,
             ].includes(el.role),
           )
         ) {
@@ -753,6 +800,7 @@ export class CaslAbilityFactory {
               ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
               ERole.EXECUTIVE,
               ERole.DELEGATED_AUTHORITY,
+              ERole.SUBSIDIARY_CEO,
             ].includes(el.role),
           )
         ) {
@@ -773,6 +821,8 @@ export class CaslAbilityFactory {
               ERole.DIVISION_ADMINISTRATOR,
               ERole.DEPARTMENT_ADMINISTRATOR,
               ERole.PLATFORM_ADMINISTRATOR,
+              ERole.SUBSIDIARY_CEO,
+              ERole.SUBSIDIARY_ADMINISTRATOR,
             ].includes(el.role),
           )
         ) {
@@ -811,7 +861,8 @@ export class CaslAbilityFactory {
             personalAssistantForReview.roleAssignments.filter(
               (assignment) =>
                 assignment.entityType === EUserAssignment.DEPARTMENT ||
-                assignment.entityType === EUserAssignment.DIVISION,
+                assignment.entityType === EUserAssignment.DIVISION ||
+                assignment.entityType === EUserAssignment.SUBSIDIARY,
             );
 
           if (personalAssistantAssignment.length) {
@@ -1048,6 +1099,7 @@ export class CaslAbilityFactory {
         );
         if (hasStandardUser) {
           can(EPermissionAction.CREATE, WorkEntityPermissionEntity);
+          can(EPermissionAction.VIEW, WorkEntityPermissionEntity);
         }
 
         const adminRolesWorkEntities = this.getUserRolesWithAccessToEntity(
@@ -1065,6 +1117,13 @@ export class CaslAbilityFactory {
           );
         }
 
+        break;
+      case CrrPermissionEntity:
+        can(EPermissionAction.VIEW, CrrPermissionEntity);
+        if (user.roles.some((el) => el.role === ERole.CRR_ADMINISTRATOR)) {
+          can(EPermissionAction.CREATE, CrrPermissionEntity);
+          can(EPermissionAction.DELETE, CrrPermissionEntity);
+        }
         break;
       default:
         // Documents

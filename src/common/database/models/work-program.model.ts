@@ -3,6 +3,8 @@ import { Department } from './department.model';
 import { Division } from './division.model';
 import { WorkProgramToDepartment } from './work-programs-to-departments.model';
 import { WorkProgramToDivision } from './work-programs-to-divisions.model';
+import { Subsidiary } from './subsidiary.model';
+import { WorkProgramToSubsidiary } from './work-programs-to-subsidiaries.model';
 
 @Table({ tableName: 'work_program' })
 export class WorkProgram extends Model {
@@ -17,4 +19,7 @@ export class WorkProgram extends Model {
 
   @BelongsToMany(() => Division, () => WorkProgramToDivision)
   divisions: Division[];
+
+  @BelongsToMany(() => Subsidiary, () => WorkProgramToSubsidiary)
+  subsidiaries: Subsidiary[];
 }

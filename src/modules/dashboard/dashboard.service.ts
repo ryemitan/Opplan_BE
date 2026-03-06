@@ -3,9 +3,6 @@ import { AppConfigService } from '@modules/app-config/app-config.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { GenerateImageDto } from '@modules/dashboard/dto/generate-image.dto';
 import { PdfService } from '@modules/pdf/pdf.service';
-import { Readable } from 'stream';
-import { ENodeEnv } from '@common/enums/node-env.enum';
-import * as fs from 'fs';
 import { User } from '@common/database/models/user.model';
 
 @Injectable()
@@ -32,7 +29,8 @@ export class DashboardService {
         refresh: true,
       }),
     });
-    return (await response.json()).access_token;
+    const r = (await response.json()).access_token;
+    return r;
   }
 
   private async getCSRFToken(
@@ -47,9 +45,11 @@ export class DashboardService {
       headers: myHeaders,
     });
 
+    const r = (await response.json()).result;
+
     return {
-      cookie: response.headers.get('set-cookie').split(';')[0],
-      csrfToken: (await response.json()).result,
+      cookie: response.headers.get('set-cookie')?.split(';')[0],
+      csrfToken: r,
     };
   }
 
@@ -69,6 +69,7 @@ export class DashboardService {
     myHeaders.append('Referer', url);
 
     const username = email.split('@')[0];
+
     const response = await fetch(`${url}/api/v1/security/guest_token/`, {
       method: 'POST',
       headers: myHeaders,
@@ -82,7 +83,8 @@ export class DashboardService {
       }),
     });
 
-    return (await response.json()).token;
+    const r = (await response.json()).token;
+    return r;
   }
 
   async getTokens(ids: string[], user: User) {
@@ -90,6 +92,7 @@ export class DashboardService {
       const resources = ids.map((id) => ({ id, type: 'dashboard' }));
       const accessToken = await this.getAccessToken(user.email);
       const { csrfToken, cookie } = await this.getCSRFToken(accessToken);
+
       const guestToken = await this.getGuestToken(
         accessToken,
         csrfToken,

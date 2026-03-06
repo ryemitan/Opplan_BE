@@ -5,13 +5,17 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     error_code: 27,
     message: 'Operational plan document not found',
   },
-  RECALL_NOT_AVAILIBLE: {
+  RECALL_NOT_AVAILABLE: {
     error_code: 97,
-    message: 'Recall is not availible',
+    message: 'Recall is not available',
   },
   RECALL_NOT_REACHABLE: {
     error_code: 96,
     message: 'Recall is not reachable',
+  },
+  REJECT_NOT_AVAILABLE: {
+    error_code: 166,
+    message: 'Reject is not available',
   },
   ACTIVE_REVIEW_IS_OPENED: {
     error_code: 28,
@@ -88,5 +92,27 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
   CANNOT_FIND_DUPLICATE: {
     error_code: 130,
     message: 'Cannot find duplicate',
+  },
+  DUPLICATE_CANNOT_BE_HANDLED_WRONG_OP_STATUS: {
+    error_code: 142,
+    message:
+      'Duplicate cannot be handled because OP is not in plartform admin review status',
+  },
+  UNRESOLVED_DUPLICATES_EXIST: {
+    error_code: 143,
+    message: 'Operation Plan has unresolved duplicates',
+  },
+  ONLY_CEO_CAN_APPROVE: {
+    error_code: 164,
+    message: 'Only CEO of subsidiary can approve review',
+  },
+  ONLY_CEO_CAN_REJECT: {
+    error_code: 165,
+    message: 'Only CEO of subsidiary can reject review',
+  },
+  EXECUTIVE_CAN_APPROVE_REJECT_ONLY_REPORTING_TO_CLUSTER: {
+    error_code: 167,
+    message:
+      'Executive can approve or reject reviews for entities that belong to the cluster they are assigned to',
   },
 } as const satisfies IErrorVocabulary;

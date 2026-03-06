@@ -26,6 +26,7 @@ import {
   deleteUserResponse,
   getManPowerResponse,
   getUsersResponse,
+  activateUserResponse,
   updateUserResponse,
   userEmailExists,
   userEmployeeIdExists,
@@ -106,5 +107,15 @@ export class UserController {
   @CheckPermission(EPermissionAction.MANIPULATE_USER, UserPermissionEntity)
   async deactivate(@GetUser() sessionUser: User, @Param() query: IdDtoPG) {
     return this.usersService.deactivate(sessionUser, query.id);
+  }
+
+  @Post('/activate/:id')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.MANIPULATE_USER, UserPermissionEntity)
+  @ApiResponse(activateUserResponse)
+  @ApiResponse(unauthorizedExceptionResponse)
+  @ApiResponse(commonValidationErrorResponse)
+  async activate(@GetUser() sessionUser: User, @Param() dto: IdDtoPG) {
+    return this.usersService.activate(sessionUser, dto.id);
   }
 }

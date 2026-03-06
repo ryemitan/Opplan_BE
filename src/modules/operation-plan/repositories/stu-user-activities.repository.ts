@@ -22,7 +22,7 @@ export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuU
   async fillData() {
     return this.sequelize.query(`insert into public.stu_user_activities (year,
                                                                          tier_1,
-                                                                         tier_175,
+                                                                         tier_25,
                                                                          tier_2,
                                                                          tier_3,
                                                                          email,
@@ -39,7 +39,7 @@ export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuU
                                                                      m.division_id,
                                                                      m.department_id,
                                                                      m.tier_1,
-                                                                     m.tier_175,
+                                                                     m.tier_25,
                                                                      m.tier_2,
                                                                      m.tier_3,
                                                                      m.step_status
@@ -65,7 +65,7 @@ export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuU
                                                      group by 1, 2, 3, 4)
                                  select a.year,
                                         a.tier_1,
-                                        a.tier_175,
+                                        a.tier_25,
                                         a.tier_2,
                                         a.tier_3,
                                         a.email,

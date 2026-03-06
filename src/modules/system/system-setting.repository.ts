@@ -17,11 +17,9 @@ export class SystemSettingRepository extends PostgresAbstractRepository<SystemSe
     key: EAllowedSystemSettingKeys,
   ): Promise<Partial<SystemSetting>> {
     const setting = await this.systemSettingModel.findOne({ where: { key } });
-    if (!setting) {
-      throw new NotFoundException(`Setting '${key}' not found`);
-    }
-
-    return { key: setting.key, value: setting.value };
+    return setting?.value
+      ? { key: setting.key, value: setting.value }
+      : { key, value: null };
   }
 
   async storeSetting(key: string, value: string): Promise<void> {

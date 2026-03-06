@@ -3,13 +3,24 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   Post,
   Put,
   Query,
+  Res,
+  StreamableFile,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiOkResponse,
+  ApiResponse,
+  ApiTags,
+  ApiUnprocessableEntityResponse,
+} from '@nestjs/swagger';
+import { Response } from 'express';
 import { User } from '@common/database/models/user.model';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { WorkEntityService } from './work-entity.service';
@@ -30,6 +41,15 @@ import { TWorkEntityMinimalRow } from './interfaces/work-entity-repository.inter
 import { GetByTypeDto } from './dto/get-work-entities.dto';
 import { PaginationDto } from '@common/validation/common.dto';
 import { GetAllWorkEntitiesDto } from './dto/get-all-work-entities-dto';
+import {
+  ApiCsvDownload,
+  ApiFileUpload,
+} from '@common/decorators/api.csv.decorator';
+import { invalidFileTypeResponse } from '@common/response-samples/common.response';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { buildSpreadsheetMulterOptions } from '@common/helpers/import-files-validation';
+import { UploadWorkEntitiesViaCsvDto } from './dto/upload-work-entities.dto';
+import { UploadWorkEntitiesContextDto } from './dto/upload-work-entities-context.dto';
 
 @ApiTags('Work Program')
 @Controller('work-entity')
@@ -50,8 +70,8 @@ export class WorkEntityController {
     EPermissionAction.CAN_GET_ENTITIES_FOR_WORK_ENTITIES,
     WorkEntityPermissionEntity,
   )
-  async getEntities() {
-    return await this.workEntityService.getAllEntities();
+  async getEntities(@GetUser() user: User) {
+    return await this.workEntityService.getAllEntities(user);
   }
 
   @Get('/ops/:id')
@@ -116,5 +136,84 @@ export class WorkEntityController {
   @CheckPermission(EPermissionAction.DELETE, WorkEntityPermissionEntity)
   async delete(@Param('id') id: number, @GetUser() user: User): Promise<void> {
     return this.workEntityService.delete(id, user);
+  }
+
+  @ApiCsvDownload(
+    'Download CSV file from S3',
+    'CSV file successfully retrieved and returned.',
+  )
+  @Get('/import/template')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.CREATE, WorkEntityPermissionEntity)
+  @Header('Content-Type', 'text/csv')
+  @Header(
+    'Content-Disposition',
+    'attachment; filename="OP_Plan_Elements_Template.csv"',
+  )
+  async downloadTemplate(): Promise<StreamableFile> {
+    const stream = await this.workEntityService.getImportTemplate();
+    return new StreamableFile(stream);
+  }
+
+  @Post('import/upload')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(EPermissionAction.CREATE, WorkEntityPermissionEntity)
+  @ApiFileUpload(
+    'Upload import file',
+    ['text/csv'],
+    {
+      responsibleKind: { type: 'string', enum: ['division', 'department'] },
+      responsibleId: { type: 'integer', minimum: 1 },
+    },
+    ['responsibleKind', 'responsibleId'],
+  )
+  @ApiOkResponse({
+    description: 'All rows valid; JSON summary',
+    schema: { example: { success: true, uploaded: 10 } },
+  })
+  @ApiUnprocessableEntityResponse({
+    description: 'Validation errors — CSV with an "errors" column is returned',
+    content: {
+      'text/csv': { schema: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiResponse(invalidFileTypeResponse)
+  @UseInterceptors(
+    FileInterceptor(
+      'file',
+      buildSpreadsheetMulterOptions({
+        maxFileSizeMb: 100,
+        allowedMimeTypes: ['text/csv'],
+      }),
+    ),
+  )
+  async uploadImportFile(
+    @UploadedFile() file: Express.Multer.File,
+    @Body() uploadWorkEntitiesContextDto: UploadWorkEntitiesContextDto,
+    @GetUser() user: User,
+    @Res() res: Response,
+  ): Promise<Response> {
+    const processed = await this.workEntityService.processUpload(
+      file,
+      uploadWorkEntitiesContextDto,
+      UploadWorkEntitiesViaCsvDto,
+      user,
+    );
+
+    if (processed.result === 'csv-error') {
+      return res
+        .status(422)
+        .type('text/csv')
+        .setHeader(
+          'Content-Disposition',
+          `attachment; filename="${processed.filename}"`,
+        )
+        .send(processed.csv);
+    }
+
+    return res.json({
+      success: true,
+      uploaded: processed.inserted,
+    });
   }
 }

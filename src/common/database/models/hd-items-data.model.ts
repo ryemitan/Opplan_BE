@@ -26,7 +26,7 @@ export class HdItemsDataModel extends Model<HdItemsDataModel> {
 
   @Default(false)
   @Column(DataType.BOOLEAN)
-  tier_175!: boolean;
+  tier_25!: boolean;
 
   @Default(false)
   @Column(DataType.BOOLEAN)

@@ -28,6 +28,15 @@ export const OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY = {
     message:
       'Section 2 must have at least 1 subsection with name and 1 non-empty description',
   },
+  SECTION_2_ONLY_FOR_SUBSIDIARIES: {
+    error_code: 163,
+    message: 'Subsidiary operation plans should have Section 2 only',
+  },
+  SECTION_2_REQUIRED_FOR_SUBSIDIARY_WITH_WORK_PROGRAM: {
+    error_code: 168,
+    message:
+      'Section 2 must have content for subsidiaries contributing to work programs',
+  },
   SECTION_3_NOT_FOUND: {
     error_code: 116,
     message: 'Section 3 not found',

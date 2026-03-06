@@ -82,7 +82,7 @@ import { FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { TEN_MEGA_BYTES_IN_BYTES } from '@common/constanst/constants';
 import { CONTENT_ERROR_VOCABULARY } from '@common/error-vocabularies/content.error.vocabulary';
-import { invalidFileTypeResponse } from '@common/response-samples/user.response';
+import { invalidFileTypeResponse } from '@common/response-samples/common.response';
 import { GetAttachmentListDto } from '@modules/operation-plan/dto/get-attachment-list.dto';
 import { GetOpQueryParamsDto } from '@modules/operation-plan/dto/get-op-query-params.dto';
 import { DeleteOperationPlanDto } from '@modules/operation-plan/dto/delete-operation-plan.dto';
@@ -95,6 +95,7 @@ import {
 } from './dto/get-allowed-years.dto';
 import { GetOperationPlanPermissionsByIdsDto } from './dto/get-operation-plan-permissions-by-ids.dto';
 import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto';
+import { subsidiaryNotFoundResponse } from '@common/response-samples/subsidiary.response';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -115,6 +116,7 @@ export class OperationPlanController {
   @ApiBearerAuth()
   @ApiResponse(createOperationPlanResponse)
   @ApiResponse(departmentNotFoundResponse)
+  @ApiResponse(subsidiaryNotFoundResponse)
   async create(
     @GetUser() user: User,
     @Body() createOperationPlanDto: CreateOperationPlanDto,
