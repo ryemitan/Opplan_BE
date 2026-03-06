@@ -27,6 +27,7 @@ export const mapUserUploadCSVFields = (
     [EUserAssignment.CLUSTER]: [],
     [EUserAssignment.DEPARTMENT]: [],
     [EUserAssignment.DIVISION]: [],
+    [EUserAssignment.SUBSIDIARY]: [],
   };
 
   for (let i = 0; i < users.length; i++) {
@@ -90,6 +91,21 @@ export const mapUserUploadCSVFields = (
         }
 
         assignments[EUserAssignment.CLUSTER].push(assignmentShortName);
+        break;
+      case EUserAssignment.SUBSIDIARY:
+        if (
+          ![
+            EUserRoleCsv.PLATFORM_ADMINISTRATOR,
+            EUserRoleCsv.SUBSIDIARY_ADMINISTRATOR,
+            ERole.STANDARD_USER,
+          ].includes(role)
+        ) {
+          throw new BadRequestException(
+            ROLE_ERROR_VOCABULARY.WRONG_ROLE_ASSIGNMENT_COMBINATION,
+          );
+        }
+
+        assignments[EUserAssignment.SUBSIDIARY].push(assignmentShortName);
         break;
       default:
         throw new BadRequestException(

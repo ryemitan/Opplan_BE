@@ -62,6 +62,8 @@ import { CrrSubcategory } from './crr-subcategory.model';
 import { CrrGlSubheadVersion } from './crr-gl-subhead-version.model';
 import { CrrGlSubhead } from './crr-gl-subhead.model';
 import { CrrGlSubheadVersionRow } from './crr-gl-subhead-version-row.model';
+import { Subsidiary } from './subsidiary.model';
+import { WorkProgramToSubsidiary } from './work-programs-to-subsidiaries.model';
 
 export const databaseModels = [
   User,
@@ -128,4 +130,6 @@ export const databaseModels = [
   CrrGlSubhead,
   CrrGlSubheadVersion,
   CrrGlSubheadVersionRow,
+  Subsidiary,
+  WorkProgramToSubsidiary,
 ];

@@ -23,7 +23,7 @@ export class StuExternalActivitiesRepository extends PostgresAbstractRepository<
     return this.sequelize.query(`insert into public.stu_external_activities (
         year,
         tier_1,
-        tier_175,
+        tier_25,
         tier_2,
         tier_3,
         email,
@@ -41,7 +41,7 @@ export class StuExternalActivitiesRepository extends PostgresAbstractRepository<
                 m.id as subactivity_id,
                 m.year,
                 m.tier_1,
-                m.tier_175 ,
+                m.tier_25 ,
                 m.tier_2 ,
                 m.tier_3,
                 m.step_status,
@@ -79,7 +79,7 @@ export class StuExternalActivitiesRepository extends PostgresAbstractRepository<
         select
             i.year,
             i.tier_1,
-            i.tier_175 ,
+            i.tier_25 ,
             i.tier_2 ,
             i.tier_3 ,
             i.email,

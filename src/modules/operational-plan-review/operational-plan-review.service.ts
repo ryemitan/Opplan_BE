@@ -44,6 +44,7 @@ import { OperationPlanValidationService } from '@modules/operation-plan/operatio
 import { ActivityDuplicateDetectionService } from '@modules/operational-plan-review/services/activity-duplicate-detection.service';
 import { IRecallStageConfig } from '@modules/operational-plan-review/interfaces/recall-permissions-interface';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { SubsidiaryRepository } from '@modules/subsidiary/subsidiary.repository';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -57,6 +58,7 @@ export class OperationalPlanReviewService {
     private readonly operationalPlanReviewRepository: OperationalPlanReviewRepository,
     private readonly departmentRepository: DepartmentRepository,
     private readonly divisionRepository: DivisionRepository,
+    private readonly subsidiaryRepository: SubsidiaryRepository,
     @Inject(forwardRef(() => OperationPlanService))
     private readonly operationPlanService: OperationPlanService,
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
@@ -97,7 +99,7 @@ export class OperationalPlanReviewService {
       });
     }
 
-    const { Department, Division } =
+    const { Department, Division, Subsidiary } =
       await this.operationPlanService.getOpPermissions(
         user,
         EPermissionAction.REQUEST_DOCUMENT_REVIEW,
@@ -179,12 +181,49 @@ export class OperationalPlanReviewService {
       }
     }
 
+    if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
+      if (!Subsidiary.REQUEST_DOCUMENT_REVIEW.includes(document.entityId)) {
+        throw new BadRequestException(COMMON_ERROR_VOCABULARY.FORBIDDEN);
+      }
+
+      await this.operationPlanValidationService.validateOperationPlanForReview(
+        document,
+      );
+
+      status = simplifiedReview
+        ? EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
+        : EOperationPlanStatus.SUBSIDIARY_REVIEW;
+
+      await this.operationPlanRepository.update(document._id, {
+        status,
+      } as unknown as OperationPlan);
+
+      if (!simplifiedReview) {
+        await this.notifySubsidiaryCeo(
+          document.entityId,
+          {
+            type: EmailTemplateType.OP_IS_READY_FOR_REVIEW,
+            data: {
+              operationPlanName: document.title,
+              operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review?target_review_status=${
+                EOperationPlanStatus.SUBSIDIARY_REVIEW
+              }`,
+            },
+          },
+          null,
+        );
+      }
+    }
+
     const reviewStage =
       status === EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW
         ? EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
         : document.entityType === EOperationPlanEntityType.DEPARTMENT
           ? EOperationalPlanReviewStage.DEPARTMENT_REVIEW
-          : EOperationalPlanReviewStage.DIVISION_REVIEW;
+          : document.entityType === EOperationPlanEntityType.DIVISION
+            ? EOperationalPlanReviewStage.DIVISION_REVIEW
+            : EOperationalPlanReviewStage.SUBSIDIARY_REVIEW;
+
     const createdReviewEntity =
       await this.operationalPlanReviewRepository.create({
         documentId,
@@ -221,10 +260,11 @@ export class OperationalPlanReviewService {
         transaction,
       });
 
-      // check if OP has unresolved duplicates
+      // check if OP has unresolved duplicates (do not check for SOPs)
       if (
         review?.reviewStage ===
-        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+          EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW &&
+        document.entityType !== EOperationPlanEntityType.SUBSIDIARY
       ) {
         const duplicates =
           await this.activityDuplicateDetectionService.fetchDuplicateGroups(
@@ -510,7 +550,8 @@ export class OperationalPlanReviewService {
         ...OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_APPROVE_REJECT_DOCUMENT_SOMEONE_IS_EDITING,
       });
     }
-    const { divisionId, departmentId } = await this.getOrgStructure(document);
+    const { divisionId, departmentId, subsidiaryId, clusterId } =
+      await this.getOrgStructure(document);
 
     switch (review.reviewStage) {
       case EOperationalPlanReviewStage.DEPARTMENT_REVIEW:
@@ -566,6 +607,32 @@ export class OperationalPlanReviewService {
         }
 
         break;
+      case EOperationalPlanReviewStage.SUBSIDIARY_REVIEW:
+        const userHasAccessToSubsidiary = user.roles.some((el) => {
+          const fitRole = el.role === ERole.SUBSIDIARY_CEO;
+          const fitAssignment = el.roleAssignments.some((assigment) => {
+            return (
+              assigment.entityId === subsidiaryId &&
+              assigment.entityType === EUserAssignment.SUBSIDIARY
+            );
+          });
+
+          return fitRole && fitAssignment;
+        });
+
+        if (!userHasAccessToSubsidiary) {
+          if (action === 'approve') {
+            throw new BadRequestException(
+              OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_CEO_CAN_APPROVE,
+            );
+          } else {
+            throw new BadRequestException(
+              OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_CEO_CAN_REJECT,
+            );
+          }
+        }
+
+        break;
       case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
         const userIsPlatformAdmin = user.roles.some(
           (el) => el.role === ERole.PLATFORM_ADMINISTRATOR,
@@ -584,15 +651,20 @@ export class OperationalPlanReviewService {
         }
 
         break;
-      case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
-        const userIsExecutive = user.roles.some(
+      case EOperationalPlanReviewStage.EXECUTIVE_REVIEW: {
+        const userIsPlatformAdmin = user.roles.some(
+          (el) => el.role === ERole.PLATFORM_ADMINISTRATOR,
+        );
+        if (userIsPlatformAdmin) {
+          break;
+        }
+
+        const userIsExecutiveOrDelegated = user.roles.some(
           (el) =>
             el.role === ERole.EXECUTIVE ||
-            el.role === ERole.DELEGATED_AUTHORITY ||
-            el.role === ERole.PLATFORM_ADMINISTRATOR,
+            el.role === ERole.DELEGATED_AUTHORITY,
         );
-
-        if (!userIsExecutive) {
+        if (!userIsExecutiveOrDelegated) {
           if (action === 'approve') {
             throw new BadRequestException(
               OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.ONLY_EXECUTIVE_CAN_APPROVE,
@@ -604,7 +676,25 @@ export class OperationalPlanReviewService {
           }
         }
 
+        const userHasAccessToCluster = user.roles.some(
+          (userRole) =>
+            (userRole.role === ERole.EXECUTIVE ||
+              userRole.role === ERole.DELEGATED_AUTHORITY) &&
+            userRole.roleAssignments.some(
+              (assignment) =>
+                assignment.entityType === EUserAssignment.CLUSTER &&
+                assignment.entityId === clusterId,
+            ),
+        );
+
+        if (!userHasAccessToCluster) {
+          throw new BadRequestException(
+            OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.EXECUTIVE_CAN_APPROVE_REJECT_ONLY_REPORTING_TO_CLUSTER,
+          );
+        }
+
         break;
+      }
     }
   }
 
@@ -612,7 +702,8 @@ export class OperationalPlanReviewService {
     const document = await this.operationPlanRepository.findOne(
       review.documentId,
     );
-    const { divisionId, departmentId } = await this.getOrgStructure(document);
+    const { divisionId, departmentId, subsidiaryId } =
+      await this.getOrgStructure(document);
 
     const stageConfig = RECALL_PERMISSIONS_CONFIG[review.reviewStage];
     if (!stageConfig) {
@@ -626,19 +717,30 @@ export class OperationalPlanReviewService {
       return this.checkPlatformAdminRecallPermissions(user, document, {
         departmentId,
         divisionId,
+        subsidiaryId,
       });
     }
 
-    return this.checkRecallPermissions(user, stageConfig, {
-      departmentId,
-      divisionId,
-    });
+    return this.checkRecallPermissions(
+      user,
+      stageConfig,
+      {
+        departmentId,
+        divisionId,
+        subsidiaryId,
+      },
+      review.requesterId,
+    );
   }
 
   private checkPlatformAdminRecallPermissions(
     user: User,
     document: OperationPlan,
-    entityIds: { departmentId: number; divisionId: number },
+    entityIds: {
+      departmentId: number;
+      divisionId: number;
+      subsidiaryId: number;
+    },
   ): boolean {
     // 3.1 For Department OP plans NOT under Division → back to Department Review
     // Who can recall: HOD
@@ -679,18 +781,42 @@ export class OperationalPlanReviewService {
       );
     }
 
+    // 3.4 For Subsidiary OP plans → back to Subsidiary Review
+    // Who can recall: CEO
+    if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
+      return this.hasRoleWithAssignment(
+        user,
+        [ERole.SUBSIDIARY_CEO],
+        entityIds.subsidiaryId,
+        EUserAssignment.SUBSIDIARY,
+      );
+    }
+
     return false;
   }
 
   private checkRecallPermissions(
     user: User,
     stageConfig: IRecallStageConfig,
-    entityIds: { departmentId: number; divisionId: number },
+    entityIds: {
+      departmentId: number;
+      divisionId: number;
+      subsidiaryId: number;
+    },
+    requesterId?: number,
   ): boolean {
+    const isRequester = requesterId === undefined || user.id === requesterId;
+
+    // Non-requesters may only recall via a platform-admin override.
+    const filterRoles = (roles: ERole[]) =>
+      isRequester
+        ? roles
+        : roles.filter((r) => r === ERole.PLATFORM_ADMINISTRATOR);
+
     // Check global roles first (no entity assignment needed)
     if (stageConfig[ERecallPermissionType.GLOBAL_ROLES]) {
       const globalConfig = stageConfig[ERecallPermissionType.GLOBAL_ROLES];
-      if (this.hasRole(user, globalConfig.roles)) {
+      if (this.hasRole(user, filterRoles(globalConfig.roles))) {
         return true;
       }
     }
@@ -700,7 +826,7 @@ export class OperationalPlanReviewService {
       if (
         this.hasRoleWithAssignment(
           user,
-          deptConfig.roles,
+          filterRoles(deptConfig.roles),
           entityIds.departmentId,
           EUserAssignment.DEPARTMENT,
         )
@@ -714,9 +840,23 @@ export class OperationalPlanReviewService {
       if (
         this.hasRoleWithAssignment(
           user,
-          divConfig.roles,
+          filterRoles(divConfig.roles),
           entityIds.divisionId,
           EUserAssignment.DIVISION,
+        )
+      ) {
+        return true;
+      }
+    }
+
+    if (stageConfig[ERecallPermissionType.SUBSIDIARY_ROLES]) {
+      const subConfig = stageConfig[ERecallPermissionType.SUBSIDIARY_ROLES];
+      if (
+        this.hasRoleWithAssignment(
+          user,
+          filterRoles(subConfig.roles),
+          entityIds.subsidiaryId,
+          EUserAssignment.SUBSIDIARY,
         )
       ) {
         return true;
@@ -755,6 +895,19 @@ export class OperationalPlanReviewService {
       (el) => el.role === ERole.PLATFORM_ADMINISTRATOR,
     );
     if (isPlatformAdmin) return;
+
+    if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
+      const { Subsidiary } = await this.operationPlanService.getOpPermissions(
+        user,
+        EPermissionAction.REQUEST_EXECUTIVE_REVIEW,
+      );
+      if (!Subsidiary.REQUEST_EXECUTIVE_REVIEW.includes(document.entityId)) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.USER_CANNOT_REQUEST_EXECUTIVE_REVIEW,
+        );
+      }
+      return;
+    }
 
     let divisionId: number;
     let departmentId: number;
@@ -857,6 +1010,11 @@ export class OperationalPlanReviewService {
           stage: EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW,
           isFinalReview: false,
         };
+      case EOperationalPlanReviewStage.SUBSIDIARY_REVIEW:
+        return {
+          stage: EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW,
+          isFinalReview: false,
+        };
       case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
         return {
           stage: EOperationalPlanReviewStage.EXECUTIVE_REVIEW,
@@ -880,6 +1038,8 @@ export class OperationalPlanReviewService {
         return EOperationPlanStatus.DEPARTMENT_REVIEW;
       case EOperationalPlanReviewStage.DIVISION_REVIEW:
         return EOperationPlanStatus.DIVISION_REVIEW;
+      case EOperationalPlanReviewStage.SUBSIDIARY_REVIEW:
+        return EOperationPlanStatus.SUBSIDIARY_REVIEW;
       case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
         return EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW;
       case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
@@ -888,14 +1048,19 @@ export class OperationalPlanReviewService {
   }
 
   async getPreviousDocumentStatus(document: OperationPlan) {
-    const { divisionId, departmentId } = await this.getOrgStructure(document);
+    const { divisionId, departmentId, subsidiaryId } =
+      await this.getOrgStructure(document);
 
     switch (document.status) {
       case EOperationPlanStatus.EXECUTIVE_REVIEW:
         if (divisionId) {
           return EOperationPlanStatus.DIVISION_REVIEW;
+        } else if (departmentId) {
+          return EOperationPlanStatus.DEPARTMENT_REVIEW;
+        } else if (subsidiaryId) {
+          return EOperationPlanStatus.SUBSIDIARY_REVIEW;
         }
-        return EOperationPlanStatus.DEPARTMENT_REVIEW;
+        break;
       case EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW:
         const currentYear = new Date().getFullYear();
         const simplifiedReview = document?.year < currentYear ? true : false;
@@ -904,8 +1069,12 @@ export class OperationalPlanReviewService {
         }
         if (divisionId) {
           return EOperationPlanStatus.DIVISION_REVIEW;
+        } else if (departmentId) {
+          return EOperationPlanStatus.DEPARTMENT_REVIEW;
+        } else if (subsidiaryId) {
+          return EOperationPlanStatus.SUBSIDIARY_REVIEW;
         }
-        return EOperationPlanStatus.DEPARTMENT_REVIEW;
+        break;
       case EOperationPlanStatus.DIVISION_REVIEW:
         if (departmentId) {
           return EOperationPlanStatus.DEPARTMENT_REVIEW;
@@ -913,6 +1082,12 @@ export class OperationalPlanReviewService {
         return EOperationPlanStatus.DRAFT;
       case EOperationPlanStatus.DEPARTMENT_REVIEW:
         return EOperationPlanStatus.DRAFT;
+      case EOperationPlanStatus.SUBSIDIARY_REVIEW:
+        return EOperationPlanStatus.DRAFT;
+      default:
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.REJECT_NOT_AVAILABLE,
+        );
     }
   }
 
@@ -920,6 +1095,7 @@ export class OperationalPlanReviewService {
     let departmentId: number;
     let divisionId: number;
     let clusterId: number;
+    let subsidiaryId: number;
 
     if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
       departmentId = document.entityId;
@@ -936,10 +1112,19 @@ export class OperationalPlanReviewService {
       clusterId = division.clusterId;
     }
 
+    if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
+      const subsidiary = await this.subsidiaryRepository.findOne(
+        document.entityId,
+      );
+      subsidiaryId = document.entityId;
+      clusterId = subsidiary.clusterId;
+    }
+
     return {
       clusterId,
       divisionId,
       departmentId,
+      subsidiaryId,
     };
   }
 
@@ -1094,11 +1279,13 @@ export class OperationalPlanReviewService {
     }
 
     if (nextStage.stage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW) {
-      const lastEditUser = await this.userRepository.getUserWithAssignedRoles(
-        document.changedByUser,
-      );
+      const lastEditUser = document.changedByUser
+        ? await this.userRepository.getUserWithAssignedRoles(
+            document.changedByUser,
+          )
+        : null;
 
-      if (lastEditUser.length) {
+      if (lastEditUser?.length) {
         const isPlatformAdmin = lastEditUser[0].roles.some(
           (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
         );
@@ -1115,6 +1302,7 @@ export class OperationalPlanReviewService {
   private async getTopManagersByDocument(document: OperationPlan) {
     let headsOfDepartment: User[] = [];
     let managingDirectors: User[] = [];
+    let subsidiaryCeos: User[] = [];
 
     if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
       const department = await this.departmentRepository.findOne(
@@ -1151,7 +1339,7 @@ export class OperationalPlanReviewService {
           },
         ]);
       }
-    } else {
+    } else if (document.entityType === EOperationPlanEntityType.DIVISION) {
       managingDirectors = await this.userRepository.findAll(null, {}, [
         {
           model: UserRole,
@@ -1166,11 +1354,27 @@ export class OperationalPlanReviewService {
           ],
         },
       ]);
+    } else if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
+      subsidiaryCeos = await this.userRepository.findAll(null, {}, [
+        {
+          model: UserRole,
+          required: true,
+          where: { role: ERole.SUBSIDIARY_CEO },
+          include: [
+            {
+              model: RoleAssignment,
+              required: true,
+              where: { entityId: document.entityId },
+            },
+          ],
+        },
+      ]);
     }
 
     return {
       managingDirectors,
       headsOfDepartment,
+      subsidiaryCeos,
     };
   }
 
@@ -1242,7 +1446,7 @@ export class OperationalPlanReviewService {
     transaction: Transaction,
   ) {
     const organization = await this.getOrgStructure(document);
-    const { headsOfDepartment, managingDirectors } =
+    const { headsOfDepartment, managingDirectors, subsidiaryCeos } =
       await this.getTopManagersByDocument(document);
 
     switch (review.reviewStage) {
@@ -1353,11 +1557,44 @@ export class OperationalPlanReviewService {
             feedbackContent: reviewFeedback,
           },
         });
+      case EOperationalPlanReviewStage.SUBSIDIARY_REVIEW:
+        const subsidiaryUsers = await this.userRepository.findAll(null, {}, [
+          {
+            model: UserRole,
+            required: true,
+            include: [
+              {
+                model: RoleAssignment,
+                required: true,
+                where: {
+                  entityId: organization.subsidiaryId,
+                  entityType: EUserAssignment.SUBSIDIARY,
+                },
+              },
+            ],
+          },
+        ]);
+        const subEmails = [];
+        subsidiaryUsers.forEach((user) => subEmails.push(user.email));
+        const uniqueSubEmails = subEmails.filter(
+          (email) => email !== sessionUser.email,
+        );
+
+        return this.emailService.sendEmail(uniqueSubEmails, {
+          type: EmailTemplateType.OP_IS_REJECTED,
+          data: {
+            operationPlanName: document.title,
+            operationalPlanUrl: `${this.config.clientUrl}/operational-plans/${document._id}/review`,
+            rejectedBy: `${sessionUser.firstName} ${sessionUser.lastName}`,
+            feedbackContent: reviewFeedback,
+          },
+        });
       case EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW:
         const rejectEmails = [];
 
         headsOfDepartment.forEach((user) => rejectEmails.push(user.email));
         managingDirectors.forEach((user) => rejectEmails.push(user.email));
+        subsidiaryCeos.forEach((user) => rejectEmails.push(user.email));
 
         const uniqueRejectEmails = [...new Set(rejectEmails)];
 
@@ -1377,6 +1614,9 @@ export class OperationalPlanReviewService {
           rejectExecutiveEmails.push(user.email),
         );
         managingDirectors.forEach((user) =>
+          rejectExecutiveEmails.push(user.email),
+        );
+        subsidiaryCeos.forEach((user) =>
           rejectExecutiveEmails.push(user.email),
         );
 
@@ -1460,6 +1700,35 @@ export class OperationalPlanReviewService {
     }
   }
 
+  private async notifySubsidiaryCeo(
+    subsidiaryId: number,
+    payload: TEmailPayload,
+    transaction: Transaction,
+  ) {
+    const emails = (
+      await this.userRepository.findAll(transaction, {}, [
+        {
+          model: UserRole,
+          required: true,
+          where: { role: ERole.SUBSIDIARY_CEO },
+          include: [
+            {
+              model: RoleAssignment,
+              required: true,
+              where: { entityId: subsidiaryId },
+            },
+          ],
+        },
+      ])
+    ).map((user) => user.email);
+
+    try {
+      await this.emailService.sendEmail(emails, payload);
+    } catch (err) {
+      this.logger.error('Error sending email:', err);
+    }
+  }
+
   private async notifyPlatformAdministrator(
     payload: TEmailPayload,
     transaction: Transaction,
@@ -1491,12 +1760,13 @@ export class OperationalPlanReviewService {
     const { stage, isFinalReview } = await this.getNextReviewStage(review);
 
     if (isFinalReview) {
-      const { headsOfDepartment, managingDirectors } =
+      const { headsOfDepartment, managingDirectors, subsidiaryCeos } =
         await this.getTopManagersByDocument(document);
       const emails = [];
 
       headsOfDepartment.forEach((user) => emails.push(user.email));
       managingDirectors.forEach((user) => emails.push(user.email));
+      subsidiaryCeos.forEach((user) => emails.push(user.email));
 
       const uniqueEmails = [...new Set(emails)];
       const approvedBy = await this.setApprovedBy(
@@ -1547,12 +1817,13 @@ export class OperationalPlanReviewService {
           transaction,
         );
       case EOperationalPlanReviewStage.EXECUTIVE_REVIEW:
-        const { headsOfDepartment, managingDirectors } =
+        const { headsOfDepartment, managingDirectors, subsidiaryCeos } =
           await this.getTopManagersByDocument(document);
         const emails = [];
 
         headsOfDepartment.forEach((user) => emails.push(user.email));
         managingDirectors.forEach((user) => emails.push(user.email));
+        subsidiaryCeos.forEach((user) => emails.push(user.email));
 
         const uniqueEmails = [...new Set(emails)];
 
@@ -1579,9 +1850,19 @@ export class OperationalPlanReviewService {
         document.entityId,
       );
       clusterId = department.clusterId;
-    } else {
+    } else if (document.entityType === EOperationPlanEntityType.DIVISION) {
       const division = await this.divisionRepository.findOne(document.entityId);
       clusterId = division.clusterId;
+    } else if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
+      const subsidiary = await this.subsidiaryRepository.findOne(
+        document.entityId,
+      );
+      clusterId = subsidiary.clusterId;
+    } else {
+      this.logger.error(
+        `OP re-open error: Unknown entity type for document ${document._id}: ${document.entityType}`,
+      );
+      return;
     }
 
     const cc = [];
@@ -1646,7 +1927,7 @@ export class OperationalPlanReviewService {
 
       if (existedReview.length === 0) {
         throw new BadRequestException(
-          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILIBLE,
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILABLE,
         );
       }
       if (
@@ -1675,12 +1956,15 @@ export class OperationalPlanReviewService {
         [
           EOperationPlanStatus.DIVISION_REVIEW,
           EOperationPlanStatus.DEPARTMENT_REVIEW,
+          EOperationPlanStatus.SUBSIDIARY_REVIEW,
         ].includes(previousStatus)
       ) {
         const reviewStageToUpdate =
           previousStatus === EOperationPlanStatus.DIVISION_REVIEW
             ? EOperationalPlanReviewStage.DIVISION_REVIEW
-            : EOperationalPlanReviewStage.DEPARTMENT_REVIEW;
+            : previousStatus === EOperationPlanStatus.DEPARTMENT_REVIEW
+              ? EOperationalPlanReviewStage.DEPARTMENT_REVIEW
+              : EOperationalPlanReviewStage.SUBSIDIARY_REVIEW;
         await this.operationalPlanReviewRepository.updateByDocumentId(
           documentId,
           reviewStageToUpdate,
@@ -1732,6 +2016,7 @@ export class OperationalPlanReviewService {
   async getPreviousStatusForRecall(document: OperationPlan) {
     let departmentId: number;
     let divisionId: number;
+    let subsidiaryId: number;
 
     if (document.entityType === EOperationPlanEntityType.DEPARTMENT) {
       departmentId = document.entityId;
@@ -1746,17 +2031,29 @@ export class OperationalPlanReviewService {
       divisionId = document.entityId;
     }
 
+    if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
+      subsidiaryId = document.entityId;
+    }
+
     switch (document.status) {
       case EOperationPlanStatus.EXECUTIVE_REVIEW:
         if (divisionId) {
           return EOperationPlanStatus.DIVISION_REVIEW;
+        } else if (departmentId) {
+          return EOperationPlanStatus.DEPARTMENT_REVIEW;
+        } else if (subsidiaryId) {
+          return EOperationPlanStatus.SUBSIDIARY_REVIEW;
         }
-        return EOperationPlanStatus.DEPARTMENT_REVIEW;
+        break;
       case EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW:
         if (divisionId) {
           return EOperationPlanStatus.DIVISION_REVIEW;
+        } else if (departmentId) {
+          return EOperationPlanStatus.DEPARTMENT_REVIEW;
+        } else if (subsidiaryId) {
+          return EOperationPlanStatus.SUBSIDIARY_REVIEW;
         }
-        return EOperationPlanStatus.DEPARTMENT_REVIEW;
+        break;
       case EOperationPlanStatus.DIVISION_REVIEW:
         if (departmentId) {
           return EOperationPlanStatus.DEPARTMENT_REVIEW;
@@ -1764,6 +2061,12 @@ export class OperationalPlanReviewService {
         return EOperationPlanStatus.DRAFT;
       case EOperationPlanStatus.DEPARTMENT_REVIEW:
         return EOperationPlanStatus.DRAFT;
+      case EOperationPlanStatus.SUBSIDIARY_REVIEW:
+        return EOperationPlanStatus.DRAFT;
+      default:
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILABLE,
+        );
     }
   }
 }

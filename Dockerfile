@@ -1,4 +1,4 @@
-FROM node:20.11.1 AS builder
+FROM node:20.15.1-slim AS builder
 
 
 WORKDIR /app
@@ -13,7 +13,7 @@ RUN npm run build
 
 
 # Use an afrexim hardened node image as a runtime image
-FROM node:20.11.1-alpine AS tooler
+FROM node:20.20.0-alpine AS tooler
 
 # Set the working directory in the container
 WORKDIR /app

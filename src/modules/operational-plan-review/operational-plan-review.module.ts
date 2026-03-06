@@ -17,6 +17,7 @@ import { ActivityDuplicationGroup } from '@common/database/models/activity-dupli
 import { ActivityDuplicateService } from '@modules/operational-plan-review/services/activity-duplicate.service';
 import { ActivityDuplicateRepository } from '@modules/operational-plan-review/activity-duplicate.repository';
 import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-review/activity-duplication-group.repository';
+import { SubsidiaryModule } from '@modules/subsidiary/subsidiary.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-re
     ReviewFeedbackModule,
     DepartmentModule,
     DivisionModule,
+    SubsidiaryModule,
     forwardRef(() => OperationPlanModule),
     OperationalPlanVersionModule,
   ],
