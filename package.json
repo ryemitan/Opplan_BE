@@ -33,7 +33,7 @@
     "@aws-sdk/credential-provider-node": "3.734.0",
     "@aws-sdk/lib-storage": "^3.779.0",
     "@aws-sdk/s3-request-presigner": "^3.779.0",
-    "@casl/ability": "6.7.1",
+    "@casl/ability": "6.7.5",
     "@datalust/winston-seq": "2.0.0",
     "@nestjs-modules/ioredis": "^2.0.2",
     "@nestjs/common": "11.0.16",
