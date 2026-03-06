@@ -83,6 +83,7 @@ import { SubsidiaryModule } from './subsidiary/subsidiary.module';
             ENodeEnv.PRODUCTION,
             ENodeEnv.DEVELOP,
             ENodeEnv.STAGING,
+            ENodeEnv.TESTING,
           ].includes(appConfigService.appEnv)
             ? {
                 ssl: {

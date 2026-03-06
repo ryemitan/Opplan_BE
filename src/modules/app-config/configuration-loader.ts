@@ -67,9 +67,12 @@ const loadAwsSecrets = async (): Promise<Config> => {
 
 export const loadConfig = async (): Promise<Config> => {
   if (
-    [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP, ENodeEnv.STAGING].includes(
-      process.env.NODE_ENV as ENodeEnv,
-    )
+    [
+      ENodeEnv.PRODUCTION,
+      ENodeEnv.DEVELOP,
+      ENodeEnv.STAGING,
+      ENodeEnv.TESTING,
+    ].includes(process.env.NODE_ENV as ENodeEnv)
   ) {
     logger.log('AWS_LOADING_CONFIG_STARTED', {
       env: process.env.NODE_ENV,
@@ -98,9 +101,12 @@ export const loadConfig = async (): Promise<Config> => {
 
 export const loadConfigMigration = async (): Promise<Config> => {
   if (
-    [ENodeEnv.PRODUCTION, ENodeEnv.DEVELOP, ENodeEnv.STAGING].includes(
-      process.env.NODE_ENV as ENodeEnv,
-    )
+    [
+      ENodeEnv.PRODUCTION,
+      ENodeEnv.DEVELOP,
+      ENodeEnv.STAGING,
+      ENodeEnv.TESTING,
+    ].includes(process.env.NODE_ENV as ENodeEnv)
   ) {
     return await loadAwsSecrets();
   } else {

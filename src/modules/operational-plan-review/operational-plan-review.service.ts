@@ -721,11 +721,16 @@ export class OperationalPlanReviewService {
       });
     }
 
-    return this.checkRecallPermissions(user, stageConfig, {
-      departmentId,
-      divisionId,
-      subsidiaryId,
-    });
+    return this.checkRecallPermissions(
+      user,
+      stageConfig,
+      {
+        departmentId,
+        divisionId,
+        subsidiaryId,
+      },
+      review.requesterId,
+    );
   }
 
   private checkPlatformAdminRecallPermissions(
@@ -798,11 +803,20 @@ export class OperationalPlanReviewService {
       divisionId: number;
       subsidiaryId: number;
     },
+    requesterId?: number,
   ): boolean {
+    const isRequester = requesterId === undefined || user.id === requesterId;
+
+    // Non-requesters may only recall via a platform-admin override.
+    const filterRoles = (roles: ERole[]) =>
+      isRequester
+        ? roles
+        : roles.filter((r) => r === ERole.PLATFORM_ADMINISTRATOR);
+
     // Check global roles first (no entity assignment needed)
     if (stageConfig[ERecallPermissionType.GLOBAL_ROLES]) {
       const globalConfig = stageConfig[ERecallPermissionType.GLOBAL_ROLES];
-      if (this.hasRole(user, globalConfig.roles)) {
+      if (this.hasRole(user, filterRoles(globalConfig.roles))) {
         return true;
       }
     }
@@ -812,7 +826,7 @@ export class OperationalPlanReviewService {
       if (
         this.hasRoleWithAssignment(
           user,
-          deptConfig.roles,
+          filterRoles(deptConfig.roles),
           entityIds.departmentId,
           EUserAssignment.DEPARTMENT,
         )
@@ -826,7 +840,7 @@ export class OperationalPlanReviewService {
       if (
         this.hasRoleWithAssignment(
           user,
-          divConfig.roles,
+          filterRoles(divConfig.roles),
           entityIds.divisionId,
           EUserAssignment.DIVISION,
         )
@@ -840,7 +854,7 @@ export class OperationalPlanReviewService {
       if (
         this.hasRoleWithAssignment(
           user,
-          subConfig.roles,
+          filterRoles(subConfig.roles),
           entityIds.subsidiaryId,
           EUserAssignment.SUBSIDIARY,
         )
@@ -1265,11 +1279,13 @@ export class OperationalPlanReviewService {
     }
 
     if (nextStage.stage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW) {
-      const lastEditUser = await this.userRepository.getUserWithAssignedRoles(
-        document.changedByUser,
-      );
+      const lastEditUser = document.changedByUser
+        ? await this.userRepository.getUserWithAssignedRoles(
+            document.changedByUser,
+          )
+        : null;
 
-      if (lastEditUser.length) {
+      if (lastEditUser?.length) {
         const isPlatformAdmin = lastEditUser[0].roles.some(
           (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
         );
