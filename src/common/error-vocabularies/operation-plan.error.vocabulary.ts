@@ -73,4 +73,12 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     error_code: 132,
     message: 'Operation plan config not found',
   },
+  SUBSIDIARY_NOT_FOUND: {
+    error_code: 161,
+    message: 'Subsidiary not found',
+  },
+  INVALID_ENTITY_TYPE: {
+    error_code: 162,
+    message: 'Invalid entity type',
+  },
 } as const satisfies IErrorVocabulary;
