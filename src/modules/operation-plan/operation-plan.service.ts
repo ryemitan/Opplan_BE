@@ -256,7 +256,7 @@ export class OperationPlanService {
   async getOPPlanListForEntity(
     entityType: EOperationPlanEntityType,
     entityId: number,
-  ) {
+  ): Promise<{ count: number; rows: Record<string, unknown>[] }> {
     const opList = await this.operationPlanRepository.findPriorOPPlansForEntity(
       entityType,
       entityId,
@@ -3475,7 +3475,7 @@ export class OperationPlanService {
     let newCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
     await this.operationPlanRepository.pushCopyIdToOPCopies(
       id,
-      newCopy._id as ObjectId,
+      newCopy._id as unknown as ObjectId,
     );
 
     this.logger.log('OP_START_EDIT_OP_COPY_CREATED', {
@@ -3557,7 +3557,7 @@ export class OperationPlanService {
 
     await this.operationPlanRepository.pullCopyIdFromOPCopies(
       existsCopy.mainOpPlanId.toString(),
-      existsCopy._id as ObjectId,
+      existsCopy._id as unknown as ObjectId,
     );
     await this.operationPlanCopyRepository.delete(id);
 
