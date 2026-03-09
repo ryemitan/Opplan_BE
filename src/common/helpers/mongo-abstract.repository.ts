@@ -45,7 +45,10 @@ export class MongoAbstractRepository<T> implements IMongoAbstractRepository<T> {
   }
 
   async update(id: string, item: Partial<T>): Promise<T> {
-    return this.model.findByIdAndUpdate(id, item, { new: true }).exec();
+    const doc = await this.model.findById(id).exec();
+    if (!doc) return null;
+    doc.set(item);
+    return doc.save() as unknown as T;
   }
 
   async delete(id: string): Promise<void> {
