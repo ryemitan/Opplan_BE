@@ -24,7 +24,7 @@ export class MongoAbstractRepository<T> implements IMongoAbstractRepository<T> {
   async findAndCountAll(
     filter: any,
     options: { page?: number; limit?: number; sort?: any } = {},
-  ) {
+  ): Promise<{ rows: T[]; count: number }> {
     const { page, limit, sort } = options;
     const [rows, count] = await Promise.all([
       this.model
@@ -37,7 +37,7 @@ export class MongoAbstractRepository<T> implements IMongoAbstractRepository<T> {
       this.model.countDocuments(filter).exec(),
     ]);
 
-    return { rows, count };
+    return { rows: rows as T[], count };
   }
 
   async findOne(id: string): Promise<any> {
