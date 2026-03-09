@@ -3559,6 +3559,7 @@ export class OperationPlanService {
       existsCopy.mainOpPlanId.toString(),
       existsCopy._id as unknown as ObjectId,
     );
+    await this.workEntityStepRepository.delete({ where: { documentId: id } });
     await this.operationPlanCopyRepository.delete(id);
 
     this.logger.log('OP_EDIT_CANCELED', {
@@ -3597,6 +3598,7 @@ export class OperationPlanService {
         mainOperationPlanId,
         new Types.ObjectId(id),
       );
+      await this.workEntityStepRepository.delete({ where: { documentId: id } });
       await this.operationPlanCopyRepository.delete(id);
     }
   }
@@ -3649,6 +3651,9 @@ export class OperationPlanService {
           mainOperationPlanId,
           new Types.ObjectId(id),
         );
+        await this.workEntityStepRepository.delete({
+          where: { documentId: id },
+        });
         await this.operationPlanCopyRepository.delete(id);
         await transaction.rollback();
         return { ...mainOp, generatePDF: false } as OperationPlan & {
@@ -3775,6 +3780,10 @@ export class OperationPlanService {
       await this.operationPlanRepository.pullCopyIdFromOPCopies(
         mainOperationPlanId,
         new Types.ObjectId(id),
+      );
+      await this.workEntityStepRepository.delete(
+        { where: { documentId: id } },
+        transaction,
       );
       await this.operationPlanCopyRepository.delete(id);
 
@@ -4236,6 +4245,9 @@ export class OperationPlanService {
           removedCopy.mainOpPlanId.toString(),
           removedCopy._id,
         );
+        await this.workEntityStepRepository.delete({
+          where: { documentId: removedCopy._id.toString() },
+        });
       }
 
       const images = await this.operationPlanImageRepository.removeOPImages(
