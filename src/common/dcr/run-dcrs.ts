@@ -7,10 +7,12 @@ import { AppLogger } from '@modules/app-logger/app-logger.service';
 // dcrs
 import { DCR_20251104_OP_REVIEWS_UPDATE } from './dcrs/20251104-op-reviews-update.dcr';
 import { DCR_20251106_OBJECTIVES_UPDATE_IN_OP } from './dcrs/20251106-objectives-update-in-op.dcr';
+import { DCR_20260309_CLEANUP_ORPHAN_WORK_ENTITY_STEPS } from './dcrs/20260309-cleanup-orphan-work-entity-steps.dcr';
 
 const DCRS = [
   DCR_20251104_OP_REVIEWS_UPDATE,
   DCR_20251106_OBJECTIVES_UPDATE_IN_OP,
+  DCR_20260309_CLEANUP_ORPHAN_WORK_ENTITY_STEPS,
 ].sort((a, b) => a.key.localeCompare(b.key));
 
 async function run() {
