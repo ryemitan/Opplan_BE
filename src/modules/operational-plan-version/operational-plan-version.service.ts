@@ -26,7 +26,7 @@ export class OperationalPlanVersionService {
   async createNewVersion(document: OperationPlan, user: User) {
     const previousVersion =
       await this.operationalPlanVersionRepository.findPreviousVersionByDocumentId(
-        document._id as string,
+        document._id as unknown as string,
       );
 
     let version: string;
