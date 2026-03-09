@@ -30,7 +30,7 @@
     "@aws-sdk/client-secrets-manager": "3.990.0",
     "@aws-sdk/client-ses": "^3.734.0",
     "@aws-sdk/client-sqs": "^3.894.0",
-    "@aws-sdk/credential-provider-node": "3.734.0",
+    "@aws-sdk/credential-provider-node": "3.972.9",
     "@aws-sdk/lib-storage": "^3.779.0",
     "@aws-sdk/s3-request-presigner": "^3.779.0",
     "@casl/ability": "6.7.5",
