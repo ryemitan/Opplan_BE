@@ -256,7 +256,7 @@ export class OperationPlanService {
   async getOPPlanListForEntity(
     entityType: EOperationPlanEntityType,
     entityId: number,
-  ) {
+  ): Promise<{ count: number; rows: Record<string, unknown>[] }> {
     const opList = await this.operationPlanRepository.findPriorOPPlansForEntity(
       entityType,
       entityId,
@@ -3453,7 +3453,7 @@ export class OperationPlanService {
         ...previouslyCreatedCopy,
         [String(previouslyCreatedCopy.entityType).toLowerCase()]:
           operationPlanEntity,
-      } as TOperationPlanCopyWithEntity;
+      } as unknown as TOperationPlanCopyWithEntity;
     }
 
     const operationPlan = await this.getOPById(id, true);
@@ -3475,7 +3475,7 @@ export class OperationPlanService {
     let newCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
     await this.operationPlanRepository.pushCopyIdToOPCopies(
       id,
-      newCopy._id as ObjectId,
+      newCopy._id as unknown as ObjectId,
     );
 
     this.logger.log('OP_START_EDIT_OP_COPY_CREATED', {
@@ -3497,7 +3497,7 @@ export class OperationPlanService {
       id: newCopy._id,
       ...newCopy,
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
-    } as TOperationPlanCopyWithEntity;
+    } as unknown as TOperationPlanCopyWithEntity;
   }
 
   async getChanges(
@@ -3557,8 +3557,9 @@ export class OperationPlanService {
 
     await this.operationPlanRepository.pullCopyIdFromOPCopies(
       existsCopy.mainOpPlanId.toString(),
-      existsCopy._id as ObjectId,
+      existsCopy._id as unknown as ObjectId,
     );
+    await this.workEntityStepRepository.delete({ where: { documentId: id } });
     await this.operationPlanCopyRepository.delete(id);
 
     this.logger.log('OP_EDIT_CANCELED', {
@@ -3597,6 +3598,7 @@ export class OperationPlanService {
         mainOperationPlanId,
         new Types.ObjectId(id),
       );
+      await this.workEntityStepRepository.delete({ where: { documentId: id } });
       await this.operationPlanCopyRepository.delete(id);
     }
   }
@@ -3649,6 +3651,9 @@ export class OperationPlanService {
           mainOperationPlanId,
           new Types.ObjectId(id),
         );
+        await this.workEntityStepRepository.delete({
+          where: { documentId: id },
+        });
         await this.operationPlanCopyRepository.delete(id);
         await transaction.rollback();
         return { ...mainOp, generatePDF: false } as OperationPlan & {
@@ -3775,6 +3780,10 @@ export class OperationPlanService {
       await this.operationPlanRepository.pullCopyIdFromOPCopies(
         mainOperationPlanId,
         new Types.ObjectId(id),
+      );
+      await this.workEntityStepRepository.delete(
+        { where: { documentId: id } },
+        transaction,
       );
       await this.operationPlanCopyRepository.delete(id);
 
@@ -4236,6 +4245,9 @@ export class OperationPlanService {
           removedCopy.mainOpPlanId.toString(),
           removedCopy._id,
         );
+        await this.workEntityStepRepository.delete({
+          where: { documentId: removedCopy._id.toString() },
+        });
       }
 
       const images = await this.operationPlanImageRepository.removeOPImages(

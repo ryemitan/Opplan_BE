@@ -84,7 +84,7 @@ export class OperationPlanComponentService {
       );
 
       await this.operationPlanService.updateOpAndRelatedEntity(
-        OP._id as string,
+        OP._id as unknown as string,
         {
           ...OP,
           sections: updatedOP,
@@ -113,7 +113,7 @@ export class OperationPlanComponentService {
       );
 
       await this.operationPlanService.updateOpAndRelatedEntity(
-        OP._id as string,
+        OP._id as unknown as string,
         {
           ...OP,
           sections: updatedOP,
