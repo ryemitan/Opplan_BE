@@ -10,6 +10,10 @@ import {
   ApprovedByUser,
   ApprovedByUserSchema,
 } from '@common/database/schemas/approved-by-user.schema';
+import {
+  ApprovalDates,
+  ApprovalDatesSchema,
+} from '@common/database/schemas/approval-dates.schema';
 import { CreatedByUser } from '@common/database/schemas/created-by-user.schema';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 
@@ -62,6 +66,9 @@ export class OperationPlan extends Document {
 
   @Prop({ required: false })
   publishedAt?: Date;
+
+  @Prop({ required: false, type: ApprovalDatesSchema })
+  approvalDates?: ApprovalDates;
 }
 
 export const OperationPlanSchema = SchemaFactory.createForClass(OperationPlan);

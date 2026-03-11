@@ -296,6 +296,19 @@ export class OperationalPlanReviewService {
       const nextStage = await this.getNextReviewStage(review);
       const documentStatus = await this.getNextDocumentStatus(nextStage);
 
+      if (
+        review?.reviewStage ===
+        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        const approvalDate = new Date();
+        await this.operationPlanRepository.update(document._id, {
+          approvalDates: {
+            initial: document.approvalDates?.initial ?? approvalDate,
+            mostRecent: approvalDate,
+          },
+        } as unknown as OperationPlan);
+      }
+
       await this.createVersionIfNeeded(nextStage, document, user);
 
       if (
