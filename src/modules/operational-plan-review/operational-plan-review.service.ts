@@ -308,6 +308,7 @@ export class OperationalPlanReviewService {
             mostRecent: approvalDate,
           },
         } as unknown as OperationPlan);
+        generatePdf = true;
       }
 
       await this.createVersionIfNeeded(nextStage, document, user);
@@ -325,7 +326,6 @@ export class OperationalPlanReviewService {
           },
           transaction,
         );
-        generatePdf = true;
       }
 
       await this.operationPlanRepository.update(document._id, {
