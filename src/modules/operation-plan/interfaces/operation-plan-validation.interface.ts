@@ -28,6 +28,8 @@ export interface IOperationPlanValidationEntityNode {
   targetNumber?: number;
   targetPercentage?: number;
   targetText?: string;
+  plannedTime?: number;
+  plannedTimeUnit?: string;
 }
 
 export interface IOperationPlanValidationEntityTraverseResult {
