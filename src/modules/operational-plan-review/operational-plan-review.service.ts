@@ -332,6 +332,17 @@ export class OperationalPlanReviewService {
 
       await this.sendApproveNotification(review, document, user, transaction);
       await transaction.commit();
+
+      if (documentStatus === EOperationPlanStatus.APPROVED) {
+        try {
+          await this.operationPlanService.saveOpPdf(
+            document._id.toString(),
+            user['token'],
+          );
+        } catch (e) {
+          this.logger.error('OP_FAILED_GENERATE_PDF_ON_APPROVAL', e);
+        }
+      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(
