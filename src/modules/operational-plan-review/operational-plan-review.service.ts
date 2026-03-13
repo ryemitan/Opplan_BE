@@ -237,6 +237,7 @@ export class OperationalPlanReviewService {
 
   async approveOpReview(documentId: string, user: User) {
     const transaction = await this.sequelize.transaction();
+    let generatePdf = false;
 
     try {
       const document = await this.operationPlanRepository.findOne(documentId);
@@ -324,6 +325,7 @@ export class OperationalPlanReviewService {
           },
           transaction,
         );
+        generatePdf = true;
       }
 
       await this.operationPlanRepository.update(document._id, {
@@ -333,7 +335,7 @@ export class OperationalPlanReviewService {
       await this.sendApproveNotification(review, document, user, transaction);
       await transaction.commit();
 
-      if (documentStatus === EOperationPlanStatus.APPROVED) {
+      if (generatePdf) {
         try {
           await this.operationPlanService.saveOpPdf(
             document._id.toString(),
