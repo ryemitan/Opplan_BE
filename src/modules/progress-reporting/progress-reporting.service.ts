@@ -220,7 +220,8 @@ export class ProgressReportingService {
       );
     }
 
-    const [{ step, _id: documentId }] = stepSearchResult;
+    const [{ step, _id: documentIdRaw }] = stepSearchResult;
+    const documentId = documentIdRaw.toString();
     if (step.info && step.info.status === EStepStatus.COMPLETE) {
       throw new BadRequestException(
         PROGRESS_REPORTING_ERROR_VOCABULARY.STEP_ALREADY_COMPLETED,
@@ -646,7 +647,7 @@ export class ProgressReportingService {
         entity.info = { ...info, status: EStepStatus.COMPLETE };
       }
 
-      if (entity.children.length) {
+      if (entity.children?.length) {
         const modifiedChildren = [];
         for (const child of entity.children) {
           const modifiedChild = findStepAndAdd(child);
