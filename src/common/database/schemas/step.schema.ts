@@ -12,6 +12,7 @@ import {
   Measure,
   MeasureSchema,
 } from '@common/database/schemas/measure.schema';
+import { PlannedTimeUnit } from './planned-time-unit';
 
 @Schema({ _id: false })
 export class Step extends EntityBaseFormValues {
@@ -51,6 +52,12 @@ export class Step extends EntityBaseFormValues {
 
   @Prop({ type: EntityWithName, required: false })
   objective?: EntityWithName;
+
+  @Prop({ type: Number, required: false })
+  plannedTime?: number;
+
+  @Prop({ type: String, enum: Object.values(PlannedTimeUnit), required: false })
+  plannedTimeUnit?: string;
 }
 
 export const StepSchema = SchemaFactory.createForClass(Step);

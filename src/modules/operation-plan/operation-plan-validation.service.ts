@@ -400,6 +400,9 @@ export class OperationPlanValidationService {
         }
         if (!node.tierTrackingLevel?.length) missing.push('tierTrackingLevel');
         if (node.tracking?.trim() === '') missing.push('tracking');
+        if (node.plannedTime === undefined || node.plannedTime === null)
+          missing.push('plannedTime');
+        if (!node.plannedTimeUnit) missing.push('plannedTimeUnit');
       }
 
       if (missing.length) {

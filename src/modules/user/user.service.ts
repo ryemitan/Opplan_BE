@@ -742,8 +742,12 @@ export class UserService {
     }
   }
 
-  async getUserWithNestedAssignments(userId: number): Promise<User[]> {
-    return this.userRepository.getUserWithAssignedRoles(userId);
+  async getUserWithNestedAssignments(userId: number) {
+    const users = await this.userRepository.getUserWithAssignedRoles(userId);
+    return users.map((user) => ({
+      ...user.toJSON(),
+      designation: this.getDesignationField(user),
+    }));
   }
 
   async getTierShortNameForAssignment(userId: number): Promise<string[][]> {

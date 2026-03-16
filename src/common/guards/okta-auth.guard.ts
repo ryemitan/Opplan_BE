@@ -74,16 +74,7 @@ export class OktaAuthGuard implements CanActivate {
 
     const userData = user.toJSON();
 
-    if (
-      request.url.includes('v1/pdf/generate') ||
-      request.url.includes('/v1/operation-plan') ||
-      request.url.includes('/v1/dashboard/image') ||
-      request.url.includes('/v1/work-program')
-    ) {
-      request.user = { ...userData, token };
-    } else {
-      request.user = userData;
-    }
+    request.user = { ...userData, token };
 
     return true;
   }

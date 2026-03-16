@@ -162,6 +162,11 @@ export class UserRepository extends PostgresAbstractRepository<User> {
             },
           ],
         },
+        {
+          model: JobTitle,
+          as: 'jobTitle',
+          required: false,
+        },
       ],
       transaction,
     });
