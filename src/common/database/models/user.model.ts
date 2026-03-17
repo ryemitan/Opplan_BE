@@ -7,6 +7,7 @@ import {
   BeforeFind,
   BelongsTo,
   Column,
+  DataType,
   ForeignKey,
   HasMany,
   Model,
@@ -30,6 +31,9 @@ export class User extends Model {
 
   @Column({ allowNull: false, unique: true })
   employeeId: string;
+
+  @Column({ allowNull: true, type: DataType.BIGINT })
+  currentAuthTime: number | null;
 
   @HasMany(() => UserRole, { foreignKey: 'userId' })
   roles: UserRole[];

@@ -1000,4 +1000,13 @@ export class UserService {
       );
     }
   }
+
+  async clearAuthSession(userId: number): Promise<void> {
+    await this.userRepository.update(
+      { currentAuthTime: null } as Partial<User>,
+      {
+        where: { id: userId },
+      },
+    );
+  }
 }
