@@ -72,6 +72,27 @@ export class OktaAuthGuard implements CanActivate {
       );
     }
 
+    const authTime = (payload.claims as Record<string, unknown>)
+      .auth_time as number;
+    const storedAuthTime =
+      user.currentAuthTime !== null ? Number(user.currentAuthTime) : null;
+
+    if (storedAuthTime !== null && authTime < storedAuthTime) {
+      throw new UnauthorizedException(
+        USER_ERROR_VOCABULARY.USER_LOGGED_IN_ELSEWHERE,
+      );
+    }
+
+    if (storedAuthTime === null || authTime > storedAuthTime) {
+      if (storedAuthTime !== null) {
+        context
+          .switchToHttp()
+          .getResponse()
+          .setHeader('X-Previous-Session-Terminated', 'true');
+      }
+      await user.update({ currentAuthTime: authTime });
+    }
+
     const userData = user.toJSON();
 
     request.user = { ...userData, token };
