@@ -84,6 +84,12 @@ export class OktaAuthGuard implements CanActivate {
     }
 
     if (storedAuthTime === null || authTime > storedAuthTime) {
+      if (storedAuthTime !== null) {
+        context
+          .switchToHttp()
+          .getResponse()
+          .setHeader('X-Previous-Session-Terminated', 'true');
+      }
       await user.update({ currentAuthTime: authTime });
     }
 
