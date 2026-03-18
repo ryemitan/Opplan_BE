@@ -3453,7 +3453,7 @@ export class OperationPlanService {
         ...previouslyCreatedCopy,
         [String(previouslyCreatedCopy.entityType).toLowerCase()]:
           operationPlanEntity,
-      } as TOperationPlanCopyWithEntity;
+      } as unknown as TOperationPlanCopyWithEntity;
     }
 
     const operationPlan = await this.getOPById(id, true);
@@ -3497,7 +3497,7 @@ export class OperationPlanService {
       id: newCopy._id,
       ...newCopy,
       [String(operationPlan.entityType).toLowerCase()]: operationPlanEntity,
-    } as TOperationPlanCopyWithEntity;
+    } as unknown as TOperationPlanCopyWithEntity;
   }
 
   async getChanges(
