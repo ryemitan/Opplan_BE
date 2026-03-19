@@ -1,6 +1,8 @@
 import * as fs from 'fs';
 import '@common/helpers/setup-aliases';
+import * as qs from 'qs';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import * as bodyParser from 'body-parser';
 import { AppModule } from '@modules/app.module';
 import { ConfigService } from '@nestjs/config';
@@ -19,9 +21,12 @@ import { PaginationOutputEntity } from '@common/entities/pagination-output.entit
 import { MAX_JSON_PAYLOAD_SIZE_MB } from '@common/constanst/constants';
 
 (async () => {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
   });
+  app.set('query parser', (str: string) =>
+    qs.parse(str, { allowPrototypes: true, arrayLimit: 1000 }),
+  );
 
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   app.useGlobalPipes(

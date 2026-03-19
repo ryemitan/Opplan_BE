@@ -1213,7 +1213,7 @@ export class OperationalPlanReviewService {
         const executive = await this.userRepository.getExecutive(clusterId);
         if (set) {
           await this.operationPlanRepository.update(
-            document._id as string,
+            document._id as unknown as string,
             {
               approvedByUser: {
                 id: user.id,
@@ -1246,7 +1246,7 @@ export class OperationalPlanReviewService {
 
     if (set) {
       await this.operationPlanRepository.update(
-        document._id as string,
+        document._id as unknown as string,
         {
           approvedByUser: {
             id: user.id,
