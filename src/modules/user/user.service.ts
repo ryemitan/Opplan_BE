@@ -746,7 +746,7 @@ export class UserService {
     const users = await this.userRepository.getUserWithAssignedRoles(userId);
     return users.map((user) => ({
       ...user.toJSON(),
-      designation: this.getDesignationField(user, ' '),
+      designation: this.getDesignationField(user, ' - '),
     }));
   }
 
