@@ -1806,10 +1806,10 @@ export class OperationPlanService {
       data: [
         {
           rowId: randomUUID(),
-          keyProcesses: '',
-          outcomes: '',
-          deliverables: '',
-          primaryCustomers: '',
+          keyProcesses: this.emptyRichText(),
+          outcomes: this.emptyRichText(),
+          deliverables: this.emptyRichText(),
+          primaryCustomers: this.emptyRichText(),
         },
       ],
     };
@@ -1832,8 +1832,8 @@ export class OperationPlanService {
       ],
       data: [
         {
-          risks: '',
-          mitigants: '',
+          risks: this.emptyRichText(),
+          mitigants: this.emptyRichText(),
         },
       ],
     };
@@ -1903,11 +1903,11 @@ export class OperationPlanService {
       columns: [],
       data: [
         {
-          activityToBeImplemented: '',
-          detailedDescription: '',
-          specificActivitiesInvolved: '',
-          measurableTargets: '',
-          timeline: '',
+          activityToBeImplemented: this.emptyRichText(),
+          detailedDescription: this.emptyRichText(),
+          specificActivitiesInvolved: this.emptyRichText(),
+          measurableTargets: this.emptyRichText(),
+          timeline: this.emptyRichText(),
         },
       ],
     };
@@ -1915,11 +1915,11 @@ export class OperationPlanService {
       columns: [],
       data: [
         {
-          fundingStrategies: '',
-          detailedDescription: '',
-          specificActivitiesInvolved: '',
-          measurableTargets: '',
-          timeline: '',
+          fundingStrategies: this.emptyRichText(),
+          detailedDescription: this.emptyRichText(),
+          specificActivitiesInvolved: this.emptyRichText(),
+          measurableTargets: this.emptyRichText(),
+          timeline: this.emptyRichText(),
         },
       ],
     };
@@ -1927,9 +1927,9 @@ export class OperationPlanService {
       columns: [],
       data: [
         {
-          proposedProduct: '',
-          briefDescription: '',
-          implementationTimeline: '',
+          proposedProduct: this.emptyRichText(),
+          briefDescription: this.emptyRichText(),
+          implementationTimeline: this.emptyRichText(),
         },
       ],
     };
@@ -3128,6 +3128,30 @@ export class OperationPlanService {
     }
 
     return entity;
+  }
+
+  private emptyRichText(): object {
+    return {
+      root: {
+        children: [
+          {
+            children: [],
+            direction: null,
+            format: '',
+            indent: 0,
+            type: 'paragraph',
+            version: 1,
+            textFormat: 0,
+            textStyle: '',
+          },
+        ],
+        direction: null,
+        format: '',
+        indent: 0,
+        type: 'root',
+        version: 1,
+      },
+    };
   }
 
   private findStepsIds(entity: any) {
