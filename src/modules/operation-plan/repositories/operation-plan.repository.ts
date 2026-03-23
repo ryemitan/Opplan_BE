@@ -210,6 +210,15 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     return { count, rows };
   }
 
+  async findAllWithStatuses(
+    statuses: EOperationPlanStatus[],
+  ): Promise<OperationPlan[]> {
+    return this.operationPlanModel
+      .find({ status: { $in: statuses } })
+      .lean()
+      .exec() as unknown as OperationPlan[];
+  }
+
   async getAllOPEntities() {
     return this.operationPlanModel
       .find({}, { entityId: 1, entityType: 1 })
@@ -2181,8 +2190,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     return [...layer1, ...layer2, ...layer3, ...layer4];
   }
 
-  async findStepsIdsByUserIds(userIds: number[]): Promise<number[]> {
+  async findStepsIdsByUserIds(
+    userIds: number[],
+    statuses?: EOperationPlanStatus[],
+  ): Promise<number[]> {
+    const statusMatch = statuses?.length
+      ? [{ $match: { status: { $in: statuses } } }]
+      : [];
+
     const layer1 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2209,6 +2226,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2243,6 +2261,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2283,6 +2302,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2335,8 +2355,14 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
 
   async findStepsIdsByDepartmentsIds(
     departmentsIds: number[],
+    statuses?: EOperationPlanStatus[],
   ): Promise<number[]> {
+    const statusMatch = statuses?.length
+      ? [{ $match: { status: { $in: statuses } } }]
+      : [];
+
     const layer1 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2363,6 +2389,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2395,6 +2422,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2433,6 +2461,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2481,8 +2510,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .map((elem) => elem.step.item.id);
   }
 
-  async findStepsIdsByDivisionsIds(divisionsIds: number[]): Promise<number[]> {
+  async findStepsIdsByDivisionsIds(
+    divisionsIds: number[],
+    statuses?: EOperationPlanStatus[],
+  ): Promise<number[]> {
+    const statusMatch = statuses?.length
+      ? [{ $match: { status: { $in: statuses } } }]
+      : [];
+
     const layer1 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2509,6 +2546,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2541,6 +2579,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2579,6 +2618,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2662,8 +2702,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     return { externalDivisionIds, externalDepartmentIds };
   }
 
-  async findAllEntitiesWhereUserHasActivity(userId: number) {
+  async findAllEntitiesWhereUserHasActivity(
+    userId: number,
+    statuses?: EOperationPlanStatus[],
+  ) {
+    const statusMatch = statuses?.length
+      ? [{ $match: { status: { $in: statuses } } }]
+      : [];
+
     const layer1 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2685,6 +2733,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2712,6 +2761,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2746,6 +2796,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
