@@ -163,10 +163,8 @@ export class OperationPlanValidationService {
     ];
     return workPrograms.some((wp) =>
       TABLE_KEYS.some((tableKey) =>
-        wp[tableKey]?.data?.some((row: Record<string, string>) =>
-          Object.values(row).some(
-            (v) => typeof v === 'string' && v.trim() !== '',
-          ),
+        wp[tableKey]?.data?.some((row: Record<string, unknown>) =>
+          Object.values(row).some((v) => this.hasRichTextContent(v)),
         ),
       ),
     );
@@ -182,7 +180,8 @@ export class OperationPlanValidationService {
 
     const table = s.keyProcessesTable?.data;
     const rows = table?.filter(
-      (r: IKeyProcessesTableRow) => r.rowId && r.keyProcesses.trim() !== '',
+      (r: IKeyProcessesTableRow) =>
+        r.rowId && this.hasRichTextContent(r.keyProcesses),
     );
     if (!rows?.length) {
       throw new BadRequestException(
@@ -266,16 +265,28 @@ export class OperationPlanValidationService {
     const table = s.table?.data;
     const rows = table?.filter(
       (r: any) =>
-        r.risks &&
-        r.risks.trim() !== '' &&
-        r.mitigants &&
-        r.mitigants.trim() !== '',
+        this.hasRichTextContent(r.risks) &&
+        this.hasRichTextContent(r.mitigants),
     );
     if (!rows?.length) {
       throw new BadRequestException(
         OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_7_TABLE_DATA_NOT_VALID,
       );
     }
+  }
+
+  private hasRichTextContent(value: unknown): boolean {
+    if (typeof value === 'string') {
+      return value.trim() !== '';
+    }
+    if (value && typeof value === 'object') {
+      const richText = value as IRichTextValue;
+      if (!richText.root?.children?.length) return false;
+      return richText.root.children.some((child) =>
+        this.hasTextInItem(child as TRichTextItem),
+      );
+    }
+    return false;
   }
 
   private parseValue(value: ItemWithValue['value']): IRichTextValue | null {
