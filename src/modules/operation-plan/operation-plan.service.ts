@@ -925,6 +925,84 @@ export class OperationPlanService {
     };
   }
 
+  // PLATFORM ADMINISTRATOR REVIEW LOGIC (only entities PA is assigned to)
+  private async getPAReviewEntityIds(role: UserRole): Promise<{
+    departmentIds: number[];
+    divisionIds: number[];
+    subsidiaryIds: number[];
+  }> {
+    const departmentIds: number[] = [];
+    const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
+
+    for (const assignment of role.roleAssignments) {
+      if (assignment.entityType === EUserAssignment.DEPARTMENT) {
+        const { hasAnOpPlan, divisionId } =
+          await this.departmentService.getHasAnOpPlanColumnValue(
+            assignment.entityId,
+          );
+
+        if (hasAnOpPlan) {
+          const reviewOPs =
+            await this.operationPlanRepository.getOPbyEntityEndStatuses(
+              [assignment.entityId],
+              EOperationPlanEntityType.DEPARTMENT,
+              [EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW],
+            );
+          if (reviewOPs?.length) {
+            departmentIds.push(assignment.entityId);
+          }
+        } else {
+          const reviewOPs =
+            await this.operationPlanRepository.getOPbyEntityEndStatuses(
+              [divisionId],
+              EOperationPlanEntityType.DIVISION,
+              [EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW],
+            );
+          if (reviewOPs?.length) {
+            divisionIds.push(divisionId);
+          }
+        }
+      } else if (assignment.entityType === EUserAssignment.DIVISION) {
+        const { hasAnOpPlan } =
+          await this.divisionService.getHasAnOpPlanColumnValue(
+            assignment.entityId,
+          );
+
+        if (hasAnOpPlan) {
+          const reviewOPs =
+            await this.operationPlanRepository.getOPbyEntityEndStatuses(
+              [assignment.entityId],
+              EOperationPlanEntityType.DIVISION,
+              [EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW],
+            );
+          if (reviewOPs?.length) {
+            divisionIds.push(assignment.entityId);
+          }
+        }
+      } else if (assignment.entityType === EUserAssignment.SUBSIDIARY) {
+        const { hasAnOpPlan } =
+          await this.subsidiaryService.getHasAnOpPlanColumnValue(
+            assignment.entityId,
+          );
+
+        if (hasAnOpPlan) {
+          const reviewOPs =
+            await this.operationPlanRepository.getOPbyEntityEndStatuses(
+              [assignment.entityId],
+              EOperationPlanEntityType.SUBSIDIARY,
+              [EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW],
+            );
+          if (reviewOPs?.length) {
+            subsidiaryIds.push(assignment.entityId);
+          }
+        }
+      }
+    }
+
+    return { departmentIds, divisionIds, subsidiaryIds };
+  }
+
   // HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT && DEPARTMENT_ADMINISTRATOR && PERSONAL_ASSISTANT_IN_DEPARTMENT
   async roleGroupOnePermissions(
     action: EPermissionAction,
@@ -1275,28 +1353,10 @@ export class OperationPlanService {
           subsidiaryIds.push(...canUpdateSubsidiary);
         }
 
-        const platformAdminReviewOP =
-          await this.operationPlanRepository.getOPByStatuses([
-            EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
-          ]);
-
-        if (platformAdminReviewOP && platformAdminReviewOP.length) {
-          platformAdminReviewOP.forEach((op) => {
-            switch (op.entityType) {
-              case EOperationPlanEntityType.DIVISION:
-                divisionIds.push(op.entityId);
-                break;
-              case EOperationPlanEntityType.DEPARTMENT:
-                departmentIds.push(op.entityId);
-                break;
-              case EOperationPlanEntityType.SUBSIDIARY:
-                subsidiaryIds.push(op.entityId);
-                break;
-              default:
-                break;
-            }
-          });
-        }
+        const paReviewIds = await this.getPAReviewEntityIds(role);
+        departmentIds.push(...paReviewIds.departmentIds);
+        divisionIds.push(...paReviewIds.divisionIds);
+        subsidiaryIds.push(...paReviewIds.subsidiaryIds);
 
         break;
       case EPermissionAction.CREATE_OP_PLAN:
@@ -1364,27 +1424,6 @@ export class OperationPlanService {
     const subsidiaryIds: number[] = [];
 
     switch (action) {
-      case EPermissionAction.REQUEST_DOCUMENT_REVIEW: {
-        const {
-          canSendToReviewDiv,
-          canSendToReviewDep,
-          canSendToReviewSubsidiary,
-        } = await this.standardUserSendOPToReviewLogic(role);
-
-        if (canSendToReviewDiv.length) {
-          divisionIds.push(...canSendToReviewDiv);
-        }
-
-        if (canSendToReviewDep.length) {
-          departmentIds.push(...canSendToReviewDep);
-        }
-
-        if (canSendToReviewSubsidiary?.length) {
-          subsidiaryIds.push(...canSendToReviewSubsidiary);
-        }
-
-        break;
-      }
       case EPermissionAction.VIEW_OP_PLAN:
         for (const assignment of role.roleAssignments) {
           switch (assignment.entityType) {
@@ -1430,34 +1469,6 @@ export class OperationPlanService {
             case EUserAssignment.CLUSTER:
               break;
           }
-        }
-        break;
-      case EPermissionAction.CREATE_OP_PLAN:
-        const { canManipulateDiv, canManipulateDep, canManipulateSubsidiary } =
-          await this.standardUserCreateOPLogic(role, year);
-
-        if (canManipulateDiv.length) {
-          divisionIds.push(...canManipulateDiv);
-        }
-        if (canManipulateDep.length) {
-          departmentIds.push(...canManipulateDep);
-        }
-        if (canManipulateSubsidiary.length) {
-          subsidiaryIds.push(...canManipulateSubsidiary);
-        }
-        break;
-      case EPermissionAction.UPDATE_OP_PLAN:
-        const { canUpdateDep, canUpdateDiv, canUpdateSubsidiary } =
-          await this.standardUserUpdateOPLogic(role, hasOpFlacCheckNeeded);
-
-        if (canUpdateDiv.length) {
-          divisionIds.push(...canUpdateDiv);
-        }
-        if (canUpdateDep.length) {
-          departmentIds.push(...canUpdateDep);
-        }
-        if (canUpdateSubsidiary.length) {
-          subsidiaryIds.push(...canUpdateSubsidiary);
         }
         break;
     }
@@ -1806,10 +1817,10 @@ export class OperationPlanService {
       data: [
         {
           rowId: randomUUID(),
-          keyProcesses: '',
-          outcomes: '',
-          deliverables: '',
-          primaryCustomers: '',
+          keyProcesses: this.emptyRichText(),
+          outcomes: this.emptyRichText(),
+          deliverables: this.emptyRichText(),
+          primaryCustomers: this.emptyRichText(),
         },
       ],
     };
@@ -1832,8 +1843,8 @@ export class OperationPlanService {
       ],
       data: [
         {
-          risks: '',
-          mitigants: '',
+          risks: this.emptyRichText(),
+          mitigants: this.emptyRichText(),
         },
       ],
     };
@@ -1903,11 +1914,11 @@ export class OperationPlanService {
       columns: [],
       data: [
         {
-          activityToBeImplemented: '',
-          detailedDescription: '',
-          specificActivitiesInvolved: '',
-          measurableTargets: '',
-          timeline: '',
+          activityToBeImplemented: this.emptyRichText(),
+          detailedDescription: this.emptyRichText(),
+          specificActivitiesInvolved: this.emptyRichText(),
+          measurableTargets: this.emptyRichText(),
+          timeline: this.emptyRichText(),
         },
       ],
     };
@@ -1915,11 +1926,11 @@ export class OperationPlanService {
       columns: [],
       data: [
         {
-          fundingStrategies: '',
-          detailedDescription: '',
-          specificActivitiesInvolved: '',
-          measurableTargets: '',
-          timeline: '',
+          fundingStrategies: this.emptyRichText(),
+          detailedDescription: this.emptyRichText(),
+          specificActivitiesInvolved: this.emptyRichText(),
+          measurableTargets: this.emptyRichText(),
+          timeline: this.emptyRichText(),
         },
       ],
     };
@@ -1927,9 +1938,9 @@ export class OperationPlanService {
       columns: [],
       data: [
         {
-          proposedProduct: '',
-          briefDescription: '',
-          implementationTimeline: '',
+          proposedProduct: this.emptyRichText(),
+          briefDescription: this.emptyRichText(),
+          implementationTimeline: this.emptyRichText(),
         },
       ],
     };
@@ -3130,6 +3141,30 @@ export class OperationPlanService {
     return entity;
   }
 
+  private emptyRichText(): object {
+    return {
+      root: {
+        children: [
+          {
+            children: [],
+            direction: null,
+            format: '',
+            indent: 0,
+            type: 'paragraph',
+            version: 1,
+            textFormat: 0,
+            textStyle: '',
+          },
+        ],
+        direction: null,
+        format: '',
+        indent: 0,
+        type: 'root',
+        version: 1,
+      },
+    };
+  }
+
   private findStepsIds(entity: any) {
     const ids = [];
 
@@ -3338,7 +3373,6 @@ export class OperationPlanService {
     Record<EPermissionAction, Partial<Record<ERole, Set<EOperationPlanStatus>>>>
   > = {
     [EPermissionAction.UPDATE_OP_PLAN]: {
-      [ERole.STANDARD_USER]: new Set([EOperationPlanStatus.DRAFT]),
       [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]: new Set([
         EOperationPlanStatus.DRAFT,
         EOperationPlanStatus.DEPARTMENT_REVIEW,
@@ -3361,7 +3395,6 @@ export class OperationPlanService {
       [ERole.SUBSIDIARY_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
     },
     [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: {
-      [ERole.STANDARD_USER]: new Set([EOperationPlanStatus.DRAFT]),
       [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]: new Set([
         EOperationPlanStatus.DRAFT,
       ]),

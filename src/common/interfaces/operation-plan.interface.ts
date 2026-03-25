@@ -5,6 +5,11 @@ import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-pl
 import { Types } from 'mongoose';
 import { ISubsidiaryWithoutJoins } from './subsidiary.interface';
 
+export interface IApprovalDates {
+  initial: Date;
+  mostRecent: Date;
+}
+
 export interface IOPPlanUser {
   id: number;
   firstName: string;
@@ -31,6 +36,7 @@ export interface IOperationPlanBaseResponse {
   copies?: {
     _id: string;
   }[];
+  approvalDates?: IApprovalDates;
 }
 
 export interface ISubsectionIncludedStyles {
