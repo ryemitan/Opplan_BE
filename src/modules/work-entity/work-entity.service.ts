@@ -191,6 +191,7 @@ export class WorkEntityService {
         childEntity.responsibleDepartmentId ?? null,
         tx,
         parentMeta.id,
+        dto.existingId,
       );
 
       const row = await this.workEntityRepository.attachChild(
