@@ -45,8 +45,5 @@ async function spawnCommand(command: string, args: string[]) {
     ? `postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}?sslmode=require&sslrootcert=${caCertPath}`
     : `postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}`;
 
-  await spawnCommand(
-    `${sequelizePath} db:migrate --url "${dbUrl}"`,
-    [],
-  );
+  await spawnCommand(`${sequelizePath} db:migrate --url "${dbUrl}"`, []);
 })();

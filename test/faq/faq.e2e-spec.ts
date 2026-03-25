@@ -37,7 +37,13 @@ describe('FAQ (e2e)', () => {
 
   // ─── Helpers ──────────────────────────────────────────────────────────────
 
-  function makeFaqPayload(overrides: Partial<{ title: string; description: string; isShown: boolean }> = {}) {
+  function makeFaqPayload(
+    overrides: Partial<{
+      title: string;
+      description: string;
+      isShown: boolean;
+    }> = {},
+  ) {
     return {
       title: faker.lorem.sentence({ min: 3, max: 10 }).slice(0, 290),
       description: faker.lorem.paragraph().slice(0, 890),
@@ -49,7 +55,13 @@ describe('FAQ (e2e)', () => {
   async function createFaq(payload = makeFaqPayload()) {
     const res = await request(httpServer).post('/v1/faq').send(payload);
     expect(res.status).toBe(201);
-    return res.body as { id: number; title: string; description: string; isShown: boolean; position: number };
+    return res.body as {
+      id: number;
+      title: string;
+      description: string;
+      isShown: boolean;
+      position: number;
+    };
   }
 
   // ─── GET /v1/faq ──────────────────────────────────────────────────────────
@@ -162,7 +174,9 @@ describe('FAQ (e2e)', () => {
         description: faker.lorem.paragraph().slice(0, 880),
       };
 
-      const res = await request(httpServer).put(`/v1/faq/${faq.id}`).send(updated);
+      const res = await request(httpServer)
+        .put(`/v1/faq/${faq.id}`)
+        .send(updated);
       expect(res.status).toBe(200);
 
       const fetched = await request(httpServer).get(`/v1/faq/${faq.id}`);
@@ -194,7 +208,9 @@ describe('FAQ (e2e)', () => {
 
       expect(remaining.body).toHaveLength(2);
       // Positions should be contiguous after re-indexing
-      const positions = remaining.body.map((f: any) => f.position).sort((a: number, b: number) => a - b);
+      const positions = remaining.body
+        .map((f: any) => f.position)
+        .sort((a: number, b: number) => a - b);
       expect(positions).toEqual([1, 2]);
     });
   });
