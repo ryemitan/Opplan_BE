@@ -8,3 +8,9 @@ export enum EOperationPlanStatus {
   CLEARED = 'cleared',
   APPROVED = 'approved',
 }
+
+export const PROGRESS_REPORTING_ALLOWED_STATUSES: EOperationPlanStatus[] = [
+  EOperationPlanStatus.CLEARED,
+  EOperationPlanStatus.EXECUTIVE_REVIEW,
+  EOperationPlanStatus.APPROVED,
+];
