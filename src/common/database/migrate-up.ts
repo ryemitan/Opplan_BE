@@ -22,7 +22,13 @@ async function spawnCommand(command: string, args: string[]) {
     });
 
     cmdProcess.on('error', reject);
-    cmdProcess.on('exit', resolve);
+    cmdProcess.on('exit', (code) => {
+      if (code === 0) {
+        resolve(code);
+      } else {
+        reject(new Error(`Migration command exited with code ${code}`));
+      }
+    });
   });
 }
 
@@ -31,8 +37,16 @@ async function spawnCommand(command: string, args: string[]) {
   const config = await loadConfig();
   const sequelizePath = '../../../node_modules/.bin/sequelize';
 
+  const useSSL = ['production', 'develop', 'staging'].includes(
+    process.env.NODE_ENV,
+  );
+
+  const dbUrl = useSSL
+    ? `postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}?sslmode=require&sslrootcert=${caCertPath}`
+    : `postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}`;
+
   await spawnCommand(
-    `${sequelizePath} db:migrate --url "postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}?sslmode=require&sslrootcert=${caCertPath}"`,
+    `${sequelizePath} db:migrate --url "${dbUrl}"`,
     [],
   );
 })();

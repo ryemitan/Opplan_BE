@@ -91,6 +91,11 @@ export const loadConfig = async (): Promise<Config> => {
     // }
 
     return awsSecrets;
+  } else if (process.env.NODE_ENV === 'test') {
+    logger.log('TEST_LOADING_CONFIG_STARTED', {
+      env: process.env.NODE_ENV,
+    });
+    return loadLocalConfig(path.join(process.cwd(), '/config.test.json'));
   } else {
     logger.log('LOCAL_LOADING_CONFIG_STARTED', {
       env: process.env.NODE_ENV,
