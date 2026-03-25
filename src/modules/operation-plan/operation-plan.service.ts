@@ -1424,27 +1424,6 @@ export class OperationPlanService {
     const subsidiaryIds: number[] = [];
 
     switch (action) {
-      case EPermissionAction.REQUEST_DOCUMENT_REVIEW: {
-        const {
-          canSendToReviewDiv,
-          canSendToReviewDep,
-          canSendToReviewSubsidiary,
-        } = await this.standardUserSendOPToReviewLogic(role);
-
-        if (canSendToReviewDiv.length) {
-          divisionIds.push(...canSendToReviewDiv);
-        }
-
-        if (canSendToReviewDep.length) {
-          departmentIds.push(...canSendToReviewDep);
-        }
-
-        if (canSendToReviewSubsidiary?.length) {
-          subsidiaryIds.push(...canSendToReviewSubsidiary);
-        }
-
-        break;
-      }
       case EPermissionAction.VIEW_OP_PLAN:
         for (const assignment of role.roleAssignments) {
           switch (assignment.entityType) {
@@ -1490,34 +1469,6 @@ export class OperationPlanService {
             case EUserAssignment.CLUSTER:
               break;
           }
-        }
-        break;
-      case EPermissionAction.CREATE_OP_PLAN:
-        const { canManipulateDiv, canManipulateDep, canManipulateSubsidiary } =
-          await this.standardUserCreateOPLogic(role, year);
-
-        if (canManipulateDiv.length) {
-          divisionIds.push(...canManipulateDiv);
-        }
-        if (canManipulateDep.length) {
-          departmentIds.push(...canManipulateDep);
-        }
-        if (canManipulateSubsidiary.length) {
-          subsidiaryIds.push(...canManipulateSubsidiary);
-        }
-        break;
-      case EPermissionAction.UPDATE_OP_PLAN:
-        const { canUpdateDep, canUpdateDiv, canUpdateSubsidiary } =
-          await this.standardUserUpdateOPLogic(role, hasOpFlacCheckNeeded);
-
-        if (canUpdateDiv.length) {
-          divisionIds.push(...canUpdateDiv);
-        }
-        if (canUpdateDep.length) {
-          departmentIds.push(...canUpdateDep);
-        }
-        if (canUpdateSubsidiary.length) {
-          subsidiaryIds.push(...canUpdateSubsidiary);
         }
         break;
     }
@@ -3422,7 +3373,6 @@ export class OperationPlanService {
     Record<EPermissionAction, Partial<Record<ERole, Set<EOperationPlanStatus>>>>
   > = {
     [EPermissionAction.UPDATE_OP_PLAN]: {
-      [ERole.STANDARD_USER]: new Set([EOperationPlanStatus.DRAFT]),
       [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]: new Set([
         EOperationPlanStatus.DRAFT,
         EOperationPlanStatus.DEPARTMENT_REVIEW,
@@ -3445,7 +3395,6 @@ export class OperationPlanService {
       [ERole.SUBSIDIARY_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
     },
     [EPermissionAction.REQUEST_DOCUMENT_REVIEW]: {
-      [ERole.STANDARD_USER]: new Set([EOperationPlanStatus.DRAFT]),
       [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]: new Set([
         EOperationPlanStatus.DRAFT,
       ]),
