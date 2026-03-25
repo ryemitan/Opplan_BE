@@ -746,7 +746,7 @@ export class UserService {
     const users = await this.userRepository.getUserWithAssignedRoles(userId);
     return users.map((user) => ({
       ...user.toJSON(),
-      designation: this.getDesignationField(user),
+      designation: this.getDesignationField(user, ' - '),
     }));
   }
 
@@ -754,7 +754,7 @@ export class UserService {
     return this.userRepository.findTierShortNameByAssignment(userId);
   }
 
-  private getDesignationField(user: User) {
+  private getDesignationField(user: User, separator = '-') {
     let mainAssigment: RoleAssignment;
     user.roles.forEach((role) => {
       role.roleAssignments.forEach((roleAssignment) => {
@@ -771,16 +771,16 @@ export class UserService {
     let designation = '';
     switch (mainAssigment?.entityType) {
       case EUserAssignment.CLUSTER:
-        designation = `${user.jobTitle?.shortName}-${mainAssigment?.cluster?.shortName || ''}`;
+        designation = `${user.jobTitle?.shortName}${separator}${mainAssigment?.cluster?.shortName || ''}`;
         break;
       case EUserAssignment.DIVISION:
-        designation = `${user.jobTitle?.shortName}-${mainAssigment?.division?.shortName || ''}`;
+        designation = `${user.jobTitle?.shortName}${separator}${mainAssigment?.division?.shortName || ''}`;
         break;
       case EUserAssignment.DEPARTMENT:
-        designation = `${user.jobTitle?.shortName}-${mainAssigment?.department?.shortName || ''}`;
+        designation = `${user.jobTitle?.shortName}${separator}${mainAssigment?.department?.shortName || ''}`;
         break;
       case EUserAssignment.SUBSIDIARY:
-        designation = `${user.jobTitle?.shortName}-${mainAssigment?.subsidiary?.shortName || ''}`;
+        designation = `${user.jobTitle?.shortName}${separator}${mainAssigment?.subsidiary?.shortName || ''}`;
         break;
     }
 
@@ -999,5 +999,14 @@ export class UserService {
         error?.status || 500,
       );
     }
+  }
+
+  async clearAuthSession(userId: number): Promise<void> {
+    await this.userRepository.update(
+      { currentAuthTime: null } as Partial<User>,
+      {
+        where: { id: userId },
+      },
+    );
   }
 }
