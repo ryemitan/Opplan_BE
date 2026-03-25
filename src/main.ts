@@ -94,7 +94,9 @@ import { MAX_JSON_PAYLOAD_SIZE_MB } from '@common/constanst/constants';
     );
   }
 
-  app.enableCors();
+  app.enableCors({
+    exposedHeaders: ['X-Previous-Session-Terminated'],
+  });
 
   app.use(bodyParser.json({ limit: MAX_JSON_PAYLOAD_SIZE_MB }));
   app.use(

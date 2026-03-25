@@ -18,6 +18,7 @@ import { EProgressReportingType } from '@modules/progress-reporting/enums/progre
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
 import { MarkAsCompleteDto } from '@modules/progress-reporting/dto/mark-as-complete.dto';
 import { PROGRESS_REPORTING_ERROR_VOCABULARY } from '@common/error-vocabularies/progress-reporting.error';
+import { PROGRESS_REPORTING_ALLOWED_STATUSES } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { Sequelize } from 'sequelize-typescript';
 import { EStepStatus } from '@modules/progress-reporting/enums/step-status.enum';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
@@ -84,7 +85,9 @@ export class ProgressReportingService {
 
   async getList(user: User, data: ProgressReportingListDto) {
     const permissions = await this.getPermissionList(user);
-    const allOPs = await this.operationPlanRepository.findAll();
+    const allOPs = await this.operationPlanRepository.findAllWithStatuses(
+      PROGRESS_REPORTING_ALLOWED_STATUSES,
+    );
 
     let OPs = allOPs.filter(
       (OP) =>
@@ -220,7 +223,8 @@ export class ProgressReportingService {
       );
     }
 
-    const [{ step, _id: documentId }] = stepSearchResult;
+    const [{ step, _id: documentIdRaw }] = stepSearchResult;
+    const documentId = documentIdRaw.toString();
     if (step.info && step.info.status === EStepStatus.COMPLETE) {
       throw new BadRequestException(
         PROGRESS_REPORTING_ERROR_VOCABULARY.STEP_ALREADY_COMPLETED,
@@ -371,6 +375,7 @@ export class ProgressReportingService {
       allDepartmentIdsWhereUserHasActivity,
     } = await this.operationPlanRepository.findAllEntitiesWhereUserHasActivity(
       user.id,
+      PROGRESS_REPORTING_ALLOWED_STATUSES,
     );
 
     const finalExternalDivisions = allDivisionIdsWhereUserHasActivity.filter(
@@ -512,9 +517,10 @@ export class ProgressReportingService {
           userRole.role,
         )
       ) {
-        const ids = await this.operationPlanRepository.findStepsIdsByUserIds([
-          user.id,
-        ]);
+        const ids = await this.operationPlanRepository.findStepsIdsByUserIds(
+          [user.id],
+          PROGRESS_REPORTING_ALLOWED_STATUSES,
+        );
         stepsIds.push(...ids);
       }
     }
@@ -528,9 +534,10 @@ export class ProgressReportingService {
     for (const assignment of userRole.roleAssignments) {
       if (assignment.entityType === EUserAssignment.DIVISION) {
         const divisionStepsIds =
-          await this.operationPlanRepository.findStepsIdsByDivisionsIds([
-            assignment.entityId,
-          ]);
+          await this.operationPlanRepository.findStepsIdsByDivisionsIds(
+            [assignment.entityId],
+            PROGRESS_REPORTING_ALLOWED_STATUSES,
+          );
         const childrenDepartmentsIds =
           await this.departmentService.getDepartmentIdsByDivisionIdsArr([
             assignment.entityId,
@@ -538,14 +545,16 @@ export class ProgressReportingService {
         const departmentStepsIds =
           await this.operationPlanRepository.findStepsIdsByDepartmentsIds(
             childrenDepartmentsIds,
+            PROGRESS_REPORTING_ALLOWED_STATUSES,
           );
         stepsIds.push(...divisionStepsIds);
         stepsIds.push(...departmentStepsIds);
       } else if (assignment.entityType === EUserAssignment.DEPARTMENT) {
         const departmentStepsId =
-          await this.operationPlanRepository.findStepsIdsByDepartmentsIds([
-            assignment.entityId,
-          ]);
+          await this.operationPlanRepository.findStepsIdsByDepartmentsIds(
+            [assignment.entityId],
+            PROGRESS_REPORTING_ALLOWED_STATUSES,
+          );
         const usersIds = (
           await this.userRepository.getUsersByAssignment(
             assignment.entityId,
@@ -553,7 +562,10 @@ export class ProgressReportingService {
           )
         ).map((user) => user.id);
         const usersStepsIds =
-          await this.operationPlanRepository.findStepsIdsByUserIds(usersIds);
+          await this.operationPlanRepository.findStepsIdsByUserIds(
+            usersIds,
+            PROGRESS_REPORTING_ALLOWED_STATUSES,
+          );
         stepsIds.push(...departmentStepsId);
         stepsIds.push(...usersStepsIds);
       }
@@ -646,7 +658,7 @@ export class ProgressReportingService {
         entity.info = { ...info, status: EStepStatus.COMPLETE };
       }
 
-      if (entity.children.length) {
+      if (entity.children?.length) {
         const modifiedChildren = [];
         for (const child of entity.children) {
           const modifiedChild = findStepAndAdd(child);

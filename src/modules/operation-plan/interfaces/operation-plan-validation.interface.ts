@@ -1,12 +1,13 @@
 import { EOperationPlanSubsectionEntityType } from '@common/enums/operation-plan.enum';
 import { UUID } from 'crypto';
+import { IRichTextValue } from '@common/interfaces/operation-plan.interface';
 
 export interface IKeyProcessesTableRow {
   rowId: UUID;
-  keyProcesses: string;
-  deliverables: string;
-  outcomes: string;
-  primaryCustomers: string;
+  keyProcesses: IRichTextValue;
+  deliverables: IRichTextValue;
+  outcomes: IRichTextValue;
+  primaryCustomers: IRichTextValue;
 }
 
 export interface IOperationPlanValidationEntityNode {
@@ -28,6 +29,8 @@ export interface IOperationPlanValidationEntityNode {
   targetNumber?: number;
   targetPercentage?: number;
   targetText?: string;
+  plannedTime?: number;
+  plannedTimeUnit?: string;
 }
 
 export interface IOperationPlanValidationEntityTraverseResult {

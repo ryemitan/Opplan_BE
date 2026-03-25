@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNumber, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsNumber, IsOptional, IsString } from 'class-validator';
+import { ETimeSpentUnit } from '../enums/time-spent-unit';
 
 export class MarkAsCompleteDto {
   @ApiProperty({
@@ -26,4 +27,12 @@ export class MarkAsCompleteDto {
   })
   @IsString()
   description: string;
+
+  @ApiProperty({
+    example: ETimeSpentUnit.HR,
+    description: 'Unit of time spent on activity',
+    required: true,
+  })
+  @IsEnum(ETimeSpentUnit)
+  timeSpentUnit: ETimeSpentUnit.HR | ETimeSpentUnit.MINS;
 }

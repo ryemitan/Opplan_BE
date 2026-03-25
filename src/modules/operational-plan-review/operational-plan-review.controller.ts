@@ -87,6 +87,7 @@ export class OperationalPlanReviewController {
   }
 
   @Post('/approve/:documentId')
+  @UseGuards(OktaAuthGuard)
   @CheckPermission(
     EPermissionAction.CAN_APPROVE_DOCUMENT_REVIEW,
     OperationPlanReviewPermissionEntity,
