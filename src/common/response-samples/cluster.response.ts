@@ -12,6 +12,9 @@ import { departmentBaseWithoutJoins } from '@common/response-samples/department.
 export const createClusterResponse: IBaseResponseSample = {
   status: 201,
   description: 'Create cluster',
+  schema: {
+    example: { id: 1 },
+  },
 };
 
 export const updateClusterResponse: IBaseResponseSample = {

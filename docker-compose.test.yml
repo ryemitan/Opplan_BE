@@ -1,0 +1,62 @@
+services:
+  postgres_test:
+    image: postgis/postgis:12-3.2
+    platform: linux/amd64
+    container_name: op_be_postgres_test
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: test_password
+      POSTGRES_USER: test_user
+      POSTGRES_DB: operation_plan_test
+    ports:
+      - "5434:5432"
+    volumes:
+      - pgdata_test:/var/lib/postgresql/data
+    labels:
+      project: operation-plan-be-test
+    healthcheck:
+      test: ["CMD-SHELL", "psql -U test_user -d operation_plan_test -c 'SELECT 1' -q > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  mongo_test:
+    image: mongo:7
+    container_name: op_be_mongo_test
+    restart: unless-stopped
+    ports:
+      - "27019:27017"
+    volumes:
+      - mongodata_test:/data/db
+    environment:
+      MONGODB_DATABASE: operation_plan_test_db
+    labels:
+      project: operation-plan-be-test
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis_test:
+    image: redis:7
+    container_name: op_be_redis_test
+    restart: unless-stopped
+    ports:
+      - "6381:6379"
+    labels:
+      project: operation-plan-be-test
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata_test:
+    labels:
+      project: operation-plan-be-test
+  mongodata_test:
+    labels:
+      project: operation-plan-be-test

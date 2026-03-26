@@ -12,6 +12,7 @@ import { unauthorizedExceptionResponse } from '@common/response-samples/auth.res
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { userNotFoundResponse } from '@common/response-samples/user.response';
 import { TClusterResponse } from '@common/types/cluster.types';
+import { TCreatedResponse } from '@common/types/common.types';
 import { IdDtoPG } from '@common/validation/common.dto';
 import { ClusterService } from '@modules/cluster/cluster.service';
 import {
@@ -48,7 +49,9 @@ export class ClusterController {
     EPermissionAction.MANIPULATE_CLUSTER,
     ClusterPermissionEntity,
   )
-  create(@Body() createClusterDto: CreateClusterDto) {
+  create(
+    @Body() createClusterDto: CreateClusterDto,
+  ): Promise<TCreatedResponse> {
     return this.clusterService.create(createClusterDto);
   }
 

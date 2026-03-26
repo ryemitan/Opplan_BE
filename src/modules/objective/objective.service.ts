@@ -1,4 +1,5 @@
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { TCreatedResponse } from '@common/types/common.types';
 import { DepartmentRepository } from '@modules/department/department.repository';
 import {
   BadRequestException,
@@ -98,7 +99,7 @@ export class ObjectiveService {
 
   async createObjective(
     createObjectiveParams: ICreateObjectiveParams,
-  ): Promise<void> {
+  ): Promise<TCreatedResponse> {
     const params: ICreateObjectiveParams = createObjectiveParams;
 
     if (this.isTier1Params(params)) {
@@ -484,13 +485,15 @@ export class ObjectiveService {
     return !!assignedObjective;
   }
 
-  async createTier1({ name }: ICreateObjectiveFromTier1Params): Promise<void> {
+  async createTier1({
+    name,
+  }: ICreateObjectiveFromTier1Params): Promise<TCreatedResponse> {
     await this.validateNameUniqueForCreate({
       name,
       entityAssessmentLevel: EAssessmentLevelIdObjective.TIER_1,
     });
 
-    await this.objectiveRepository.create(
+    return this.objectiveRepository.create(
       CreateObjectiveDto.fromTier1({ name }),
     );
   }
@@ -499,7 +502,7 @@ export class ObjectiveService {
     divisionId,
     name,
     parentIds,
-  }: ICreateObjectiveFromTier2DivisionParams): Promise<void> {
+  }: ICreateObjectiveFromTier2DivisionParams): Promise<TCreatedResponse> {
     const objectiveTier = EAssessmentLevelIdObjective.TIER_2;
 
     await this.validateNameUniqueForCreate({
@@ -511,7 +514,7 @@ export class ObjectiveService {
     await this.validateDivisionExistence([divisionId]);
     await this.validateParents(parentIds, objectiveTier);
 
-    await this.objectiveRepository.create(
+    return this.objectiveRepository.create(
       CreateObjectiveDto.fromTier2Division({ divisionId, name, parentIds }),
     );
   }
@@ -520,7 +523,7 @@ export class ObjectiveService {
     departmentId,
     parentIds,
     name,
-  }: ICreateObjectiveFromTier2DepartmentParams): Promise<void> {
+  }: ICreateObjectiveFromTier2DepartmentParams): Promise<TCreatedResponse> {
     const objectiveTier = EAssessmentLevelIdObjective.TIER_2;
 
     await this.validateNameUniqueForCreate({
@@ -533,7 +536,7 @@ export class ObjectiveService {
     await this.validateDepartmentsExistence([departmentId]);
     await this.validateParents(parentIds, objectiveTier, departmentId);
 
-    await this.objectiveRepository.create(
+    return this.objectiveRepository.create(
       CreateObjectiveDto.fromTier2Department({
         departmentId,
         parentIds,
@@ -546,7 +549,7 @@ export class ObjectiveService {
     departmentId,
     name,
     parentIds,
-  }: ICreateObjectiveFromTier25Params): Promise<void> {
+  }: ICreateObjectiveFromTier25Params): Promise<TCreatedResponse> {
     const objectiveTier = EAssessmentLevelIdObjective.TIER_2_5;
 
     await this.validateNameUniqueForCreate({
@@ -559,7 +562,7 @@ export class ObjectiveService {
     await this.validateDepartmentsExistence([departmentId]);
     await this.validateParents(parentIds, objectiveTier, departmentId);
 
-    await this.objectiveRepository.create(
+    return this.objectiveRepository.create(
       CreateObjectiveDto.fromTier25({ departmentId, name, parentIds }),
     );
   }

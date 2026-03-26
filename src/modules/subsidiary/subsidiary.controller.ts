@@ -34,6 +34,7 @@ import {
   UpdateSubsidiaryDto,
 } from './dto/subsidiary.dto';
 import { TSubsidiaryResponse } from '@common/types/subsidiary.types';
+import { TCreatedResponse } from '@common/types/common.types';
 
 @ApiTags('Subsidiary')
 @Controller('subsidiary')
@@ -49,7 +50,9 @@ export class SubsidiaryController {
     EPermissionAction.MANIPULATE_SUBSIDIARY,
     SubsidiaryPermissionEntity,
   )
-  create(@Body() createSubsidiaryDto: CreateSubsidiaryDto) {
+  create(
+    @Body() createSubsidiaryDto: CreateSubsidiaryDto,
+  ): Promise<TCreatedResponse> {
     return this.subsidiaryService.create(createSubsidiaryDto);
   }
 

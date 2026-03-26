@@ -1,0 +1,77 @@
+{
+  "app": {
+    "port": 3001,
+    "name": "operation-plan-be-test",
+    "env": "local",
+    "logging": false,
+    "apiUrl": "http://localhost"
+  },
+  "seqLogger": {
+    "apiKey": "test-seq-api-key",
+    "serverUrl": "http://localhost:5341"
+  },
+  "mongoDatabase": {
+    "name": "operation_plan_test_db",
+    "host": "localhost",
+    "port": 27019
+  },
+  "postgresDatabase": {
+    "name": "operation_plan_test",
+    "username": "test_user",
+    "password": "test_password",
+    "host": "localhost",
+    "port": 5434,
+    "logging": false
+  },
+  "okta": {
+    "issuer": "https://test.okta.com/oauth2/default",
+    "clientId": "test-okta-client-id-000000000000",
+    "audience": "api://default"
+  },
+  "aws": {
+    "s3": {
+      "opPlanBucketName": "test-op-plan-bucket",
+      "opPlanPdfBucketName": "test-op-plan-pdf-bucket",
+      "attachmentsBucketName": "test-attachments-bucket",
+      "usersBulkUploadTemplateBucketName": "test-users-upload-bucket",
+      "usersBulkUploadTemplateFileName": "users-upload-template.csv",
+      "workEntitiesImportTemplateBucketName": "test-work-entities-bucket",
+      "workEntitiesImportTemplateFileName": "work-entities-template.csv",
+      "crrImportTemplateBucketName": "test-crr-bucket",
+      "crrImportTemplateFileName": "crr-template.csv",
+      "crrImportTemplateFileNameXlsx": "crr-template.xlsx"
+    },
+    "ses": {
+      "senderEmail": "test@test-noreply.com"
+    },
+    "sqs": {
+      "pdfGenerationLambdaQueue": "https://sqs.eu-west-1.amazonaws.com/000000000000/test-pdf-queue"
+    }
+  },
+  "mailing": {
+    "smtp": {
+      "server": "localhost",
+      "port": 1025,
+      "username": "test-smtp-user",
+      "password": "test-smtp-password",
+      "senderEmail": "test@test-noreply.com"
+    }
+  },
+  "superset": {
+    "url": "http://localhost:8088",
+    "password": "test-superset-password",
+    "provider": "db",
+    "apiToken": "test-superset-api-token"
+  },
+  "redis": {
+    "host": "localhost",
+    "port": 6381,
+    "passwordTLS": ""
+  },
+  "general": {
+    "opYears": {
+      "earliest": 2023,
+      "window": 4
+    }
+  }
+}
