@@ -323,6 +323,7 @@ export class OperationPlanService {
     opCopyData.year = year;
     opCopyData.createdAt = new Date();
     opCopyData.title = result;
+    opCopyData.approvalDates = undefined;
 
     if (entityType !== EOperationPlanEntityType.SUBSIDIARY) {
       const section4 = {
