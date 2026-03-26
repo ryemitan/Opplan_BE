@@ -193,6 +193,7 @@ export class OperationalPlanReviewController {
   }
 
   @Post('reopen/:documentId')
+  @UseGuards(OktaAuthGuard)
   @CheckPermission(
     EPermissionAction.CAN_REOPEN_DOCUMENT,
     OperationPlanReviewPermissionEntity,

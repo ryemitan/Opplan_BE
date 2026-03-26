@@ -277,7 +277,7 @@ export class OperationPlanService {
     };
   }
 
-  async createOpPlanFromCopy(id: string, year: number) {
+  async createOpPlanFromCopy(id: string, year: number, user: User) {
     const opOriginal = await this.getOPById(id);
     if (!opOriginal) {
       throw new NotFoundException(
@@ -323,6 +323,9 @@ export class OperationPlanService {
     opCopyData.year = year;
     opCopyData.createdAt = new Date();
     opCopyData.title = result;
+    opCopyData.approvalDates = undefined;
+    opCopyData.approvedByUser = undefined;
+    opCopyData.createdByUser = user.id;
 
     if (entityType !== EOperationPlanEntityType.SUBSIDIARY) {
       const section4 = {
@@ -1377,6 +1380,26 @@ export class OperationPlanService {
           subsidiaryIds.push(...canManipulateSubsidiary);
         }
 
+        break;
+      case EPermissionAction.REQUEST_DOCUMENT_REVIEW:
+        if (role.role !== ERole.PLATFORM_ADMINISTRATOR) {
+          break;
+        }
+        const {
+          canSendToReviewDiv: platformAdminDocReviewDivIds,
+          canSendToReviewDep: platformAdminDocReviewDepIds,
+          canSendToReviewSubsidiary: platformAdminDocReviewSubIds,
+        } = await this.standardUserSendOPToReviewLogic(role);
+
+        if (platformAdminDocReviewDivIds.length) {
+          divisionIds.push(...platformAdminDocReviewDivIds);
+        }
+        if (platformAdminDocReviewDepIds.length) {
+          departmentIds.push(...platformAdminDocReviewDepIds);
+        }
+        if (platformAdminDocReviewSubIds?.length) {
+          subsidiaryIds.push(...platformAdminDocReviewSubIds);
+        }
         break;
       case EPermissionAction.REQUEST_EXECUTIVE_REVIEW:
         if (role.role !== ERole.PLATFORM_ADMINISTRATOR) {
@@ -3402,6 +3425,9 @@ export class OperationPlanService {
       [ERole.PERSONAL_ASSISTANT]: new Set([EOperationPlanStatus.DRAFT]),
       [ERole.MANAGING_DIRECTOR]: new Set([EOperationPlanStatus.DRAFT]),
       [ERole.DIVISION_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.PLATFORM_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.SUBSIDIARY_CEO]: new Set([EOperationPlanStatus.DRAFT]),
+      [ERole.SUBSIDIARY_ADMINISTRATOR]: new Set([EOperationPlanStatus.DRAFT]),
     },
     [EPermissionAction.REQUEST_EXECUTIVE_REVIEW]: {
       [ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT]: new Set([

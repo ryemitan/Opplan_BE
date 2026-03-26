@@ -272,10 +272,12 @@ export class OperationPlanController {
   async createOpPlanFromCopy(
     @Param() idDto: IdDtoMongo,
     @Body() createOperationPlanFromCopyDto: CreateOperationPlanFromCopyDto,
+    @GetUser() user: User,
   ) {
     return this.operationPlanService.createOpPlanFromCopy(
       idDto.id,
       createOperationPlanFromCopyDto.year,
+      user,
     );
   }
 
