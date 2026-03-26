@@ -871,10 +871,19 @@ export class CaslAbilityFactory {
           }
         }
 
-        const hasNonStandardUserRole = user.roles.some(
-          (r) => r.role !== ERole.STANDARD_USER,
+        const canRequestDocumentReview = user.roles.some((r) =>
+          [
+            ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+            ERole.DEPARTMENT_ADMINISTRATOR,
+            ERole.MANAGING_DIRECTOR,
+            ERole.DIVISION_ADMINISTRATOR,
+            ERole.SUBSIDIARY_CEO,
+            ERole.SUBSIDIARY_ADMINISTRATOR,
+            ERole.PERSONAL_ASSISTANT,
+            ERole.PLATFORM_ADMINISTRATOR,
+          ].includes(r.role),
         );
-        if (hasNonStandardUserRole) {
+        if (canRequestDocumentReview) {
           can(
             EPermissionAction.REQUEST_DOCUMENT_REVIEW,
             OperationPlanReviewPermissionEntity,
