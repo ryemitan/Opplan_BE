@@ -31,6 +31,7 @@ import { unauthorizedExceptionResponse } from '@common/response-samples/auth.res
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { userNotFoundResponse } from '@common/response-samples/user.response';
 import { TDivisionResponse } from '@common/types/division.types';
+import { TCreatedResponse } from '@common/types/common.types';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
@@ -50,7 +51,9 @@ export class DivisionController {
     EPermissionAction.MANIPULATE_DIVISION,
     DivisionPermissionEntity,
   )
-  create(@Body() createDivisionDto: CreateDivisionDto) {
+  create(
+    @Body() createDivisionDto: CreateDivisionDto,
+  ): Promise<TCreatedResponse> {
     return this.divisionService.create(createDivisionDto);
   }
 

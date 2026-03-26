@@ -25,6 +25,7 @@ import { SUBSIDIARY_RELATIONS } from './constants/constants';
 import { subsidiaryMapper } from '@common/mappers/subsidiary.mapper';
 import { GetAllSubsidiariesDto } from './dto/subsidiary.dto';
 import { TSubsidiaryResponse } from '@common/types/subsidiary.types';
+import { TCreatedResponse } from '@common/types/common.types';
 
 @Injectable()
 export class SubsidiaryService {
@@ -41,7 +42,7 @@ export class SubsidiaryService {
 
   async create(
     createSubsidiaryReq: IManipulateSubsidiaryRequest,
-  ): Promise<void> {
+  ): Promise<TCreatedResponse> {
     const {
       clusterId,
       canHasAnOpPlan,
@@ -94,6 +95,8 @@ export class SubsidiaryService {
       }
 
       await transaction.commit();
+
+      return { id: subsidiary.id };
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(error?.response, error?.status || 500);

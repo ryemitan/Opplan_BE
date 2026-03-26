@@ -1,4 +1,5 @@
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
+import { TCreatedResponse } from '@common/types/common.types';
 import { HttpException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Op, Transaction, literal } from 'sequelize';
@@ -37,7 +38,9 @@ export class MeasureRepository extends PostgresAbstractRepository<Measure> {
     });
   }
 
-  async createMeasure(createMeasureDto: ManipulateMeasureDto) {
+  async createMeasure(
+    createMeasureDto: ManipulateMeasureDto,
+  ): Promise<TCreatedResponse> {
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -63,6 +66,8 @@ export class MeasureRepository extends PostgresAbstractRepository<Measure> {
         },
       );
       await transaction.commit();
+
+      return { id: newMeasure.id };
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(error?.response, error?.status || 500);

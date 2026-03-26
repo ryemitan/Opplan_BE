@@ -13,6 +13,9 @@ import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/departme
 export const createDepartmentResponse: IBaseResponseSample = {
   status: 201,
   description: 'Create department',
+  schema: {
+    example: { id: 1 },
+  },
 };
 
 export const updateDepartmentResponse: IBaseResponseSample = {

@@ -19,6 +19,9 @@ export const measureBase: IMeasureBase = {
 export const createMeasureResponse: IBaseResponseSample = {
   status: 201,
   description: 'Create measure',
+  schema: {
+    example: { id: 1 },
+  },
 };
 
 export const getMeasuresListResponse: IBaseResponseSample & {
