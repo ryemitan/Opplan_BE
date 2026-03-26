@@ -277,7 +277,7 @@ export class OperationPlanService {
     };
   }
 
-  async createOpPlanFromCopy(id: string, year: number) {
+  async createOpPlanFromCopy(id: string, year: number, user: User) {
     const opOriginal = await this.getOPById(id);
     if (!opOriginal) {
       throw new NotFoundException(
@@ -323,6 +323,9 @@ export class OperationPlanService {
     opCopyData.year = year;
     opCopyData.createdAt = new Date();
     opCopyData.title = result;
+    opCopyData.approvalDates = undefined;
+    opCopyData.approvedByUser = undefined;
+    opCopyData.createdByUser = user.id;
 
     if (entityType !== EOperationPlanEntityType.SUBSIDIARY) {
       const section4 = {
