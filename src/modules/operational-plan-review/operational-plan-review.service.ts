@@ -554,6 +554,14 @@ export class OperationalPlanReviewService {
     } as unknown as OperationPlan);
 
     await this.sendReopenNotification(document, user);
+    try {
+      await this.operationPlanService.saveOpPdf(
+        document._id.toString(),
+        user['token'],
+      );
+    } catch (e) {
+      this.logger.error('OP_FAILED_GENERATE_PDF_ON_REOPEN', e);
+    }
   }
 
   async checkIfUserCanApproveRejectOp(
