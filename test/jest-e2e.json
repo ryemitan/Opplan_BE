@@ -1,0 +1,28 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "../",
+  "testEnvironment": "node",
+  "testRegex": "\\.e2e-spec\\.ts$",
+  "transform": {
+    "^.+\\.ts$": [
+      "ts-jest",
+      {
+        "tsconfig": "<rootDir>/tsconfig.e2e.json"
+      }
+    ]
+  },
+  "moduleNameMapper": {
+    "^@modules/(.*)$": "<rootDir>/src/modules/$1",
+    "^@common/(.*)$": "<rootDir>/src/common/$1",
+    "^@config/(.*)$": "<rootDir>/src/config/$1"
+  },
+  "globalSetup": "<rootDir>/test/jest.global-setup.ts",
+  "globalTeardown": "<rootDir>/test/jest.global-teardown.ts",
+  "setupFilesAfterEnv": ["<rootDir>/test/jest.setup.ts"],
+  "maxWorkers": 1,
+  "testTimeout": 60000,
+  "forceExit": true,
+  "detectOpenHandles": true,
+  "verbose": true,
+  "coverageDirectory": "<rootDir>/coverage/e2e"
+}

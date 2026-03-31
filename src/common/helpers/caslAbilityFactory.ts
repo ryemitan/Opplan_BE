@@ -745,7 +745,6 @@ export class CaslAbilityFactory {
         if (
           user.roles.some((el) =>
             [
-              ERole.STANDARD_USER,
               ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
               ERole.DEPARTMENT_ADMINISTRATOR,
               ERole.MANAGING_DIRECTOR,
@@ -763,7 +762,6 @@ export class CaslAbilityFactory {
         if (
           user.roles.some((el) =>
             [
-              ERole.STANDARD_USER,
               ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
               ERole.DEPARTMENT_ADMINISTRATOR,
               ERole.MANAGING_DIRECTOR,
@@ -873,10 +871,24 @@ export class CaslAbilityFactory {
           }
         }
 
-        can(
-          EPermissionAction.REQUEST_DOCUMENT_REVIEW,
-          OperationPlanReviewPermissionEntity,
+        const canRequestDocumentReview = user.roles.some((r) =>
+          [
+            ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+            ERole.DEPARTMENT_ADMINISTRATOR,
+            ERole.MANAGING_DIRECTOR,
+            ERole.DIVISION_ADMINISTRATOR,
+            ERole.SUBSIDIARY_CEO,
+            ERole.SUBSIDIARY_ADMINISTRATOR,
+            ERole.PERSONAL_ASSISTANT,
+            ERole.PLATFORM_ADMINISTRATOR,
+          ].includes(r.role),
         );
+        if (canRequestDocumentReview) {
+          can(
+            EPermissionAction.REQUEST_DOCUMENT_REVIEW,
+            OperationPlanReviewPermissionEntity,
+          );
+        }
         can(
           EPermissionAction.CAN_VIEW_FEEDBACKS,
           OperationPlanReviewPermissionEntity,

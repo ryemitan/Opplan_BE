@@ -51,4 +51,9 @@ export const USER_ERROR_VOCABULARY = {
     error_code: 148,
     message: 'CRR administrator must have platform administrator role',
   },
+  USER_LOGGED_IN_ELSEWHERE: {
+    error_code: 169,
+    message:
+      'Your session has expired because you signed in from another device.',
+  },
 } as const satisfies IErrorVocabulary;

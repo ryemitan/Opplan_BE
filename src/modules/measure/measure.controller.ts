@@ -30,6 +30,7 @@ import {
   TMeasureWithHasOPFlag,
   TMeasureWithOPTitles,
 } from '@common/types/measure.types';
+import { TCreatedResponse } from '@common/types/common.types';
 import { MeasurePermissionEntity } from '@common/permissions/entities';
 
 @ApiTags('Measure')
@@ -47,7 +48,9 @@ export class MeasureController {
     EPermissionAction.MANIPULATE_MEASURE,
     MeasurePermissionEntity,
   )
-  create(@Body() createMeasureDto: ManipulateMeasureDto) {
+  create(
+    @Body() createMeasureDto: ManipulateMeasureDto,
+  ): Promise<TCreatedResponse> {
     return this.measureService.create(createMeasureDto);
   }
 
