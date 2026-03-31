@@ -87,6 +87,7 @@ export class OperationalPlanReviewController {
   }
 
   @Post('/approve/:documentId')
+  @UseGuards(OktaAuthGuard)
   @CheckPermission(
     EPermissionAction.CAN_APPROVE_DOCUMENT_REVIEW,
     OperationPlanReviewPermissionEntity,
@@ -192,6 +193,7 @@ export class OperationalPlanReviewController {
   }
 
   @Post('reopen/:documentId')
+  @UseGuards(OktaAuthGuard)
   @CheckPermission(
     EPermissionAction.CAN_REOPEN_DOCUMENT,
     OperationPlanReviewPermissionEntity,

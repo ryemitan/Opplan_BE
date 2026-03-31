@@ -16,6 +16,7 @@ import {
   TMeasureWithHasOPFlag,
   TMeasureWithOPTitles,
 } from '@common/types/measure.types';
+import { TCreatedResponse } from '@common/types/common.types';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
 import { MeasureToOperationPlan } from '@common/database/models/measure-to-operation-plan.model';
 
@@ -39,13 +40,15 @@ export class MeasureService {
     return measure;
   }
 
-  async create(createMeasureDto: ManipulateMeasureDto): Promise<void> {
+  async create(
+    createMeasureDto: ManipulateMeasureDto,
+  ): Promise<TCreatedResponse> {
     const { targetTypeId, measureName } = createMeasureDto;
 
     await this.targetTypeService.findById(targetTypeId);
     await this.findByName(measureName, true);
 
-    await this.measureRepository.createMeasure(createMeasureDto);
+    return this.measureRepository.createMeasure(createMeasureDto);
   }
 
   async findAll(

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import Redis from 'ioredis';
 import { ERedisChannels } from '@common/enums/redis.enum';
 import { AppConfigService } from '@modules/app-config/app-config.service';
@@ -6,7 +6,7 @@ import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 
 @Injectable()
-export class RedisService {
+export class RedisService implements OnModuleDestroy {
   private readonly redis: Redis;
 
   constructor(
@@ -41,6 +41,10 @@ export class RedisService {
     this.redis.on('close', () => {
       this.logger.log('Redis connection closed');
     });
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.redis.quit().catch(() => {});
   }
 
   getUserStartedOPEditRedisKey(operationPlanId: string): string {

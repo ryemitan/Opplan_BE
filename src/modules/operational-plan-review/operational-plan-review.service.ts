@@ -237,6 +237,7 @@ export class OperationalPlanReviewService {
 
   async approveOpReview(documentId: string, user: User) {
     const transaction = await this.sequelize.transaction();
+    let generatePdf = false;
 
     try {
       const document = await this.operationPlanRepository.findOne(documentId);
@@ -296,6 +297,19 @@ export class OperationalPlanReviewService {
       const nextStage = await this.getNextReviewStage(review);
       const documentStatus = await this.getNextDocumentStatus(nextStage);
 
+      if (
+        review?.reviewStage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW
+      ) {
+        const approvalDate = new Date();
+        await this.operationPlanRepository.update(document._id, {
+          approvalDates: {
+            initial: document.approvalDates?.initial ?? approvalDate,
+            mostRecent: approvalDate,
+          },
+        } as unknown as OperationPlan);
+        generatePdf = true;
+      }
+
       await this.createVersionIfNeeded(nextStage, document, user);
 
       if (
@@ -319,6 +333,17 @@ export class OperationalPlanReviewService {
 
       await this.sendApproveNotification(review, document, user, transaction);
       await transaction.commit();
+
+      if (generatePdf) {
+        try {
+          await this.operationPlanService.saveOpPdf(
+            document._id.toString(),
+            user['token'],
+          );
+        } catch (e) {
+          this.logger.error('OP_FAILED_GENERATE_PDF_ON_APPROVAL', e);
+        }
+      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(
@@ -529,6 +554,14 @@ export class OperationalPlanReviewService {
     } as unknown as OperationPlan);
 
     await this.sendReopenNotification(document, user);
+    try {
+      await this.operationPlanService.saveOpPdf(
+        document._id.toString(),
+        user['token'],
+      );
+    } catch (e) {
+      this.logger.error('OP_FAILED_GENERATE_PDF_ON_REOPEN', e);
+    }
   }
 
   async checkIfUserCanApproveRejectOp(

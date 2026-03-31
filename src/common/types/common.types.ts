@@ -31,6 +31,10 @@ export type TChangeRoleAssignmentRequest = {
   transaction?: Transaction;
 };
 
+export type TCreatedResponse = {
+  id: number;
+};
+
 export type TProcessUploadOk = {
   result: 'ok';
   inserted: number;

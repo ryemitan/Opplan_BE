@@ -11,6 +11,9 @@ import { userBaseWithoutJoins } from './user.response';
 export const createSubsidiaryResponse: IBaseResponseSample = {
   status: 201,
   description: 'Create subsidiary',
+  schema: {
+    example: { id: 1 },
+  },
 };
 
 export const updateSubsidiaryResponse: IBaseResponseSample = {

@@ -118,4 +118,12 @@ export class UserController {
   async activate(@GetUser() sessionUser: User, @Param() dto: IdDtoPG) {
     return this.usersService.activate(sessionUser, dto.id);
   }
+
+  @Post('/logout')
+  @UseGuards(OktaAuthGuard)
+  @ApiResponse({ status: 200, description: 'Logout successful' })
+  @ApiResponse(unauthorizedExceptionResponse)
+  async logout(@GetUser() sessionUser: User): Promise<void> {
+    await this.usersService.clearAuthSession(sessionUser.id);
+  }
 }
