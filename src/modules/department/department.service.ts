@@ -18,6 +18,7 @@ import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { departmentMapper } from '@common/mappers/department.mapper';
 import { TDepartmentResponse } from '@common/types/department.types';
+import { TCreatedResponse } from '@common/types/common.types';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { IDepartmentByShortName } from '@common/interfaces/department.interface';
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
@@ -42,7 +43,9 @@ export class DepartmentService {
     private objectiveRepository: ObjectiveRepository,
   ) {}
 
-  async create(createClusterReq: IManipulateDepartmentRequest): Promise<void> {
+  async create(
+    createClusterReq: IManipulateDepartmentRequest,
+  ): Promise<TCreatedResponse> {
     const {
       clusterId,
       canHasAnOpPlan,
@@ -114,6 +117,8 @@ export class DepartmentService {
       }
 
       await transaction.commit();
+
+      return { id: department.id };
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(error?.response, error?.status || 500);
