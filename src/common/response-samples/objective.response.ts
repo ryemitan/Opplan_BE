@@ -7,6 +7,14 @@ import { departmentBaseWithoutJoins } from '@common/response-samples/department.
 import { IDivisionWithoutJoins } from '@common/interfaces/division.interface';
 import { divisionWithoutJoins } from '@common/response-samples/division.response';
 
+export const createObjectiveResponse: IBaseResponseSample = {
+  status: 201,
+  description: 'Create objective',
+  schema: {
+    example: { id: 1 },
+  },
+};
+
 export const getObjectiveEntitiesResponse: IBaseResponseSample & {
   schema: {
     example: {

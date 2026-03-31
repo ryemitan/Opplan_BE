@@ -1,4 +1,5 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import { TCreatedResponse } from '@common/types/common.types';
 import { InjectModel } from '@nestjs/sequelize';
 import { Objective } from '@common/database/models/objective.model';
 import { CreateObjectiveDto } from '@modules/objective/dto/create-objective.dto';
@@ -63,7 +64,7 @@ export class ObjectiveRepository {
     });
   }
 
-  async create(dto: CreateObjectiveDto): Promise<void> {
+  async create(dto: CreateObjectiveDto): Promise<TCreatedResponse> {
     const transaction = await this.sequelize.transaction({
       isolationLevel: ISOLATION_LEVELS.READ_COMMITTED,
     });
@@ -105,6 +106,8 @@ export class ObjectiveRepository {
       }
 
       await transaction.commit();
+
+      return { id: createdObjective.id };
     } catch (err: Error | unknown) {
       this.logger.error('Failed to create objective', err);
       await transaction.rollback();
