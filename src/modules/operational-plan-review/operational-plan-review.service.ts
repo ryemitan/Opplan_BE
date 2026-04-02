@@ -89,6 +89,11 @@ export class OperationalPlanReviewService {
       );
     }
 
+    await this.operationPlanService.discardUnchangedCopiesForUser(
+      documentId,
+      user.id,
+    );
+
     const copies = await this.operationPlanService.getCopiesByOpId(documentId);
     if (copies.length) {
       const usersIds = copies.map((copy) => copy.createdByUser);
@@ -572,6 +577,11 @@ export class OperationalPlanReviewService {
     const document = await this.operationPlanRepository.findOne(
       review.documentId,
     );
+    await this.operationPlanService.discardUnchangedCopiesForUser(
+      review.documentId,
+      user.id,
+    );
+
     const copies = await this.operationPlanService.getCopiesByOpId(
       review.documentId,
     );
