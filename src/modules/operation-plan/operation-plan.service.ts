@@ -3666,6 +3666,34 @@ export class OperationPlanService {
     return this.operationPlanCopyRepository.getCopiesByDocumentId(id);
   }
 
+  async discardUnchangedCopiesForUser(
+    documentId: string,
+    userId: number,
+  ): Promise<void> {
+    const copies =
+      await this.operationPlanCopyRepository.getCopiesByDocumentId(documentId);
+    const userCopy = copies.find((copy) => copy.createdByUser === userId);
+    if (!userCopy) return;
+
+    const main = await this.getOPById(documentId, true);
+    const differences = compareObjects(main, userCopy);
+    if (!differences?.length) {
+      const copyId = (userCopy._id as Types.ObjectId).toString();
+      await this.operationPlanEventService.removeUserFromEditList(
+        documentId,
+        String(userId),
+      );
+      await this.operationPlanRepository.pullCopyIdFromOPCopies(
+        documentId,
+        userCopy._id as Types.ObjectId,
+      );
+      await this.workEntityStepRepository.delete({
+        where: { documentId: copyId },
+      });
+      await this.operationPlanCopyRepository.delete(copyId);
+    }
+  }
+
   async publishEditResult(
     id: string,
     user: User,
