@@ -78,7 +78,7 @@ export class DepartmentController {
     DepartmentPermissionEntity,
   )
   findById(@Param() idDto: IdDtoPG): Promise<TDepartmentResponse> {
-    return this.departmentService.findById(idDto.id);
+    return this.departmentService.findById(idDto.id, true);
   }
 
   @Put(':id')
