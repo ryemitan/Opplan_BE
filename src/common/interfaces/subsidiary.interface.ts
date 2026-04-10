@@ -16,6 +16,7 @@ export interface ISubsidiaryBaseResponse extends ISubsidiaryWithoutJoins {
   cluster: IClusterWithoutJoins;
   subsidiaryCeo: IUserWithoutJoinsResponse;
   personalAssistant?: IUserWithoutJoinsResponse[];
+  officeManager?: IUserWithoutJoinsResponse[];
   createdAt: Date;
   updatedAt: Date;
   assignmentsOnUserLevelCount: number;
@@ -29,11 +30,13 @@ export interface IManipulateSubsidiaryRequest {
   workProgramIds?: number[];
   subsidiaryCeoId?: number;
   personalAssistant?: number[];
+  officeManager?: number[];
 }
 
 export interface IChangeSubsidiaryRoleAssignment {
   subsidiaryCeoId?: number;
   personalAssistant?: number[];
+  officeManager?: number[];
 }
 
 export interface ISubsidiaryByShortName {
