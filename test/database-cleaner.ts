@@ -3,10 +3,14 @@ import { getConnectionToken } from '@nestjs/mongoose';
 import { Sequelize } from 'sequelize-typescript';
 import Redis from 'ioredis';
 
-// Tables whose rows must survive across test runs (migration tracking, PostGIS metadata, etc.)
+// Tables whose rows must survive across test runs.
+// These are either framework/extension tables or reference data seeded once
+// by migrations that should never be wiped between individual tests.
 const PRESERVED_TABLES = new Set([
   'SequelizeMeta',
   'spatial_ref_sys', // PostGIS extension table
+  'target_type', // Reference data seeded by migration (5 rows: date, currency, number, percentage, text)
+  'assessment_level', // Reference data seeded by migration (7 rows: OP tiers 1-4, objective tiers 5-7)
 ]);
 
 export class DatabaseCleaner {

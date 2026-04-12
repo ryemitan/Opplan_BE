@@ -3,6 +3,7 @@ import { getModelToken } from '@nestjs/sequelize';
 import { JobTitle } from '@common/database/models/job-title.model';
 import { User } from '@common/database/models/user.model';
 import { UserRole } from '@common/database/models/user-role.model';
+import { Sequelize } from 'sequelize-typescript';
 import {
   HEAD_OF_DEPARTMENT_USER,
   MANAGING_DIRECTOR_USER,
@@ -95,4 +96,14 @@ export async function seedTestUsers(app: INestApplication): Promise<void> {
     userId: HEAD_OF_DEPARTMENT_USER.id,
     role: HEAD_OF_DEPARTMENT_USER.roles[0].role,
   });
+
+  // After inserting rows with explicit IDs, advance PostgreSQL sequences so
+  // that subsequent auto-increment inserts don't collide with seeded IDs.
+  const sequelize = app.get(Sequelize);
+  await sequelize.query(
+    `SELECT setval(pg_get_serial_sequence('"user"', 'id'), (SELECT MAX(id) FROM "user"))`,
+  );
+  await sequelize.query(
+    `SELECT setval(pg_get_serial_sequence('"job_title"', 'id'), (SELECT MAX(id) FROM "job_title"))`,
+  );
 }
