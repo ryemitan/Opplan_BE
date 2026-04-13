@@ -11,6 +11,7 @@ const PRESERVED_TABLES = new Set([
   'spatial_ref_sys', // PostGIS extension table
   'target_type', // Reference data seeded by migration (5 rows: date, currency, number, percentage, text)
   'assessment_level', // Reference data seeded by migration (7 rows: OP tiers 1-4, objective tiers 5-7)
+  'work_program', // Reference data seeded by migration (12+ rows required by operation-plan creation)
 ]);
 
 export class DatabaseCleaner {
