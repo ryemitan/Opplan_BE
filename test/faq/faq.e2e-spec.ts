@@ -1,7 +1,13 @@
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { faker } from '@faker-js/faker';
-import { createTestApp, cleanTestDatabase } from '../app-test.factory';
+import {
+  activeTestUser,
+  cleanTestDatabase,
+  createAuthenticatedTestApp,
+} from '../app-test.factory';
+import { PLATFORM_ADMIN_USER } from '../fixtures/user.fixtures';
+import { seedTestUsers } from '../fixtures/db-seed';
 
 /**
  * End-to-end tests for the FAQ CRUD endpoints.
@@ -20,7 +26,7 @@ describe('FAQ (e2e)', () => {
   let httpServer: any;
 
   beforeAll(async () => {
-    app = await createTestApp();
+    app = await createAuthenticatedTestApp();
     await app.init();
     httpServer = app.getHttpServer();
   });
@@ -28,6 +34,11 @@ describe('FAQ (e2e)', () => {
   afterAll(async () => {
     await cleanTestDatabase(app);
     await app.close();
+  });
+
+  beforeEach(async () => {
+    activeTestUser.value = PLATFORM_ADMIN_USER;
+    await seedTestUsers(app);
   });
 
   // Clean between each test so state doesn't bleed across cases

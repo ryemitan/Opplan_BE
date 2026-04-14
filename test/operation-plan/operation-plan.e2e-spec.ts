@@ -1,0 +1,463 @@
+import { INestApplication } from '@nestjs/common';
+import * as request from 'supertest';
+import {
+  activeTestUser,
+  cleanTestDatabase,
+  createAuthenticatedTestApp,
+} from '../app-test.factory';
+import {
+  PLATFORM_ADMIN_USER,
+  STANDARD_USER_FIXTURE,
+} from '../fixtures/user.fixtures';
+import { seedTestUsers } from '../fixtures/db-seed';
+import {
+  EOperationPlanEntityType,
+  EOperationPlanFilter,
+} from '../../src/common/enums/operation-plan.enum';
+import { EUserAssignment } from '../../src/modules/user/enums/user-assignment.enum';
+
+/**
+ * End-to-end tests for the Operation Plan module.
+ *
+ * Routes (all prefixed with /v1 due to URI versioning):
+ *   POST   /v1/operation-plan                   – create OP
+ *   POST   /v1/operation-plan/:id/edit/start    – start edit (returns copy)
+ *   PUT    /v1/operation-plan/:id               – update copy
+ *   POST   /v1/operation-plan/:id/edit/publish  – publish copy → main OP
+ *   GET    /v1/operation-plan/:id               – find OP or copy by id
+ *   GET    /v1/operation-plan/                  – paginated list of OPs
+ *
+ * Permission model (CASL layer):
+ *   CREATE_OP_PLAN  → HEAD_OF_DEPT, DEPT_ADMIN, MANAGING_DIRECTOR, DIV_ADMIN, PLATFORM_ADMIN, ...
+ *   UPDATE_OP_PLAN  → same set (minus STANDARD_USER, DELEGATED_AUTHORITY, EXECUTIVE)
+ *   VIEW_OP_PLAN    → all roles including STANDARD_USER → guard never returns 403
+ *   STANDARD_USER   → VIEW_OP_PLAN only → 403 on all mutating endpoints
+ *
+ * Service-level permission model (getUserOPPermissions / checkOPermissions):
+ *   For PLATFORM_ADMINISTRATOR the service calls standardUserCreateOPLogic /
+ *   standardUserUpdateOPLogic which iterate req.user.roles[*].roleAssignments.
+ *   For VIEW_OP_PLAN, PLATFORM_ADMINISTRATOR uses getOPEntityIds() which fetches
+ *   all OP documents from MongoDB – no roleAssignment wiring needed for viewing.
+ *   Tests must attach a roleAssignment (via asOpUser()) only for mutating flows.
+ *
+ * OP flow covered here:
+ *   CREATE → editStart → update (copy) → publish → findById → findAll
+ *
+ * Config: config.test.json has opYears.earliest=2023, window=4.
+ *   Allowed years (2026): [2024, 2025, 2026, 2027].
+ */
+describe('Operation Plan (e2e)', () => {
+  let app: INestApplication;
+  let httpServer: any;
+
+  // Current year is always within the allowed window
+  const OP_YEAR = new Date().getFullYear();
+  // A syntactically valid but non-existent MongoDB ObjectId
+  const NONEXISTENT_MONGO_ID = '64a99f2e4f3b2c1a8e7d6f5a';
+
+  beforeAll(async () => {
+    app = await createAuthenticatedTestApp();
+    await app.init();
+    httpServer = app.getHttpServer();
+    await cleanTestDatabase(app);
+  });
+
+  afterAll(async () => {
+    await cleanTestDatabase(app);
+    await app.close();
+  });
+
+  beforeEach(async () => {
+    activeTestUser.value = PLATFORM_ADMIN_USER;
+    await seedTestUsers(app);
+  });
+
+  afterEach(async () => {
+    await cleanTestDatabase(app);
+  });
+
+  // ─── Helpers ────────────────────────────────────────────────────────────────
+
+  async function createCluster(): Promise<number> {
+    const res = await request(httpServer)
+      .post('/v1/cluster')
+      .send({ shortName: 'CL-OP', fullName: 'OP Test Cluster' });
+    expect(res.status).toBe(201);
+    return res.body.id as number;
+  }
+
+  async function createDivision(clusterId: number): Promise<number> {
+    const res = await request(httpServer)
+      .post('/v1/division')
+      .send({ shortName: 'DIV-OP', fullName: 'OP Test Division', clusterId });
+    expect(res.status).toBe(201);
+    return res.body.id as number;
+  }
+
+  async function createDepartment(divisionId: number): Promise<number> {
+    const res = await request(httpServer).post('/v1/department').send({
+      shortName: 'DEPT-OP',
+      fullName: 'OP Test Department',
+      divisionId,
+    });
+    expect(res.status).toBe(201);
+    return res.body.id as number;
+  }
+
+  /**
+   * Injects a DEPARTMENT role-assignment into the active test user so that
+   * the service-level getUserOPPermissions / checkOPermissions calls that
+   * iterate req.user.roles[*].roleAssignments resolve the correct entity IDs.
+   *
+   * Must be called after the department is created so the real DB id is known.
+   */
+  function asOpUser(departmentId: number) {
+    activeTestUser.value = {
+      ...PLATFORM_ADMIN_USER,
+      roles: [
+        {
+          role: 'platform_administrator',
+          roleAssignments: [
+            {
+              entityType: EUserAssignment.DEPARTMENT,
+              entityId: departmentId,
+              isMainAssignment: true,
+            },
+          ],
+        },
+      ],
+    } as unknown as typeof activeTestUser.value;
+  }
+
+  /** Creates an OP for the given department and returns its MongoDB id. */
+  async function createOP(departmentId: number): Promise<string> {
+    const res = await request(httpServer)
+      .post('/v1/operation-plan')
+      .send({
+        entityType: EOperationPlanEntityType.DEPARTMENT,
+        entityId: departmentId,
+        year: OP_YEAR,
+      })
+      .expect(201);
+    return String(res.body.id);
+  }
+
+  /**
+   * Calls editStart on a main OP and returns the resulting edit-copy MongoDB id.
+   * The `id` must be a main OP id (not a copy id).
+   */
+  async function startEdit(opId: string): Promise<string> {
+    const res = await request(httpServer)
+      .post(`/v1/operation-plan/${opId}/edit/start`)
+      .expect(201);
+    return String(res.body.id);
+  }
+
+  // ─── Permission guard ────────────────────────────────────────────────────────
+
+  describe('Permission guard', () => {
+    describe('STANDARD_USER → 403 on all mutating endpoints', () => {
+      beforeEach(() => {
+        activeTestUser.value = STANDARD_USER_FIXTURE;
+      });
+
+      it('POST /v1/operation-plan returns 403', async () => {
+        await request(httpServer)
+          .post('/v1/operation-plan')
+          .send({
+            entityType: EOperationPlanEntityType.DEPARTMENT,
+            entityId: 1,
+            year: OP_YEAR,
+          })
+          .expect(403);
+      });
+
+      it('POST /v1/operation-plan/:id/edit/start returns 403', async () => {
+        await request(httpServer)
+          .post(`/v1/operation-plan/${NONEXISTENT_MONGO_ID}/edit/start`)
+          .expect(403);
+      });
+
+      it('PUT /v1/operation-plan/:id returns 403', async () => {
+        await request(httpServer)
+          .put(`/v1/operation-plan/${NONEXISTENT_MONGO_ID}`)
+          .send({})
+          .expect(403);
+      });
+
+      it('POST /v1/operation-plan/:id/edit/publish returns 403', async () => {
+        await request(httpServer)
+          .post(`/v1/operation-plan/${NONEXISTENT_MONGO_ID}/edit/publish`)
+          .expect(403);
+      });
+    });
+
+    describe('STANDARD_USER → guard passes on view endpoints (not 403)', () => {
+      beforeEach(() => {
+        activeTestUser.value = STANDARD_USER_FIXTURE;
+      });
+
+      it('GET /v1/operation-plan/:id returns 404 (guard passed, OP not found)', async () => {
+        // 404 confirms the guard was not triggered – a 403 would mean the guard blocked it
+        await request(httpServer)
+          .get(`/v1/operation-plan/${NONEXISTENT_MONGO_ID}`)
+          .expect(404);
+      });
+
+      it('GET /v1/operation-plan/ returns 200 with empty list (no role assignments)', async () => {
+        const res = await request(httpServer)
+          .get('/v1/operation-plan/')
+          .query({ opPlanFilter: EOperationPlanFilter.ACTIVE })
+          .expect(200);
+
+        expect(res.body.count).toBe(0);
+        expect(res.body.rows).toEqual([]);
+      });
+    });
+  });
+
+  // ─── CRUD flow (PLATFORM_ADMINISTRATOR) ─────────────────────────────────────
+
+  describe('CRUD flow (PLATFORM_ADMINISTRATOR)', () => {
+    let divisionId: number;
+    let departmentId: number;
+
+    beforeEach(async () => {
+      // Re-assert PLATFORM_ADMIN as the active user for the CRUD section,
+      // then create the supporting Postgres entities and wire up roleAssignments.
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const clusterId = await createCluster();
+      divisionId = await createDivision(clusterId);
+      departmentId = await createDepartment(divisionId);
+      asOpUser(departmentId);
+    });
+
+    // ── POST /v1/operation-plan ──────────────────────────────────────────────
+
+    describe('POST /v1/operation-plan (create)', () => {
+      it('creates an OP for a department and returns a MongoDB id', async () => {
+        const res = await request(httpServer)
+          .post('/v1/operation-plan')
+          .send({
+            entityType: EOperationPlanEntityType.DEPARTMENT,
+            entityId: departmentId,
+            year: OP_YEAR,
+          })
+          .expect(201);
+
+        expect(res.body.id).toBeTruthy();
+        expect(typeof res.body.id).toBe('string');
+        expect(res.body.entityId).toBe(departmentId);
+        expect(res.body.year).toBe(OP_YEAR);
+      });
+
+      it('returns 400 when the department already has an OP for the given year', async () => {
+        await createOP(departmentId);
+
+        await request(httpServer)
+          .post('/v1/operation-plan')
+          .send({
+            entityType: EOperationPlanEntityType.DEPARTMENT,
+            entityId: departmentId,
+            year: OP_YEAR,
+          })
+          .expect(400);
+      });
+
+      it('returns 400 when the year is outside the allowed window', async () => {
+        await request(httpServer)
+          .post('/v1/operation-plan')
+          .send({
+            entityType: EOperationPlanEntityType.DEPARTMENT,
+            entityId: departmentId,
+            year: 2000,
+          })
+          .expect(400);
+      });
+
+      it('returns 404 when the department does not exist', async () => {
+        asOpUser(99999);
+        await request(httpServer)
+          .post('/v1/operation-plan')
+          .send({
+            entityType: EOperationPlanEntityType.DEPARTMENT,
+            entityId: 99999,
+            year: OP_YEAR,
+          })
+          .expect(404);
+      });
+    });
+
+    // ── POST /v1/operation-plan/:id/edit/start ───────────────────────────────
+
+    describe('POST /v1/operation-plan/:id/edit/start (start edit)', () => {
+      it('creates an edit copy and returns its MongoDB id', async () => {
+        const opId = await createOP(departmentId);
+
+        const res = await request(httpServer)
+          .post(`/v1/operation-plan/${opId}/edit/start`)
+          .expect(201);
+
+        expect(res.body.id).toBeTruthy();
+        expect(typeof res.body.id).toBe('string');
+        // The entity is embedded in the response under the lower-cased entity type key
+        expect(res.body.department).toBeDefined();
+      });
+
+      it('returns the same copy id when called a second time (idempotent)', async () => {
+        const opId = await createOP(departmentId);
+
+        const first = await request(httpServer)
+          .post(`/v1/operation-plan/${opId}/edit/start`)
+          .expect(201);
+
+        const second = await request(httpServer)
+          .post(`/v1/operation-plan/${opId}/edit/start`)
+          .expect(201);
+
+        expect(first.body.id).toBe(second.body.id);
+      });
+
+      it('returns 404 when the OP does not exist', async () => {
+        await request(httpServer)
+          .post(`/v1/operation-plan/${NONEXISTENT_MONGO_ID}/edit/start`)
+          .expect(404);
+      });
+    });
+
+    // ── PUT /v1/operation-plan/:id (update copy) ─────────────────────────────
+
+    describe('PUT /v1/operation-plan/:id (update)', () => {
+      it('updates the edit copy and returns 200 (void)', async () => {
+        const opId = await createOP(departmentId);
+        const copyId = await startEdit(opId);
+
+        await request(httpServer)
+          .put(`/v1/operation-plan/${copyId}`)
+          .send({
+            entityType: EOperationPlanEntityType.DEPARTMENT,
+            entityId: departmentId,
+            year: OP_YEAR,
+            opPlanHTML: '<p>Updated OP content</p>',
+            sections: {},
+          })
+          .expect(200);
+      });
+    });
+
+    // ── POST /v1/operation-plan/:id/edit/publish ─────────────────────────────
+
+    describe('POST /v1/operation-plan/:id/edit/publish (publish)', () => {
+      it('publishes the edit copy and returns the updated main OP', async () => {
+        const opId = await createOP(departmentId);
+        const copyId = await startEdit(opId);
+
+        // Apply a change to the copy so publish has a real diff to merge
+        await request(httpServer).put(`/v1/operation-plan/${copyId}`).send({
+          entityType: EOperationPlanEntityType.DEPARTMENT,
+          entityId: departmentId,
+          year: OP_YEAR,
+          opPlanHTML: '<p>Published OP content</p>',
+          sections: {},
+        });
+
+        const res = await request(httpServer)
+          .post(`/v1/operation-plan/${copyId}/edit/publish`)
+          .expect(201);
+
+        expect(res.body.entityId).toBe(departmentId);
+        expect(res.body.year).toBe(OP_YEAR);
+      });
+
+      it('returns 400 when the copy does not exist', async () => {
+        await request(httpServer)
+          .post(`/v1/operation-plan/${NONEXISTENT_MONGO_ID}/edit/publish`)
+          .expect(400);
+      });
+    });
+
+    // ── GET /v1/operation-plan/:id (findById) ────────────────────────────────
+
+    describe('GET /v1/operation-plan/:id (findById)', () => {
+      it('returns the main OP when it exists and user can view it', async () => {
+        const opId = await createOP(departmentId);
+
+        const res = await request(httpServer)
+          .get(`/v1/operation-plan/${opId}`)
+          .expect(200);
+
+        expect(res.body.id).toBe(opId);
+        expect(res.body.entityId).toBe(departmentId);
+        expect(res.body.year).toBe(OP_YEAR);
+      });
+
+      it('returns the edit copy when ?isCopy=true is passed', async () => {
+        const opId = await createOP(departmentId);
+        const copyId = await startEdit(opId);
+
+        const res = await request(httpServer)
+          .get(`/v1/operation-plan/${copyId}`)
+          .query({ isCopy: true })
+          .expect(200);
+
+        expect(res.body.id).toBe(copyId);
+        expect(res.body.entityId).toBe(departmentId);
+      });
+
+      it('returns 404 for a non-existent id', async () => {
+        await request(httpServer)
+          .get(`/v1/operation-plan/${NONEXISTENT_MONGO_ID}`)
+          .expect(404);
+      });
+    });
+
+    // ── GET /v1/operation-plan/ (findAll) ────────────────────────────────────
+
+    describe('GET /v1/operation-plan/ (findAll)', () => {
+      it('includes the created OP in the active list', async () => {
+        await createOP(departmentId);
+
+        const res = await request(httpServer)
+          .get('/v1/operation-plan/')
+          .query({ opPlanFilter: EOperationPlanFilter.ACTIVE })
+          .expect(200);
+
+        expect(res.body.count).toBeGreaterThanOrEqual(1);
+        expect(Array.isArray(res.body.rows)).toBe(true);
+
+        const match = res.body.rows.find(
+          (op: any) => op.entityId === departmentId,
+        );
+        expect(match).toBeDefined();
+        expect(match.year).toBe(OP_YEAR);
+      });
+
+      it('returns empty list when no OPs have been created', async () => {
+        // No createOP call – database was cleaned in beforeEach
+        const res = await request(httpServer)
+          .get('/v1/operation-plan/')
+          .query({ opPlanFilter: EOperationPlanFilter.ACTIVE })
+          .expect(200);
+
+        expect(res.body.count).toBe(0);
+        expect(res.body.rows).toEqual([]);
+      });
+
+      it('STANDARD_USER passes the guard and receives an empty list (no assignments)', async () => {
+        await createOP(departmentId);
+
+        // Switch to standard user AFTER creating the OP so the OP exists in the DB.
+        // STANDARD_USER has no roleAssignments, so the service returns an empty result.
+        activeTestUser.value = STANDARD_USER_FIXTURE;
+
+        const res = await request(httpServer)
+          .get('/v1/operation-plan/')
+          .query({ opPlanFilter: EOperationPlanFilter.ACTIVE })
+          .expect(200);
+
+        expect(res.body.count).toBe(0);
+        expect(res.body.rows).toEqual([]);
+      });
+    });
+  });
+});
