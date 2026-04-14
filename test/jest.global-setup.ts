@@ -29,6 +29,12 @@ export default async function globalSetup(): Promise<void> {
     process.exit(1);
   }
 
+  // Brief pause after the health check passes to let PostGIS finish its
+  // internal extension-initialization scripts. The in-container health check
+  // (psql SELECT 1) can succeed while the external port is still briefly
+  // dropping connections during that final init window.
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+
   console.log('[e2e global-setup] Running database migrations...');
 
   try {
