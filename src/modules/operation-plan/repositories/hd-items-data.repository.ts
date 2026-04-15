@@ -20,42 +20,44 @@ export class HdItemsDataRepository extends PostgresAbstractRepository<HdItemsDat
   }
 
   async fillData() {
-    return this.sequelize.query(`insert into public.hd_items_data(year,
-                                                                  status,
-                                                                  tier_1,
-                                                                  tier_25,
-                                                                  tier_2,
-                                                                  tier_3,
-                                                                  email,
-                                                                  department_id,
-                                                                  type,
-                                                                  activities_status)
-                                 with main_data as (select *
-                                                    from dashboard_items_data
-                                                    where department_id is not Null
-                                                       or entity_type = 'Department'),
-                                      users_data as (SELECT DISTINCT email, department_id
-                                                     FROM user_role_assignment
-                                                     WHERE role in
-                                                           ('department_administrator',
-                                                            'head_of_department_or_management_unit',
-                                                            'personal_assistant'
-                                                               ))
-                                 SELECT m.year,
-                                        m.status,
-                                        m.tier_1,
-                                        m.tier_25,
-                                        m.tier_2,
-                                        m.tier_3,
-                                        u.email,
-                                        m.department_id,
-                                        m.type,
-                                        case
-                                            when m.object_status = 'complete'
-                                                then 'Completed'
-                                            else 'Total'
-                                            end as activities_status
-                                 from main_data m
-                                          join users_data u on m.department_id = any (u.department_id)`);
+    return this.sequelize.query(`
+      insert into public.hd_items_data
+        (year,
+         status,
+         tier_1,
+         tier_25,
+         tier_2,
+         tier_3,
+         email,
+         department_id,
+         type,
+         activities_status)
+         with main_data as (
+      select 
+        *
+      from dashboard_items_data
+      where department_id is not Null or entity_type = 'Department'
+    ), users_data as (
+      select *
+      from org_structure_visibility_by_user 
+      where entity_type='department'
+    )
+    SELECT
+      m.year,
+      m.status,
+      m.tier_1,
+      m.tier_25,
+      m.tier_2,
+      m.tier_3,
+      u.emails,
+      m.department_id,
+      m.type,
+      case 
+        when m.object_status = 'complete'
+          then 'Completed'
+        else 'Total'
+      end as activities_status
+    from main_data m
+    join users_data u on m.department_id = u.entity_id`);
   }
 }
