@@ -707,12 +707,14 @@ export class UserService {
         break;
       case EUserAssignment.SUBSIDIARY:
         const subsidiaryPersonalAssistant = roles.subsidiary.personalAssistant;
+        const subsidiaryOfficeManager = roles.subsidiary.officeManager;
         const subsidiaryCeoId = roles.subsidiary.subsidiaryCeoId;
 
         const subsidiaryUserIds = Array.from(
           new Set(
             [
               ...(subsidiaryPersonalAssistant ?? []),
+              ...(subsidiaryOfficeManager ?? []),
               ...(subsidiaryCeoId !== null ? [subsidiaryCeoId] : []),
             ].filter((id) => id),
           ),
@@ -738,6 +740,15 @@ export class UserService {
           subsidiaryPersonalAssistant,
           subsidiaryBeforeUpdate.personalAssistant,
           ERole.PERSONAL_ASSISTANT,
+          entityType,
+          subsidiaryBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          subsidiaryOfficeManager,
+          subsidiaryBeforeUpdate.officeManager,
+          ERole.OFFICE_MANAGER,
           entityType,
           subsidiaryBeforeUpdate.id,
           transaction,
