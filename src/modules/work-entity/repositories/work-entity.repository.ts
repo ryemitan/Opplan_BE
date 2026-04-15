@@ -227,6 +227,46 @@ export class WorkEntityRepository {
     }
   }
 
+  async findIdsMatchingNameFuzzy(
+    search: string,
+    threshold: number,
+    rootId?: number,
+    tx?: Transaction,
+  ): Promise<number[]> {
+    const trimmed = search.trim();
+    if (!trimmed) return [];
+
+    if (rootId == null) {
+      const [rows] = await this.sequelize.query(
+        `
+        SELECT id
+        FROM work_entity
+        WHERE similarity(lower(name::text), lower(:search::text)) > :threshold
+      `,
+        {
+          replacements: { search: trimmed, threshold },
+          transaction: tx,
+        },
+      );
+      return (rows as { id: number }[]).map((r) => r.id);
+    }
+
+    const [rows] = await this.sequelize.query(
+      `
+        SELECT w.id
+        FROM work_entity w
+        JOIN work_entity r ON r.id = :rootId
+        WHERE w.path <@ r.path
+          AND similarity(lower(w.name::text), lower(:search::text)) > :threshold
+      `,
+      {
+        replacements: { search: trimmed, threshold, rootId },
+        transaction: tx,
+      },
+    );
+    return (rows as { id: number }[]).map((r) => r.id);
+  }
+
   async lockNode(id: number, tx: Transaction) {
     await this.sequelize.query(
       `SELECT id FROM work_entity WHERE id = :id FOR UPDATE`,

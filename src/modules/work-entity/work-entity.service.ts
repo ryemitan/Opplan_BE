@@ -65,6 +65,7 @@ import {
   validateWorkEntityRowHierarchy,
 } from './utils/import-validation';
 import { ClusterRepository } from '@modules/cluster/repositories/cluster.repository';
+import { WORK_ENTITY_NAME_SEARCH_SIMILARITY_THRESHOLD } from './constants/constants';
 
 @Injectable()
 export class WorkEntityService {
@@ -391,12 +392,28 @@ export class WorkEntityService {
 
     const filteredRoots = hasRespFilter ? roots.filter(matchFilter) : roots;
 
+    const searchTerm = dto.search?.trim();
+    const hasSearch = Boolean(searchTerm);
+    let permittedMatchIds: Set<number> | null = null;
+    if (hasSearch && searchTerm) {
+      const fuzzyIds = await this.workEntityRepository.findIdsMatchingNameFuzzy(
+        searchTerm,
+        WORK_ENTITY_NAME_SEARCH_SIMILARITY_THRESHOLD,
+        rootId,
+      );
+      permittedMatchIds = new Set(fuzzyIds.filter((id) => byId.has(id)));
+    }
+
     const { page, limit } = dto;
     const offset = (page - 1) * limit;
 
     if (rootId == null) {
-      const pageSlice = filteredRoots.slice(offset, offset + limit);
-      return { count: filteredRoots.length, rows: pageSlice };
+      const treeRoots =
+        permittedMatchIds != null
+          ? this.pruneWorkEntityForest(filteredRoots, permittedMatchIds)
+          : filteredRoots;
+      const pageSlice = treeRoots.slice(offset, offset + limit);
+      return { count: treeRoots.length, rows: pageSlice };
     }
 
     if (!effVisible.get(rootId)) {
@@ -406,12 +423,56 @@ export class WorkEntityService {
     }
 
     const rootNode = byId.get(rootId);
+    if (!rootNode) {
+      throw new NotFoundException(
+        WORK_ENTITY_ERROR_VOCABULARY.WORK_ENTITY_NOT_FOUND,
+      );
+    }
+
+    if (permittedMatchIds != null) {
+      const pruned = this.pruneWorkEntityNode(rootNode, permittedMatchIds);
+      if (!pruned) {
+        return {
+          count: 0,
+          rows: [{ ...rootNode, children: [] }],
+        };
+      }
+      const totalChildren = pruned.children.length;
+      const pagedChildren = pruned.children.slice(offset, offset + limit);
+      return {
+        count: totalChildren,
+        rows: [{ ...pruned, children: pagedChildren }],
+      };
+    }
+
     const totalChildren = rootNode.children.length;
     const pagedChildren = rootNode.children.slice(offset, offset + limit);
     return {
       count: totalChildren,
       rows: [{ ...rootNode, children: pagedChildren }],
     };
+  }
+
+  private pruneWorkEntityForest(
+    roots: WorkEntityEntity[],
+    matchIds: Set<number>,
+  ): WorkEntityEntity[] {
+    return roots
+      .map((r) => this.pruneWorkEntityNode(r, matchIds))
+      .filter((n): n is WorkEntityEntity => n !== null);
+  }
+
+  private pruneWorkEntityNode(
+    node: WorkEntityEntity,
+    matchIds: Set<number>,
+  ): WorkEntityEntity | null {
+    const prunedChildren = (node.children ?? [])
+      .map((c) => this.pruneWorkEntityNode(c, matchIds))
+      .filter((n): n is WorkEntityEntity => n !== null);
+    if (matchIds.has(node.id) || prunedChildren.length > 0) {
+      return { ...node, children: prunedChildren };
+    }
+    return null;
   }
 
   private buildPermittedTree(
