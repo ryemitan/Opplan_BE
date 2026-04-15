@@ -65,7 +65,10 @@ import {
   validateWorkEntityRowHierarchy,
 } from './utils/import-validation';
 import { ClusterRepository } from '@modules/cluster/repositories/cluster.repository';
-import { WORK_ENTITY_NAME_SEARCH_SIMILARITY_THRESHOLD } from './constants/constants';
+import {
+  WORK_ENTITY_NAME_SEARCH_SIMILARITY_THRESHOLD,
+  WORK_ENTITY_NAME_SEARCH_WORD_SIMILARITY_THRESHOLD,
+} from './constants/constants';
 
 @Injectable()
 export class WorkEntityService {
@@ -399,6 +402,7 @@ export class WorkEntityService {
       const fuzzyIds = await this.workEntityRepository.findIdsMatchingNameFuzzy(
         searchTerm,
         WORK_ENTITY_NAME_SEARCH_SIMILARITY_THRESHOLD,
+        WORK_ENTITY_NAME_SEARCH_WORD_SIMILARITY_THRESHOLD,
         rootId,
       );
       permittedMatchIds = new Set(fuzzyIds.filter((id) => byId.has(id)));

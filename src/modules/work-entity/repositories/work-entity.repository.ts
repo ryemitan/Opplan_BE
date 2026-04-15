@@ -229,22 +229,34 @@ export class WorkEntityRepository {
 
   async findIdsMatchingNameFuzzy(
     search: string,
-    threshold: number,
+    simThreshold: number,
+    wordThreshold: number,
     rootId?: number,
     tx?: Transaction,
   ): Promise<number[]> {
     const trimmed = search.trim();
     if (!trimmed) return [];
 
+    const nameMatchSql = `
+      (
+        similarity(lower(name::text), lower(:search::text)) > :simThreshold
+        OR word_similarity(lower(:search::text), lower(name::text)) > :wordThreshold
+      )
+    `;
+
     if (rootId == null) {
       const [rows] = await this.sequelize.query(
         `
         SELECT id
         FROM work_entity
-        WHERE similarity(lower(name::text), lower(:search::text)) > :threshold
+        WHERE ${nameMatchSql}
       `,
         {
-          replacements: { search: trimmed, threshold },
+          replacements: {
+            search: trimmed,
+            simThreshold,
+            wordThreshold,
+          },
           transaction: tx,
         },
       );
@@ -257,10 +269,18 @@ export class WorkEntityRepository {
         FROM work_entity w
         JOIN work_entity r ON r.id = :rootId
         WHERE w.path <@ r.path
-          AND similarity(lower(w.name::text), lower(:search::text)) > :threshold
+          AND (
+            similarity(lower(w.name::text), lower(:search::text)) > :simThreshold
+            OR word_similarity(lower(:search::text), lower(w.name::text)) > :wordThreshold
+          )
       `,
       {
-        replacements: { search: trimmed, threshold, rootId },
+        replacements: {
+          search: trimmed,
+          simThreshold,
+          wordThreshold,
+          rootId,
+        },
         transaction: tx,
       },
     );
