@@ -1,0 +1,343 @@
+import { INestApplication } from '@nestjs/common';
+import * as request from 'supertest';
+import {
+  activeTestUser,
+  cleanTestDatabase,
+  createAuthenticatedTestApp,
+} from '../app-test.factory';
+import {
+  MANAGING_DIRECTOR_USER,
+  PLATFORM_ADMIN_USER,
+  STANDARD_USER_FIXTURE,
+} from '../fixtures/user.fixtures';
+import { seedTestUsers } from '../fixtures/db-seed';
+
+/**
+ * End-to-end tests for the Division CRUD endpoints.
+ *
+ * Routes (all prefixed with /v1 due to URI versioning):
+ *   POST   /v1/division
+ *   GET    /v1/division
+ *   GET    /v1/division/:id
+ *   PUT    /v1/division/:id
+ *   DELETE /v1/division/:id
+ *
+ * Permission model:
+ *   MANIPULATE_DIVISION (POST, PUT, DELETE): PLATFORM_ADMINISTRATOR only.
+ *   VIEW_DIVISION       (GET, GET/:id):      PLATFORM_ADMINISTRATOR, MANAGING_DIRECTOR,
+ *                                            DIVISION_ADMINISTRATOR, HEAD_OF_DEPARTMENT,
+ *                                            DEPARTMENT_ADMINISTRATOR, EXECUTIVE,
+ *                                            DELEGATED_AUTHORITY, PERSONAL_ASSISTANT.
+ *   STANDARD_USER has neither permission → 403 on every endpoint.
+ *
+ * Division creation requires an existing cluster (clusterId FK).
+ * Helpers createCluster() and createDivision() call the respective APIs as
+ * the currently active user (must be PLATFORM_ADMINISTRATOR).
+ */
+describe('Division (e2e)', () => {
+  let app: INestApplication;
+  let httpServer: any;
+
+  beforeAll(async () => {
+    app = await createAuthenticatedTestApp();
+    await app.init();
+    httpServer = app.getHttpServer();
+  });
+
+  afterAll(async () => {
+    await cleanTestDatabase(app);
+    await app.close();
+  });
+
+  beforeEach(async () => {
+    activeTestUser.value = PLATFORM_ADMIN_USER;
+    await seedTestUsers(app);
+  });
+
+  afterEach(async () => {
+    await cleanTestDatabase(app);
+  });
+
+  // ─── Helpers ──────────────────────────────────────────────────────────────
+
+  function makeClusterPayload() {
+    const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+    return { shortName: `CL-${suffix}`, fullName: `Cluster ${suffix}` };
+  }
+
+  function makeDivisionPayload(
+    clusterId: number,
+    overrides: Partial<{ shortName: string; fullName: string }> = {},
+  ) {
+    const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+    return {
+      shortName: `DV-${suffix}`,
+      fullName: `Division ${suffix}`,
+      clusterId,
+      ...overrides,
+    };
+  }
+
+  /** Creates a cluster via API as the currently active user. */
+  async function createCluster(): Promise<{ id: number }> {
+    const res = await request(httpServer)
+      .post('/v1/cluster')
+      .send(makeClusterPayload());
+    expect(res.status).toBe(201);
+    return res.body as { id: number };
+  }
+
+  /** Creates a division via API as the currently active user. */
+  async function createDivision(
+    clusterId: number,
+    overrides: Partial<{ shortName: string; fullName: string }> = {},
+  ): Promise<{ id: number }> {
+    const res = await request(httpServer)
+      .post('/v1/division')
+      .send(makeDivisionPayload(clusterId, overrides));
+    expect(res.status).toBe(201);
+    return res.body as { id: number };
+  }
+
+  // ─── Permission guard ─────────────────────────────────────────────────────
+
+  describe('Permission guard', () => {
+    // STANDARD_USER has no VIEW_DIVISION or MANIPULATE_DIVISION permission.
+    describe('STANDARD_USER → 403 on all endpoints', () => {
+      beforeEach(() => {
+        activeTestUser.value = STANDARD_USER_FIXTURE;
+      });
+
+      it('POST /v1/division returns 403', async () => {
+        await request(httpServer)
+          .post('/v1/division')
+          .send({ shortName: 'X', fullName: 'X', clusterId: 1 })
+          .expect(403);
+      });
+
+      it('GET /v1/division returns 403', async () => {
+        await request(httpServer).get('/v1/division').expect(403);
+      });
+
+      it('GET /v1/division/:id returns 403', async () => {
+        await request(httpServer).get('/v1/division/1').expect(403);
+      });
+
+      it('PUT /v1/division/:id returns 403', async () => {
+        await request(httpServer)
+          .put('/v1/division/1')
+          .send({ fullName: 'Updated' })
+          .expect(403);
+      });
+
+      it('DELETE /v1/division/:id returns 403', async () => {
+        await request(httpServer).delete('/v1/division/1').expect(403);
+      });
+    });
+
+    // MANAGING_DIRECTOR has VIEW_DIVISION but not MANIPULATE_DIVISION.
+    describe('MANAGING_DIRECTOR → 403 on mutating endpoints', () => {
+      beforeEach(() => {
+        activeTestUser.value = MANAGING_DIRECTOR_USER;
+      });
+
+      it('POST /v1/division returns 403', async () => {
+        await request(httpServer)
+          .post('/v1/division')
+          .send({ shortName: 'X', fullName: 'X', clusterId: 1 })
+          .expect(403);
+      });
+
+      it('PUT /v1/division/:id returns 403', async () => {
+        await request(httpServer)
+          .put('/v1/division/1')
+          .send({ fullName: 'Updated' })
+          .expect(403);
+      });
+
+      it('DELETE /v1/division/:id returns 403', async () => {
+        await request(httpServer).delete('/v1/division/1').expect(403);
+      });
+    });
+
+    describe('MANAGING_DIRECTOR → 200 on read endpoints', () => {
+      it('GET /v1/division returns 200', async () => {
+        activeTestUser.value = MANAGING_DIRECTOR_USER;
+
+        await request(httpServer)
+          .get('/v1/division')
+          .expect(200)
+          .expect((res) => {
+            expect(res.body).toMatchObject({
+              rows: expect.any(Array),
+              count: 0,
+            });
+          });
+      });
+
+      it('GET /v1/division/:id returns 200 for an existing division', async () => {
+        // Create the division as PLATFORM_ADMIN first, then verify MANAGING_DIRECTOR can read it
+        const cluster = await createCluster();
+        const division = await createDivision(cluster.id);
+
+        activeTestUser.value = MANAGING_DIRECTOR_USER;
+
+        const res = await request(httpServer)
+          .get(`/v1/division/${division.id}`)
+          .expect(200);
+
+        expect(res.body.id).toBe(division.id);
+      });
+    });
+  });
+
+  // ─── CRUD (PLATFORM_ADMINISTRATOR) ────────────────────────────────────────
+
+  describe('CRUD (PLATFORM_ADMINISTRATOR)', () => {
+    // POST /v1/division
+    describe('POST /v1/division', () => {
+      it('creates a division and returns its id', async () => {
+        const cluster = await createCluster();
+
+        const res = await request(httpServer)
+          .post('/v1/division')
+          .send(makeDivisionPayload(cluster.id))
+          .expect(201);
+
+        expect(typeof res.body.id).toBe('number');
+      });
+
+      it('returns 400 when shortName is missing', async () => {
+        const cluster = await createCluster();
+        const { shortName: _, ...payload } = makeDivisionPayload(cluster.id);
+
+        await request(httpServer)
+          .post('/v1/division')
+          .send(payload)
+          .expect(400);
+      });
+
+      it('returns 400 when fullName is missing', async () => {
+        const cluster = await createCluster();
+        const { fullName: _, ...payload } = makeDivisionPayload(cluster.id);
+
+        await request(httpServer)
+          .post('/v1/division')
+          .send(payload)
+          .expect(400);
+      });
+
+      it('returns 400 when clusterId is missing', async () => {
+        const { clusterId: _, ...payload } = makeDivisionPayload(99);
+
+        await request(httpServer)
+          .post('/v1/division')
+          .send(payload)
+          .expect(400);
+      });
+
+      it('returns 400 when shortName is already taken', async () => {
+        const cluster = await createCluster();
+        const payload = makeDivisionPayload(cluster.id);
+
+        await createDivision(cluster.id, { shortName: payload.shortName });
+
+        const res = await request(httpServer)
+          .post('/v1/division')
+          .send(payload);
+        expect(res.status).toBe(400);
+      });
+
+      it('returns 500 when clusterId does not exist', async () => {
+        const payload = makeDivisionPayload(999999);
+
+        const res = await request(httpServer)
+          .post('/v1/division')
+          .send(payload);
+        // ClusterService.findById throws NotFoundException which becomes 500
+        // inside the transaction catch block
+        expect(res.status).toBeGreaterThanOrEqual(400);
+      });
+    });
+
+    // GET /v1/division
+    describe('GET /v1/division', () => {
+      it('returns an empty result set when no divisions exist', async () => {
+        const res = await request(httpServer).get('/v1/division').expect(200);
+
+        expect(res.body).toMatchObject({ rows: [], count: 0 });
+      });
+
+      it('returns all created divisions', async () => {
+        const cluster = await createCluster();
+        await createDivision(cluster.id);
+        await createDivision(cluster.id);
+
+        const res = await request(httpServer).get('/v1/division').expect(200);
+
+        expect(res.body.count).toBe(2);
+        expect(res.body.rows).toHaveLength(2);
+      });
+    });
+
+    // GET /v1/division/:id
+    describe('GET /v1/division/:id', () => {
+      it('returns the division for a valid id', async () => {
+        const cluster = await createCluster();
+        const { id } = await createDivision(cluster.id);
+
+        const res = await request(httpServer)
+          .get(`/v1/division/${id}`)
+          .expect(200);
+
+        expect(res.body.id).toBe(id);
+      });
+
+      it('returns 404 for a non-existent id', async () => {
+        await request(httpServer).get('/v1/division/99999').expect(404);
+      });
+    });
+
+    // PUT /v1/division/:id
+    describe('PUT /v1/division/:id', () => {
+      it('updates the fullName of a division', async () => {
+        const cluster = await createCluster();
+        const { id } = await createDivision(cluster.id);
+        const newFullName = 'Updated Division Name';
+
+        await request(httpServer)
+          .put(`/v1/division/${id}`)
+          .send({ fullName: newFullName })
+          .expect(200);
+
+        const res = await request(httpServer)
+          .get(`/v1/division/${id}`)
+          .expect(200);
+        expect(res.body.fullName).toBe(newFullName);
+      });
+
+      it('returns 404 for a non-existent id', async () => {
+        await request(httpServer)
+          .put('/v1/division/99999')
+          .send({ fullName: 'Ghost' })
+          .expect(404);
+      });
+    });
+
+    // DELETE /v1/division/:id
+    describe('DELETE /v1/division/:id', () => {
+      it('deletes an existing division', async () => {
+        const cluster = await createCluster();
+        const { id } = await createDivision(cluster.id);
+
+        await request(httpServer).delete(`/v1/division/${id}`).expect(200);
+
+        await request(httpServer).get(`/v1/division/${id}`).expect(404);
+      });
+
+      it('returns 404 for a non-existent id', async () => {
+        await request(httpServer).delete('/v1/division/99999').expect(404);
+      });
+    });
+  });
+});

@@ -1,0 +1,310 @@
+import { INestApplication } from '@nestjs/common';
+import * as request from 'supertest';
+import {
+  activeTestUser,
+  cleanTestDatabase,
+  createAuthenticatedTestApp,
+} from '../app-test.factory';
+import {
+  HEAD_OF_DEPARTMENT_USER,
+  PLATFORM_ADMIN_USER,
+  STANDARD_USER_FIXTURE,
+} from '../fixtures/user.fixtures';
+import { seedTestUsers } from '../fixtures/db-seed';
+
+/**
+ * End-to-end tests for the Department CRUD endpoints.
+ *
+ * Routes (all prefixed with /v1 due to URI versioning):
+ *   POST   /v1/department
+ *   GET    /v1/department
+ *   GET    /v1/department/:id
+ *   PUT    /v1/department/:id
+ *   DELETE /v1/department/:id
+ *
+ * Permission model:
+ *   MANIPULATE_DEPARTMENT (POST, PUT, DELETE): PLATFORM_ADMINISTRATOR only.
+ *   VIEW_DEPARTMENT       (GET, GET/:id):      PLATFORM_ADMINISTRATOR, MANAGING_DIRECTOR,
+ *                                              DIVISION_ADMINISTRATOR, HEAD_OF_DEPARTMENT,
+ *                                              DEPARTMENT_ADMINISTRATOR, EXECUTIVE,
+ *                                              DELEGATED_AUTHORITY, PERSONAL_ASSISTANT.
+ *   STANDARD_USER has neither permission → 403 on every endpoint.
+ *
+ * Department creation is simpler than division — shortName and fullName are
+ * the only required fields. clusterId and divisionId are both optional.
+ */
+describe('Department (e2e)', () => {
+  let app: INestApplication;
+  let httpServer: any;
+
+  beforeAll(async () => {
+    app = await createAuthenticatedTestApp();
+    await app.init();
+    httpServer = app.getHttpServer();
+  });
+
+  afterAll(async () => {
+    await cleanTestDatabase(app);
+    await app.close();
+  });
+
+  beforeEach(async () => {
+    activeTestUser.value = PLATFORM_ADMIN_USER;
+    await seedTestUsers(app);
+  });
+
+  afterEach(async () => {
+    await cleanTestDatabase(app);
+  });
+
+  // ─── Helpers ──────────────────────────────────────────────────────────────
+
+  function makeDepartmentPayload(
+    overrides: Partial<{ shortName: string; fullName: string }> = {},
+  ) {
+    const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+    return {
+      shortName: `DP-${suffix}`,
+      fullName: `Department ${suffix}`,
+      ...overrides,
+    };
+  }
+
+  /** Creates a department via API as the currently active user. */
+  async function createDepartment(
+    overrides: Partial<{ shortName: string; fullName: string }> = {},
+  ): Promise<{ id: number }> {
+    const res = await request(httpServer)
+      .post('/v1/department')
+      .send(makeDepartmentPayload(overrides));
+    expect(res.status).toBe(201);
+    return res.body as { id: number };
+  }
+
+  // ─── Permission guard ─────────────────────────────────────────────────────
+
+  describe('Permission guard', () => {
+    // STANDARD_USER has neither VIEW_DEPARTMENT nor MANIPULATE_DEPARTMENT.
+    describe('STANDARD_USER → 403 on all endpoints', () => {
+      beforeEach(() => {
+        activeTestUser.value = STANDARD_USER_FIXTURE;
+      });
+
+      it('POST /v1/department returns 403', async () => {
+        await request(httpServer)
+          .post('/v1/department')
+          .send({ shortName: 'X', fullName: 'X' })
+          .expect(403);
+      });
+
+      it('GET /v1/department returns 403', async () => {
+        await request(httpServer).get('/v1/department').expect(403);
+      });
+
+      it('GET /v1/department/:id returns 403', async () => {
+        await request(httpServer).get('/v1/department/1').expect(403);
+      });
+
+      it('PUT /v1/department/:id returns 403', async () => {
+        await request(httpServer)
+          .put('/v1/department/1')
+          .send({ fullName: 'Updated' })
+          .expect(403);
+      });
+
+      it('DELETE /v1/department/:id returns 403', async () => {
+        await request(httpServer).delete('/v1/department/1').expect(403);
+      });
+    });
+
+    // HEAD_OF_DEPARTMENT has VIEW_DEPARTMENT but not MANIPULATE_DEPARTMENT.
+    // This is the semantically correct role for department permission testing —
+    // it represents a user directly assigned to a department entity.
+    describe('HEAD_OF_DEPARTMENT → 403 on mutating endpoints', () => {
+      beforeEach(() => {
+        activeTestUser.value = HEAD_OF_DEPARTMENT_USER;
+      });
+
+      it('POST /v1/department returns 403', async () => {
+        await request(httpServer)
+          .post('/v1/department')
+          .send({ shortName: 'X', fullName: 'X' })
+          .expect(403);
+      });
+
+      it('PUT /v1/department/:id returns 403', async () => {
+        await request(httpServer)
+          .put('/v1/department/1')
+          .send({ fullName: 'Updated' })
+          .expect(403);
+      });
+
+      it('DELETE /v1/department/:id returns 403', async () => {
+        await request(httpServer).delete('/v1/department/1').expect(403);
+      });
+    });
+
+    describe('HEAD_OF_DEPARTMENT → 200 on read endpoints', () => {
+      it('GET /v1/department returns 200', async () => {
+        activeTestUser.value = HEAD_OF_DEPARTMENT_USER;
+
+        await request(httpServer)
+          .get('/v1/department')
+          .expect(200)
+          .expect((res) => {
+            expect(res.body).toMatchObject({
+              rows: expect.any(Array),
+              count: 0,
+            });
+          });
+      });
+
+      it('GET /v1/department/:id returns 200 for an existing department', async () => {
+        // Create the department as PLATFORM_ADMIN, then verify HEAD_OF_DEPARTMENT can read it
+        const { id } = await createDepartment();
+
+        activeTestUser.value = HEAD_OF_DEPARTMENT_USER;
+
+        const res = await request(httpServer)
+          .get(`/v1/department/${id}`)
+          .expect(200);
+
+        expect(res.body.id).toBe(id);
+      });
+    });
+  });
+
+  // ─── CRUD (PLATFORM_ADMINISTRATOR) ────────────────────────────────────────
+
+  describe('CRUD (PLATFORM_ADMINISTRATOR)', () => {
+    // POST /v1/department
+    describe('POST /v1/department', () => {
+      it('creates a department with only shortName and fullName', async () => {
+        const res = await request(httpServer)
+          .post('/v1/department')
+          .send(makeDepartmentPayload())
+          .expect(201);
+
+        expect(typeof res.body.id).toBe('number');
+      });
+
+      it('creates a department linked to a cluster', async () => {
+        const clusterRes = await request(httpServer)
+          .post('/v1/cluster')
+          .send({ shortName: 'CL-TEST', fullName: 'Test Cluster' })
+          .expect(201);
+
+        const res = await request(httpServer)
+          .post('/v1/department')
+          .send({ ...makeDepartmentPayload(), clusterId: clusterRes.body.id })
+          .expect(201);
+
+        expect(typeof res.body.id).toBe('number');
+      });
+
+      it('returns 400 when shortName is missing', async () => {
+        const { shortName: _, ...payload } = makeDepartmentPayload();
+
+        await request(httpServer)
+          .post('/v1/department')
+          .send(payload)
+          .expect(400);
+      });
+
+      it('returns 400 when fullName is missing', async () => {
+        const { fullName: _, ...payload } = makeDepartmentPayload();
+
+        await request(httpServer)
+          .post('/v1/department')
+          .send(payload)
+          .expect(400);
+      });
+
+      it('returns 400 when shortName is already taken', async () => {
+        const payload = makeDepartmentPayload();
+        await createDepartment({ shortName: payload.shortName });
+
+        const res = await request(httpServer)
+          .post('/v1/department')
+          .send(payload);
+        expect(res.status).toBe(400);
+      });
+    });
+
+    // GET /v1/department
+    describe('GET /v1/department', () => {
+      it('returns an empty result set when no departments exist', async () => {
+        const res = await request(httpServer).get('/v1/department').expect(200);
+
+        expect(res.body).toMatchObject({ rows: [], count: 0 });
+      });
+
+      it('returns all created departments', async () => {
+        await createDepartment();
+        await createDepartment();
+
+        const res = await request(httpServer).get('/v1/department').expect(200);
+
+        expect(res.body.count).toBe(2);
+        expect(res.body.rows).toHaveLength(2);
+      });
+    });
+
+    // GET /v1/department/:id
+    describe('GET /v1/department/:id', () => {
+      it('returns the department for a valid id', async () => {
+        const { id } = await createDepartment();
+
+        const res = await request(httpServer)
+          .get(`/v1/department/${id}`)
+          .expect(200);
+
+        expect(res.body.id).toBe(id);
+      });
+
+      it('returns 404 for a non-existent id', async () => {
+        await request(httpServer).get('/v1/department/99999').expect(404);
+      });
+    });
+
+    // PUT /v1/department/:id
+    describe('PUT /v1/department/:id', () => {
+      it('updates the fullName of a department', async () => {
+        const { id } = await createDepartment();
+        const newFullName = 'Updated Department Name';
+
+        await request(httpServer)
+          .put(`/v1/department/${id}`)
+          .send({ fullName: newFullName })
+          .expect(200);
+
+        const res = await request(httpServer)
+          .get(`/v1/department/${id}`)
+          .expect(200);
+        expect(res.body.fullName).toBe(newFullName);
+      });
+
+      it('returns 404 for a non-existent id', async () => {
+        await request(httpServer)
+          .put('/v1/department/99999')
+          .send({ fullName: 'Ghost' })
+          .expect(404);
+      });
+    });
+
+    // DELETE /v1/department/:id
+    describe('DELETE /v1/department/:id', () => {
+      it('deletes an existing department', async () => {
+        const { id } = await createDepartment();
+
+        await request(httpServer).delete(`/v1/department/${id}`).expect(200);
+
+        await request(httpServer).get(`/v1/department/${id}`).expect(404);
+      });
+
+      it('returns 404 for a non-existent id', async () => {
+        await request(httpServer).delete('/v1/department/99999').expect(404);
+      });
+    });
+  });
+});
