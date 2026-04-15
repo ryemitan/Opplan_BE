@@ -344,14 +344,18 @@ export class UserRepository extends PostgresAbstractRepository<User> {
 
     // Search filter
     if (search) {
-      andConditions.push({
-        [Op.or]: [
-          { firstName: { [Op.iLike]: `%${search}%` } },
-          { lastName: { [Op.iLike]: `%${search}%` } },
-          { email: { [Op.iLike]: `%${search}%` } },
-          { employeeId: { [Op.iLike]: `%${search}%` } },
-        ],
-      });
+      const searchFields = data.searchByNameOnly
+        ? [
+            { firstName: { [Op.iLike]: `%${search}%` } },
+            { lastName: { [Op.iLike]: `%${search}%` } },
+          ]
+        : [
+            { firstName: { [Op.iLike]: `%${search}%` } },
+            { lastName: { [Op.iLike]: `%${search}%` } },
+            { email: { [Op.iLike]: `%${search}%` } },
+            { employeeId: { [Op.iLike]: `%${search}%` } },
+          ];
+      andConditions.push({ [Op.or]: searchFields });
     }
 
     // Role filter
