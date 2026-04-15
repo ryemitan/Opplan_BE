@@ -17,12 +17,14 @@ export const subsidiaryMapper = (
     });
 
     const personalAssistant: User[] = [];
+    const officeManager: User[] = [];
     const subsidiaryCeo = {};
 
     if (!roleAssignments.length) {
       return {
         ...subsidiaryRest,
         personalAssistant,
+        officeManager,
         subsidiaryCeo: null,
         assignmentsOnUserLevelCount: 0,
       };
@@ -33,12 +35,15 @@ export const subsidiaryMapper = (
         return;
       }
 
-      const { user, role } = roleAssignment.userRole;
+      const { user } = roleAssignment.userRole;
 
       if (user) {
         switch (roleAssignment.userRole.role) {
           case ERole.PERSONAL_ASSISTANT:
             personalAssistant.push(user);
+            break;
+          case ERole.OFFICE_MANAGER:
+            officeManager.push(user);
             break;
           case ERole.SUBSIDIARY_CEO:
             Object.assign(subsidiaryCeo, user);
@@ -52,6 +57,7 @@ export const subsidiaryMapper = (
     return {
       ...subsidiaryRest,
       personalAssistant,
+      officeManager,
       subsidiaryCeo: Object.keys(subsidiaryCeo).length ? subsidiaryCeo : null,
       assignmentsOnUserLevelCount: roleAssignments.length,
     };

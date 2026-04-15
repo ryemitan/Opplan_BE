@@ -37,6 +37,7 @@ export const subsidiaryBase: ISubsidiaryBaseResponse = {
   cluster: clusterWithoutJoins,
   subsidiaryCeo: userBaseWithoutJoins,
   personalAssistant: [userBaseWithoutJoins],
+  officeManager: [userBaseWithoutJoins],
   assignmentsOnUserLevelCount: 3,
 };
 
