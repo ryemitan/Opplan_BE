@@ -27,6 +27,21 @@ export class GetUserDto extends PaginationDto {
   search?: string;
 
   @ApiProperty({
+    example: true,
+    description: 'If true, search only by first and last name',
+    required: false,
+  })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') return value.toLowerCase() === 'true';
+    return undefined;
+  })
+  @IsBoolean()
+  searchByNameOnly?: boolean;
+
+  @ApiProperty({
     example: false,
     description: 'define type of users to select',
     required: false,

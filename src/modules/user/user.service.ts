@@ -168,6 +168,12 @@ export class UserService {
       .filter(({ user, reportingTo, designation, roleNames }) => {
         if (search) {
           const searchLower = search.toLowerCase();
+          if (data.searchByNameOnly) {
+            return (
+              user.firstName?.toLowerCase().includes(searchLower) ||
+              user.lastName?.toLowerCase().includes(searchLower)
+            );
+          }
           return (
             user.firstName?.toLowerCase().includes(searchLower) ||
             user.lastName?.toLowerCase().includes(searchLower) ||
@@ -282,6 +288,7 @@ export class UserService {
     const users = await this.userRepository.findAndCountAllUsers({
       isActive: data.isActive,
       search: data.search,
+      searchByNameOnly: data.searchByNameOnly,
     });
     const assigmentUsers = users.rows.filter((user) =>
       user.roles.some((role) =>
