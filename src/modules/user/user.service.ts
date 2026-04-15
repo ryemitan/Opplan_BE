@@ -888,7 +888,7 @@ export class UserService {
         break;
       case EUserAssignment.CLUSTER:
         const cluster = await this.clusterModel.findByPk(assignmentId);
-        if (!cluster.id) {
+        if (!cluster) {
           throw new BadRequestException(
             CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND,
           );
