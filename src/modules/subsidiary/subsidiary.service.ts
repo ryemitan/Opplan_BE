@@ -51,6 +51,7 @@ export class SubsidiaryService {
       workProgramIds,
       subsidiaryCeoId,
       personalAssistant,
+      officeManager,
     } = createSubsidiaryReq;
     await this.managementUnitService.checkIfShortNameAlreadyUsed(shortName);
 
@@ -80,6 +81,14 @@ export class SubsidiaryService {
       await this.userService.addRolesAndAssignment(
         personalAssistant,
         ERole.PERSONAL_ASSISTANT,
+        EUserAssignment.SUBSIDIARY,
+        subsidiary.id,
+        transaction,
+      );
+
+      await this.userService.addRolesAndAssignment(
+        officeManager,
+        ERole.OFFICE_MANAGER,
         EUserAssignment.SUBSIDIARY,
         subsidiary.id,
         transaction,
@@ -186,6 +195,7 @@ export class SubsidiaryService {
       workProgramIds,
       subsidiaryCeoId,
       personalAssistant,
+      officeManager,
     } = updateSubsidiaryReq;
     const subsidiary = await this.findById(id, true);
     const transaction = await this.sequelize.transaction();
@@ -243,6 +253,7 @@ export class SubsidiaryService {
           [EUserAssignment.SUBSIDIARY]: {
             subsidiaryCeoId,
             personalAssistant,
+            officeManager,
           },
           [EUserAssignment.DIVISION]: {},
           [EUserAssignment.DEPARTMENT]: {},

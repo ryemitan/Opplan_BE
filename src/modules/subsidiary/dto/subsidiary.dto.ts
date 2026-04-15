@@ -62,6 +62,17 @@ export class CreateSubsidiaryDto {
   personalAssistant: number[];
 
   @ApiProperty({
+    example: [1, 2, 3],
+    description: 'office manager user ids array',
+    required: false,
+  })
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  officeManager: number[];
+
+  @ApiProperty({
     example: true,
     description: 'Can has an OP Plan',
     required: false,
@@ -159,6 +170,18 @@ export class UpdateSubsidiaryDto {
   @Type(() => Number)
   @IsInt({ each: true })
   personalAssistant: number[];
+
+  @ApiProperty({
+    example: [1, 2, 3],
+    description: 'office manager user ids array',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsArray()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  officeManager: number[];
 
   @ApiProperty({
     example: true,
