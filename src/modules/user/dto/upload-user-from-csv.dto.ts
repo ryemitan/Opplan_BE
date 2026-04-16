@@ -72,7 +72,7 @@ export class UploadUserFromCsvDto {
   @ApiProperty({
     example: 'Test',
     description:
-      'Department/Division/Cluster depending on the Assignment value',
+      'Department/Division/Cluster/Subsidiary depending on the Assignment value',
     required: true,
   })
   @IsNotEmpty()

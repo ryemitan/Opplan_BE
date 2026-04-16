@@ -34,7 +34,11 @@ import { ObjectiveAssessmentLevelDto } from '@modules/objective/dto/objective-as
 import { IdDtoPG } from '@common/validation/common.dto';
 import { GetAllEntitiesDto } from '@modules/objective/dto/get-all-entities.dto';
 import { IGetObjectiveEntitiesResult } from '@modules/objective/interfaces/manipulate-objective.interface';
-import { getObjectiveEntitiesResponse } from '@common/response-samples/objective.response';
+import {
+  createObjectiveResponse,
+  getObjectiveEntitiesResponse,
+} from '@common/response-samples/objective.response';
+import { TCreatedResponse } from '@common/types/common.types';
 
 @ApiTags('Objective')
 @Controller('objective')
@@ -58,8 +62,11 @@ export class ObjectiveController {
     OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_2_OBJECTIVE.message,
     OBJECTIVE_ERROR_VOCABULARY.FORBIDDEN_TO_CREATE_TIER_2_5_OBJECTIVE.message,
   )
+  @ApiResponse(createObjectiveResponse)
   @CheckPermission(EPermissionAction.CREATE, ObjectivePermissionEntity)
-  create(@Body() createObjectiveDto: CreateObjectiveDto) {
+  create(
+    @Body() createObjectiveDto: CreateObjectiveDto,
+  ): Promise<TCreatedResponse> {
     return this.objectiveService.createObjective(createObjectiveDto);
   }
 

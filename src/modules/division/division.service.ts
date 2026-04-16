@@ -15,6 +15,7 @@ import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.e
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { TDivisionResponse } from '@common/types/division.types';
+import { TCreatedResponse } from '@common/types/common.types';
 import { divisionMapper } from '@common/mappers/division.mapper';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import {
@@ -39,7 +40,9 @@ export class DivisionService {
     private readonly assessmentLevelService: AssessmentLevelService,
   ) {}
 
-  async create(createClusterReq: IManipulateDivisionRequest): Promise<void> {
+  async create(
+    createClusterReq: IManipulateDivisionRequest,
+  ): Promise<TCreatedResponse> {
     const {
       clusterId,
       managingDirectorId,
@@ -101,6 +104,8 @@ export class DivisionService {
       }
 
       await transaction.commit();
+
+      return { id: division.id };
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(error?.response, error?.status || 500);
@@ -195,7 +200,7 @@ export class DivisionService {
     };
   }
 
-  async findById(id: number, throwError = false, transaction?: Transaction) {
+  async findById(id: number, throwError = true, transaction?: Transaction) {
     const division = await this.divisionRepository.findOne(
       id,
       transaction,
@@ -335,6 +340,7 @@ export class DivisionService {
           },
           [EUserAssignment.DEPARTMENT]: {},
           [EUserAssignment.CLUSTER]: {},
+          [EUserAssignment.SUBSIDIARY]: {},
         },
         entity: division,
         entityType: EUserAssignment.DIVISION,

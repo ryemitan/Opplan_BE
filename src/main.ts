@@ -1,6 +1,8 @@
 import * as fs from 'fs';
 import '@common/helpers/setup-aliases';
+import * as qs from 'qs';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import * as bodyParser from 'body-parser';
 import { AppModule } from '@modules/app.module';
 import { ConfigService } from '@nestjs/config';
@@ -18,20 +20,13 @@ import { AllExceptionsFilter } from '@common/exception-filters/app.exception-fil
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { MAX_JSON_PAYLOAD_SIZE_MB } from '@common/constanst/constants';
 
-const API_SERVER_KEY = './certs/api-server-key.pem';
-const API_SERVER_CERT = './certs/api-server-cert.pem';
-
 (async () => {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
-    httpsOptions:
-      fs.existsSync(API_SERVER_KEY) && fs.existsSync(API_SERVER_CERT)
-        ? {
-            key: fs.readFileSync(API_SERVER_KEY),
-            cert: fs.readFileSync(API_SERVER_CERT),
-          }
-        : null,
   });
+  app.set('query parser', (str: string) =>
+    qs.parse(str, { allowPrototypes: true, arrayLimit: 1000 }),
+  );
 
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   app.useGlobalPipes(
@@ -99,7 +94,9 @@ const API_SERVER_CERT = './certs/api-server-cert.pem';
     );
   }
 
-  app.enableCors();
+  app.enableCors({
+    exposedHeaders: ['X-Previous-Session-Terminated'],
+  });
 
   app.use(bodyParser.json({ limit: MAX_JSON_PAYLOAD_SIZE_MB }));
   app.use(

@@ -12,6 +12,8 @@ import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 import { User } from '@common/database/models/user.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 
 @Injectable()
 export class OperationPlanRepository extends MongoAbstractRepository<OperationPlan> {
@@ -36,7 +38,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     user: User,
   ) {
     const { page, limit, sort } = options;
-    const { departmentIds, divisionIds } = opPlanEntityIds;
+    const { departmentIds, divisionIds, subsidiaryIds } = opPlanEntityIds;
     const currentYear = new Date().getFullYear();
 
     const filterObj: {
@@ -59,20 +61,21 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     let entityType: string | null = null;
     let entityId: number | null = null;
 
-    for (const role of user.roles) {
-      if (role.role === 'platform_administrator') {
-        isPlatformAdministrator = true;
-        const assignment = role.roleAssignments?.[0];
-        if (assignment) {
-          entityType =
-            assignment.entityType === 'division'
-              ? 'Division'
-              : assignment.entityType === 'department'
-                ? 'Department'
-                : assignment.entityType;
-          entityId = assignment.entityId;
-        }
-        break;
+    const platformAdminRole = user.roles.find(
+      (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
+    );
+    if (platformAdminRole) {
+      isPlatformAdministrator = true;
+      const assignment = platformAdminRole.roleAssignments?.[0];
+      if (assignment) {
+        // Map EUserAssignment to capitalized string format
+        const entityTypeMap = {
+          [EUserAssignment.DIVISION]: 'Division',
+          [EUserAssignment.DEPARTMENT]: 'Department',
+          [EUserAssignment.SUBSIDIARY]: 'Subsidiary',
+        };
+        entityType = entityTypeMap[assignment.entityType];
+        entityId = assignment.entityId;
       }
     }
 
@@ -124,6 +127,13 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       });
     }
 
+    if (subsidiaryIds.length > 0) {
+      queryConditions.push({
+        entityId: { $in: subsidiaryIds },
+        entityType: EOperationPlanEntityType.SUBSIDIARY,
+      });
+    }
+
     const [rows, count] = await Promise.all([
       this.operationPlanModel
         .find({
@@ -172,6 +182,11 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         entityId: entityId,
         entityType: EOperationPlanEntityType.DIVISION,
       });
+    } else if (entityType === EOperationPlanEntityType.SUBSIDIARY) {
+      queryConditions.push({
+        entityId: entityId,
+        entityType: EOperationPlanEntityType.SUBSIDIARY,
+      });
     }
 
     const queryFilter =
@@ -193,6 +208,15 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     return { count, rows };
+  }
+
+  async findAllWithStatuses(
+    statuses: EOperationPlanStatus[],
+  ): Promise<OperationPlan[]> {
+    return this.operationPlanModel
+      .find({ status: { $in: statuses } })
+      .lean()
+      .exec() as unknown as OperationPlan[];
   }
 
   async getAllOPEntities() {
@@ -2166,8 +2190,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     return [...layer1, ...layer2, ...layer3, ...layer4];
   }
 
-  async findStepsIdsByUserIds(userIds: number[]): Promise<number[]> {
+  async findStepsIdsByUserIds(
+    userIds: number[],
+    statuses?: EOperationPlanStatus[],
+  ): Promise<number[]> {
+    const statusMatch = statuses?.length
+      ? [{ $match: { status: { $in: statuses } } }]
+      : [];
+
     const layer1 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2194,6 +2226,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2228,6 +2261,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2268,6 +2302,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2320,8 +2355,14 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
 
   async findStepsIdsByDepartmentsIds(
     departmentsIds: number[],
+    statuses?: EOperationPlanStatus[],
   ): Promise<number[]> {
+    const statusMatch = statuses?.length
+      ? [{ $match: { status: { $in: statuses } } }]
+      : [];
+
     const layer1 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2348,6 +2389,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2380,6 +2422,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2418,6 +2461,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2466,8 +2510,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .map((elem) => elem.step.item.id);
   }
 
-  async findStepsIdsByDivisionsIds(divisionsIds: number[]): Promise<number[]> {
+  async findStepsIdsByDivisionsIds(
+    divisionsIds: number[],
+    statuses?: EOperationPlanStatus[],
+  ): Promise<number[]> {
+    const statusMatch = statuses?.length
+      ? [{ $match: { status: { $in: statuses } } }]
+      : [];
+
     const layer1 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2494,6 +2546,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2526,6 +2579,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2564,6 +2618,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2647,8 +2702,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     return { externalDivisionIds, externalDepartmentIds };
   }
 
-  async findAllEntitiesWhereUserHasActivity(userId: number) {
+  async findAllEntitiesWhereUserHasActivity(
+    userId: number,
+    statuses?: EOperationPlanStatus[],
+  ) {
+    const statusMatch = statuses?.length
+      ? [{ $match: { status: { $in: statuses } } }]
+      : [];
+
     const layer1 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2670,6 +2733,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2697,6 +2761,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2731,6 +2796,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      ...statusMatch,
       {
         $unwind: {
           path: '$sections.section4.entities',

@@ -22,6 +22,8 @@ import {
 import { WorkEntityStep } from '@common/database/models/work-entity-step.model';
 import { WorkEntityStepRepository } from './repositories/work-entity-step.repository';
 import { FileModule } from '@modules/file/file.module';
+import { Cluster } from '@common/database/models/cluster.model';
+import { ClusterRepository } from '@modules/cluster/repositories/cluster.repository';
 
 @Module({
   imports: [
@@ -32,6 +34,7 @@ import { FileModule } from '@modules/file/file.module';
       WorkEntityStep,
       Department,
       Division,
+      Cluster,
     ]),
     MongooseModule.forFeature([
       { name: OperationPlan.name, schema: OperationPlanSchema },
@@ -47,6 +50,7 @@ import { FileModule } from '@modules/file/file.module';
     WorkEntityStepRepository,
     DivisionRepository,
     DepartmentRepository,
+    ClusterRepository,
     OperationPlanRepository,
   ],
   controllers: [WorkEntityController],

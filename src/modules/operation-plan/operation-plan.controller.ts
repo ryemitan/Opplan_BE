@@ -95,6 +95,7 @@ import {
 } from './dto/get-allowed-years.dto';
 import { GetOperationPlanPermissionsByIdsDto } from './dto/get-operation-plan-permissions-by-ids.dto';
 import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto';
+import { subsidiaryNotFoundResponse } from '@common/response-samples/subsidiary.response';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -115,6 +116,7 @@ export class OperationPlanController {
   @ApiBearerAuth()
   @ApiResponse(createOperationPlanResponse)
   @ApiResponse(departmentNotFoundResponse)
+  @ApiResponse(subsidiaryNotFoundResponse)
   async create(
     @GetUser() user: User,
     @Body() createOperationPlanDto: CreateOperationPlanDto,
@@ -270,10 +272,12 @@ export class OperationPlanController {
   async createOpPlanFromCopy(
     @Param() idDto: IdDtoMongo,
     @Body() createOperationPlanFromCopyDto: CreateOperationPlanFromCopyDto,
+    @GetUser() user: User,
   ) {
     return this.operationPlanService.createOpPlanFromCopy(
       idDto.id,
       createOperationPlanFromCopyDto.year,
+      user,
     );
   }
 

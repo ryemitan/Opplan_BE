@@ -66,11 +66,17 @@ export class FAQService {
   async updateFAQ(id: number, data: UpdateFAQDto): Promise<void> {
     const transaction = await this.sequelize.transaction();
     try {
+      const faq = await this.faqRepository.findOne(id, transaction);
+      if (!faq) {
+        throw new BadRequestException('FAQ not found');
+      }
       await this.faqRepository.updateFAQ(id, data, transaction);
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();
-      throw new BadRequestException(`Failed to update FAQ: ${error.message}`);
+      throw error instanceof BadRequestException
+        ? error
+        : new BadRequestException(`Failed to update FAQ: ${error.message}`);
     }
   }
 

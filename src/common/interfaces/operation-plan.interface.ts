@@ -3,6 +3,12 @@ import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { IDepartmentBaseResponseWithoutJoins } from '@common/interfaces/department.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { Types } from 'mongoose';
+import { ISubsidiaryWithoutJoins } from './subsidiary.interface';
+
+export interface IApprovalDates {
+  initial: Date;
+  mostRecent: Date;
+}
 
 export interface IOPPlanUser {
   id: number;
@@ -20,6 +26,7 @@ export interface IOperationPlanBaseResponse {
   opPlanHTML: string;
   division?: IDivisionWithoutJoins;
   department?: IDepartmentBaseResponseWithoutJoins;
+  subsidiary?: ISubsidiaryWithoutJoins;
   createdAt: Date;
   updatedAt: Date;
   changedByUser: IOPPlanUser;
@@ -29,6 +36,7 @@ export interface IOperationPlanBaseResponse {
   copies?: {
     _id: string;
   }[];
+  approvalDates?: IApprovalDates;
 }
 
 export interface ISubsectionIncludedStyles {
@@ -57,6 +65,7 @@ export interface ISubsectionSubsectionChildrenStyles {
 export interface IOPEntityIds {
   divisionIds: number[];
   departmentIds: number[];
+  subsidiaryIds: number[];
 }
 
 export interface DiffResult {

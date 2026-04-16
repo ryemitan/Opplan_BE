@@ -14,6 +14,10 @@ import {
   ApprovedByUser,
   ApprovedByUserSchema,
 } from '@common/database/schemas/approved-by-user.schema';
+import {
+  ApprovalDates,
+  ApprovalDatesSchema,
+} from '@common/database/schemas/approval-dates.schema';
 
 @Schema({ collection: 'operationplanversion', timestamps: true })
 export class OperationalPlanVersion extends Document {
@@ -55,6 +59,9 @@ export class OperationalPlanVersion extends Document {
 
   @Prop({ required: true, type: VersionCreatedBySchema })
   versionCreatedBy: VersionCreatedBy;
+
+  @Prop({ required: false, type: ApprovalDatesSchema })
+  approvalDates?: ApprovalDates;
 
   createdAt?: Date;
   updatedAt?: Date;

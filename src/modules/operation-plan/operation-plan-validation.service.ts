@@ -19,12 +19,16 @@ import {
   IRichTextTextItem,
   IRichTextValue,
 } from '@common/interfaces/operation-plan.interface';
+import { InjectModel } from '@nestjs/sequelize';
+import { WorkProgramToSubsidiary } from '@common/database/models/work-programs-to-subsidiaries.model';
 
 @Injectable()
 export class OperationPlanValidationService {
   constructor(
     private readonly departmentService: DepartmentService,
     private readonly divisionService: DivisionService,
+    @InjectModel(WorkProgramToSubsidiary)
+    private readonly workProgramToSubsidiary: typeof WorkProgramToSubsidiary,
   ) {}
 
   async validateOperationPlanForReview(document: any): Promise<void> {
@@ -32,13 +36,32 @@ export class OperationPlanValidationService {
     // NOTE: oPValidationEntity may be used to additionally check activity and objective ids relevance in Postgres
     // const oPValidationEntity = await this.getOPEntity(document);
 
-    this.validateSection1(document);
-    this.validateSection2(document);
-    this.validateSection3(document);
-    this.validateSection4(document);
-    this.validateSection5(document);
-    this.validateSection6(document);
-    this.validateSection7(document);
+    if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
+      const hasWorkProgram = !!(await this.workProgramToSubsidiary.findOne({
+        where: { subsidiaryId: document.entityId },
+      }));
+      this.validateSection2(document, hasWorkProgram);
+      const allowedSections = ['section2'];
+      const documentSections = Object.keys(document.sections || {}).filter(
+        (s) => s.startsWith('section'),
+      );
+      const hasOnlyAllowedSections = documentSections.every((s) =>
+        allowedSections.includes(s),
+      );
+      if (!hasOnlyAllowedSections) {
+        throw new BadRequestException(
+          OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_2_ONLY_FOR_SUBSIDIARIES,
+        );
+      }
+    } else {
+      this.validateSection1(document);
+      this.validateSection2(document);
+      this.validateSection3(document);
+      this.validateSection4(document);
+      this.validateSection5(document);
+      this.validateSection6(document);
+      this.validateSection7(document);
+    }
   }
 
   private validateGeneralSection(document: any): void {
@@ -102,7 +125,7 @@ export class OperationPlanValidationService {
     }
   }
 
-  private validateSection2(document: any): void {
+  private validateSection2(document: any, requireContent = false): void {
     const s = document.sections?.section2;
     if (!s) {
       throw new BadRequestException(
@@ -123,6 +146,28 @@ export class OperationPlanValidationService {
     //     OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_2_CONTENT_NOT_VALID,
     //   );
     // }
+
+    if (requireContent && !this.hasWorkProgramContent(s.workPrograms)) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_2_REQUIRED_FOR_SUBSIDIARY_WITH_WORK_PROGRAM,
+      );
+    }
+  }
+
+  private hasWorkProgramContent(workPrograms: any[]): boolean {
+    if (!workPrograms?.length) return false;
+    const TABLE_KEYS = [
+      'strategicTable',
+      'newProductsTable',
+      'fundingStrategiesTable',
+    ];
+    return workPrograms.some((wp) =>
+      TABLE_KEYS.some((tableKey) =>
+        wp[tableKey]?.data?.some((row: Record<string, unknown>) =>
+          Object.values(row).some((v) => this.hasRichTextContent(v)),
+        ),
+      ),
+    );
   }
 
   private validateSection3(document: any): void {
@@ -135,7 +180,8 @@ export class OperationPlanValidationService {
 
     const table = s.keyProcessesTable?.data;
     const rows = table?.filter(
-      (r: IKeyProcessesTableRow) => r.rowId && r.keyProcesses.trim() !== '',
+      (r: IKeyProcessesTableRow) =>
+        r.rowId && this.hasRichTextContent(r.keyProcesses),
     );
     if (!rows?.length) {
       throw new BadRequestException(
@@ -219,16 +265,28 @@ export class OperationPlanValidationService {
     const table = s.table?.data;
     const rows = table?.filter(
       (r: any) =>
-        r.risks &&
-        r.risks.trim() !== '' &&
-        r.mitigants &&
-        r.mitigants.trim() !== '',
+        this.hasRichTextContent(r.risks) &&
+        this.hasRichTextContent(r.mitigants),
     );
     if (!rows?.length) {
       throw new BadRequestException(
         OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_7_TABLE_DATA_NOT_VALID,
       );
     }
+  }
+
+  private hasRichTextContent(value: unknown): boolean {
+    if (typeof value === 'string') {
+      return value.trim() !== '';
+    }
+    if (value && typeof value === 'object') {
+      const richText = value as IRichTextValue;
+      if (!richText.root?.children?.length) return false;
+      return richText.root.children.some((child) =>
+        this.hasTextInItem(child as TRichTextItem),
+      );
+    }
+    return false;
   }
 
   private parseValue(value: ItemWithValue['value']): IRichTextValue | null {
@@ -353,6 +411,9 @@ export class OperationPlanValidationService {
         }
         if (!node.tierTrackingLevel?.length) missing.push('tierTrackingLevel');
         if (node.tracking?.trim() === '') missing.push('tracking');
+        if (node.plannedTime === undefined || node.plannedTime === null)
+          missing.push('plannedTime');
+        if (!node.plannedTimeUnit) missing.push('plannedTimeUnit');
       }
 
       if (missing.length) {

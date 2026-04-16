@@ -8,6 +8,8 @@ import {
   activeReviewIsOpened,
   baseOperationPlanResponse,
   cannotFindReviewResponse,
+  onlyCeoCanApproveResponse,
+  onlyCeoCanRejectResponse,
   onlyHeadOfDepartmentCanApproveResponse,
   onlyHeadOfDepartmentCanRejectResponse,
   onlyManagingDirectorCanApproveResponse,
@@ -85,6 +87,7 @@ export class OperationalPlanReviewController {
   }
 
   @Post('/approve/:documentId')
+  @UseGuards(OktaAuthGuard)
   @CheckPermission(
     EPermissionAction.CAN_APPROVE_DOCUMENT_REVIEW,
     OperationPlanReviewPermissionEntity,
@@ -97,6 +100,7 @@ export class OperationalPlanReviewController {
   @ApiResponse(onlyPlatformAdminCanApproveResponse)
   @ApiResponse(onlyManagingDirectorCanApproveResponse)
   @ApiResponse(onlyHeadOfDepartmentCanApproveResponse)
+  @ApiResponse(onlyCeoCanApproveResponse)
   async approve(@GetUser() user: User, @Param() data: OpReviewDto) {
     return this.operationalPlanReviewService.approveOpReview(
       data.documentId,
@@ -117,6 +121,7 @@ export class OperationalPlanReviewController {
   @ApiResponse(onlyPlatformAdminCanRejectResponse)
   @ApiResponse(onlyManagingDirectorCanRejectResponse)
   @ApiResponse(onlyHeadOfDepartmentCanRejectResponse)
+  @ApiResponse(onlyCeoCanRejectResponse)
   async reject(
     @GetUser() user: User,
     @Param() data: OpReviewDto,
@@ -188,6 +193,7 @@ export class OperationalPlanReviewController {
   }
 
   @Post('reopen/:documentId')
+  @UseGuards(OktaAuthGuard)
   @CheckPermission(
     EPermissionAction.CAN_REOPEN_DOCUMENT,
     OperationPlanReviewPermissionEntity,

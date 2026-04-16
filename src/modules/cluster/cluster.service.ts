@@ -23,6 +23,7 @@ import {
   IManipulateClusterRequest,
 } from '@common/interfaces/cluster.interface';
 import { TClusterResponse } from '@common/types/cluster.types';
+import { TCreatedResponse } from '@common/types/common.types';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
 import { UserRoleService } from '@modules/user-role/user-role.service';
@@ -37,7 +38,9 @@ export class ClusterService {
     private readonly userRoleService: UserRoleService,
   ) {}
 
-  async create(createClusterReq: IManipulateClusterRequest): Promise<void> {
+  async create(
+    createClusterReq: IManipulateClusterRequest,
+  ): Promise<TCreatedResponse> {
     const {
       executive,
       delegatedAuthority,
@@ -103,6 +106,8 @@ export class ClusterService {
       );
 
       await transaction.commit();
+
+      return { id: cluster.id };
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(
@@ -126,7 +131,7 @@ export class ClusterService {
 
   async findById(
     id: number,
-    throwError = false,
+    throwError = true,
     transaction?: Transaction,
   ): Promise<TClusterResponse> {
     const cluster = await this.clusterRepository.findOne(
@@ -243,6 +248,7 @@ export class ClusterService {
           },
           [EUserAssignment.DEPARTMENT]: {},
           [EUserAssignment.DIVISION]: {},
+          [EUserAssignment.SUBSIDIARY]: {},
         },
         entity: cluster,
         entityType: EUserAssignment.CLUSTER,

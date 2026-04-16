@@ -31,6 +31,7 @@ import { unauthorizedExceptionResponse } from '@common/response-samples/auth.res
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
 import { userNotFoundResponse } from '@common/response-samples/user.response';
 import { TDepartmentResponse } from '@common/types/department.types';
+import { TCreatedResponse } from '@common/types/common.types';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { GetUser } from '@common/decorators/get-user.decorator';
 import { User } from '@common/database/models/user.model';
@@ -50,7 +51,9 @@ export class DepartmentController {
     EPermissionAction.MANIPULATE_DEPARTMENT,
     DepartmentPermissionEntity,
   )
-  create(@Body() createDepartmentDto: CreateDepartmentDto) {
+  create(
+    @Body() createDepartmentDto: CreateDepartmentDto,
+  ): Promise<TCreatedResponse> {
     return this.departmentService.create(createDepartmentDto);
   }
 
@@ -75,7 +78,7 @@ export class DepartmentController {
     DepartmentPermissionEntity,
   )
   findById(@Param() idDto: IdDtoPG): Promise<TDepartmentResponse> {
-    return this.departmentService.findById(idDto.id);
+    return this.departmentService.findById(idDto.id, true);
   }
 
   @Put(':id')

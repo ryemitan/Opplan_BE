@@ -41,6 +41,9 @@ import { EResponsibleEntityType } from '@common/enums/activity-type.enum';
 import { IUserRoleAssignment } from '@common/interfaces/role-assingment.interface';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { TUserBase } from '@common/types/user.types';
+import { TSubsidiaryResponse } from '@common/types/subsidiary.types';
+import { SUBSIDIARY_ERROR_VOCABULARY } from '@common/error-vocabularies/subsidiary.error.vocabulary';
+import { Subsidiary } from '@common/database/models/subsidiary.model';
 
 @Injectable()
 export class UserService {
@@ -53,6 +56,8 @@ export class UserService {
     @InjectModel(Division) private readonly divisionModel: typeof Division,
     @InjectModel(Department)
     private readonly departmentModel: typeof Department,
+    @InjectModel(Subsidiary)
+    private readonly subsidiaryModel: typeof Subsidiary,
   ) {}
 
   async create(
@@ -164,12 +169,12 @@ export class UserService {
         if (search) {
           const searchLower = search.toLowerCase();
           return (
-            user.firstName.toLowerCase().includes(searchLower) ||
-            user.lastName.toLowerCase().includes(searchLower) ||
-            user.email.toLowerCase().includes(searchLower) ||
-            user.employeeId.toLowerCase().includes(searchLower) ||
-            reportingTo.toLowerCase().includes(searchLower) ||
-            designation.toLowerCase().includes(searchLower) ||
+            user.firstName?.toLowerCase().includes(searchLower) ||
+            user.lastName?.toLowerCase().includes(searchLower) ||
+            user.email?.toLowerCase().includes(searchLower) ||
+            user.employeeId?.toLowerCase().includes(searchLower) ||
+            reportingTo?.toLowerCase().includes(searchLower) ||
+            designation?.toLowerCase().includes(searchLower) ||
             roleNames.some((role) =>
               role.toLowerCase().replaceAll('_', ' ').includes(searchLower),
             )
@@ -245,6 +250,12 @@ export class UserService {
                   shortName: standardAssignment.department?.shortName,
                 };
                 break;
+              case EUserAssignment.SUBSIDIARY:
+                assignment = {
+                  id: standardAssignment.entityId,
+                  type: standardAssignment.entityType,
+                  shortName: standardAssignment.subsidiary?.shortName,
+                };
             }
           }
         });
@@ -463,11 +474,14 @@ export class UserService {
     const hasUsers = assignedUsers && assignedUsers.length > 0;
 
     if (userIdsToAssign && userIdsToAssign.length) {
-      const allIdsExist = userIdsToAssign.every((userId) =>
-        assignedUsers.some((user: User) => user.id === userId),
-      );
+      const currentIds = assignedUsers
+        ? assignedUsers.map((user: User) => user.id)
+        : [];
+      const setsAreEqual =
+        userIdsToAssign.length === currentIds.length &&
+        userIdsToAssign.every((id) => currentIds.includes(id));
 
-      if (!allIdsExist) {
+      if (!setsAreEqual) {
         if (hasUsers) {
           await this.userRoleService.removeRoleAssignment(
             entityId,
@@ -684,20 +698,63 @@ export class UserService {
         );
 
         break;
+      case EUserAssignment.SUBSIDIARY:
+        const subsidiaryPersonalAssistant = roles.subsidiary.personalAssistant;
+        const subsidiaryCeoId = roles.subsidiary.subsidiaryCeoId;
+
+        const subsidiaryUserIds = Array.from(
+          new Set(
+            [
+              ...(subsidiaryPersonalAssistant ?? []),
+              ...(subsidiaryCeoId !== null ? [subsidiaryCeoId] : []),
+            ].filter((id) => id),
+          ),
+        );
+
+        if (subsidiaryUserIds.length) {
+          await this.checkIfAllUsersExistInDb(subsidiaryUserIds);
+        }
+        const subsidiaryBeforeUpdate = entity as TSubsidiaryResponse;
+
+        await this.removeOrAddRole(
+          subsidiaryCeoId ? [subsidiaryCeoId] : [],
+          subsidiaryBeforeUpdate.subsidiaryCeo
+            ? [subsidiaryBeforeUpdate.subsidiaryCeo]
+            : [],
+          ERole.SUBSIDIARY_CEO,
+          entityType,
+          subsidiaryBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          subsidiaryPersonalAssistant,
+          subsidiaryBeforeUpdate.personalAssistant,
+          ERole.PERSONAL_ASSISTANT,
+          entityType,
+          subsidiaryBeforeUpdate.id,
+          transaction,
+        );
+
+        break;
       default:
         break;
     }
   }
 
-  async getUserWithNestedAssignments(userId: number): Promise<User[]> {
-    return this.userRepository.getUserWithAssignedRoles(userId);
+  async getUserWithNestedAssignments(userId: number) {
+    const users = await this.userRepository.getUserWithAssignedRoles(userId);
+    return users.map((user) => ({
+      ...user.toJSON(),
+      designation: this.getDesignationField(user, ' - '),
+    }));
   }
 
   async getTierShortNameForAssignment(userId: number): Promise<string[][]> {
     return this.userRepository.findTierShortNameByAssignment(userId);
   }
 
-  private getDesignationField(user: User) {
+  private getDesignationField(user: User, separator = '-') {
     let mainAssigment: RoleAssignment;
     user.roles.forEach((role) => {
       role.roleAssignments.forEach((roleAssignment) => {
@@ -714,13 +771,16 @@ export class UserService {
     let designation = '';
     switch (mainAssigment?.entityType) {
       case EUserAssignment.CLUSTER:
-        designation = `${user.jobTitle?.shortName}-${mainAssigment?.cluster?.shortName || ''}`;
+        designation = `${user.jobTitle?.shortName}${separator}${mainAssigment?.cluster?.shortName || ''}`;
         break;
       case EUserAssignment.DIVISION:
-        designation = `${user.jobTitle?.shortName}-${mainAssigment?.division?.shortName || ''}`;
+        designation = `${user.jobTitle?.shortName}${separator}${mainAssigment?.division?.shortName || ''}`;
         break;
       case EUserAssignment.DEPARTMENT:
-        designation = `${user.jobTitle?.shortName}-${mainAssigment?.department?.shortName || ''}`;
+        designation = `${user.jobTitle?.shortName}${separator}${mainAssigment?.department?.shortName || ''}`;
+        break;
+      case EUserAssignment.SUBSIDIARY:
+        designation = `${user.jobTitle?.shortName}${separator}${mainAssigment?.subsidiary?.shortName || ''}`;
         break;
     }
 
@@ -772,6 +832,17 @@ export class UserService {
         return headOfDepartment
           ? `${headOfDepartment.firstName} ${headOfDepartment.lastName}`
           : '';
+      case EUserAssignment.SUBSIDIARY:
+        const subsidiaryCeo =
+          await this.userRepository.getUserByRoleAndAssignment(
+            mainAssigment.entityId,
+            mainAssigment.entityType,
+            ERole.SUBSIDIARY_CEO,
+            transaction,
+          );
+        return subsidiaryCeo
+          ? `${subsidiaryCeo.firstName} ${subsidiaryCeo.lastName}`
+          : '';
     }
   }
 
@@ -817,9 +888,17 @@ export class UserService {
         break;
       case EUserAssignment.CLUSTER:
         const cluster = await this.clusterModel.findByPk(assignmentId);
-        if (!cluster.id) {
+        if (!cluster) {
           throw new BadRequestException(
             CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND,
+          );
+        }
+        break;
+      case EUserAssignment.SUBSIDIARY:
+        const subsidiary = await this.subsidiaryModel.findByPk(assignmentId);
+        if (!subsidiary) {
+          throw new BadRequestException(
+            SUBSIDIARY_ERROR_VOCABULARY.SUBSIDIARY_NOT_FOUND,
           );
         }
         break;
@@ -920,5 +999,14 @@ export class UserService {
         error?.status || 500,
       );
     }
+  }
+
+  async clearAuthSession(userId: number): Promise<void> {
+    await this.userRepository.update(
+      { currentAuthTime: null } as Partial<User>,
+      {
+        where: { id: userId },
+      },
+    );
   }
 }

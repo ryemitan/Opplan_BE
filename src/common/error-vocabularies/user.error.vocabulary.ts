@@ -26,6 +26,10 @@ export const USER_ERROR_VOCABULARY = {
     error_code: 31,
     message: `Assigment division can have only ${ERole.PLATFORM_ADMINISTRATOR}, ${ERole.DIVISION_ADMINISTRATOR} roles`,
   },
+  ASSIGMENT_SUBSIDIARY_CAN_HAVE_ONLY_SPECIFIED_ROLES: {
+    error_code: 160,
+    message: `Assignment subsidiary can have only ${ERole.PLATFORM_ADMINISTRATOR}, ${ERole.SUBSIDIARY_ADMINISTRATOR} roles`,
+  },
   WRONG_ASSIGNMENT_TYPE: {
     error_code: 40,
     message: 'Wrong assignment type',
@@ -46,5 +50,10 @@ export const USER_ERROR_VOCABULARY = {
   CRR_ADMINISTRATOR_MUST_HAVE_PLATFORM_ADMINISTRATOR_ROLE: {
     error_code: 148,
     message: 'CRR administrator must have platform administrator role',
+  },
+  USER_LOGGED_IN_ELSEWHERE: {
+    error_code: 169,
+    message:
+      'Your session has expired because you signed in from another device.',
   },
 } as const satisfies IErrorVocabulary;

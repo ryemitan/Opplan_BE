@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  HttpException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -25,7 +26,10 @@ import {
   TWorkEntityFullRow,
   TWorkEntityMinimalRow,
 } from './interfaces/work-entity-repository.interface';
-import { EWorkEntityTypeId } from '@common/enums/work-entity.enum';
+import {
+  EWorkEntityResponsibleKind,
+  EWorkEntityTypeId,
+} from '@common/enums/work-entity.enum';
 import { WorkEntityToOperationPlansRepository } from './repositories/work-entity-to-operation-plans-repository';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
@@ -40,6 +44,27 @@ import { FileService } from '@modules/file/file.service';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import * as path from 'path';
 import { createReadStream } from 'fs';
+import {
+  TProcessUploadWorkEntityResult,
+  WORK_ENTITY_IMPORT_HEADERS,
+} from '@common/types/work-entity.types';
+import { UploadWorkEntitiesContextDto } from './dto/upload-work-entities-context.dto';
+import { UploadWorkEntitiesViaCsvDto } from './dto/upload-work-entities.dto';
+import { parseSpreadsheetToRows } from '@common/helpers/import-files-validation';
+import { ClassConstructor } from 'class-transformer';
+import {
+  buildErrorCsv,
+  isEmptyRow,
+  validateRows,
+} from '@common/helpers/csv-validation';
+import {
+  buildWorkEntitiesInsertTasks,
+  makeRowKey,
+  pickMessage,
+  validateHeader,
+  validateWorkEntityRowHierarchy,
+} from './utils/import-validation';
+import { ClusterRepository } from '@modules/cluster/repositories/cluster.repository';
 
 @Injectable()
 export class WorkEntityService {
@@ -48,6 +73,7 @@ export class WorkEntityService {
     private workEntityRepository: WorkEntityRepository,
     private readonly departmentRepository: DepartmentRepository,
     private readonly divisionRepository: DivisionRepository,
+    private readonly clusterRepository: ClusterRepository,
     private readonly workEntityToOperationPlansRepository: WorkEntityToOperationPlansRepository,
     private readonly operationPlanComponentService: OperationPlanComponentService,
     private readonly operationPlanRepository: OperationPlanRepository,
@@ -165,6 +191,7 @@ export class WorkEntityService {
         childEntity.responsibleDepartmentId ?? null,
         tx,
         parentMeta.id,
+        dto.existingId,
       );
 
       const row = await this.workEntityRepository.attachChild(
@@ -487,7 +514,7 @@ export class WorkEntityService {
           (typePriority[a.type] ?? 99) - (typePriority[b.type] ?? 99);
         if (typeDiff !== 0) return typeDiff;
         return (
-          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
       });
 
@@ -852,20 +879,77 @@ export class WorkEntityService {
     });
   }
 
-  async getAllEntities() {
+  async getAllEntities(user: User) {
     const allDepartmentsIds = await this.departmentRepository.findAll();
     const allDivisionsIds = await this.divisionRepository.findAll();
+
+    // PLATFORM_ADMINISTRATOR gets all entities
+    if (
+      user.roles.some(
+        (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
+      )
+    ) {
+      return {
+        divisionsIds: allDivisionsIds.map((item) => ({
+          id: item.id,
+          shortName: item.shortName,
+          fullName: item.fullName,
+        })),
+        departmentsIds: allDepartmentsIds.map((item) => ({
+          id: item.id,
+          shortName: item.shortName,
+          fullName: item.fullName,
+        })),
+      };
+    }
+
+    // EXECUTIVE and DELEGATED_AUTHORITY - cluster-based permissions
+    if (
+      user.roles.some((userRole) =>
+        [ERole.EXECUTIVE, ERole.DELEGATED_AUTHORITY].includes(userRole.role),
+      )
+    ) {
+      const clusterIds = new Set<number>();
+      for (const userRole of user.roles) {
+        if (
+          [ERole.EXECUTIVE, ERole.DELEGATED_AUTHORITY].includes(userRole.role)
+        ) {
+          for (const ra of userRole.roleAssignments) {
+            if (ra.entityType === EUserAssignment.CLUSTER) {
+              clusterIds.add(ra.entityId);
+            }
+          }
+        }
+      }
+      const { divisionIds: divIds, departmentIds: depIds } =
+        await this.clusterRepository.findDivisionAndDepartmentIdsByClusterIds(
+          Array.from(clusterIds),
+        );
+
+      const allowedDivisionIds = new Set(divIds);
+      const allowedDepartmentIds = new Set(depIds);
+
+      return {
+        divisionsIds: allDivisionsIds
+          .filter((item) => allowedDivisionIds.has(item.id))
+          .map((item) => ({
+            id: item.id,
+            shortName: item.shortName,
+            fullName: item.fullName,
+          })),
+        departmentsIds: allDepartmentsIds
+          .filter((item) => allowedDepartmentIds.has(item.id))
+          .map((item) => ({
+            id: item.id,
+            shortName: item.shortName,
+            fullName: item.fullName,
+          })),
+      };
+    }
+
     return {
-      divisionsIds: allDivisionsIds.map((item) => ({
-        id: item.id,
-        shortName: item.shortName,
-        fullName: item.fullName,
-      })),
-      departmentsIds: allDepartmentsIds.map((item) => ({
-        id: item.id,
-        shortName: item.shortName,
-        fullName: item.fullName,
-      })),
+      divisionsIds: [],
+      departmentsIds: [],
     };
   }
 
@@ -1079,16 +1163,43 @@ export class WorkEntityService {
     tx?: Transaction,
     opts?: { operationPlanId?: string },
   ): Promise<TPermissionScope> {
+    // admin roles flow - only PLATFORM_ADMINISTRATOR gets full access
     if (
-      user.roles.some((userRole) =>
-        [
-          ERole.EXECUTIVE,
-          ERole.DELEGATED_AUTHORITY,
-          ERole.PLATFORM_ADMINISTRATOR,
-        ].includes(userRole.role),
+      user.roles.some(
+        (userRole) => userRole.role === ERole.PLATFORM_ADMINISTRATOR,
       )
     ) {
       return { all: true, divisions: new Set(), departments: new Set() };
+    }
+
+    // EXECUTIVE and DELEGATED_AUTHORITY - cluster-based permissions
+    if (
+      user.roles.some((userRole) =>
+        [ERole.EXECUTIVE, ERole.DELEGATED_AUTHORITY].includes(userRole.role),
+      )
+    ) {
+      const clusterIds = new Set<number>();
+      for (const userRole of user.roles) {
+        if (
+          [ERole.EXECUTIVE, ERole.DELEGATED_AUTHORITY].includes(userRole.role)
+        ) {
+          for (const ra of userRole.roleAssignments) {
+            if (ra.entityType === EUserAssignment.CLUSTER) {
+              clusterIds.add(ra.entityId);
+            }
+          }
+        }
+      }
+      const { divisionIds: divIds, departmentIds: depIds } =
+        await this.clusterRepository.findDivisionAndDepartmentIdsByClusterIds(
+          Array.from(clusterIds),
+          tx,
+        );
+      return {
+        all: false,
+        divisions: new Set(divIds),
+        departments: new Set(depIds),
+      };
     }
 
     // Standard user flow
@@ -1216,5 +1327,115 @@ export class WorkEntityService {
       this.appConfigService.awsS3BucketNameWorkEntitiesImportTemplate;
 
     return await this.fileService.getFileFromS3(bucketName, fileKey);
+  }
+
+  async processUpload(
+    file: Express.Multer.File,
+    contextDto: UploadWorkEntitiesContextDto,
+    fileDto: ClassConstructor<UploadWorkEntitiesViaCsvDto>,
+    user: User,
+  ): Promise<TProcessUploadWorkEntityResult> {
+    if (!file?.buffer) throw new BadRequestException('No file');
+    const { records, headers } = parseSpreadsheetToRows(
+      file.buffer,
+      file.mimetype,
+      file.originalname,
+    );
+    if (!records.length) {
+      throw new BadRequestException(
+        WORK_ENTITY_ERROR_VOCABULARY.EMPTY_FILE_UPLOAD,
+      );
+    }
+    const normalizedHeaders = validateHeader(headers);
+    const normalizedRecords = records.filter(
+      (r) => !isEmptyRow(r, WORK_ENTITY_IMPORT_HEADERS),
+    );
+
+    // 0. Validate responsible from context
+    const { responsibleKind, responsibleId } = contextDto;
+    let adminEntity: any | undefined;
+    if (responsibleKind === EWorkEntityResponsibleKind.DIVISION) {
+      adminEntity = await this.divisionRepository.findOne(responsibleId);
+    } else if (responsibleKind === EWorkEntityResponsibleKind.DEPARTMENT) {
+      adminEntity = await this.departmentRepository.findOne(responsibleId);
+    }
+    if (!adminEntity) {
+      throw new BadRequestException(
+        WORK_ENTITY_ERROR_VOCABULARY.RESPONSIBLE_NOT_FOUND,
+      );
+    }
+
+    // 1. Main validation against DTO
+    const validations = await validateRows(normalizedRecords, fileDto);
+
+    // 2. Work Entities basic hierarchy pre-validation
+    for (const v of validations) {
+      const hierarchyError = validateWorkEntityRowHierarchy(v.raw);
+      if (hierarchyError) {
+        v.errors.push(hierarchyError);
+      }
+    }
+
+    // in-file duplicates detection
+    const seen = new Set<string>();
+    validations.forEach((v) => {
+      if (v.errors.length) return;
+      const key = makeRowKey(v.raw);
+      if (seen.has(key)) {
+        v.errors.push(
+          'This combination of OP plan elements already exists in the file.',
+        );
+      } else {
+        seen.add(key);
+      }
+    });
+
+    // 3. Work Entities main validation and insert
+    const permissions = await this.getPermissions(user, false);
+    const tasks = buildWorkEntitiesInsertTasks(validations, contextDto);
+    const outerTx = await this.sequelize.transaction();
+    let inserted = 0;
+
+    try {
+      for (const { root, rows: rowRefs } of tasks) {
+        // per row transaction
+        try {
+          await this.sequelize.transaction(
+            { transaction: outerTx },
+            async (rowTx) => {
+              await this.createNodeRecursive(
+                root,
+                null,
+                user,
+                rowTx,
+                permissions,
+              );
+            },
+          );
+          inserted += rowRefs.length;
+        } catch (insertErr) {
+          const msg = pickMessage(insertErr);
+          for (const r of rowRefs) r.errors.push(msg);
+        }
+      }
+
+      const invalid = validations.filter((v) => v.errors.length);
+      if (invalid.length) {
+        await outerTx.rollback();
+        const filename = `work-entities-upload-errors-${new Date().toISOString().slice(0, 10)}.csv`;
+        const csv = buildErrorCsv(validations, normalizedHeaders, 'errors');
+        return {
+          result: 'csv-error' as const,
+          filename,
+          csv,
+        };
+      }
+
+      await outerTx.commit();
+      return { result: 'ok', inserted };
+    } catch (err) {
+      await outerTx.rollback();
+      throw new HttpException(err?.response, err?.status || 500);
+    }
   }
 }

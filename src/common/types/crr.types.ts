@@ -1,5 +1,14 @@
+import { uploadCRRGlSubheadVersionViaCsvDto } from '@modules/crr/dto/upload-crr-gl-subhead-version.dto';
+import {
+  TProcessUploadCsvError,
+  TProcessUploadOk,
+  TProcessUploadXlsxError,
+} from './common.types';
+import { RowValidation } from './csv.types';
 import { TUserBase } from './user.types';
 import { ECrrSupportedCurrencies } from '@modules/crr/constants/crr-supported-currencies.enum';
+import { TDepartmentCrrSnapshot } from './department.types';
+import { TDivisionCrrSnapshot } from './division.types';
 
 export type TCrrGlSubheadVersionRowView = {
   id: number;
@@ -35,7 +44,15 @@ export type TCrrGlSubheadVersionView = {
   uploadBatchId: number;
   createdByUser: TUserBase;
   createdAt: string;
+  isValidated: boolean;
+  isActual: boolean;
   versionRows: TCrrGlSubheadVersionRowView[];
+};
+
+export type TCrrGlSubheadVersionViewMinimal = {
+  id: number;
+  versionNumber: number;
+  isActual: boolean;
 };
 
 export type TCrrGlSubheadView = {
@@ -60,24 +77,7 @@ export type TCrrHierarchyTreeResponse = {
   domains: TCrrDomainView[];
 };
 
-export type TProcessUploadOk = {
-  result: 'ok';
-  inserted: number;
-};
-
-export type TProcessUploadCsvError = {
-  result: 'csv-error';
-  filename: string;
-  csv: string;
-};
-
-export type TProcessUploadXlsxError = {
-  result: 'xlsx-error';
-  filename: string;
-  xlsx: Buffer;
-};
-
-export type TProcessUploadResult =
+export type TProcessUploadCrrResult =
   | TProcessUploadOk
   | TProcessUploadCsvError
   | TProcessUploadXlsxError;
@@ -110,3 +110,35 @@ export const GL_SUBHEAD_VERSION_CSV_COLUMNS = [
 
 export type TGLSubheadVersionCsvColumn =
   (typeof GL_SUBHEAD_VERSION_CSV_COLUMNS)[number];
+
+export type TOrgLookups = {
+  divByShortName: Map<string, { id: number; shortName: string }>;
+  depByShortName: Map<
+    string,
+    { id: number; shortName: string; divisionId: number | null }
+  >;
+};
+
+export type TOrgResolve = {
+  divisionId: number | null;
+  departmentId: number;
+  divisionSnapshot: TDivisionCrrSnapshot | null;
+  departmentSnapshot: TDepartmentCrrSnapshot;
+};
+
+export type TEnrichedCrrValidation =
+  RowValidation<uploadCRRGlSubheadVersionViaCsvDto> & {
+    resolved?: TOrgResolve;
+  };
+
+// temp for error reports
+export const GL_SUBHEAD_VERSION_CSV_COLUMNS_WITH_ERRORS = [
+  ...GL_SUBHEAD_VERSION_CSV_COLUMNS,
+  'Errors',
+] as const;
+export type TGLSubheadVersionCsvColumnWithErrors =
+  (typeof GL_SUBHEAD_VERSION_CSV_COLUMNS_WITH_ERRORS)[number];
+export type TRowValidationWithErrors = {
+  raw: Record<TGLSubheadVersionCsvColumn, string>;
+  errors: string[];
+};
