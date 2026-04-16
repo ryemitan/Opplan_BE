@@ -4,6 +4,10 @@ import { Sequelize } from 'sequelize-typescript';
 import { WorkEntity } from '@common/database/models/work-entity.model';
 import { UpdateWorkEntityDto } from '../dto/update-work-entity.dto';
 import {
+  WORK_ENTITY_NAME_SEARCH_SIMILARITY_THRESHOLD,
+  WORK_ENTITY_NAME_SEARCH_WORD_SIMILARITY_THRESHOLD,
+} from '../constants/constants';
+import {
   IWorkEntityRowBase,
   TWorkEntityFullRow,
   TWorkEntityMetaRow,
@@ -480,7 +484,15 @@ export class WorkEntityRepository {
 
     if (dto?.search) {
       const s = dto.search.trim().toLowerCase();
-      and.push(where(fn('lower', col('name')), { [Op.like]: `%${s}%` }));
+      if (s) {
+        const esc = this.sequelize.escape(s);
+        and.push(
+          literal(`(
+            similarity(lower(name::text), lower(${esc}::text)) > ${WORK_ENTITY_NAME_SEARCH_SIMILARITY_THRESHOLD}
+            OR word_similarity(lower(${esc}::text), lower(name::text)) > ${WORK_ENTITY_NAME_SEARCH_WORD_SIMILARITY_THRESHOLD}
+          )`),
+        );
+      }
     }
 
     if (!permissions.all && (typeId === 3 || typeId === 4)) {

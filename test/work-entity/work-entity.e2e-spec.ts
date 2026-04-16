@@ -204,6 +204,35 @@ describe('WorkEntity (e2e)', () => {
       });
     });
 
+    describe('GET /v1/work-entity/by-type/:typeId fuzzy search', () => {
+      it('returns minimal rows matching by-type fuzzy search', async () => {
+        const suffix = randomSuffix();
+        await createInitiativeRoot({ name: `Improvement plan e2e ${suffix}` });
+        await createInitiativeRoot({ name: `Activity log e2e ${suffix}` });
+
+        const res = await request(httpServer)
+          .get(`/v1/work-entity/by-type/${EWorkEntityTypeId.INITIATIVE}`)
+          .query({ page: 1, limit: 50, search: 'impove' })
+          .expect(200);
+
+        expect(res.body).toMatchObject({
+          rows: expect.any(Array),
+          count: expect.any(Number),
+        });
+
+        const rows = res.body.rows as Array<{
+          id: number;
+          typeId: number;
+          name: string;
+        }>;
+        expect(rows.length).toBeGreaterThan(0);
+        expect(rows.some((r) => r.name.includes(suffix))).toBe(true);
+        expect(
+          rows.every((r) => r.typeId === EWorkEntityTypeId.INITIATIVE),
+        ).toBe(true);
+      });
+    });
+
     describe('PUT /v1/work-entity/:id', () => {
       it('updates the name of an initiative', async () => {
         const { id } = await createInitiativeRoot();
