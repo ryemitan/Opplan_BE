@@ -10,5 +10,6 @@ import { UserModule } from '@modules/user/user.module';
   imports: [SequelizeModule.forFeature([SystemSetting]), UserModule],
   providers: [SystemService, SystemSettingRepository],
   controllers: [SystemController],
+  exports: [SystemService],
 })
 export class SystemModule {}

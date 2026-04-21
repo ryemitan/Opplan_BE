@@ -7,6 +7,7 @@ export enum EOperationPlanEntityType {
 export enum EOperationPlanFilter {
   ACTIVE = 'active',
   PREVIOUS = 'previous',
+  ARCHIVED = 'archived',
 }
 
 export enum EOperationPlanAdminTab {

@@ -1,4 +1,5 @@
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
+import { EArchiveReason } from '@modules/operation-plan/enums/archive-reason.enum';
 import { Document, Schema as TypesSchemas, Types } from 'mongoose';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
@@ -69,6 +70,18 @@ export class OperationPlan extends Document {
 
   @Prop({ required: false, type: ApprovalDatesSchema })
   approvalDates?: ApprovalDates;
+
+  @Prop({ required: true, default: false, index: true })
+  isArchived: boolean;
+
+  @Prop({ required: false, default: null })
+  archivedAt: Date | null;
+
+  @Prop({ required: false, default: null })
+  archivedByUserId: number | null;
+
+  @Prop({ required: false, default: null })
+  archiveReason: EArchiveReason | null;
 }
 
 export const OperationPlanSchema = SchemaFactory.createForClass(OperationPlan);
