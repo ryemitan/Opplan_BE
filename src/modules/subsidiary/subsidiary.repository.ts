@@ -163,7 +163,11 @@ export class SubsidiaryRepository extends PostgresAbstractRepository<Subsidiary>
               required: false,
               where: {
                 role: {
-                  [Op.in]: [ERole.SUBSIDIARY_CEO, ERole.PERSONAL_ASSISTANT],
+                  [Op.in]: [
+                    ERole.SUBSIDIARY_CEO,
+                    ERole.PERSONAL_ASSISTANT,
+                    ERole.OFFICE_MANAGER,
+                  ],
                 },
               },
               include: [

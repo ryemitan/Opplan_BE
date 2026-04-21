@@ -312,11 +312,28 @@ export class ObjectiveRepository {
     let whereCondition: Record<string, any> & { [Op.or]?: object[] } = {};
 
     if (search) {
+      const searchLower = search.toLowerCase();
+      const searchPattern = `%${searchLower}%`;
+      const escapedPattern = this.sequelize.escape(searchPattern);
+
       whereCondition = {
         [Op.and]: [
-          where(fn('LOWER', col('Objective.name')), {
-            [Op.like]: `%${search.toLowerCase()}%`,
-          }),
+          {
+            [Op.or]: [
+              where(fn('LOWER', col('Objective.name')), {
+                [Op.like]: searchPattern,
+              }),
+              where(fn('LOWER', col('tier.title')), {
+                [Op.like]: searchPattern,
+              }),
+              this.sequelize.literal(
+                `"Objective"."id" IN (SELECT "objectiveId" FROM "objectives_to_departments" INNER JOIN "department" ON "department"."id" = "objectives_to_departments"."departmentId" WHERE LOWER("department"."shortName") LIKE ${escapedPattern})`,
+              ),
+              this.sequelize.literal(
+                `"Objective"."id" IN (SELECT "objectiveId" FROM "objectives_to_divisions" INNER JOIN "division" ON "division"."id" = "objectives_to_divisions"."divisionId" WHERE LOWER("division"."shortName") LIKE ${escapedPattern})`,
+              ),
+            ],
+          },
         ],
       };
     }

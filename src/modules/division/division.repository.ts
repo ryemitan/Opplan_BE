@@ -279,6 +279,7 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
                       [Op.in]: [
                         ERole.MANAGING_DIRECTOR,
                         ERole.PERSONAL_ASSISTANT,
+                        ERole.OFFICE_MANAGER,
                       ],
                     },
                   },

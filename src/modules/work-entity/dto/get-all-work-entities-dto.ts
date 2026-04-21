@@ -1,7 +1,13 @@
 import { PaginationDto } from '@common/validation/common.dto';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsOptional, IsArray, IsInt } from 'class-validator';
+import {
+  IsOptional,
+  IsArray,
+  IsInt,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 export class GetAllWorkEntitiesDto extends PaginationDto {
   @ApiPropertyOptional({
@@ -39,4 +45,19 @@ Controls how standalone (orphaned) key activities are handled:
   @Type(() => Number)
   @IsInt({ each: true })
   responsibleDivisions?: number[];
+
+  @ApiPropertyOptional({
+    description: 'Fuzzy match on work entity name',
+    example: 'operatins plan',
+  })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value !== 'string') return value;
+    const t = value.trim();
+    return t === '' ? undefined : t;
+  })
+  @IsString()
+  @MaxLength(500)
+  search?: string;
 }

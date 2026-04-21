@@ -168,6 +168,12 @@ export class UserService {
       .filter(({ user, reportingTo, designation, roleNames }) => {
         if (search) {
           const searchLower = search.toLowerCase();
+          if (data.searchByNameOnly) {
+            return (
+              user.firstName?.toLowerCase().includes(searchLower) ||
+              user.lastName?.toLowerCase().includes(searchLower)
+            );
+          }
           return (
             user.firstName?.toLowerCase().includes(searchLower) ||
             user.lastName?.toLowerCase().includes(searchLower) ||
@@ -282,6 +288,7 @@ export class UserService {
     const users = await this.userRepository.findAndCountAllUsers({
       isActive: data.isActive,
       search: data.search,
+      searchByNameOnly: data.searchByNameOnly,
     });
     const assigmentUsers = users.rows.filter((user) =>
       user.roles.some((role) =>
@@ -700,12 +707,14 @@ export class UserService {
         break;
       case EUserAssignment.SUBSIDIARY:
         const subsidiaryPersonalAssistant = roles.subsidiary.personalAssistant;
+        const subsidiaryOfficeManager = roles.subsidiary.officeManager;
         const subsidiaryCeoId = roles.subsidiary.subsidiaryCeoId;
 
         const subsidiaryUserIds = Array.from(
           new Set(
             [
               ...(subsidiaryPersonalAssistant ?? []),
+              ...(subsidiaryOfficeManager ?? []),
               ...(subsidiaryCeoId !== null ? [subsidiaryCeoId] : []),
             ].filter((id) => id),
           ),
@@ -731,6 +740,15 @@ export class UserService {
           subsidiaryPersonalAssistant,
           subsidiaryBeforeUpdate.personalAssistant,
           ERole.PERSONAL_ASSISTANT,
+          entityType,
+          subsidiaryBeforeUpdate.id,
+          transaction,
+        );
+
+        await this.removeOrAddRole(
+          subsidiaryOfficeManager,
+          subsidiaryBeforeUpdate.officeManager,
+          ERole.OFFICE_MANAGER,
           entityType,
           subsidiaryBeforeUpdate.id,
           transaction,

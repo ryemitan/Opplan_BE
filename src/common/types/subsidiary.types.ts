@@ -6,6 +6,7 @@ import { IChangeSubsidiaryRoleAssignment } from '@common/interfaces/subsidiary.i
 export type TSubsidiaryResponse = Omit<Subsidiary, 'roleAssignments'> & {
   subsidiaryCeo: User | null;
   personalAssistant: User[] | [];
+  officeManager: User[] | [];
   assignmentsOnUserLevelCount: number;
 };
 
