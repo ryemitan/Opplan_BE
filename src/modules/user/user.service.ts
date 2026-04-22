@@ -167,11 +167,15 @@ export class UserService {
     const filteredRows = enrichedUsers
       .filter(({ user, reportingTo, designation, roleNames }) => {
         if (search) {
-          const searchLower = search.toLowerCase();
+          const searchLower = search.trim().toLowerCase();
           if (data.searchByNameOnly) {
+            const first = user.firstName?.toLowerCase() ?? '';
+            const last = user.lastName?.toLowerCase() ?? '';
             return (
-              user.firstName?.toLowerCase().includes(searchLower) ||
-              user.lastName?.toLowerCase().includes(searchLower)
+              first.includes(searchLower) ||
+              last.includes(searchLower) ||
+              `${first} ${last}`.includes(searchLower) ||
+              `${last} ${first}`.includes(searchLower)
             );
           }
           return (
