@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { SystemService } from './system.service';
@@ -7,6 +8,7 @@ import {
   OP_PLAN_ARCHIVE_RETENTION_YEARS_DEFAULT,
   OP_PLAN_ARCHIVE_RETENTION_YEARS_MIN,
 } from '../../common/constanst/constants';
+import { SYSTEM_ERROR_VOCABULARY } from '../../common/error-vocabularies/system.error.vocabulary';
 import { SYSTEM_SETTING_UPDATED_EVENT } from './events/system.events';
 
 const mockRepo = () => ({
@@ -45,6 +47,98 @@ describe('SystemService', () => {
       expect(emitter.emit).toHaveBeenCalledWith(SYSTEM_SETTING_UPDATED_EVENT, {
         key: 'some_key',
         value: '10',
+      });
+    });
+
+    it('persists op_plan_archive_retention_years when value is a valid integer >= min', async () => {
+      await service.storeSetting(
+        EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS,
+        '5',
+      );
+
+      expect(repo.storeSetting).toHaveBeenCalledWith(
+        EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS,
+        '5',
+      );
+      expect(emitter.emit).toHaveBeenCalledWith(SYSTEM_SETTING_UPDATED_EVENT, {
+        key: EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS,
+        value: '5',
+      });
+    });
+
+    it('accepts boundary value 3 for op_plan_archive_retention_years', async () => {
+      await service.storeSetting(
+        EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS,
+        '3',
+      );
+
+      expect(repo.storeSetting).toHaveBeenCalledWith(
+        EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS,
+        '3',
+      );
+    });
+
+    it('rejects op_plan_archive_retention_years below minimum', async () => {
+      await expect(
+        service.storeSetting(
+          EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS,
+          '2',
+        ),
+      ).rejects.toMatchObject({
+        response: SYSTEM_ERROR_VOCABULARY.OP_PLAN_ARCHIVE_RETENTION_INVALID,
+      });
+
+      expect(repo.storeSetting).not.toHaveBeenCalled();
+      expect(emitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('rejects op_plan_archive_retention_years when not a positive integer string', async () => {
+      await expect(
+        service.storeSetting(
+          EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS,
+          '3.5',
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.storeSetting(
+          EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS,
+          'abc',
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(repo.storeSetting).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getSetting()', () => {
+    it('returns default string for op_plan_archive_retention_years when unset', async () => {
+      repo.getSetting.mockResolvedValue({
+        key: EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS,
+        value: null,
+      });
+
+      await expect(
+        service.getSetting(
+          EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS,
+        ),
+      ).resolves.toEqual({
+        key: EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS,
+        value: String(OP_PLAN_ARCHIVE_RETENTION_YEARS_DEFAULT),
+      });
+    });
+
+    it('returns repository value for support_email when unset', async () => {
+      repo.getSetting.mockResolvedValue({
+        key: EAllowedSystemSettingKeys.SUPPORT_EMAIL,
+        value: null,
+      });
+
+      await expect(
+        service.getSetting(EAllowedSystemSettingKeys.SUPPORT_EMAIL),
+      ).resolves.toEqual({
+        key: EAllowedSystemSettingKeys.SUPPORT_EMAIL,
+        value: null,
       });
     });
   });
