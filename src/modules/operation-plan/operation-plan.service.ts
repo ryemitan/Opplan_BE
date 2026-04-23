@@ -3478,6 +3478,8 @@ export class OperationPlanService {
       [ERole.MANAGING_DIRECTOR]: new Set([EOperationPlanStatus.CLEARED]),
       [ERole.DIVISION_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
       [ERole.PLATFORM_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.SUBSIDIARY_CEO]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.SUBSIDIARY_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
     },
   };
 
