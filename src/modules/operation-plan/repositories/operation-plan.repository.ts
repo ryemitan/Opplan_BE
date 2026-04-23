@@ -3300,30 +3300,34 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       sectionSixTitle: string;
     },
   ) {
-    return this.operationPlanModel.updateMany({ entityId, entityType }, [
-      {
-        $set: {
-          title: {
-            $concat: [
-              titleUpdates.title,
-              { $toString: '$year' },
-              ' Operational Plan',
-            ],
-          },
-          'sections.section1.title': titleUpdates.sectionOneTitle,
-          'sections.section3.title': titleUpdates.sectionThreeTitle,
-          'sections.section4.title': {
-            $concat: [titleUpdates.sectionFourTitle, { $toString: '$year' }],
-          },
-          'sections.section6.title': {
-            $concat: [
-              titleUpdates.sectionSixTitle,
-              { $toString: '$year' },
-              ' Operational Plan',
-            ],
+    // Titles embed each document's year, so we need per-document values.
+    // Computed in Node and applied via bulkWrite with plain $set, because
+    // aggregation-pipeline updates (updateMany with an array) are not
+    // supported on AWS DocumentDB.
+    const ops = await this.operationPlanModel
+      .find({ entityId, entityType }, { _id: 1, year: 1 })
+      .lean()
+      .exec();
+
+    if (!ops.length) {
+      return { matchedCount: 0, modifiedCount: 0 };
+    }
+
+    const operations = ops.map(({ _id, year }) => ({
+      updateOne: {
+        filter: { _id },
+        update: {
+          $set: {
+            title: `${titleUpdates.title}${year} Operational Plan`,
+            'sections.section1.title': titleUpdates.sectionOneTitle,
+            'sections.section3.title': titleUpdates.sectionThreeTitle,
+            'sections.section4.title': `${titleUpdates.sectionFourTitle}${year}`,
+            'sections.section6.title': `${titleUpdates.sectionSixTitle}${year} Operational Plan`,
           },
         },
       },
-    ]);
+    }));
+
+    return this.operationPlanModel.bulkWrite(operations);
   }
 }
