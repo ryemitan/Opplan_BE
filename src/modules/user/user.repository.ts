@@ -344,16 +344,28 @@ export class UserRepository extends PostgresAbstractRepository<User> {
 
     // Search filter
     if (search) {
+      const pattern = `%${search.trim()}%`;
+      const fullNameForward = literal(
+        `"User"."firstName" || ' ' || "User"."lastName"`,
+      );
+      const fullNameReversed = literal(
+        `"User"."lastName" || ' ' || "User"."firstName"`,
+      );
+
       const searchFields = data.searchByNameOnly
         ? [
-            { firstName: { [Op.iLike]: `%${search}%` } },
-            { lastName: { [Op.iLike]: `%${search}%` } },
+            { firstName: { [Op.iLike]: pattern } },
+            { lastName: { [Op.iLike]: pattern } },
+            where(fullNameForward, { [Op.iLike]: pattern }),
+            where(fullNameReversed, { [Op.iLike]: pattern }),
           ]
         : [
-            { firstName: { [Op.iLike]: `%${search}%` } },
-            { lastName: { [Op.iLike]: `%${search}%` } },
-            { email: { [Op.iLike]: `%${search}%` } },
-            { employeeId: { [Op.iLike]: `%${search}%` } },
+            { firstName: { [Op.iLike]: pattern } },
+            { lastName: { [Op.iLike]: pattern } },
+            { email: { [Op.iLike]: pattern } },
+            { employeeId: { [Op.iLike]: pattern } },
+            where(fullNameForward, { [Op.iLike]: pattern }),
+            where(fullNameReversed, { [Op.iLike]: pattern }),
           ];
       andConditions.push({ [Op.or]: searchFields });
     }

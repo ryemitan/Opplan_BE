@@ -231,6 +231,24 @@ describe('WorkEntity (e2e)', () => {
           rows.every((r) => r.typeId === EWorkEntityTypeId.INITIATIVE),
         ).toBe(true);
       });
+
+      it('finds camelCase name when query is a 3-char typo of an inner word (e.g. nwe → SomeNewActivity)', async () => {
+        const suffix = randomSuffix();
+        const fullName = `SomeNewActivity e2e ${suffix}`;
+        await createInitiativeRoot({ name: fullName });
+
+        const res = await request(httpServer)
+          .get(`/v1/work-entity/by-type/${EWorkEntityTypeId.INITIATIVE}`)
+          .query({ page: 1, limit: 50, search: 'nwe' })
+          .expect(200);
+
+        const rows = res.body.rows as Array<{
+          id: number;
+          typeId: number;
+          name: string;
+        }>;
+        expect(rows.some((r) => r.name.includes(suffix))).toBe(true);
+      });
     });
 
     describe('PUT /v1/work-entity/:id', () => {
