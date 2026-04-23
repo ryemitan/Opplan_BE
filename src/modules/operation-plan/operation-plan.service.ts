@@ -221,17 +221,30 @@ export class OperationPlanService {
         return;
     }
 
-    await this.operationPlanRepository.updateEntityTitles(
-      entityId,
-      entityType,
-      {
-        title: `${fullName} ${entityLabel} (${shortName}) `,
-        sectionOneTitle: `Overview of the ${shortName} ${entityLabel}`,
-        sectionThreeTitle: `${shortName} Collaboration and Synergies across the Bank`,
-        sectionFourTitle: `${shortName}'s Operational Plan for `,
-        sectionSixTitle: `Manpower Resources needed to support ${shortName}'s `,
-      },
-    );
+    try {
+      await this.operationPlanRepository.updateEntityTitles(
+        entityId,
+        entityType,
+        {
+          title: `${fullName} ${entityLabel} (${shortName}) `,
+          sectionOneTitle: `Overview of the ${shortName} ${entityLabel}`,
+          sectionThreeTitle: `${shortName} Collaboration and Synergies across the Bank`,
+          sectionFourTitle: `${shortName}'s Operational Plan for `,
+          sectionSixTitle: `Manpower Resources needed to support ${shortName}'s `,
+        },
+      );
+    } catch (error) {
+      // Event handlers are fire-and-forget, so we must log failures here
+      // instead of letting them be silently swallowed.
+      this.logger.error('HANDLE_ENTITY_NAME_UPDATED_FAILED', {
+        payload,
+        error:
+          error instanceof Error
+            ? { message: error.message, stack: error.stack }
+            : error,
+      });
+      throw error;
+    }
   }
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
