@@ -2924,9 +2924,43 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     thresholdYear: number,
   ): Promise<OperationPlan[]> {
     return this.operationPlanModel
-      .find({ isArchived: { $ne: true }, year: { $lte: thresholdYear } })
+      .find({
+        isArchived: { $ne: true },
+        exemptFromAutoArchive: { $ne: true },
+        year: { $lte: thresholdYear },
+      })
       .lean()
       .exec() as unknown as Promise<OperationPlan[]>;
+  }
+
+  async markUnarchived(id: string): Promise<OperationPlan | null> {
+    const existing = (await this.operationPlanModel
+      .findById(id)
+      .lean()
+      .exec()) as unknown as OperationPlan | null;
+
+    if (!existing) {
+      return null;
+    }
+
+    const setExemptFromAuto =
+      existing.archiveReason === EArchiveReason.AUTO ? true : undefined;
+
+    const update: Record<string, unknown> = {
+      isArchived: false,
+      archivedAt: null,
+      archivedByUserId: null,
+      archiveReason: null,
+    };
+
+    if (setExemptFromAuto === true) {
+      update.exemptFromAutoArchive = true;
+    }
+
+    return this.operationPlanModel
+      .findByIdAndUpdate(id, { $set: update }, { new: true })
+      .lean()
+      .exec() as unknown as Promise<OperationPlan | null>;
   }
 
   async pullCopyIdFromOPCopies(id: string, copyId: ObjectId | Types.ObjectId) {

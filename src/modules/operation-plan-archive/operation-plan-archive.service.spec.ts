@@ -5,18 +5,19 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { OperationPlanArchiveService } from './operation-plan-archive.service';
-import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
-import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
-import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
-import { SystemService } from '@modules/system/system.service';
-import { AppLogger } from '@modules/app-logger/app-logger.service';
-import { EArchiveReason } from '@modules/operation-plan/enums/archive-reason.enum';
-import { OP_PLAN_ARCHIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-archive.error.vocabulary';
-import { EAllowedSystemSettingKeys } from '@modules/system/enums/allowed-system-settings-keys.enum';
+import { OperationPlanRepository } from '../operation-plan/repositories/operation-plan.repository';
+import { OperationPlanCopyRepository } from '../operation-plan/repositories/operation-plan-copy.repository';
+import { OperationPlanService } from '../operation-plan/operation-plan.service';
+import { SystemService } from '../system/system.service';
+import { AppLogger } from '../app-logger/app-logger.service';
+import { EArchiveReason } from '../operation-plan/enums/archive-reason.enum';
+import { OP_PLAN_ARCHIVE_ERROR_VOCABULARY } from '../../common/error-vocabularies/op-plan-archive.error.vocabulary';
+import { EAllowedSystemSettingKeys } from '../system/enums/allowed-system-settings-keys.enum';
 
 const mockOperationPlanRepository = () => ({
   findOne: jest.fn(),
   markArchived: jest.fn(),
+  markUnarchived: jest.fn(),
   findPlansEligibleForAutoArchive: jest.fn(),
 });
 
@@ -220,6 +221,85 @@ describe('OperationPlanArchiveService', () => {
         'a',
         EArchiveReason.MANUAL,
         user.id,
+      );
+    });
+  });
+
+  describe('unarchiveManual()', () => {
+    const user: any = { id: 42 };
+
+    it('throws NotFoundException if plan does not exist', async () => {
+      opRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.unarchiveManual('missing', user)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(opRepo.markUnarchived).not.toHaveBeenCalled();
+    });
+
+    it('throws BadRequestException if plan is not archived', async () => {
+      opRepo.findOne.mockResolvedValue({
+        _id: { toString: () => 'a' },
+        isArchived: false,
+        year: CURRENT_YEAR - 1,
+      });
+
+      await expect(service.unarchiveManual('a', user)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(opRepo.markUnarchived).not.toHaveBeenCalled();
+    });
+
+    it('calls markUnarchived after auto-archive and returns updated plan', async () => {
+      opRepo.findOne.mockResolvedValue({
+        _id: { toString: () => 'plan-1' },
+        isArchived: true,
+        year: CURRENT_YEAR - 5,
+        archiveReason: EArchiveReason.AUTO,
+      });
+      const updatedAt = new Date('2026-01-02T00:00:00.000Z');
+      opRepo.markUnarchived.mockResolvedValue({
+        _id: { toString: () => 'plan-1' },
+        isArchived: false,
+        exemptFromAutoArchive: true,
+        updatedAt,
+      });
+
+      const result = await service.unarchiveManual('plan-1', user);
+
+      expect(opRepo.markUnarchived).toHaveBeenCalledWith('plan-1');
+      expect(result.isArchived).toBe(false);
+      expect(result.exemptFromAutoArchive).toBe(true);
+    });
+
+    it('calls markUnarchived after manual archive', async () => {
+      opRepo.findOne.mockResolvedValue({
+        _id: { toString: () => 'plan-2' },
+        isArchived: true,
+        year: CURRENT_YEAR - 2,
+        archiveReason: EArchiveReason.MANUAL,
+      });
+      opRepo.markUnarchived.mockResolvedValue({
+        _id: { toString: () => 'plan-2' },
+        isArchived: false,
+        exemptFromAutoArchive: false,
+      });
+
+      await service.unarchiveManual('plan-2', user);
+
+      expect(opRepo.markUnarchived).toHaveBeenCalledWith('plan-2');
+    });
+
+    it('throws NotFoundException when markUnarchived returns null', async () => {
+      opRepo.findOne.mockResolvedValue({
+        _id: { toString: () => 'gone' },
+        isArchived: true,
+        archiveReason: EArchiveReason.MANUAL,
+      });
+      opRepo.markUnarchived.mockResolvedValue(null);
+
+      await expect(service.unarchiveManual('gone', user)).rejects.toThrow(
+        NotFoundException,
       );
     });
   });

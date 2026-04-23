@@ -21,4 +21,8 @@ export const OP_PLAN_ARCHIVE_ERROR_VOCABULARY = {
     error_code: 204,
     message: 'Operation plan is archived and is read-only',
   },
+  PLAN_NOT_ARCHIVED: {
+    error_code: 205,
+    message: 'Operation plan is not archived',
+  },
 } as const satisfies IErrorVocabulary;

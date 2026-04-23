@@ -135,6 +135,7 @@ describe('Operation Plan Archive (e2e)', () => {
       sections: {},
       copies: [],
       isArchived: false,
+      exemptFromAutoArchive: false,
       createdByUser: PLATFORM_ADMIN_USER.id,
     });
     return String(doc._id);

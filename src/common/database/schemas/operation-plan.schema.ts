@@ -82,6 +82,10 @@ export class OperationPlan extends Document {
 
   @Prop({ required: false, default: null })
   archiveReason: EArchiveReason | null;
+
+  /** When true, plan is never selected by automatic yearly archiving (set when unarchiving after auto-archive). */
+  @Prop({ required: true, default: false, index: true })
+  exemptFromAutoArchive: boolean;
 }
 
 export const OperationPlanSchema = SchemaFactory.createForClass(OperationPlan);

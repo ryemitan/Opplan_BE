@@ -111,6 +111,42 @@ export class OperationPlanArchiveService {
     return archived;
   }
 
+  async unarchiveManual(opId: string, user: User): Promise<OperationPlan> {
+    const plan = (await this.operationPlanRepository.findOne(
+      opId,
+    )) as unknown as OperationPlan | null;
+
+    if (!plan) {
+      throw new NotFoundException(
+        OP_PLAN_ARCHIVE_ERROR_VOCABULARY.PLAN_NOT_FOUND,
+      );
+    }
+
+    if (!plan.isArchived) {
+      throw new BadRequestException(
+        OP_PLAN_ARCHIVE_ERROR_VOCABULARY.PLAN_NOT_ARCHIVED,
+      );
+    }
+
+    const exemptWillApply = plan.archiveReason === EArchiveReason.AUTO;
+
+    const unarchived = await this.operationPlanRepository.markUnarchived(opId);
+
+    if (!unarchived) {
+      throw new NotFoundException(
+        OP_PLAN_ARCHIVE_ERROR_VOCABULARY.PLAN_NOT_FOUND,
+      );
+    }
+
+    this.logger.log('OP_PLAN_UNARCHIVED_MANUAL', {
+      operationPlanId: opId,
+      userId: user.id,
+      exemptFromAutoArchiveApplied: exemptWillApply,
+    });
+
+    return unarchived as unknown as OperationPlan;
+  }
+
   async archiveAutomatic(): Promise<{ archivedCount: number }> {
     const retentionYears = await this.systemService.getArchiveRetentionYears();
     const currentYear = new Date().getFullYear();
