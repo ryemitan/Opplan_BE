@@ -20,6 +20,7 @@ import * as fs from 'fs';
 import { ENodeEnv } from '@common/enums/node-env.enum';
 import { VersionModule } from '@modules/version/version.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
+import { OperationPlanArchiveModule } from '@modules/operation-plan-archive/operation-plan-archive.module';
 import { EmailModule } from '@common/email/email.module';
 import {
   EmailServiceToUse,
@@ -146,6 +147,7 @@ import { SubsidiaryModule } from './subsidiary/subsidiary.module';
     DepartmentModule,
     JobTitleModule,
     OperationPlanModule,
+    OperationPlanArchiveModule,
     VersionModule,
     UserRoleModule,
     OperationalPlanReviewModule,

@@ -183,6 +183,7 @@ import { SubsidiaryModule } from '@modules/subsidiary/subsidiary.module';
     OperationPlanRepository,
     OperationPlanService,
     OperationPlanValidationService,
+    OperationPlanCopyRepository,
   ],
 })
 export class OperationPlanModule {}
