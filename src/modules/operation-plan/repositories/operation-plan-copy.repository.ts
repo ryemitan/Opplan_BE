@@ -52,6 +52,54 @@ export class OperationPlanCopyRepository extends MongoAbstractRepository<Operati
     return documentsToDelete as unknown as IRemoveOPCopyResponse[];
   }
 
+  async removeOPCopiesByMainOpId(
+    mainOpPlanId: string,
+  ): Promise<IRemoveOPCopyResponse[]> {
+    const documentsToDelete = await this.operationPlanCopyModel.find(
+      { mainOpPlanId: new Types.ObjectId(mainOpPlanId) },
+      { _id: 1, mainOpPlanId: 1 },
+    );
+
+    const idsToDelete = documentsToDelete.map((doc) => doc._id.toString());
+    if (idsToDelete.length) {
+      await this.operationPlanCopyModel.deleteMany({
+        _id: { $in: idsToDelete },
+      });
+    }
+
+    return documentsToDelete as unknown as IRemoveOPCopyResponse[];
+  }
+
+  async countCopiesByMainOpId(mainOpPlanId: string): Promise<number> {
+    return this.operationPlanCopyModel
+      .countDocuments({ mainOpPlanId: new Types.ObjectId(mainOpPlanId) })
+      .exec();
+  }
+
+  async countCopiesByMainOpIds(
+    mainOpPlanIds: string[],
+  ): Promise<Record<string, number>> {
+    if (!mainOpPlanIds.length) {
+      return {};
+    }
+
+    const objectIds = mainOpPlanIds.map((id) => new Types.ObjectId(id));
+    const grouped = await this.operationPlanCopyModel
+      .aggregate<{
+        _id: Types.ObjectId;
+        count: number;
+      }>([
+        { $match: { mainOpPlanId: { $in: objectIds } } },
+        { $group: { _id: '$mainOpPlanId', count: { $sum: 1 } } },
+      ])
+      .exec();
+
+    return grouped.reduce<Record<string, number>>((acc, entry) => {
+      acc[entry._id.toString()] = entry.count;
+      return acc;
+    }, {});
+  }
+
   async getCopiesByDocumentId(
     documentId: string,
   ): Promise<OperationPlanCopy[]> {

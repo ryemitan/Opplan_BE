@@ -10,6 +10,7 @@ import {
 } from '@common/enums/operation-plan.enum';
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
+import { EArchiveReason } from '@modules/operation-plan/enums/archive-reason.enum';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 import { User } from '@common/database/models/user.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
@@ -43,14 +44,20 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
 
     const filterObj: {
       year?: object;
+      isArchived?: boolean | object;
     } = {};
 
     switch (filter) {
       case EOperationPlanFilter.ACTIVE:
         filterObj.year = { $gte: currentYear };
+        filterObj.isArchived = { $ne: true };
         break;
       case EOperationPlanFilter.PREVIOUS:
         filterObj.year = { $lt: currentYear };
+        filterObj.isArchived = { $ne: true };
+        break;
+      case EOperationPlanFilter.ARCHIVED:
+        filterObj.isArchived = true;
         break;
       default:
         break;
@@ -164,6 +171,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     return { rows, count };
   }
 
+  // Intentionally includes archived plans: archived plans with status
+  // CLEARED/EXECUTIVE_REVIEW/APPROVED remain copyable when creating a new
+  // OP plan for a future year.
   async findPriorOPPlansForEntity(
     entityType: EOperationPlanEntityType,
     entityId: number,
@@ -210,6 +220,8 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     return { count, rows };
   }
 
+  // Intentionally includes archived plans: Progress Reporting must keep
+  // archived plans visible per AOP archive requirements.
   async findAllWithStatuses(
     statuses: EOperationPlanStatus[],
   ): Promise<OperationPlan[]> {
@@ -2886,6 +2898,71 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec();
   }
 
+  async markArchived(
+    id: string,
+    reason: EArchiveReason,
+    archivedByUserId: number | null,
+  ): Promise<OperationPlan | null> {
+    return this.operationPlanModel
+      .findByIdAndUpdate(
+        id,
+        {
+          $set: {
+            isArchived: true,
+            archivedAt: new Date(),
+            archiveReason: reason,
+            archivedByUserId,
+          },
+        },
+        { new: true },
+      )
+      .lean()
+      .exec() as unknown as Promise<OperationPlan | null>;
+  }
+
+  async findPlansEligibleForAutoArchive(
+    thresholdYear: number,
+  ): Promise<OperationPlan[]> {
+    return this.operationPlanModel
+      .find({
+        isArchived: { $ne: true },
+        exemptFromAutoArchive: { $ne: true },
+        year: { $lte: thresholdYear },
+      })
+      .lean()
+      .exec() as unknown as Promise<OperationPlan[]>;
+  }
+
+  async markUnarchived(id: string): Promise<OperationPlan | null> {
+    const existing = (await this.operationPlanModel
+      .findById(id)
+      .lean()
+      .exec()) as unknown as OperationPlan | null;
+
+    if (!existing) {
+      return null;
+    }
+
+    const setExemptFromAuto =
+      existing.archiveReason === EArchiveReason.AUTO ? true : undefined;
+
+    const update: Record<string, unknown> = {
+      isArchived: false,
+      archivedAt: null,
+      archivedByUserId: null,
+      archiveReason: null,
+    };
+
+    if (setExemptFromAuto === true) {
+      update.exemptFromAutoArchive = true;
+    }
+
+    return this.operationPlanModel
+      .findByIdAndUpdate(id, { $set: update }, { new: true })
+      .lean()
+      .exec() as unknown as Promise<OperationPlan | null>;
+  }
+
   async pullCopyIdFromOPCopies(id: string, copyId: ObjectId | Types.ObjectId) {
     return this.operationPlanModel
       .findByIdAndUpdate(id, {
@@ -3210,5 +3287,43 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
 
     // Combine all layers
     return [...layer1, ...layer2, ...layer3, ...layer4];
+  }
+
+  async updateEntityTitles(
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+    titleUpdates: {
+      title: string;
+      sectionOneTitle: string;
+      sectionThreeTitle: string;
+      sectionFourTitle: string;
+      sectionSixTitle: string;
+    },
+  ) {
+    return this.operationPlanModel.updateMany({ entityId, entityType }, [
+      {
+        $set: {
+          title: {
+            $concat: [
+              titleUpdates.title,
+              { $toString: '$year' },
+              ' Operational Plan',
+            ],
+          },
+          'sections.section1.title': titleUpdates.sectionOneTitle,
+          'sections.section3.title': titleUpdates.sectionThreeTitle,
+          'sections.section4.title': {
+            $concat: [titleUpdates.sectionFourTitle, { $toString: '$year' }],
+          },
+          'sections.section6.title': {
+            $concat: [
+              titleUpdates.sectionSixTitle,
+              { $toString: '$year' },
+              ' Operational Plan',
+            ],
+          },
+        },
+      },
+    ]);
   }
 }

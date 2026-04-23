@@ -19,3 +19,6 @@ export const AWS_REGION = process.env.AWS_REGION || 'eu-west-1';
 export const MAX_JSON_PAYLOAD_SIZE_MB = '10mb';
 
 export const ONE_HOUR_IN_SECONDS = 3600;
+
+export const OP_PLAN_ARCHIVE_RETENTION_YEARS_DEFAULT = 5;
+export const OP_PLAN_ARCHIVE_RETENTION_YEARS_MIN = 3;
