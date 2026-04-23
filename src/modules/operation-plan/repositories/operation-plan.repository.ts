@@ -3288,4 +3288,42 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     // Combine all layers
     return [...layer1, ...layer2, ...layer3, ...layer4];
   }
+
+  async updateEntityTitles(
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+    titleUpdates: {
+      title: string;
+      sectionOneTitle: string;
+      sectionThreeTitle: string;
+      sectionFourTitle: string;
+      sectionSixTitle: string;
+    },
+  ) {
+    return this.operationPlanModel.updateMany({ entityId, entityType }, [
+      {
+        $set: {
+          title: {
+            $concat: [
+              titleUpdates.title,
+              { $toString: '$year' },
+              ' Operational Plan',
+            ],
+          },
+          'sections.section1.title': titleUpdates.sectionOneTitle,
+          'sections.section3.title': titleUpdates.sectionThreeTitle,
+          'sections.section4.title': {
+            $concat: [titleUpdates.sectionFourTitle, { $toString: '$year' }],
+          },
+          'sections.section6.title': {
+            $concat: [
+              titleUpdates.sectionSixTitle,
+              { $toString: '$year' },
+              ' Operational Plan',
+            ],
+          },
+        },
+      },
+    ]);
+  }
 }

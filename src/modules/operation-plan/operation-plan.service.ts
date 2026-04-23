@@ -135,6 +135,11 @@ import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto'
 import { Content } from '@common/database/schemas/content.schema';
 import { SubsidiaryService } from '@modules/subsidiary/subsidiary.service';
 import { TSubsidiaryResponse } from '@common/types/subsidiary.types';
+import { OnEvent } from '@nestjs/event-emitter';
+import {
+  ENTITY_NAME_UPDATED_EVENT,
+  EntityNameUpdatedPayload,
+} from '@modules/operation-plan/events/entity-name-updated.event';
 
 @Injectable()
 export class OperationPlanService {
@@ -195,6 +200,39 @@ export class OperationPlanService {
     private readonly workEntityStepRepository: WorkEntityStepRepository,
     private readonly subsidiaryService: SubsidiaryService,
   ) {}
+
+  @OnEvent(ENTITY_NAME_UPDATED_EVENT)
+  async handleEntityNameUpdated(payload: EntityNameUpdatedPayload) {
+    const { entityId, entityType, shortName, fullName, departmentType } =
+      payload;
+
+    let entityLabel: string;
+    switch (entityType) {
+      case EOperationPlanEntityType.DIVISION:
+        entityLabel = 'Division';
+        break;
+      case EOperationPlanEntityType.DEPARTMENT:
+        entityLabel =
+          departmentType === EDepartmentType.MANAGEMENT_UNIT
+            ? 'Unit'
+            : 'Department';
+        break;
+      default:
+        return;
+    }
+
+    await this.operationPlanRepository.updateEntityTitles(
+      entityId,
+      entityType,
+      {
+        title: `${fullName} ${entityLabel} (${shortName}) `,
+        sectionOneTitle: `Overview of the ${shortName} ${entityLabel}`,
+        sectionThreeTitle: `${shortName} Collaboration and Synergies across the Bank`,
+        sectionFourTitle: `${shortName}'s Operational Plan for `,
+        sectionSixTitle: `Manpower Resources needed to support ${shortName}'s `,
+      },
+    );
+  }
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
     mainOperationPlan: OperationPlan,

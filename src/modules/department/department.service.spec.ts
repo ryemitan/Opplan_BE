@@ -22,6 +22,7 @@ import { IManipulateDepartmentRequest } from './interfaces/department.interface'
 import { EDepartmentType } from '../../common/enums/department';
 import { ERole } from '../user-role/enums/role.enum';
 import { EUserAssignment } from '../user/enums/user-assignment.enum';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 const mockDepartmentRepository = () => ({
   create: jest.fn(),
@@ -128,6 +129,10 @@ describe('DepartmentService', () => {
         {
           provide: Sequelize,
           useFactory: mockSequelize,
+        },
+        {
+          provide: EventEmitter2,
+          useValue: { emit: jest.fn() },
         },
       ],
     }).compile();
