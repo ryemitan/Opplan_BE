@@ -4,6 +4,8 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Post,
   Put,
@@ -96,6 +98,9 @@ import {
 import { GetOperationPlanPermissionsByIdsDto } from './dto/get-operation-plan-permissions-by-ids.dto';
 import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto';
 import { subsidiaryNotFoundResponse } from '@common/response-samples/subsidiary.response';
+import { PlanIdParamDto } from '@modules/operation-plan/dto/plan-id-param.dto';
+import { CreateOperationPlanCommentDto } from '@modules/operation-plan/dto/create-operation-plan-comment.dto';
+import { OperationPlanCommentResponseEntity } from '@modules/operation-plan/entities/operation-plan-comment.entity';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -145,6 +150,46 @@ export class OperationPlanController {
     return this.operationPlanService.getOPPlanListForEntity(
       opCopy.entityType,
       opCopy.entityId,
+    );
+  }
+
+  @Get(':planId/comment')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiResponse({ status: 200, type: [OperationPlanCommentResponseEntity] })
+  listOperationPlanComments(
+    @GetUser() user: User,
+    @Param() params: PlanIdParamDto,
+  ): Promise<OperationPlanCommentResponseEntity[]> {
+    return this.operationPlanService.listOperationPlanComments(
+      params.planId,
+      user,
+    );
+  }
+
+  @Post(':planId/comment')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiBody({ type: CreateOperationPlanCommentDto })
+  @ApiResponse({ status: 201, type: OperationPlanCommentResponseEntity })
+  createOperationPlanComment(
+    @GetUser() user: User,
+    @Param() params: PlanIdParamDto,
+    @Body() dto: CreateOperationPlanCommentDto,
+  ): Promise<OperationPlanCommentResponseEntity> {
+    return this.operationPlanService.createOperationPlanComment(
+      params.planId,
+      dto,
+      user,
     );
   }
 

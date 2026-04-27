@@ -29,7 +29,12 @@ import {
   OperationalPlanCopySchema,
   OperationPlanCopy,
 } from '@common/database/schemas/operation-plan-copy.schema';
+import {
+  OperationPlanComment,
+  OperationPlanCommentSchema,
+} from '@common/database/schemas/operation-plan-comment.schema';
 import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
+import { OperationPlanCommentRepository } from '@modules/operation-plan/repositories/operation-plan-comment.repository';
 import { OPRedisModule } from '@modules/redis/redis.module';
 import { OperationPlanEventService } from '@modules/operation-plan/operation-plan-event.service';
 import { ProgressReportingModule } from '@modules/progress-reporting/progress-reporting.module';
@@ -86,6 +91,7 @@ import { MdObjectiveRepository } from './repositories/md-objective.repository';
 import { HdObjectiveModel } from '@common/database/models/hd-objectives.model';
 import { MdObjectiveModel } from '@common/database/models/md-objectives.model';
 import { OperationPlanValidationService } from './operation-plan-validation.service';
+import { OperationPlanCommentService } from './operation-plan-comment.service';
 import { WorkProgramModule } from '@modules/work-program/work-program.module';
 import { WorkProgramToSubsidiary } from '@common/database/models/work-programs-to-subsidiaries.model';
 import { WorkEntityModule } from '@modules/work-entity/work-entity.module';
@@ -127,6 +133,7 @@ import { SubsidiaryModule } from '@modules/subsidiary/subsidiary.module';
       { name: OperationPlan.name, schema: OperationPlanSchema },
       { name: OperationPlanImage.name, schema: OperationPlanImageSchema },
       { name: OperationPlanCopy.name, schema: OperationalPlanCopySchema },
+      { name: OperationPlanComment.name, schema: OperationPlanCommentSchema },
     ]),
     DepartmentModule,
     DivisionModule,
@@ -151,6 +158,8 @@ import { SubsidiaryModule } from '@modules/subsidiary/subsidiary.module';
     OperationPlanEventService,
     OperationPlanImageRepository,
     OperationPlanCopyRepository,
+    OperationPlanCommentRepository,
+    OperationPlanCommentService,
     OperationPlanValidationService,
     DashboardDataRepository,
     DashboardItemsDataRepository,
@@ -184,6 +193,7 @@ import { SubsidiaryModule } from '@modules/subsidiary/subsidiary.module';
     OperationPlanService,
     OperationPlanValidationService,
     OperationPlanCopyRepository,
+    OperationPlanCommentService,
   ],
 })
 export class OperationPlanModule {}
