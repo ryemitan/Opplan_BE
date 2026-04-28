@@ -10,7 +10,6 @@ import { OperationPlanCommentRepository } from '@modules/operation-plan/reposito
 import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
 import { CreateOperationPlanCommentDto } from '@modules/operation-plan/dto/create-operation-plan-comment.dto';
 import { SerializedEditorState } from '@modules/operation-plan/interfaces/serialized-editor-state.interface';
-import { collectItemUidsFromSections } from '@modules/operation-plan/helpers/collect-section-uids.util';
 import { isCommentAnchorNonAnnotatable } from '@modules/operation-plan/const/comment-non-annotatable-patterns.const';
 import { OperationPlanCommentResponseEntity } from '@modules/operation-plan/entities/operation-plan-comment.entity';
 import { UserService } from '@modules/user/user.service';
@@ -77,13 +76,6 @@ export class OperationPlanCommentService {
     if (isCommentAnchorNonAnnotatable(dto.anchor)) {
       throw new BadRequestException(
         OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_ANCHOR_NOT_ALLOWED,
-      );
-    }
-
-    const uidSet = collectItemUidsFromSections(copy.sections);
-    if (!uidSet.has(dto.anchor.itemUid)) {
-      throw new BadRequestException(
-        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_ANCHOR_NOT_FOUND,
       );
     }
 
