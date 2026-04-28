@@ -10,7 +10,7 @@ export class OperationPlanArchiveCron {
     private readonly logger: AppLogger,
   ) {}
 
-  @Cron('0 0 1 1 *', { timeZone: 'UTC' })
+  @Cron('0 14 * * *', { timeZone: 'UTC' })
   async runYearlyArchive(): Promise<void> {
     this.logger.log('OP_PLAN_YEARLY_ARCHIVE_STARTED');
     try {
