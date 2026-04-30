@@ -10,6 +10,7 @@ import { DCR_20251106_OBJECTIVES_UPDATE_IN_OP } from './dcrs/20251106-objectives
 import { DCR_20260309_CLEANUP_ORPHAN_WORK_ENTITY_STEPS } from './dcrs/20260309-cleanup-orphan-work-entity-steps.dcr';
 import { DCR_20260318_TABLE_RICH_FORMAT_MIGRATION } from './dcrs/20260318-table-rich-format-migration.dcr';
 import { DCR_20260331_CLEANUP_STANDARD_USER_OP_COPIES } from './dcrs/20260331-cleanup-standard-user-op-copies.dcr';
+import { DCR_20260429_SECTION_UIDS } from './dcrs/20260429-section-uids.dcr';
 
 const DCRS = [
   DCR_20251104_OP_REVIEWS_UPDATE,
@@ -17,6 +18,7 @@ const DCRS = [
   DCR_20260309_CLEANUP_ORPHAN_WORK_ENTITY_STEPS,
   DCR_20260318_TABLE_RICH_FORMAT_MIGRATION,
   DCR_20260331_CLEANUP_STANDARD_USER_OP_COPIES,
+  DCR_20260429_SECTION_UIDS,
 ].sort((a, b) => a.key.localeCompare(b.key));
 
 async function run() {

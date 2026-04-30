@@ -13,6 +13,27 @@ export class OperationPlanCommentAuthorEntity {
   lastName: string;
 }
 
+export class OperationPlanCommentReplyResponseEntity {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty({
+    description: 'Lexical serialized editor state',
+    type: 'object',
+    additionalProperties: true,
+  })
+  text: SerializedEditorState;
+
+  @ApiProperty({ type: OperationPlanCommentAuthorEntity })
+  author: OperationPlanCommentAuthorEntity;
+
+  @ApiProperty()
+  createdAt: string;
+
+  @ApiProperty()
+  updatedAt: string;
+}
+
 export class OperationPlanCommentResponseEntity {
   @ApiProperty()
   id: string;
@@ -51,15 +72,15 @@ export class OperationPlanCommentResponseEntity {
   @ApiPropertyOptional({ nullable: true, type: String })
   resolvedAt?: string | null;
 
+  @ApiPropertyOptional({ nullable: true, type: String })
+  textEditedAt?: string | null;
+
   @ApiProperty()
   createdAt: string;
 
   @ApiProperty()
   updatedAt: string;
 
-  @ApiProperty({
-    type: [Object],
-    description: 'Reserved for threaded replies (empty in v1)',
-  })
-  replies: unknown[];
+  @ApiProperty({ type: [OperationPlanCommentReplyResponseEntity] })
+  replies: OperationPlanCommentReplyResponseEntity[];
 }

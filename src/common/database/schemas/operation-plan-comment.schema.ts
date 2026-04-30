@@ -12,6 +12,25 @@ export class CommentAnchorSubdoc {
 
 const CommentAnchorSchema = SchemaFactory.createForClass(CommentAnchorSubdoc);
 
+/** Each reply gets its own `_id` (required for stable `replyId` in API and `arrayFilters`). */
+@Schema()
+export class CommentReplySubdoc {
+  @Prop({ required: true })
+  authorId: number;
+
+  /** Lexical `SerializedEditorState` (opaque JSON object). */
+  @Prop({ required: true, type: MongooseSchema.Types.Mixed })
+  text: Record<string, unknown>;
+
+  @Prop({ required: true, default: Date.now })
+  createdAt: Date;
+
+  @Prop({ required: true, default: Date.now })
+  updatedAt: Date;
+}
+
+const CommentReplySchema = SchemaFactory.createForClass(CommentReplySubdoc);
+
 @Schema({ collection: 'operationplancomment', timestamps: true })
 export class OperationPlanComment extends Document {
   @Prop({ required: true, index: true })
@@ -57,6 +76,12 @@ export class OperationPlanComment extends Document {
 
   @Prop({ required: false, default: null })
   resolvedAt: Date | null;
+
+  @Prop({ required: false, default: null })
+  textEditedAt: Date | null;
+
+  @Prop({ required: true, type: [CommentReplySchema], default: [] })
+  replies: Types.Array<CommentReplySubdoc>;
 
   createdAt?: Date;
   updatedAt?: Date;

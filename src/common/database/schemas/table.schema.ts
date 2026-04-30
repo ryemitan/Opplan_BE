@@ -13,6 +13,9 @@ class Column {
 
 @Schema({ _id: false })
 export class Table {
+  @Prop({ required: false, type: String })
+  uid?: string;
+
   @Prop({ type: [Column], required: true })
   columns: Column[];
 

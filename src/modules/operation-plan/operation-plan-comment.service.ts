@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -25,6 +26,14 @@ type TLeanComment = {
   authorId: number;
   resolvedByUserId: number | null;
   resolvedAt: Date | null;
+  textEditedAt?: Date | null;
+  replies?: Array<{
+    _id?: Types.ObjectId;
+    authorId: number;
+    text: SerializedEditorState;
+    createdAt: Date;
+    updatedAt: Date;
+  }>;
   createdAt?: Date;
   updatedAt?: Date;
 };
@@ -118,6 +127,148 @@ export class OperationPlanCommentService {
     await this.operationPlanCommentRepository.deleteDraftsForCopy(copyObjectId);
   }
 
+  async getCommentById(commentId: string) {
+    return this.operationPlanCommentRepository.findById(commentId);
+  }
+
+  async updateCommentText(params: {
+    commentId: string;
+    userId: number;
+    text: SerializedEditorState;
+  }): Promise<void> {
+    const now = new Date();
+    const res = await this.operationPlanCommentRepository.updateCommentText({
+      commentId: params.commentId,
+      authorId: params.userId,
+      text: { ...params.text },
+      editedAt: now,
+    });
+    if (res.matchedCount === 0) {
+      throw new ForbiddenException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_FORBIDDEN,
+      );
+    }
+  }
+
+  async deleteComment(params: {
+    commentId: string;
+    userId: number;
+  }): Promise<void> {
+    const res = await this.operationPlanCommentRepository.hardDeleteComment({
+      commentId: params.commentId,
+      authorId: params.userId,
+    });
+    if (res.deletedCount === 0) {
+      throw new ForbiddenException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_FORBIDDEN,
+      );
+    }
+  }
+
+  async addReply(params: {
+    commentId: string;
+    userId: number;
+    text: SerializedEditorState;
+  }): Promise<void> {
+    const now = new Date();
+    const res = await this.operationPlanCommentRepository.addReply({
+      commentId: params.commentId,
+      reply: {
+        _id: new Types.ObjectId(),
+        authorId: params.userId,
+        text: { ...params.text },
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
+    if (res.matchedCount === 0) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_WRONG_STATE,
+      );
+    }
+  }
+
+  async updateReply(params: {
+    commentId: string;
+    replyId: string;
+    userId: number;
+    text: SerializedEditorState;
+  }): Promise<void> {
+    const now = new Date();
+    const res = await this.operationPlanCommentRepository.updateReply({
+      commentId: params.commentId,
+      replyId: params.replyId,
+      authorId: params.userId,
+      text: { ...params.text },
+      updatedAt: now,
+    });
+    if (res.matchedCount === 0) {
+      throw new ForbiddenException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_FORBIDDEN,
+      );
+    }
+  }
+
+  async resolveComment(params: {
+    commentId: string;
+    resolverUserId: number;
+    allowNonAuthor: boolean;
+  }): Promise<void> {
+    const comment = await this.operationPlanCommentRepository.findById(
+      params.commentId,
+    );
+    if (!comment) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_NOT_FOUND,
+      );
+    }
+    if (comment.status !== 'active') {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_WRONG_STATE,
+      );
+    }
+    if (!params.allowNonAuthor && comment.authorId !== params.resolverUserId) {
+      throw new ForbiddenException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_FORBIDDEN,
+      );
+    }
+    await this.operationPlanCommentRepository.setResolved({
+      commentId: params.commentId,
+      status: 'resolved',
+      resolvedByUserId: params.resolverUserId,
+      resolvedAt: new Date(),
+    });
+  }
+
+  async unresolveComment(params: {
+    commentId: string;
+    resolverUserId: number;
+    allowNonAuthor: boolean;
+  }): Promise<void> {
+    const comment = await this.operationPlanCommentRepository.findById(
+      params.commentId,
+    );
+    if (!comment) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_NOT_FOUND,
+      );
+    }
+    if (comment.status !== 'resolved') {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_WRONG_STATE,
+      );
+    }
+    if (!params.allowNonAuthor && comment.authorId !== params.resolverUserId) {
+      throw new ForbiddenException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_FORBIDDEN,
+      );
+    }
+    await this.operationPlanCommentRepository.setUnresolved({
+      commentId: params.commentId,
+      status: 'active',
+    });
+  }
+
   private async mapCommentsToResponse(
     rows: TLeanComment[],
   ): Promise<OperationPlanCommentResponseEntity[]> {
@@ -129,6 +280,9 @@ export class OperationPlanCommentService {
       userIds.add(r.authorId);
       if (r.resolvedByUserId != null) {
         userIds.add(r.resolvedByUserId);
+      }
+      for (const reply of r.replies ?? []) {
+        userIds.add(reply.authorId);
       }
     }
     const users = await this.userService.getBaseDataByIds([...userIds]);
@@ -147,6 +301,29 @@ export class OperationPlanCommentService {
       const resolvedBy =
         doc.resolvedByUserId != null ? byId.get(doc.resolvedByUserId) : null;
 
+      const replies =
+        (doc.replies ?? [])
+          .slice()
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+          .map((r, replyIndex) => {
+            const replyAuthor = byId.get(r.authorId);
+            const replyId =
+              r._id != null
+                ? String(r._id)
+                : `${String(doc._id)}-reply-${replyIndex}`;
+            return {
+              id: replyId,
+              text: r.text as SerializedEditorState,
+              author: {
+                id: r.authorId,
+                firstName: replyAuthor?.firstName ?? '',
+                lastName: replyAuthor?.lastName ?? '',
+              },
+              createdAt: r.createdAt.toISOString(),
+              updatedAt: r.updatedAt.toISOString(),
+            };
+          }) ?? [];
+
       return {
         id: String(doc._id),
         planId: doc.planId,
@@ -155,6 +332,7 @@ export class OperationPlanCommentService {
         status: doc.status,
         visibility: doc.visibility,
         publishedAt: doc.publishedAt ? doc.publishedAt.toISOString() : null,
+        textEditedAt: doc.textEditedAt ? doc.textEditedAt.toISOString() : null,
         author: {
           id: doc.authorId,
           firstName: author?.firstName ?? '',
@@ -171,7 +349,7 @@ export class OperationPlanCommentService {
         resolvedAt: doc.resolvedAt ? doc.resolvedAt.toISOString() : null,
         createdAt: doc.createdAt?.toISOString() ?? new Date(0).toISOString(),
         updatedAt: doc.updatedAt?.toISOString() ?? new Date(0).toISOString(),
-        replies: [],
+        replies,
       };
     });
   }

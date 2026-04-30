@@ -20,6 +20,7 @@ import {
   ApiBearerAuth,
   ApiBody,
   ApiConsumes,
+  ApiParam,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -101,6 +102,13 @@ import { subsidiaryNotFoundResponse } from '@common/response-samples/subsidiary.
 import { PlanIdParamDto } from '@modules/operation-plan/dto/plan-id-param.dto';
 import { CreateOperationPlanCommentDto } from '@modules/operation-plan/dto/create-operation-plan-comment.dto';
 import { OperationPlanCommentResponseEntity } from '@modules/operation-plan/entities/operation-plan-comment.entity';
+import {
+  CommentIdParamDto,
+  CommentReplyRouteParamsDto,
+  CreateCommentReplyDto,
+  UpdateCommentReplyDto,
+  UpdateOperationPlanCommentDto,
+} from '@modules/operation-plan/dto/comment-crud.dto';
 
 @ApiTags('Operation plan')
 @Controller('operation-plan')
@@ -189,6 +197,132 @@ export class OperationPlanController {
     return this.operationPlanService.createOperationPlanComment(
       params.planId,
       dto,
+      user,
+    );
+  }
+
+  @Put('comment/:commentId')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiParam({ name: 'commentId', description: 'Comment id' })
+  @ApiBody({ type: UpdateOperationPlanCommentDto })
+  @ApiResponse({ status: 200 })
+  async updateOperationPlanComment(
+    @GetUser() user: User,
+    @Param() params: CommentIdParamDto,
+    @Body() dto: UpdateOperationPlanCommentDto,
+  ): Promise<void> {
+    await this.operationPlanService.updateOperationPlanComment(
+      params.commentId,
+      dto,
+      user,
+    );
+  }
+
+  @Delete('comment/:commentId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiParam({ name: 'commentId', description: 'Comment id' })
+  @ApiResponse({ status: 204 })
+  async deleteOperationPlanComment(
+    @GetUser() user: User,
+    @Param() params: CommentIdParamDto,
+  ): Promise<void> {
+    await this.operationPlanService.deleteOperationPlanComment(
+      params.commentId,
+      user,
+    );
+  }
+
+  @Post('comment/:commentId/reply')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiParam({ name: 'commentId', description: 'Comment id' })
+  @ApiBody({ type: CreateCommentReplyDto })
+  @ApiResponse({ status: 201 })
+  async addOperationPlanCommentReply(
+    @GetUser() user: User,
+    @Param() params: CommentIdParamDto,
+    @Body() dto: CreateCommentReplyDto,
+  ): Promise<void> {
+    await this.operationPlanService.addOperationPlanCommentReply(
+      params.commentId,
+      dto,
+      user,
+    );
+  }
+
+  @Put('comment/:commentId/reply/:replyId')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiParam({ name: 'commentId', description: 'Comment id' })
+  @ApiParam({ name: 'replyId', description: 'Reply id' })
+  @ApiBody({ type: UpdateCommentReplyDto })
+  @ApiResponse({ status: 200 })
+  async updateOperationPlanCommentReply(
+    @GetUser() user: User,
+    @Param() params: CommentReplyRouteParamsDto,
+    @Body() dto: UpdateCommentReplyDto,
+  ): Promise<void> {
+    await this.operationPlanService.updateOperationPlanCommentReply(
+      params.commentId,
+      params.replyId,
+      dto,
+      user,
+    );
+  }
+
+  @Post('comment/:commentId/resolve')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiParam({ name: 'commentId', description: 'Comment id' })
+  @ApiResponse({ status: 200 })
+  async resolveOperationPlanComment(
+    @GetUser() user: User,
+    @Param() params: CommentIdParamDto,
+  ): Promise<void> {
+    await this.operationPlanService.resolveOperationPlanComment(
+      params.commentId,
+      user,
+    );
+  }
+
+  @Post('comment/:commentId/unresolve')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiBearerAuth()
+  @ApiParam({ name: 'commentId', description: 'Comment id' })
+  @ApiResponse({ status: 200 })
+  async unresolveOperationPlanComment(
+    @GetUser() user: User,
+    @Param() params: CommentIdParamDto,
+  ): Promise<void> {
+    await this.operationPlanService.unresolveOperationPlanComment(
+      params.commentId,
       user,
     );
   }

@@ -2,6 +2,9 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 
 @Schema({ _id: false })
 class Capital {
+  @Prop({ required: false, type: String })
+  uid?: string;
+
   @Prop({
     required: false,
     type: Number,
@@ -31,6 +34,9 @@ const CapitalSchema = SchemaFactory.createForClass(Capital);
 
 @Schema({ _id: false })
 class Operating {
+  @Prop({ required: false, type: String })
+  uid?: string;
+
   @Prop({
     required: false,
     type: Number,
@@ -90,6 +96,9 @@ const OperatingSchema = SchemaFactory.createForClass(Operating);
 
 @Schema({ _id: false })
 class ServiceFee {
+  @Prop({ required: false, type: String })
+  uid?: string;
+
   @Prop({
     required: false,
     type: Number,
@@ -143,6 +152,9 @@ const ServiceFeeSchema = SchemaFactory.createForClass(ServiceFee);
 
 @Schema({ _id: false })
 class General {
+  @Prop({ required: false, type: String })
+  uid?: string;
+
   @Prop({
     required: false,
     type: Number,
@@ -184,6 +196,9 @@ const GeneralSchema = SchemaFactory.createForClass(General);
 
 @Schema({ _id: false })
 class Travel {
+  @Prop({ required: false, type: String })
+  uid?: string;
+
   @Prop({
     required: false,
     type: Number,
@@ -207,6 +222,9 @@ const TravelSchema = SchemaFactory.createForClass(Travel);
 
 @Schema({ _id: false })
 export class BudgetExpenditure {
+  @Prop({ required: false, type: String })
+  uid?: string;
+
   @Prop({
     required: false,
     type: CapitalSchema,
