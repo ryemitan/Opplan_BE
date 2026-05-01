@@ -1,9 +1,8 @@
 import { EOperationPlanSubsectionEntityType } from '@common/enums/operation-plan.enum';
-import { UUID } from 'crypto';
 import { IRichTextValue } from '@common/interfaces/operation-plan.interface';
 
 export interface IKeyProcessesTableRow {
-  rowId: UUID;
+  uid: string;
   keyProcesses: IRichTextValue;
   deliverables: IRichTextValue;
   outcomes: IRichTextValue;

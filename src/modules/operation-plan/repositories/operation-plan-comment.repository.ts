@@ -1,0 +1,175 @@
+import { Model, Types } from 'mongoose';
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { MongoAbstractRepository } from '@common/helpers/mongo-abstract.repository';
+import { OperationPlanComment } from '@common/database/schemas/operation-plan-comment.schema';
+
+@Injectable()
+export class OperationPlanCommentRepository extends MongoAbstractRepository<OperationPlanComment> {
+  constructor(
+    @InjectModel(OperationPlanComment.name)
+    private readonly commentModel: Model<OperationPlanComment>,
+  ) {
+    super(commentModel);
+  }
+
+  async findVisibleForPlan(planId: string, userId: number) {
+    return (
+      this.commentModel
+        .find({
+          planId,
+          $or: [
+            { visibility: 'published' },
+            { visibility: 'draft', authorId: userId },
+          ],
+        })
+        // AC: unresolved first, then resolved; newest first within group
+        .sort({ status: 1, createdAt: -1 })
+        .lean()
+        .exec()
+    );
+  }
+
+  async findById(commentId: string) {
+    return this.commentModel.findById(commentId).exec();
+  }
+
+  async updateCommentText(params: {
+    commentId: string;
+    authorId: number;
+    text: Record<string, unknown>;
+    editedAt: Date;
+  }) {
+    return this.commentModel.updateOne(
+      {
+        _id: new Types.ObjectId(params.commentId),
+        authorId: params.authorId,
+        status: 'active',
+        'replies.0': { $exists: false },
+      },
+      {
+        $set: {
+          text: params.text,
+          textEditedAt: params.editedAt,
+        },
+      },
+    );
+  }
+
+  async hardDeleteComment(params: { commentId: string; authorId: number }) {
+    return this.commentModel.deleteOne({
+      _id: new Types.ObjectId(params.commentId),
+      authorId: params.authorId,
+      'replies.0': { $exists: false },
+    });
+  }
+
+  async setResolved(params: {
+    commentId: string;
+    status: 'resolved';
+    resolvedByUserId: number;
+    resolvedAt: Date;
+  }) {
+    return this.commentModel.updateOne(
+      { _id: new Types.ObjectId(params.commentId) },
+      {
+        $set: {
+          status: params.status,
+          resolvedByUserId: params.resolvedByUserId,
+          resolvedAt: params.resolvedAt,
+        },
+      },
+    );
+  }
+
+  async setUnresolved(params: { commentId: string; status: 'active' }) {
+    return this.commentModel.updateOne(
+      { _id: new Types.ObjectId(params.commentId) },
+      {
+        $set: {
+          status: params.status,
+          resolvedByUserId: null,
+          resolvedAt: null,
+        },
+      },
+    );
+  }
+
+  async addReply(params: {
+    commentId: string;
+    reply: {
+      _id: Types.ObjectId;
+      authorId: number;
+      text: Record<string, unknown>;
+      createdAt: Date;
+      updatedAt: Date;
+    };
+  }) {
+    return this.commentModel.updateOne(
+      {
+        _id: new Types.ObjectId(params.commentId),
+        visibility: 'published',
+        status: 'active',
+      },
+      { $push: { replies: params.reply } },
+    );
+  }
+
+  async updateReply(params: {
+    commentId: string;
+    replyId: string;
+    authorId: number;
+    text: Record<string, unknown>;
+    updatedAt: Date;
+  }) {
+    return this.commentModel.updateOne(
+      {
+        _id: new Types.ObjectId(params.commentId),
+        visibility: 'published',
+        status: 'active',
+      },
+      {
+        $set: {
+          'replies.$[r].text': params.text,
+          'replies.$[r].updatedAt': params.updatedAt,
+        },
+      },
+      {
+        arrayFilters: [
+          {
+            'r._id': new Types.ObjectId(params.replyId),
+            'r.authorId': params.authorId,
+          },
+        ],
+      },
+    );
+  }
+
+  async promoteDraftsForCopy(
+    mainPlanId: string,
+    copyObjectId: string,
+  ): Promise<{ modifiedCount?: number }> {
+    const now = new Date();
+    return this.commentModel.updateMany(
+      {
+        planId: mainPlanId,
+        visibility: 'draft',
+        draftSourceCopyId: new Types.ObjectId(copyObjectId),
+      },
+      {
+        $set: {
+          visibility: 'published',
+          publishedAt: now,
+          draftSourceCopyId: null,
+        },
+      },
+    );
+  }
+
+  async deleteDraftsForCopy(copyObjectId: string): Promise<void> {
+    await this.commentModel.deleteMany({
+      visibility: 'draft',
+      draftSourceCopyId: new Types.ObjectId(copyObjectId),
+    });
+  }
+}

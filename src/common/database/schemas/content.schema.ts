@@ -3,6 +3,9 @@ import { ESectionContentType } from '@common/enums/operation-plan.enum';
 
 @Schema({ _id: false })
 export class Content {
+  @Prop({ required: false, type: String })
+  uid?: string;
+
   @Prop({ required: true, enum: ESectionContentType })
   type: ESectionContentType;
 

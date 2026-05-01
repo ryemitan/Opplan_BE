@@ -4,8 +4,10 @@ import { RedisService } from '@modules/redis/redis.service';
 import { Observable } from 'rxjs';
 import {
   getOPOnEditEventKey,
+  getOPCommentsEventKey,
   SseEvent,
 } from '@modules/operation-plan/events/operation-plan.events';
+import { OperationPlanSseCommentsUpdatedData } from '@modules/operation-plan/events/operation-plan-sse.types';
 import { EOperationPlanSSEEventsType } from '@common/enums/operation-plan.enum';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { UserService } from '@modules/user/user.service';
@@ -67,6 +69,13 @@ export class OperationPlanEventService {
     this.eventEmitter.emit(key, user);
   }
 
+  emitCommentsUpdate(
+    operationPlanId: string,
+    payload: OperationPlanSseCommentsUpdatedData,
+  ): void {
+    this.eventEmitter.emit(getOPCommentsEventKey(operationPlanId), payload);
+  }
+
   async sendSSEEvents(operationPlanId: string) {
     const userStartedOPEditRedisKey =
       this.redisService.getUserStartedOPEditRedisKey(operationPlanId);
@@ -88,16 +97,29 @@ export class OperationPlanEventService {
         subscriber.next({ type: eventType, data });
       });
 
-      const documentUpdateListener = (data: { user: Partial<User> }) => {
+      const documentUpdateListener = (data: Partial<User>) => {
         subscriber.next({
           type: EOperationPlanSSEEventsType.MAIN_DOCUMENT_UPDATED,
-          data: data as any,
+          data,
+        });
+      };
+
+      const commentsUpdateListener = (
+        data: OperationPlanSseCommentsUpdatedData,
+      ) => {
+        subscriber.next({
+          type: EOperationPlanSSEEventsType.COMMENTS_UPDATED,
+          data,
         });
       };
 
       this.eventEmitter.on(
         getOPOnEditEventKey(operationPlanId),
         documentUpdateListener,
+      );
+      this.eventEmitter.on(
+        getOPCommentsEventKey(operationPlanId),
+        commentsUpdateListener,
       );
 
       return () => {
@@ -106,6 +128,10 @@ export class OperationPlanEventService {
         this.eventEmitter.off(
           getOPOnEditEventKey(operationPlanId),
           documentUpdateListener,
+        );
+        this.eventEmitter.off(
+          getOPCommentsEventKey(operationPlanId),
+          commentsUpdateListener,
         );
       };
     });

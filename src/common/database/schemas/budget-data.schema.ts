@@ -10,6 +10,9 @@ import {
 
 @Schema({ _id: false })
 export class BudgetData {
+  @Prop({ required: false, type: String })
+  uid?: string;
+
   @Prop({
     required: false,
     type: BudgetRevenueSchema,

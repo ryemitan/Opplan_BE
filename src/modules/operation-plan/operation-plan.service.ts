@@ -76,6 +76,9 @@ import {
 } from '@modules/operation-plan/interfaces/activity-entity.interface';
 import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
+import { OperationPlanCommentService } from '@modules/operation-plan/operation-plan-comment.service';
+import { CreateOperationPlanCommentDto } from '@modules/operation-plan/dto/create-operation-plan-comment.dto';
+import { OperationPlanCommentResponseEntity } from '@modules/operation-plan/entities/operation-plan-comment.entity';
 import { TOperationPlanCopyWithEntity } from '@common/types/operation-plan.types';
 import { RedisService } from '@modules/redis/redis.service';
 import { OperationPlanEventService } from '@modules/operation-plan/operation-plan-event.service';
@@ -114,6 +117,7 @@ import { ManpowerStaff } from '@common/database/schemas/manpower-staff.schema';
 import { JobTitleService } from '@modules/job-title/job-title.service';
 import { ObjectiveForObjectivesActivitiesHierarchy } from '@modules/objective/interfaces/db-objective.interface';
 import { randomUUID } from 'node:crypto';
+import { assignSectionUids } from '@modules/operation-plan/utils/section-uids.util';
 import { ExItemsDataRepository } from './repositories/ex-items-data.repository';
 import { ExGeneralMetricsRepository } from './repositories/ex-general-metrics.repository';
 import { ExTopInfoRepository } from './repositories/ex-top-info.repository';
@@ -199,6 +203,7 @@ export class OperationPlanService {
     private readonly workEntityService: WorkEntityService,
     private readonly workEntityStepRepository: WorkEntityStepRepository,
     private readonly subsidiaryService: SubsidiaryService,
+    private readonly operationPlanCommentService: OperationPlanCommentService,
   ) {}
 
   @OnEvent(ENTITY_NAME_UPDATED_EVENT)
@@ -1891,7 +1896,7 @@ export class OperationPlanService {
       ],
       data: [
         {
-          rowId: randomUUID(),
+          uid: randomUUID(),
           keyProcesses: this.emptyRichText(),
           outcomes: this.emptyRichText(),
           deliverables: this.emptyRichText(),
@@ -2122,7 +2127,7 @@ export class OperationPlanService {
       section2: workProgramSection,
     };
 
-    return {
+    const prefilled = {
       title,
       sections:
         entityType === EOperationPlanEntityType.SUBSIDIARY
@@ -2280,6 +2285,10 @@ export class OperationPlanService {
               },
             },
     };
+
+    assignSectionUids(prefilled.sections);
+
+    return prefilled;
   }
 
   async checkOPermissions(
@@ -2316,6 +2325,244 @@ export class OperationPlanService {
       default:
         break;
     }
+  }
+
+  async listOperationPlanComments(
+    planId: string,
+    user: User,
+  ): Promise<OperationPlanCommentResponseEntity[]> {
+    await this.assertMainNotArchivedById(planId);
+    const mainOp = await this.getOPById(planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.VIEW_OP_PLAN,
+      mainOp.year,
+    );
+    return this.operationPlanCommentService.findByPlanForUser(planId, user.id);
+  }
+
+  async createOperationPlanComment(
+    planId: string,
+    dto: CreateOperationPlanCommentDto,
+    user: User,
+  ): Promise<OperationPlanCommentResponseEntity> {
+    await this.assertMainNotArchivedById(planId);
+    const mainOp = await this.getOPById(planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+      mainOp.year,
+    );
+    return this.operationPlanCommentService.create(planId, dto, user.id);
+  }
+
+  async updateOperationPlanComment(
+    commentId: string,
+    dto: { text: any },
+    user: User,
+  ): Promise<void> {
+    const comment =
+      await this.operationPlanCommentService.getCommentById(commentId);
+    if (!comment) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_NOT_FOUND,
+      );
+    }
+    await this.assertMainNotArchivedById(comment.planId);
+    const mainOp = await this.getOPById(comment.planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+      mainOp.year,
+    );
+    await this.operationPlanCommentService.updateCommentText({
+      commentId,
+      userId: user.id,
+      text: dto.text,
+    });
+
+    this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
+      action: 'comment_updated',
+      commentId,
+    });
+  }
+
+  async deleteOperationPlanComment(
+    commentId: string,
+    user: User,
+  ): Promise<void> {
+    const comment =
+      await this.operationPlanCommentService.getCommentById(commentId);
+    if (!comment) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_NOT_FOUND,
+      );
+    }
+    await this.assertMainNotArchivedById(comment.planId);
+    const mainOp = await this.getOPById(comment.planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+      mainOp.year,
+    );
+    await this.operationPlanCommentService.deleteComment({
+      commentId,
+      userId: user.id,
+    });
+
+    this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
+      action: 'comment_deleted',
+      commentId,
+    });
+  }
+
+  async addOperationPlanCommentReply(
+    commentId: string,
+    dto: { text: any },
+    user: User,
+  ): Promise<void> {
+    const comment =
+      await this.operationPlanCommentService.getCommentById(commentId);
+    if (!comment) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_NOT_FOUND,
+      );
+    }
+    await this.assertMainNotArchivedById(comment.planId);
+    const mainOp = await this.getOPById(comment.planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+      mainOp.year,
+    );
+    await this.operationPlanCommentService.addReply({
+      commentId,
+      userId: user.id,
+      text: dto.text,
+    });
+
+    this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
+      action: 'reply_created',
+      commentId,
+    });
+  }
+
+  async updateOperationPlanCommentReply(
+    commentId: string,
+    replyId: string,
+    dto: { text: any },
+    user: User,
+  ): Promise<void> {
+    const comment =
+      await this.operationPlanCommentService.getCommentById(commentId);
+    if (!comment) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_NOT_FOUND,
+      );
+    }
+    await this.assertMainNotArchivedById(comment.planId);
+    const mainOp = await this.getOPById(comment.planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+      mainOp.year,
+    );
+    await this.operationPlanCommentService.updateReply({
+      commentId,
+      replyId,
+      userId: user.id,
+      text: dto.text,
+    });
+
+    this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
+      action: 'reply_updated',
+      commentId,
+      replyId,
+    });
+  }
+
+  async resolveOperationPlanComment(
+    commentId: string,
+    user: User,
+  ): Promise<void> {
+    const comment =
+      await this.operationPlanCommentService.getCommentById(commentId);
+    if (!comment) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_NOT_FOUND,
+      );
+    }
+    await this.assertMainNotArchivedById(comment.planId);
+    const mainOp = await this.getOPById(comment.planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+      mainOp.year,
+    );
+
+    const author = await this.userService.findById(comment.authorId);
+    const allowNonAuthor = author ? author.isActive === false : false;
+
+    await this.operationPlanCommentService.resolveComment({
+      commentId,
+      resolverUserId: user.id,
+      allowNonAuthor,
+    });
+
+    this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
+      action: 'comment_resolved',
+      commentId,
+    });
+  }
+
+  async unresolveOperationPlanComment(
+    commentId: string,
+    user: User,
+  ): Promise<void> {
+    const comment =
+      await this.operationPlanCommentService.getCommentById(commentId);
+    if (!comment) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_NOT_FOUND,
+      );
+    }
+    await this.assertMainNotArchivedById(comment.planId);
+    const mainOp = await this.getOPById(comment.planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+      mainOp.year,
+    );
+
+    const author = await this.userService.findById(comment.authorId);
+    const allowNonAuthor = author ? author.isActive === false : false;
+
+    await this.operationPlanCommentService.unresolveComment({
+      commentId,
+      resolverUserId: user.id,
+      allowNonAuthor,
+    });
+
+    this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
+      action: 'comment_unresolved',
+      commentId,
+    });
   }
 
   async create(data: CreateOperationPlanDto, user: User) {
@@ -3042,6 +3289,7 @@ export class OperationPlanService {
       return;
     }
 
+    // Only drops null/undefined content entries — preserves FE-provided `uid` on blocks and tables.
     for (const sectionKey in operationPlan.sections) {
       const section = operationPlan.sections[sectionKey];
       if (section && section.content && Array.isArray(section.content)) {
@@ -3051,6 +3299,10 @@ export class OperationPlanService {
         );
       }
     }
+
+    // Self-heal missing `uid`s from FE-supplied payloads (idempotent: leaves
+    // existing uids untouched). Keeps every dynamic section structure stable.
+    assignSectionUids(operationPlan.sections);
   }
 
   async updateOpPlan(
@@ -3716,6 +3968,7 @@ export class OperationPlanService {
       existsCopy._id as unknown as ObjectId,
     );
     await this.workEntityStepRepository.delete({ where: { documentId: id } });
+    await this.operationPlanCommentService.discardDraftsForCopy(id);
     await this.operationPlanCopyRepository.delete(id);
 
     this.logger.log('OP_EDIT_CANCELED', {
@@ -3756,6 +4009,7 @@ export class OperationPlanService {
         new Types.ObjectId(id),
       );
       await this.workEntityStepRepository.delete({ where: { documentId: id } });
+      await this.operationPlanCommentService.discardDraftsForCopy(id);
       await this.operationPlanCopyRepository.delete(id);
     }
   }
@@ -3788,6 +4042,7 @@ export class OperationPlanService {
       await this.workEntityStepRepository.delete({
         where: { documentId: copyId },
       });
+      await this.operationPlanCommentService.discardDraftsForCopy(copyId);
       await this.operationPlanCopyRepository.delete(copyId);
     }
   }
@@ -3841,6 +4096,7 @@ export class OperationPlanService {
         await this.workEntityStepRepository.delete({
           where: { documentId: id },
         });
+        await this.operationPlanCommentService.discardDraftsForCopy(id);
         await this.operationPlanCopyRepository.delete(id);
         await transaction.rollback();
         return { ...mainOp, generatePDF: false } as OperationPlan & {
@@ -3993,6 +4249,11 @@ export class OperationPlanService {
       updatedOpPlan = operationPlanWithImages.updatedOpPlan;
 
       await transaction.commit();
+
+      await this.operationPlanCommentService.promoteDraftsForCopy(
+        id,
+        mainOperationPlanId,
+      );
 
       return {
         id: mainOperationPlanId,

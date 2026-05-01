@@ -47,4 +47,5 @@ export enum EOpPlanObjectivesType {
 export enum EOperationPlanSSEEventsType {
   'ACTIVE_UPDATERS' = 'ACTIVE_UPDATERS',
   'MAIN_DOCUMENT_UPDATED' = 'MAIN_DOCUMENT_UPDATED',
+  'COMMENTS_UPDATED' = 'COMMENTS_UPDATED',
 }

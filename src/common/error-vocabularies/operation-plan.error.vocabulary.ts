@@ -81,4 +81,36 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     error_code: 162,
     message: 'Invalid entity type',
   },
+  OP_PLAN_COMMENT_INVALID_COPY: {
+    error_code: 171,
+    message: 'Invalid or unauthorized operation plan copy for comments',
+  },
+  OP_PLAN_COMMENT_ANCHOR_NOT_FOUND: {
+    error_code: 172,
+    message: 'Comment anchor does not match any item in the current plan copy',
+  },
+  OP_PLAN_COMMENT_ANCHOR_NOT_ALLOWED: {
+    error_code: 173,
+    message: 'Comments are not allowed on this field',
+  },
+  OP_PLAN_COMMENT_NOT_FOUND: {
+    error_code: 174,
+    message: 'Comment not found',
+  },
+  OP_PLAN_COMMENT_FORBIDDEN: {
+    error_code: 175,
+    message: 'Forbidden to perform this action on comment',
+  },
+  OP_PLAN_COMMENT_HAS_REPLIES: {
+    error_code: 176,
+    message: 'Comment has replies and cannot be modified',
+  },
+  OP_PLAN_COMMENT_WRONG_STATE: {
+    error_code: 177,
+    message: 'Comment is in a state that does not allow this action',
+  },
+  OP_PLAN_COMMENT_REPLY_NOT_FOUND: {
+    error_code: 178,
+    message: 'Reply not found',
+  },
 } as const satisfies IErrorVocabulary;
