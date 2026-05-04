@@ -92,6 +92,7 @@ import { HdObjectiveModel } from '@common/database/models/hd-objectives.model';
 import { MdObjectiveModel } from '@common/database/models/md-objectives.model';
 import { OperationPlanValidationService } from './operation-plan-validation.service';
 import { OperationPlanCommentService } from './operation-plan-comment.service';
+import { OPERATION_PLAN_SERVICE_TOKEN } from './const/operation-plan-service.token';
 import { WorkProgramModule } from '@modules/work-program/work-program.module';
 import { WorkProgramToSubsidiary } from '@common/database/models/work-programs-to-subsidiaries.model';
 import { WorkEntityModule } from '@modules/work-entity/work-entity.module';
@@ -155,6 +156,10 @@ import { SubsidiaryModule } from '@modules/subsidiary/subsidiary.module';
   providers: [
     OperationPlanRepository,
     OperationPlanService,
+    {
+      provide: OPERATION_PLAN_SERVICE_TOKEN,
+      useExisting: OperationPlanService,
+    },
     OperationPlanEventService,
     OperationPlanImageRepository,
     OperationPlanCopyRepository,

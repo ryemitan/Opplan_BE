@@ -19,6 +19,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { ICreateUserRequest } from '@modules/user/interfaces/user.interface';
 import { UserRepository } from '@modules/user/user.repository';
 import { USER_ERROR_VOCABULARY } from '@common/error-vocabularies/user.error.vocabulary';
@@ -44,6 +45,10 @@ import { TUserBase } from '@common/types/user.types';
 import { TSubsidiaryResponse } from '@common/types/subsidiary.types';
 import { SUBSIDIARY_ERROR_VOCABULARY } from '@common/error-vocabularies/subsidiary.error.vocabulary';
 import { Subsidiary } from '@common/database/models/subsidiary.model';
+import type { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
+import { OPERATION_PLAN_SERVICE_TOKEN } from '@modules/operation-plan/const/operation-plan-service.token';
+import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
+import { EPermissionAction } from '@common/enums/permission-action.enum';
 
 @Injectable()
 export class UserService {
@@ -58,7 +63,24 @@ export class UserService {
     private readonly departmentModel: typeof Department,
     @InjectModel(Subsidiary)
     private readonly subsidiaryModel: typeof Subsidiary,
+    private readonly moduleRef: ModuleRef,
   ) {}
+
+  /**
+   * Lazily resolves OperationPlanService via ModuleRef instead of injecting
+   * it through the constructor.
+   */
+  private getOperationPlanService(): OperationPlanService {
+    if (!this.cachedOperationPlanService) {
+      this.cachedOperationPlanService =
+        this.moduleRef.get<OperationPlanService>(OPERATION_PLAN_SERVICE_TOKEN, {
+          strict: false,
+        });
+    }
+    return this.cachedOperationPlanService;
+  }
+
+  private cachedOperationPlanService: OperationPlanService | null = null;
 
   async create(
     createUserDto: ICreateUserRequest,
@@ -140,7 +162,37 @@ export class UserService {
   }
 
   async findAll(data: GetUserDto) {
-    const { sortEntityType, sortEntityId, page = 1, limit = 10, search } = data;
+    const {
+      sortEntityType,
+      sortEntityId,
+      page = 1,
+      limit = 10,
+      search,
+      opPlanId,
+      sortByFullName,
+    } = data;
+
+    // When filtering by OP-plan view access, resolve the plan's entity up-front
+    // so we can decide per-user access without re-fetching it.
+    let opPlanEntity: {
+      entityType: EOperationPlanEntityType;
+      entityId: number;
+    } | null = null;
+    if (opPlanId) {
+      const opPlan = await this.getOperationPlanService().getOPById(
+        opPlanId,
+        false,
+      );
+      if (!opPlan) {
+        throw new NotFoundException(
+          OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
+        );
+      }
+      opPlanEntity = {
+        entityType: opPlan.entityType as EOperationPlanEntityType,
+        entityId: opPlan.entityId,
+      };
+    }
 
     // Fetch all users from DB, without pagination or search
     const result = await this.userRepository.findAndCountAllUsers({
@@ -164,7 +216,7 @@ export class UserService {
     );
 
     // Apply in-memory search filter
-    const filteredRows = enrichedUsers
+    const searchFilteredUsers = enrichedUsers
       .filter(({ user, reportingTo, designation, roleNames }) => {
         if (search) {
           const searchLower = search.trim().toLowerCase();
@@ -194,28 +246,51 @@ export class UserService {
       })
       .map(({ user }) => user);
 
+    const filteredRows = opPlanEntity
+      ? await this.filterUsersWithOpPlanViewAccess(
+          searchFilteredUsers,
+          opPlanEntity,
+        )
+      : searchFilteredUsers;
+
     const total = filteredRows.length;
     const startIndex = (page - 1) * limit;
     const endIndex = startIndex + limit;
 
-    // Sort and paginate
-    const sortedUsers =
-      sortEntityType || sortEntityId
-        ? this.sortAndPaginateUsers(
-            filteredRows,
-            sortEntityType,
-            sortEntityId,
-            page,
-            limit,
-          )
-        : filteredRows
-            .slice()
-            .sort((a, b) =>
-              a.firstName.localeCompare(b.firstName, 'en', {
-                sensitivity: 'base',
-              }),
-            )
-            .slice(startIndex, endIndex);
+    // Sort and paginate.
+    // `sortByFullName` is opt-in and takes precedence over the
+    // assignment-based sort to keep the default behavior intact for
+    // existing call sites.
+    let sortedUsers: User[];
+    if (sortByFullName) {
+      sortedUsers = filteredRows
+        .slice()
+        .sort((a, b) => {
+          const fullNameA = `${a.firstName ?? ''} ${a.lastName ?? ''}`.trim();
+          const fullNameB = `${b.firstName ?? ''} ${b.lastName ?? ''}`.trim();
+          return fullNameA.localeCompare(fullNameB, 'en', {
+            sensitivity: 'base',
+          });
+        })
+        .slice(startIndex, endIndex);
+    } else if (sortEntityType || sortEntityId) {
+      sortedUsers = this.sortAndPaginateUsers(
+        filteredRows,
+        sortEntityType,
+        sortEntityId,
+        page,
+        limit,
+      );
+    } else {
+      sortedUsers = filteredRows
+        .slice()
+        .sort((a, b) =>
+          a.firstName.localeCompare(b.firstName, 'en', {
+            sensitivity: 'base',
+          }),
+        )
+        .slice(startIndex, endIndex);
+    }
 
     // Final transformation
     const finalRows = await Promise.all(
@@ -286,6 +361,51 @@ export class UserService {
       count: total,
       rows: finalRows,
     };
+  }
+
+  /**
+   * Returns the subset of `users` that have VIEW_OP_PLAN access to the OP
+   * plan identified by `opPlanEntity`.
+   *
+   */
+  private async filterUsersWithOpPlanViewAccess(
+    users: User[],
+    opPlanEntity: { entityType: EOperationPlanEntityType; entityId: number },
+  ): Promise<User[]> {
+    const operationPlanService = this.getOperationPlanService();
+    const checks = await Promise.all(
+      users.map(async (user) => {
+        try {
+          const permissions = await operationPlanService.getUserOPPermissions(
+            user,
+            EPermissionAction.VIEW_OP_PLAN,
+          );
+
+          let canView = false;
+          switch (opPlanEntity.entityType) {
+            case EOperationPlanEntityType.DEPARTMENT:
+              canView = permissions.departmentIds.includes(
+                opPlanEntity.entityId,
+              );
+              break;
+            case EOperationPlanEntityType.DIVISION:
+              canView = permissions.divisionIds.includes(opPlanEntity.entityId);
+              break;
+            case EOperationPlanEntityType.SUBSIDIARY:
+              canView = permissions.subsidiaryIds.includes(
+                opPlanEntity.entityId,
+              );
+              break;
+          }
+
+          return canView ? user : null;
+        } catch {
+          return null;
+        }
+      }),
+    );
+
+    return checks.filter((u): u is User => u !== null);
   }
 
   async getManPower(data: GetUserDto) {
