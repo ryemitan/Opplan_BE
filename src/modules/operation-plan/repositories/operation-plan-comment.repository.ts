@@ -39,7 +39,15 @@ export class OperationPlanCommentRepository extends MongoAbstractRepository<Oper
     authorId: number;
     text: Record<string, unknown>;
     editedAt: Date;
+    mentionedUserIds?: number[];
   }) {
+    const $set: Record<string, unknown> = {
+      text: params.text,
+      textEditedAt: params.editedAt,
+    };
+    if (params.mentionedUserIds !== undefined) {
+      $set.mentionedUserIds = params.mentionedUserIds;
+    }
     return this.commentModel.updateOne(
       {
         _id: new Types.ObjectId(params.commentId),
@@ -47,12 +55,7 @@ export class OperationPlanCommentRepository extends MongoAbstractRepository<Oper
         status: 'active',
         'replies.0': { $exists: false },
       },
-      {
-        $set: {
-          text: params.text,
-          textEditedAt: params.editedAt,
-        },
-      },
+      { $set },
     );
   }
 
@@ -103,6 +106,7 @@ export class OperationPlanCommentRepository extends MongoAbstractRepository<Oper
       text: Record<string, unknown>;
       createdAt: Date;
       updatedAt: Date;
+      mentionedUserIds: number[];
     };
   }) {
     return this.commentModel.updateOne(
@@ -121,19 +125,22 @@ export class OperationPlanCommentRepository extends MongoAbstractRepository<Oper
     authorId: number;
     text: Record<string, unknown>;
     updatedAt: Date;
+    mentionedUserIds?: number[];
   }) {
+    const $set: Record<string, unknown> = {
+      'replies.$[r].text': params.text,
+      'replies.$[r].updatedAt': params.updatedAt,
+    };
+    if (params.mentionedUserIds !== undefined) {
+      $set['replies.$[r].mentionedUserIds'] = params.mentionedUserIds;
+    }
     return this.commentModel.updateOne(
       {
         _id: new Types.ObjectId(params.commentId),
         visibility: 'published',
         status: 'active',
       },
-      {
-        $set: {
-          'replies.$[r].text': params.text,
-          'replies.$[r].updatedAt': params.updatedAt,
-        },
-      },
+      { $set },
       {
         arrayFilters: [
           {

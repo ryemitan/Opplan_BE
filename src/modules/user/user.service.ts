@@ -540,6 +540,16 @@ export class UserService {
     return this.userRepository.getBaseDataByIds(ids);
   }
 
+  async getCommentAuthorFieldsByIds(
+    ids: number[],
+  ): Promise<
+    { id: number; firstName: string; lastName: string; isActive: boolean }[]
+  > {
+    return this.userRepository.findCommentAuthorFieldsByIds(ids) as Promise<
+      { id: number; firstName: string; lastName: string; isActive: boolean }[]
+    >;
+  }
+
   async findAllByEmployeeId(
     employeeIds: string[],
   ): Promise<IUserByEmployeeId[]> {
@@ -558,6 +568,17 @@ export class UserService {
     }
 
     return user;
+  }
+
+  /**
+   * User with role graph when available, else plain user (e.g. no role rows) for OP permission checks.
+   */
+  async findByIdWithRolesForOpPlanAccess(id: number): Promise<User | null> {
+    const withRoles = await this.userRepository.getUserWithAssignedRoles(id);
+    if (withRoles[0]) {
+      return withRoles[0] as User;
+    }
+    return this.userRepository.findOne(id);
   }
 
   async checkIfAllUsersExistInDb(ids: number[]): Promise<void> {

@@ -1,10 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
+  IsInt,
   IsMongoId,
   IsNotEmpty,
   IsOptional,
   IsString,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { SerializedEditorState } from '@modules/operation-plan/interfaces/serialized-editor-state.interface';
@@ -45,4 +49,17 @@ export class CreateOperationPlanCommentDto {
   @IsMongoId()
   @IsNotEmpty()
   editingCopyId: string;
+
+  @ApiPropertyOptional({
+    description:
+      'User ids mentioned in the comment (for notifications and UI); must exist and have view access to this plan',
+    type: [Number],
+    example: [1, 2],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  mentionedUserIds?: number[];
 }

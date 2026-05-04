@@ -78,6 +78,11 @@ import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
 import { OperationPlanCommentService } from '@modules/operation-plan/operation-plan-comment.service';
 import { CreateOperationPlanCommentDto } from '@modules/operation-plan/dto/create-operation-plan-comment.dto';
+import {
+  CreateCommentReplyDto,
+  UpdateCommentReplyDto,
+  UpdateOperationPlanCommentDto,
+} from '@modules/operation-plan/dto/comment-crud.dto';
 import { OperationPlanCommentResponseEntity } from '@modules/operation-plan/entities/operation-plan-comment.entity';
 import { TOperationPlanCopyWithEntity } from '@common/types/operation-plan.types';
 import { RedisService } from '@modules/redis/redis.service';
@@ -203,6 +208,7 @@ export class OperationPlanService {
     private readonly workEntityService: WorkEntityService,
     private readonly workEntityStepRepository: WorkEntityStepRepository,
     private readonly subsidiaryService: SubsidiaryService,
+    @Inject(forwardRef(() => OperationPlanCommentService))
     private readonly operationPlanCommentService: OperationPlanCommentService,
   ) {}
 
@@ -1763,6 +1769,31 @@ export class OperationPlanService {
     };
   }
 
+  /**
+   * Same rule as findOne: user can see an OP if VIEW_OP_PLAN scope includes the plan entity.
+   */
+  async userHasViewAccessToOperationPlanEntity(
+    user: User,
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ): Promise<boolean> {
+    const opPlanEntityIds = await this.getUserOPPermissions(
+      user,
+      EPermissionAction.VIEW_OP_PLAN,
+    );
+
+    switch (entityType) {
+      case EOperationPlanEntityType.DIVISION:
+        return opPlanEntityIds.divisionIds.includes(entityId);
+      case EOperationPlanEntityType.DEPARTMENT:
+        return opPlanEntityIds.departmentIds.includes(entityId);
+      case EOperationPlanEntityType.SUBSIDIARY:
+        return opPlanEntityIds.subsidiaryIds.includes(entityId);
+      default:
+        return false;
+    }
+  }
+
   async getUserOPUpdatePermissions(
     user: User,
     assignment?: EUserAssignment,
@@ -2362,7 +2393,7 @@ export class OperationPlanService {
 
   async updateOperationPlanComment(
     commentId: string,
-    dto: { text: any },
+    dto: UpdateOperationPlanCommentDto,
     user: User,
   ): Promise<void> {
     const comment =
@@ -2384,7 +2415,9 @@ export class OperationPlanService {
     await this.operationPlanCommentService.updateCommentText({
       commentId,
       userId: user.id,
+      planId: comment.planId,
       text: dto.text,
+      mentionedUserIds: dto.mentionedUserIds,
     });
 
     this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
@@ -2426,7 +2459,7 @@ export class OperationPlanService {
 
   async addOperationPlanCommentReply(
     commentId: string,
-    dto: { text: any },
+    dto: CreateCommentReplyDto,
     user: User,
   ): Promise<void> {
     const comment =
@@ -2448,7 +2481,9 @@ export class OperationPlanService {
     await this.operationPlanCommentService.addReply({
       commentId,
       userId: user.id,
+      planId: comment.planId,
       text: dto.text,
+      mentionedUserIds: dto.mentionedUserIds,
     });
 
     this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
@@ -2460,7 +2495,7 @@ export class OperationPlanService {
   async updateOperationPlanCommentReply(
     commentId: string,
     replyId: string,
-    dto: { text: any },
+    dto: UpdateCommentReplyDto,
     user: User,
   ): Promise<void> {
     const comment =
@@ -2483,7 +2518,9 @@ export class OperationPlanService {
       commentId,
       replyId,
       userId: user.id,
+      planId: comment.planId,
       text: dto.text,
+      mentionedUserIds: dto.mentionedUserIds,
     });
 
     this.operationPlanEventService.emitCommentsUpdate(comment.planId, {

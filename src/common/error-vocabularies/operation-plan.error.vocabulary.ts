@@ -113,4 +113,9 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     error_code: 178,
     message: 'Reply not found',
   },
+  OP_PLAN_COMMENT_INVALID_MENTION_USER_IDS: {
+    error_code: 179,
+    message:
+      'One or more mentioned user ids are invalid or cannot access this operation plan',
+  },
 } as const satisfies IErrorVocabulary;

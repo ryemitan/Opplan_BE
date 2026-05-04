@@ -11,6 +11,11 @@ export class OperationPlanCommentAuthorEntity {
 
   @ApiProperty()
   lastName: string;
+
+  @ApiProperty({
+    description: 'True when the user account is deactivated (not active)',
+  })
+  isDeactivated: boolean;
 }
 
 export class OperationPlanCommentReplyResponseEntity {
@@ -32,6 +37,12 @@ export class OperationPlanCommentReplyResponseEntity {
 
   @ApiProperty()
   updatedAt: string;
+
+  @ApiProperty({
+    type: [Number],
+    description: 'User ids @-mentioned in this reply',
+  })
+  mentionedUserIds: number[];
 }
 
 export class OperationPlanCommentResponseEntity {
@@ -83,4 +94,10 @@ export class OperationPlanCommentResponseEntity {
 
   @ApiProperty({ type: [OperationPlanCommentReplyResponseEntity] })
   replies: OperationPlanCommentReplyResponseEntity[];
+
+  @ApiProperty({
+    type: [Number],
+    description: 'User ids @-mentioned in the root comment text',
+  })
+  mentionedUserIds: number[];
 }

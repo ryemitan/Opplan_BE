@@ -27,6 +27,9 @@ export class CommentReplySubdoc {
 
   @Prop({ required: true, default: Date.now })
   updatedAt: Date;
+
+  @Prop({ required: true, type: [Number], default: [] })
+  mentionedUserIds: number[];
 }
 
 const CommentReplySchema = SchemaFactory.createForClass(CommentReplySubdoc);
@@ -70,6 +73,9 @@ export class OperationPlanComment extends Document {
 
   @Prop({ required: true, index: true })
   authorId: number;
+
+  @Prop({ required: true, type: [Number], default: [] })
+  mentionedUserIds: number[];
 
   @Prop({ required: false, default: null })
   resolvedByUserId: number | null;
