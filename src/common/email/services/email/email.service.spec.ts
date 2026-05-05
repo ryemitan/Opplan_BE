@@ -33,6 +33,7 @@ describe('EmailService', () => {
         opIsCleared: 'op-cleared.ejs',
         opIsReopened: 'op-reopened.ejs',
         responseToFeedback: 'response-feedback.ejs',
+        commentDirectInteractionGrouped: 'comment-grouped.ejs',
       },
     },
   };

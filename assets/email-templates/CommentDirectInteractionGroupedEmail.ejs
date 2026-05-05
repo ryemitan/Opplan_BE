@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Comment activity</title>
+</head>
+<body
+        style="
+      font-family: Arial, sans-serif;
+      background-color: #f5f5f5;
+      margin: 0;
+      padding: 0;
+    "
+>
+<table
+        role="presentation"
+        width="100%"
+        cellpadding="0"
+        cellspacing="0"
+        border="0"
+        style="background-color: #f5f5f5; padding: 20px 0"
+>
+    <tr>
+        <td align="center">
+            <table
+                    role="presentation"
+                    width="550"
+                    cellpadding="0"
+                    cellspacing="0"
+                    border="0"
+                    style="background-color: #ffffff; padding: 24px; border-radius: 4px"
+            >
+                <tr>
+                    <td align="center" style="padding-bottom: 16px">
+                        <img
+                                src="https://op-plan-public-pictures.s3.eu-west-1.amazonaws.com/AfLogo.png"
+                                alt="Afreximbank Logo"
+                                style="width: 100px; height: auto; display: block"
+                        />
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding: 8px 0 20px 0; text-align: center">
+                        <p
+                                style="
+                    font-size: 20px;
+                    line-height: 28px;
+                    color: #333333;
+                    margin: 0;
+                    font-weight: 600;
+                  "
+                        >
+                            <%= heading_title %>
+                        </p>
+                    </td>
+                </tr>
+
+                <% if (has_mentions && mentions && mentions.length) { %>
+                <tr>
+                    <td style="padding: 12px 0 4px 0">
+                        <p style="font-size: 16px; font-weight: 600; color: #333; margin: 0">Mentions</p>
+                    </td>
+                </tr>
+                <% mentions.forEach(function (m) { %>
+                <tr>
+                    <td style="padding: 8px 0; border: 1px solid #dddddd; border-radius: 4px; padding: 12px">
+                        <p style="margin: 0 0 4px 0; font-weight: 600; color: #222">
+                            <%= m.author_name %>
+                        </p>
+                        <p style="margin: 0 0 8px 0; font-size: 13px; color: #666666">
+                            <%= m.time_label %>
+                        </p>
+                        <p style="margin: 0 0 12px 0; font-size: 15px; line-height: 22px; color: #333333; white-space: pre-wrap">
+                            <%= m.snippet %>
+                        </p>
+                        <a
+                                href="<%= m.open_discussion_url %>"
+                                style="
+                    display: inline-block;
+                    padding: 8px 16px;
+                    border: 1px solid #00736e;
+                    color: #00736e;
+                    text-decoration: none;
+                    border-radius: 4px;
+                    font-size: 14px;
+                  "
+                        >Open Discussion</a>
+                    </td>
+                </tr>
+                <tr><td style="height: 12px"></td></tr>
+                <% }); %>
+                <% } %>
+
+                <% if (has_replies_to_yours && replies_to_yours && replies_to_yours.length) { %>
+                <tr>
+                    <td style="padding: 12px 0 4px 0">
+                        <p style="font-size: 16px; font-weight: 600; color: #333; margin: 0">Replies to your comments</p>
+                    </td>
+                </tr>
+                <% replies_to_yours.forEach(function (row) { %>
+                <tr>
+                    <td style="border: 1px solid #dddddd; border-radius: 4px; padding: 12px">
+                        <p style="margin: 0 0 6px 0; font-size: 13px; color: #666666">Your comment</p>
+                        <p style="margin: 0 0 2px 0; font-weight: 600; color: #222"><%= row.your_author_name %></p>
+                        <p style="margin: 0 0 8px 0; font-size: 13px; color: #666666"><%= row.your_time_label %></p>
+                        <p style="margin: 0 0 12px 0; font-size: 15px; line-height: 22px; color: #333; white-space: pre-wrap"><%= row.your_snippet %></p>
+                        <p style="margin: 0 0 6px 0; font-size: 13px; color: #666666">Reply</p>
+                        <p style="margin: 0 0 2px 0; font-weight: 600; color: #222"><%= row.reply_author_name %></p>
+                        <p style="margin: 0 0 8px 0; font-size: 13px; color: #666666"><%= row.reply_time_label %></p>
+                        <p style="margin: 0 0 12px 0; font-size: 15px; line-height: 22px; color: #333; white-space: pre-wrap"><%= row.reply_snippet %></p>
+                        <a href="<%= row.open_discussion_url %>" style="display: inline-block; padding: 8px 16px; border: 1px solid #00736e; color: #00736e; text-decoration: none; border-radius: 4px; font-size: 14px;">Open Discussion</a>
+                    </td>
+                </tr>
+                <tr><td style="height: 12px"></td></tr>
+                <% }); %>
+                <% } %>
+
+                <% if (has_thread_activity && thread_activity && thread_activity.length) { %>
+                <tr>
+                    <td style="padding: 12px 0 4px 0">
+                        <p style="font-size: 16px; font-weight: 600; color: #333; margin: 0">Thread activity</p>
+                    </td>
+                </tr>
+                <% thread_activity.forEach(function (row) { %>
+                <tr>
+                    <td style="border: 1px solid #dddddd; border-radius: 4px; padding: 12px">
+                        <p style="margin: 0 0 6px 0; font-size: 13px; color: #666666">Comment</p>
+                        <p style="margin: 0 0 2px 0; font-weight: 600; color: #222"><%= row.parent_author_name %></p>
+                        <p style="margin: 0 0 8px 0; font-size: 13px; color: #666666"><%= row.parent_time_label %></p>
+                        <p style="margin: 0 0 12px 0; font-size: 15px; line-height: 22px; color: #333; white-space: pre-wrap"><%= row.parent_snippet %></p>
+                        <p style="margin: 0 0 6px 0; font-size: 13px; color: #666666">Reply</p>
+                        <p style="margin: 0 0 2px 0; font-weight: 600; color: #222"><%= row.reply_author_name %></p>
+                        <p style="margin: 0 0 8px 0; font-size: 13px; color: #666666"><%= row.reply_time_label %></p>
+                        <p style="margin: 0 0 12px 0; font-size: 15px; line-height: 22px; color: #333; white-space: pre-wrap"><%= row.reply_snippet %></p>
+                        <a href="<%= row.open_discussion_url %>" style="display: inline-block; padding: 8px 16px; border: 1px solid #00736e; color: #00736e; text-decoration: none; border-radius: 4px; font-size: 14px;">Open Discussion</a>
+                    </td>
+                </tr>
+                <tr><td style="height: 12px"></td></tr>
+                <% }); %>
+                <% } %>
+
+                <% if (has_resolved && resolved && resolved.length) { %>
+                <tr>
+                    <td style="padding: 12px 0 4px 0">
+                        <p style="font-size: 16px; font-weight: 600; color: #333; margin: 0">Resolved comments</p>
+                    </td>
+                </tr>
+                <% resolved.forEach(function (row) { %>
+                <tr>
+                    <td style="border: 1px solid #dddddd; border-radius: 4px; padding: 12px">
+                        <p style="margin: 0 0 4px 0; font-weight: 600; color: #222">
+                            <%= row.resolver_name %> resolved
+                        </p>
+                        <p style="margin: 0 0 8px 0; font-size: 13px; color: #666666"><%= row.time_label %></p>
+                        <p style="margin: 0 0 12px 0; font-size: 15px; line-height: 22px; color: #333; white-space: pre-wrap"><%= row.snippet %></p>
+                        <a href="<%= row.open_discussion_url %>" style="display: inline-block; padding: 8px 16px; border: 1px solid #00736e; color: #00736e; text-decoration: none; border-radius: 4px; font-size: 14px;">Open Discussion</a>
+                    </td>
+                </tr>
+                <tr><td style="height: 12px"></td></tr>
+                <% }); %>
+                <% } %>
+
+                <% if (has_reopened && reopened && reopened.length) { %>
+                <tr>
+                    <td style="padding: 12px 0 4px 0">
+                        <p style="font-size: 16px; font-weight: 600; color: #333; margin: 0">Reopened comments</p>
+                    </td>
+                </tr>
+                <% reopened.forEach(function (row) { %>
+                <tr>
+                    <td style="border: 1px solid #dddddd; border-radius: 4px; padding: 12px">
+                        <p style="margin: 0 0 4px 0; font-weight: 600; color: #222">
+                            <%= row.actor_name %> reopened
+                        </p>
+                        <p style="margin: 0 0 8px 0; font-size: 13px; color: #666666"><%= row.time_label %></p>
+                        <p style="margin: 0 0 12px 0; font-size: 15px; line-height: 22px; color: #333; white-space: pre-wrap"><%= row.snippet %></p>
+                        <a href="<%= row.open_discussion_url %>" style="display: inline-block; padding: 8px 16px; border: 1px solid #00736e; color: #00736e; text-decoration: none; border-radius: 4px; font-size: 14px;">Open Discussion</a>
+                    </td>
+                </tr>
+                <tr><td style="height: 12px"></td></tr>
+                <% }); %>
+                <% } %>
+
+                <tr>
+                    <td align="center" style="padding: 24px 0 8px 0">
+                        <a
+                                href="<%= operational_plan_url %>"
+                                style="
+                    display: inline-block;
+                    min-width: 240px;
+                    padding: 12px 24px;
+                    background-color: #00736e;
+                    color: #ffffff;
+                    text-align: center;
+                    text-decoration: none;
+                    border-radius: 5px;
+                    font-size: 16px;
+                  "
+                        >
+                            Open Operational Plan
+                        </a>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding: 32px 0 16px 0">
+                        <hr
+                                style="
+                    border: none;
+                    border-top: 1px solid #000000;
+                    opacity: 12%;
+                  "
+                        />
+                    </td>
+                </tr>
+                <tr>
+                    <td
+                            style="
+                  padding: 8px 0;
+                  text-align: center;
+                  font-size: 14px;
+                  color: #666666;
+                "
+                    >
+                        This is an automatically generated email. Please do not reply.
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+</body>
+</html>

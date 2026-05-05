@@ -260,15 +260,16 @@ export class OperationPlanCommentService {
     planId: string;
     text: SerializedEditorState;
     mentionedUserIds?: number[];
-  }): Promise<void> {
+  }): Promise<string> {
     const mentionIds = this.normalizeMentionedUserIds(params.mentionedUserIds);
     await this.assertMentionedUsersValidForPlan(params.planId, mentionIds);
 
+    const replyObjectId = new Types.ObjectId();
     const now = new Date();
     const res = await this.operationPlanCommentRepository.addReply({
       commentId: params.commentId,
       reply: {
-        _id: new Types.ObjectId(),
+        _id: replyObjectId,
         authorId: params.userId,
         text: { ...params.text },
         createdAt: now,
@@ -281,6 +282,7 @@ export class OperationPlanCommentService {
         OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_WRONG_STATE,
       );
     }
+    return String(replyObjectId);
   }
 
   async updateReply(params: {

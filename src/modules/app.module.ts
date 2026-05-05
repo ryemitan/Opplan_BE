@@ -131,6 +131,8 @@ import { SubsidiaryModule } from './subsidiary/subsidiary.module';
               opIsCleared: 'OPIsClearedEmail.ejs',
               opIsReopened: 'OpIsReopenedEmail.ejs',
               responseToFeedback: 'ResponseToFeedbackEmail.ejs',
+              commentDirectInteractionGrouped:
+                'CommentDirectInteractionGroupedEmail.ejs',
             },
           },
         } satisfies IEmailModuleOptions;

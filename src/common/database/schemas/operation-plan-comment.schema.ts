@@ -15,6 +15,9 @@ const CommentAnchorSchema = SchemaFactory.createForClass(CommentAnchorSubdoc);
 /** Each reply gets its own `_id` (required for stable `replyId` in API and `arrayFilters`). */
 @Schema()
 export class CommentReplySubdoc {
+  @Prop({ required: false, type: MongooseSchema.Types.ObjectId })
+  _id?: Types.ObjectId;
+
   @Prop({ required: true })
   authorId: number;
 

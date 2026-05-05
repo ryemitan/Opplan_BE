@@ -152,6 +152,17 @@ export class OperationPlanCommentRepository extends MongoAbstractRepository<Oper
     );
   }
 
+  async findDraftCommentsForCopy(mainPlanId: string, copyObjectId: string) {
+    return this.commentModel
+      .find({
+        planId: mainPlanId,
+        visibility: 'draft',
+        draftSourceCopyId: new Types.ObjectId(copyObjectId),
+      })
+      .lean()
+      .exec();
+  }
+
   async promoteDraftsForCopy(
     mainPlanId: string,
     copyObjectId: string,
