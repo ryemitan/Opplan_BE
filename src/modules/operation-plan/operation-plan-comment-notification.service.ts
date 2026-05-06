@@ -22,6 +22,10 @@ import {
   resolveActivityInstant,
   resolveRootMentionDisplayInstant,
 } from '@modules/operation-plan/helpers/comment-notification-engagement.helper';
+import {
+  shouldEnqueueReplyToYoursForReply,
+  threadActivityRecipientIdsForReply,
+} from '@modules/operation-plan/helpers/reply-comment-notification-dedupe.helper';
 import { lexicalToSnippet } from '@modules/operation-plan/helpers/lexical-plain-text.helper';
 import type { TCommentBatchEventInput } from '@modules/operation-plan/repositories/comment-notification-batch.repository';
 import { OperationPlanComment } from '@common/database/schemas/operation-plan-comment.schema';
@@ -99,8 +103,8 @@ export class OperationPlanCommentNotificationService {
       return;
     }
 
-    const mentioned = reply.mentionedUserIds ?? [];
-    for (const uid of mentioned) {
+    const mentionedIds = reply.mentionedUserIds ?? [];
+    for (const uid of mentionedIds) {
       if (uid === actorUserId) {
         continue;
       }
@@ -116,7 +120,13 @@ export class OperationPlanCommentNotificationService {
     }
 
     const parentAuthorId = comment.authorId;
-    if (parentAuthorId !== actorUserId) {
+    if (
+      shouldEnqueueReplyToYoursForReply({
+        parentAuthorId,
+        actorUserId,
+        mentionedUserIds: mentionedIds,
+      })
+    ) {
       await this.enqueueUserEvents(parentAuthorId, planId, [
         {
           eventKey: `reply:${commentId}:${replyId}`,
@@ -133,10 +143,13 @@ export class OperationPlanCommentNotificationService {
     for (const r of comment.replies ?? []) {
       participantIds.add(r.authorId);
     }
-    for (const uid of participantIds) {
-      if (uid === actorUserId || uid === parentAuthorId) {
-        continue;
-      }
+    const threadRecipients = threadActivityRecipientIdsForReply({
+      participantIds,
+      actorUserId,
+      parentAuthorId,
+      mentionedUserIds: mentionedIds,
+    });
+    for (const uid of threadRecipients) {
       await this.enqueueUserEvents(uid, planId, [
         {
           eventKey: `thread:${commentId}:${replyId}:u:${uid}`,

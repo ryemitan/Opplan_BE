@@ -43,6 +43,12 @@ export class CreateOperationPlanCommentDto {
   text: SerializedEditorState;
 
   @ApiProperty({
+    description: 'Plain text mirror of the comment (same as client display)',
+  })
+  @IsString()
+  plainText: string;
+
+  @ApiProperty({
     description:
       'Mongo id of the user’s edit copy (must belong to current user and plan)',
   })

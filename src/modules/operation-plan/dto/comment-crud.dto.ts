@@ -5,6 +5,7 @@ import {
   IsInt,
   IsNotEmpty,
   IsOptional,
+  IsString,
   Min,
 } from 'class-validator';
 import { IsMongoId } from '@common/validation/custom-validation-functions';
@@ -47,6 +48,12 @@ export class UpdateOperationPlanCommentDto {
   @IsSerializedEditorState()
   text: SerializedEditorState;
 
+  @ApiProperty({
+    description: 'Plain text mirror of the comment',
+  })
+  @IsString()
+  plainText: string;
+
   @ApiPropertyOptional({
     description: 'User ids mentioned in the comment text',
     type: [Number],
@@ -68,6 +75,12 @@ export class CreateCommentReplyDto {
   @IsSerializedEditorState()
   text: SerializedEditorState;
 
+  @ApiProperty({
+    description: 'Plain text mirror of the reply',
+  })
+  @IsString()
+  plainText: string;
+
   @ApiPropertyOptional({
     description: 'User ids mentioned in the reply',
     type: [Number],
@@ -88,6 +101,12 @@ export class UpdateCommentReplyDto {
   })
   @IsSerializedEditorState()
   text: SerializedEditorState;
+
+  @ApiProperty({
+    description: 'Plain text mirror of the reply',
+  })
+  @IsString()
+  plainText: string;
 
   @ApiPropertyOptional({
     description: 'User ids mentioned in the reply',

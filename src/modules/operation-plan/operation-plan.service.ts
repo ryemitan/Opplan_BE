@@ -2422,6 +2422,7 @@ export class OperationPlanService {
       userId: user.id,
       planId: comment.planId,
       text: dto.text,
+      plainText: dto.plainText,
       mentionedUserIds: dto.mentionedUserIds,
     });
 
@@ -2511,6 +2512,7 @@ export class OperationPlanService {
       userId: user.id,
       planId: comment.planId,
       text: dto.text,
+      plainText: dto.plainText,
       mentionedUserIds: dto.mentionedUserIds,
     });
 
@@ -2564,6 +2566,7 @@ export class OperationPlanService {
       userId: user.id,
       planId: comment.planId,
       text: dto.text,
+      plainText: dto.plainText,
       mentionedUserIds: dto.mentionedUserIds,
     });
 

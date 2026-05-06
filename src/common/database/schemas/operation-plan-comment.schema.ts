@@ -25,6 +25,10 @@ export class CommentReplySubdoc {
   @Prop({ required: true, type: MongooseSchema.Types.Mixed })
   text: Record<string, unknown>;
 
+  /** Plain text from client (mirror of `text` for display/search). */
+  @Prop({ required: true, type: String, default: '' })
+  plainText: string;
+
   @Prop({ required: true, default: Date.now })
   createdAt: Date;
 
@@ -48,6 +52,10 @@ export class OperationPlanComment extends Document {
   /** Lexical `SerializedEditorState` (opaque JSON object). */
   @Prop({ required: true, type: MongooseSchema.Types.Mixed })
   text: Record<string, unknown>;
+
+  /** Plain text from client (mirror of `text`). */
+  @Prop({ required: true, type: String, default: '' })
+  plainText: string;
 
   @Prop({
     required: true,

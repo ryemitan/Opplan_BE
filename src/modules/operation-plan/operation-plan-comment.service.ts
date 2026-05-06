@@ -29,6 +29,7 @@ type TLeanComment = {
   planId: string;
   anchor: { itemUid: string; subField?: string };
   text: SerializedEditorState;
+  plainText?: string;
   status: 'active' | 'resolved';
   visibility: 'draft' | 'published';
   publishedAt: Date | null;
@@ -41,6 +42,7 @@ type TLeanComment = {
     _id?: Types.ObjectId;
     authorId: number;
     text: SerializedEditorState;
+    plainText?: string;
     createdAt: Date;
     updatedAt: Date;
     mentionedUserIds?: number[];
@@ -168,6 +170,7 @@ export class OperationPlanCommentService {
       planId,
       anchor: dto.anchor,
       text: { ...dto.text },
+      plainText: dto.plainText,
       status: 'active',
       visibility: 'draft',
       publishedAt: null,
@@ -213,6 +216,7 @@ export class OperationPlanCommentService {
     userId: number;
     planId: string;
     text: SerializedEditorState;
+    plainText: string;
     mentionedUserIds?: number[];
   }): Promise<void> {
     let mentionForRepo: number[] | undefined;
@@ -229,6 +233,7 @@ export class OperationPlanCommentService {
       commentId: params.commentId,
       authorId: params.userId,
       text: { ...params.text },
+      plainText: params.plainText,
       editedAt: now,
       mentionedUserIds: mentionForRepo,
     });
@@ -259,6 +264,7 @@ export class OperationPlanCommentService {
     userId: number;
     planId: string;
     text: SerializedEditorState;
+    plainText: string;
     mentionedUserIds?: number[];
   }): Promise<string> {
     const mentionIds = this.normalizeMentionedUserIds(params.mentionedUserIds);
@@ -272,6 +278,7 @@ export class OperationPlanCommentService {
         _id: replyObjectId,
         authorId: params.userId,
         text: { ...params.text },
+        plainText: params.plainText,
         createdAt: now,
         updatedAt: now,
         mentionedUserIds: mentionIds,
@@ -291,6 +298,7 @@ export class OperationPlanCommentService {
     userId: number;
     planId: string;
     text: SerializedEditorState;
+    plainText: string;
     mentionedUserIds?: number[];
   }): Promise<void> {
     let mentionForRepo: number[] | undefined;
@@ -308,6 +316,7 @@ export class OperationPlanCommentService {
       replyId: params.replyId,
       authorId: params.userId,
       text: { ...params.text },
+      plainText: params.plainText,
       updatedAt: now,
       mentionedUserIds: mentionForRepo,
     });
@@ -415,6 +424,7 @@ export class OperationPlanCommentService {
             return {
               id: replyId,
               text: r.text as SerializedEditorState,
+              plainText: r.plainText ?? '',
               author: this.toAuthorSnapshot(r.authorId, byId),
               createdAt: r.createdAt.toISOString(),
               updatedAt: r.updatedAt.toISOString(),
@@ -427,6 +437,7 @@ export class OperationPlanCommentService {
         planId: doc.planId,
         anchor: doc.anchor,
         text: doc.text as SerializedEditorState,
+        plainText: doc.plainText ?? '',
         status: doc.status,
         visibility: doc.visibility,
         publishedAt: doc.publishedAt ? doc.publishedAt.toISOString() : null,

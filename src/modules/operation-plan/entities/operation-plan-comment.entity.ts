@@ -29,6 +29,9 @@ export class OperationPlanCommentReplyResponseEntity {
   })
   text: SerializedEditorState;
 
+  @ApiProperty({ description: 'Plain text mirror of the reply' })
+  plainText: string;
+
   @ApiProperty({ type: OperationPlanCommentAuthorEntity })
   author: OperationPlanCommentAuthorEntity;
 
@@ -61,6 +64,9 @@ export class OperationPlanCommentResponseEntity {
     additionalProperties: true,
   })
   text: SerializedEditorState;
+
+  @ApiProperty({ description: 'Plain text mirror of the comment' })
+  plainText: string;
 
   @ApiProperty({ enum: ['active', 'resolved'] })
   status: 'active' | 'resolved';
