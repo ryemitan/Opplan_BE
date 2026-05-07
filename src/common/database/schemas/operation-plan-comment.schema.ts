@@ -25,9 +25,9 @@ export class CommentReplySubdoc {
   @Prop({ required: true, type: MongooseSchema.Types.Mixed })
   text: Record<string, unknown>;
 
-  /** Plain text from client (mirror of `text` for display/search). */
+  /** Rendered HTML fragment from client editor (mirror of `text` for display/email). */
   @Prop({ required: true, type: String, default: '' })
-  plainText: string;
+  renderedHtml: string;
 
   @Prop({ required: true, default: Date.now })
   createdAt: Date;
@@ -53,9 +53,9 @@ export class OperationPlanComment extends Document {
   @Prop({ required: true, type: MongooseSchema.Types.Mixed })
   text: Record<string, unknown>;
 
-  /** Plain text from client (mirror of `text`). */
+  /** Rendered HTML fragment from client editor (mirror of `text`). */
   @Prop({ required: true, type: String, default: '' })
-  plainText: string;
+  renderedHtml: string;
 
   @Prop({
     required: true,

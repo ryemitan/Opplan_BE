@@ -49,10 +49,10 @@ export class UpdateOperationPlanCommentDto {
   text: SerializedEditorState;
 
   @ApiProperty({
-    description: 'Plain text mirror of the comment',
+    description: 'Rendered HTML fragment of the comment',
   })
   @IsString()
-  plainText: string;
+  renderedHtml: string;
 
   @ApiPropertyOptional({
     description: 'User ids mentioned in the comment text',
@@ -76,10 +76,10 @@ export class CreateCommentReplyDto {
   text: SerializedEditorState;
 
   @ApiProperty({
-    description: 'Plain text mirror of the reply',
+    description: 'Rendered HTML fragment of the reply',
   })
   @IsString()
-  plainText: string;
+  renderedHtml: string;
 
   @ApiPropertyOptional({
     description: 'User ids mentioned in the reply',
@@ -103,10 +103,10 @@ export class UpdateCommentReplyDto {
   text: SerializedEditorState;
 
   @ApiProperty({
-    description: 'Plain text mirror of the reply',
+    description: 'Rendered HTML fragment of the reply',
   })
   @IsString()
-  plainText: string;
+  renderedHtml: string;
 
   @ApiPropertyOptional({
     description: 'User ids mentioned in the reply',

@@ -43,10 +43,11 @@ export class CreateOperationPlanCommentDto {
   text: SerializedEditorState;
 
   @ApiProperty({
-    description: 'Plain text mirror of the comment (same as client display)',
+    description:
+      'Rendered HTML fragment of the comment (same as client display)',
   })
   @IsString()
-  plainText: string;
+  renderedHtml: string;
 
   @ApiProperty({
     description:
