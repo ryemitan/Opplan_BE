@@ -38,8 +38,18 @@ export class OperationPlanCommentRepository extends MongoAbstractRepository<Oper
     commentId: string;
     authorId: number;
     text: Record<string, unknown>;
+    plainText: string;
     editedAt: Date;
+    mentionedUserIds?: number[];
   }) {
+    const $set: Record<string, unknown> = {
+      text: params.text,
+      plainText: params.plainText,
+      textEditedAt: params.editedAt,
+    };
+    if (params.mentionedUserIds !== undefined) {
+      $set.mentionedUserIds = params.mentionedUserIds;
+    }
     return this.commentModel.updateOne(
       {
         _id: new Types.ObjectId(params.commentId),
@@ -47,12 +57,7 @@ export class OperationPlanCommentRepository extends MongoAbstractRepository<Oper
         status: 'active',
         'replies.0': { $exists: false },
       },
-      {
-        $set: {
-          text: params.text,
-          textEditedAt: params.editedAt,
-        },
-      },
+      { $set },
     );
   }
 
@@ -101,8 +106,10 @@ export class OperationPlanCommentRepository extends MongoAbstractRepository<Oper
       _id: Types.ObjectId;
       authorId: number;
       text: Record<string, unknown>;
+      plainText: string;
       createdAt: Date;
       updatedAt: Date;
+      mentionedUserIds: number[];
     };
   }) {
     return this.commentModel.updateOne(
@@ -120,20 +127,25 @@ export class OperationPlanCommentRepository extends MongoAbstractRepository<Oper
     replyId: string;
     authorId: number;
     text: Record<string, unknown>;
+    plainText: string;
     updatedAt: Date;
+    mentionedUserIds?: number[];
   }) {
+    const $set: Record<string, unknown> = {
+      'replies.$[r].text': params.text,
+      'replies.$[r].plainText': params.plainText,
+      'replies.$[r].updatedAt': params.updatedAt,
+    };
+    if (params.mentionedUserIds !== undefined) {
+      $set['replies.$[r].mentionedUserIds'] = params.mentionedUserIds;
+    }
     return this.commentModel.updateOne(
       {
         _id: new Types.ObjectId(params.commentId),
         visibility: 'published',
         status: 'active',
       },
-      {
-        $set: {
-          'replies.$[r].text': params.text,
-          'replies.$[r].updatedAt': params.updatedAt,
-        },
-      },
+      { $set },
       {
         arrayFilters: [
           {
@@ -143,6 +155,17 @@ export class OperationPlanCommentRepository extends MongoAbstractRepository<Oper
         ],
       },
     );
+  }
+
+  async findDraftCommentsForCopy(mainPlanId: string, copyObjectId: string) {
+    return this.commentModel
+      .find({
+        planId: mainPlanId,
+        visibility: 'draft',
+        draftSourceCopyId: new Types.ObjectId(copyObjectId),
+      })
+      .lean()
+      .exec();
   }
 
   async promoteDraftsForCopy(

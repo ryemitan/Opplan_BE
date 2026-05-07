@@ -11,6 +11,11 @@ export class OperationPlanCommentAuthorEntity {
 
   @ApiProperty()
   lastName: string;
+
+  @ApiProperty({
+    description: 'True when the user account is deactivated (not active)',
+  })
+  isDeactivated: boolean;
 }
 
 export class OperationPlanCommentReplyResponseEntity {
@@ -24,6 +29,9 @@ export class OperationPlanCommentReplyResponseEntity {
   })
   text: SerializedEditorState;
 
+  @ApiProperty({ description: 'Plain text mirror of the reply' })
+  plainText: string;
+
   @ApiProperty({ type: OperationPlanCommentAuthorEntity })
   author: OperationPlanCommentAuthorEntity;
 
@@ -32,6 +40,12 @@ export class OperationPlanCommentReplyResponseEntity {
 
   @ApiProperty()
   updatedAt: string;
+
+  @ApiProperty({
+    type: [Number],
+    description: 'User ids @-mentioned in this reply',
+  })
+  mentionedUserIds: number[];
 }
 
 export class OperationPlanCommentResponseEntity {
@@ -50,6 +64,9 @@ export class OperationPlanCommentResponseEntity {
     additionalProperties: true,
   })
   text: SerializedEditorState;
+
+  @ApiProperty({ description: 'Plain text mirror of the comment' })
+  plainText: string;
 
   @ApiProperty({ enum: ['active', 'resolved'] })
   status: 'active' | 'resolved';
@@ -83,4 +100,10 @@ export class OperationPlanCommentResponseEntity {
 
   @ApiProperty({ type: [OperationPlanCommentReplyResponseEntity] })
   replies: OperationPlanCommentReplyResponseEntity[];
+
+  @ApiProperty({
+    type: [Number],
+    description: 'User ids @-mentioned in the root comment text',
+  })
+  mentionedUserIds: number[];
 }

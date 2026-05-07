@@ -33,6 +33,14 @@ import {
   OperationPlanComment,
   OperationPlanCommentSchema,
 } from '@common/database/schemas/operation-plan-comment.schema';
+import {
+  CommentNotificationBatch,
+  CommentNotificationBatchSchema,
+} from '@common/database/schemas/comment-notification-batch.schema';
+import {
+  CommentNotificationSentEvent,
+  CommentNotificationSentEventSchema,
+} from '@common/database/schemas/comment-notification-sent-event.schema';
 import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
 import { OperationPlanCommentRepository } from '@modules/operation-plan/repositories/operation-plan-comment.repository';
 import { OPRedisModule } from '@modules/redis/redis.module';
@@ -92,6 +100,11 @@ import { HdObjectiveModel } from '@common/database/models/hd-objectives.model';
 import { MdObjectiveModel } from '@common/database/models/md-objectives.model';
 import { OperationPlanValidationService } from './operation-plan-validation.service';
 import { OperationPlanCommentService } from './operation-plan-comment.service';
+import { OperationPlanCommentNotificationService } from './operation-plan-comment-notification.service';
+import { OperationPlanCommentNotificationCron } from './operation-plan-comment-notification.cron';
+import { CommentNotificationBatchRepository } from './repositories/comment-notification-batch.repository';
+import { CommentNotificationSentEventRepository } from './repositories/comment-notification-sent-event.repository';
+import { OPERATION_PLAN_SERVICE_TOKEN } from './const/operation-plan-service.token';
 import { WorkProgramModule } from '@modules/work-program/work-program.module';
 import { WorkProgramToSubsidiary } from '@common/database/models/work-programs-to-subsidiaries.model';
 import { WorkEntityModule } from '@modules/work-entity/work-entity.module';
@@ -134,6 +147,14 @@ import { SubsidiaryModule } from '@modules/subsidiary/subsidiary.module';
       { name: OperationPlanImage.name, schema: OperationPlanImageSchema },
       { name: OperationPlanCopy.name, schema: OperationalPlanCopySchema },
       { name: OperationPlanComment.name, schema: OperationPlanCommentSchema },
+      {
+        name: CommentNotificationBatch.name,
+        schema: CommentNotificationBatchSchema,
+      },
+      {
+        name: CommentNotificationSentEvent.name,
+        schema: CommentNotificationSentEventSchema,
+      },
     ]),
     DepartmentModule,
     DivisionModule,
@@ -155,11 +176,19 @@ import { SubsidiaryModule } from '@modules/subsidiary/subsidiary.module';
   providers: [
     OperationPlanRepository,
     OperationPlanService,
+    {
+      provide: OPERATION_PLAN_SERVICE_TOKEN,
+      useExisting: OperationPlanService,
+    },
     OperationPlanEventService,
     OperationPlanImageRepository,
     OperationPlanCopyRepository,
     OperationPlanCommentRepository,
     OperationPlanCommentService,
+    CommentNotificationBatchRepository,
+    CommentNotificationSentEventRepository,
+    OperationPlanCommentNotificationService,
+    OperationPlanCommentNotificationCron,
     OperationPlanValidationService,
     DashboardDataRepository,
     DashboardItemsDataRepository,

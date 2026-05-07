@@ -77,7 +77,14 @@ import {
 import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
 import { OperationPlanCommentService } from '@modules/operation-plan/operation-plan-comment.service';
+import { OperationPlanCommentNotificationService } from '@modules/operation-plan/operation-plan-comment-notification.service';
+import { OperationPlanCommentRepository } from '@modules/operation-plan/repositories/operation-plan-comment.repository';
 import { CreateOperationPlanCommentDto } from '@modules/operation-plan/dto/create-operation-plan-comment.dto';
+import {
+  CreateCommentReplyDto,
+  UpdateCommentReplyDto,
+  UpdateOperationPlanCommentDto,
+} from '@modules/operation-plan/dto/comment-crud.dto';
 import { OperationPlanCommentResponseEntity } from '@modules/operation-plan/entities/operation-plan-comment.entity';
 import { TOperationPlanCopyWithEntity } from '@common/types/operation-plan.types';
 import { RedisService } from '@modules/redis/redis.service';
@@ -203,7 +210,11 @@ export class OperationPlanService {
     private readonly workEntityService: WorkEntityService,
     private readonly workEntityStepRepository: WorkEntityStepRepository,
     private readonly subsidiaryService: SubsidiaryService,
+    @Inject(forwardRef(() => OperationPlanCommentService))
     private readonly operationPlanCommentService: OperationPlanCommentService,
+    @Inject(forwardRef(() => OperationPlanCommentNotificationService))
+    private readonly operationPlanCommentNotificationService: OperationPlanCommentNotificationService,
+    private readonly operationPlanCommentRepository: OperationPlanCommentRepository,
   ) {}
 
   @OnEvent(ENTITY_NAME_UPDATED_EVENT)
@@ -1763,6 +1774,31 @@ export class OperationPlanService {
     };
   }
 
+  /**
+   * Same rule as findOne: user can see an OP if VIEW_OP_PLAN scope includes the plan entity.
+   */
+  async userHasViewAccessToOperationPlanEntity(
+    user: User,
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ): Promise<boolean> {
+    const opPlanEntityIds = await this.getUserOPPermissions(
+      user,
+      EPermissionAction.VIEW_OP_PLAN,
+    );
+
+    switch (entityType) {
+      case EOperationPlanEntityType.DIVISION:
+        return opPlanEntityIds.divisionIds.includes(entityId);
+      case EOperationPlanEntityType.DEPARTMENT:
+        return opPlanEntityIds.departmentIds.includes(entityId);
+      case EOperationPlanEntityType.SUBSIDIARY:
+        return opPlanEntityIds.subsidiaryIds.includes(entityId);
+      default:
+        return false;
+    }
+  }
+
   async getUserOPUpdatePermissions(
     user: User,
     assignment?: EUserAssignment,
@@ -2362,7 +2398,7 @@ export class OperationPlanService {
 
   async updateOperationPlanComment(
     commentId: string,
-    dto: { text: any },
+    dto: UpdateOperationPlanCommentDto,
     user: User,
   ): Promise<void> {
     const comment =
@@ -2384,8 +2420,34 @@ export class OperationPlanService {
     await this.operationPlanCommentService.updateCommentText({
       commentId,
       userId: user.id,
+      planId: comment.planId,
       text: dto.text,
+      plainText: dto.plainText,
+      mentionedUserIds: dto.mentionedUserIds,
     });
+
+    if (dto.mentionedUserIds !== undefined) {
+      const after =
+        await this.operationPlanCommentService.getCommentById(commentId);
+      if (after && after.visibility === 'published') {
+        try {
+          await this.operationPlanCommentNotificationService.handleCommentOrReplyMentionsAfterUpdate(
+            {
+              planId: comment.planId,
+              commentId,
+              replyId: null,
+              mentionedUserIds: dto.mentionedUserIds ?? [],
+              actorUserId: user.id,
+            },
+          );
+        } catch (err) {
+          this.logger.error('COMMENT_NOTIFY_MENTION_UPDATE_FAILED', {
+            commentId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    }
 
     this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
       action: 'comment_updated',
@@ -2426,7 +2488,7 @@ export class OperationPlanService {
 
   async addOperationPlanCommentReply(
     commentId: string,
-    dto: { text: any },
+    dto: CreateCommentReplyDto,
     user: User,
   ): Promise<void> {
     const comment =
@@ -2445,11 +2507,30 @@ export class OperationPlanService {
       EPermissionAction.UPDATE_OP_PLAN,
       mainOp.year,
     );
-    await this.operationPlanCommentService.addReply({
+    const replyId = await this.operationPlanCommentService.addReply({
       commentId,
       userId: user.id,
+      planId: comment.planId,
       text: dto.text,
+      plainText: dto.plainText,
+      mentionedUserIds: dto.mentionedUserIds,
     });
+
+    try {
+      await this.operationPlanCommentNotificationService.handleReplyCreated({
+        planId: comment.planId,
+        commentId,
+        replyId,
+        actorUserId: user.id,
+      });
+    } catch (err) {
+      this.logger.error('COMMENT_NOTIFY_REPLY_FAILED', {
+        planId: comment.planId,
+        commentId,
+        replyId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
 
     this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
       action: 'reply_created',
@@ -2460,7 +2541,7 @@ export class OperationPlanService {
   async updateOperationPlanCommentReply(
     commentId: string,
     replyId: string,
-    dto: { text: any },
+    dto: UpdateCommentReplyDto,
     user: User,
   ): Promise<void> {
     const comment =
@@ -2483,8 +2564,35 @@ export class OperationPlanService {
       commentId,
       replyId,
       userId: user.id,
+      planId: comment.planId,
       text: dto.text,
+      plainText: dto.plainText,
+      mentionedUserIds: dto.mentionedUserIds,
     });
+
+    if (dto.mentionedUserIds !== undefined) {
+      const after =
+        await this.operationPlanCommentService.getCommentById(commentId);
+      if (after && after.visibility === 'published') {
+        try {
+          await this.operationPlanCommentNotificationService.handleCommentOrReplyMentionsAfterUpdate(
+            {
+              planId: comment.planId,
+              commentId,
+              replyId,
+              mentionedUserIds: dto.mentionedUserIds ?? [],
+              actorUserId: user.id,
+            },
+          );
+        } catch (err) {
+          this.logger.error('COMMENT_NOTIFY_MENTION_REPLY_UPDATE_FAILED', {
+            commentId,
+            replyId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    }
 
     this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
       action: 'reply_updated',
@@ -2523,6 +2631,19 @@ export class OperationPlanService {
       allowNonAuthor,
     });
 
+    try {
+      await this.operationPlanCommentNotificationService.handleResolved({
+        planId: comment.planId,
+        commentId,
+        resolverUserId: user.id,
+      });
+    } catch (err) {
+      this.logger.error('COMMENT_NOTIFY_RESOLVED_FAILED', {
+        commentId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
     this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
       action: 'comment_resolved',
       commentId,
@@ -2558,6 +2679,19 @@ export class OperationPlanService {
       resolverUserId: user.id,
       allowNonAuthor,
     });
+
+    try {
+      await this.operationPlanCommentNotificationService.handleReopened({
+        planId: comment.planId,
+        commentId,
+        actorUserId: user.id,
+      });
+    } catch (err) {
+      this.logger.error('COMMENT_NOTIFY_REOPENED_FAILED', {
+        commentId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
 
     this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
       action: 'comment_unresolved',
@@ -4250,10 +4384,27 @@ export class OperationPlanService {
 
       await transaction.commit();
 
+      const draftCommentDocs =
+        await this.operationPlanCommentRepository.findDraftCommentsForCopy(
+          mainOperationPlanId,
+          id,
+        );
       await this.operationPlanCommentService.promoteDraftsForCopy(
         id,
         mainOperationPlanId,
       );
+
+      try {
+        await this.operationPlanCommentNotificationService.handleCommentsFirstPublished(
+          mainOperationPlanId,
+          draftCommentDocs as Record<string, unknown>[],
+        );
+      } catch (err) {
+        this.logger.error('COMMENT_NOTIFY_FIRST_PUBLISH_FAILED', {
+          planId: mainOperationPlanId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
 
       return {
         id: mainOperationPlanId,

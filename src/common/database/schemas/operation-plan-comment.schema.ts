@@ -15,6 +15,9 @@ const CommentAnchorSchema = SchemaFactory.createForClass(CommentAnchorSubdoc);
 /** Each reply gets its own `_id` (required for stable `replyId` in API and `arrayFilters`). */
 @Schema()
 export class CommentReplySubdoc {
+  @Prop({ required: false, type: MongooseSchema.Types.ObjectId })
+  _id?: Types.ObjectId;
+
   @Prop({ required: true })
   authorId: number;
 
@@ -22,11 +25,18 @@ export class CommentReplySubdoc {
   @Prop({ required: true, type: MongooseSchema.Types.Mixed })
   text: Record<string, unknown>;
 
+  /** Plain text from client (mirror of `text` for display/search). */
+  @Prop({ required: true, type: String, default: '' })
+  plainText: string;
+
   @Prop({ required: true, default: Date.now })
   createdAt: Date;
 
   @Prop({ required: true, default: Date.now })
   updatedAt: Date;
+
+  @Prop({ required: true, type: [Number], default: [] })
+  mentionedUserIds: number[];
 }
 
 const CommentReplySchema = SchemaFactory.createForClass(CommentReplySubdoc);
@@ -42,6 +52,10 @@ export class OperationPlanComment extends Document {
   /** Lexical `SerializedEditorState` (opaque JSON object). */
   @Prop({ required: true, type: MongooseSchema.Types.Mixed })
   text: Record<string, unknown>;
+
+  /** Plain text from client (mirror of `text`). */
+  @Prop({ required: true, type: String, default: '' })
+  plainText: string;
 
   @Prop({
     required: true,
@@ -70,6 +84,9 @@ export class OperationPlanComment extends Document {
 
   @Prop({ required: true, index: true })
   authorId: number;
+
+  @Prop({ required: true, type: [Number], default: [] })
+  mentionedUserIds: number[];
 
   @Prop({ required: false, default: null })
   resolvedByUserId: number | null;

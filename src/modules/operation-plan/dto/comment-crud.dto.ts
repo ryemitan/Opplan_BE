@@ -1,5 +1,13 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
 import { IsMongoId } from '@common/validation/custom-validation-functions';
 import { SerializedEditorState } from '@modules/operation-plan/interfaces/serialized-editor-state.interface';
 import { IsSerializedEditorState } from '@modules/operation-plan/validation/is-serialized-editor-state.decorator';
@@ -39,6 +47,23 @@ export class UpdateOperationPlanCommentDto {
   })
   @IsSerializedEditorState()
   text: SerializedEditorState;
+
+  @ApiProperty({
+    description: 'Plain text mirror of the comment',
+  })
+  @IsString()
+  plainText: string;
+
+  @ApiPropertyOptional({
+    description: 'User ids mentioned in the comment text',
+    type: [Number],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  mentionedUserIds?: number[];
 }
 
 export class CreateCommentReplyDto {
@@ -49,6 +74,23 @@ export class CreateCommentReplyDto {
   })
   @IsSerializedEditorState()
   text: SerializedEditorState;
+
+  @ApiProperty({
+    description: 'Plain text mirror of the reply',
+  })
+  @IsString()
+  plainText: string;
+
+  @ApiPropertyOptional({
+    description: 'User ids mentioned in the reply',
+    type: [Number],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  mentionedUserIds?: number[];
 }
 
 export class UpdateCommentReplyDto {
@@ -59,4 +101,21 @@ export class UpdateCommentReplyDto {
   })
   @IsSerializedEditorState()
   text: SerializedEditorState;
+
+  @ApiProperty({
+    description: 'Plain text mirror of the reply',
+  })
+  @IsString()
+  plainText: string;
+
+  @ApiPropertyOptional({
+    description: 'User ids mentioned in the reply',
+    type: [Number],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  mentionedUserIds?: number[];
 }

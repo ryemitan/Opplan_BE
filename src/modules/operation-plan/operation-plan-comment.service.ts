@@ -1,11 +1,12 @@
 import {
   BadRequestException,
   ForbiddenException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
-import { TUserBase } from '@common/types/user.types';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 import { OperationPlanCommentRepository } from '@modules/operation-plan/repositories/operation-plan-comment.repository';
 import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
@@ -14,16 +15,26 @@ import { SerializedEditorState } from '@modules/operation-plan/interfaces/serial
 import { isCommentAnchorNonAnnotatable } from '@modules/operation-plan/const/comment-non-annotatable-patterns.const';
 import { OperationPlanCommentResponseEntity } from '@modules/operation-plan/entities/operation-plan-comment.entity';
 import { UserService } from '@modules/user/user.service';
+import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
+
+type TCommentAuthorFields = {
+  id: number;
+  firstName: string;
+  lastName: string;
+  isActive: boolean;
+};
 
 type TLeanComment = {
   _id: Types.ObjectId;
   planId: string;
   anchor: { itemUid: string; subField?: string };
   text: SerializedEditorState;
+  plainText?: string;
   status: 'active' | 'resolved';
   visibility: 'draft' | 'published';
   publishedAt: Date | null;
   authorId: number;
+  mentionedUserIds?: number[];
   resolvedByUserId: number | null;
   resolvedAt: Date | null;
   textEditedAt?: Date | null;
@@ -31,8 +42,10 @@ type TLeanComment = {
     _id?: Types.ObjectId;
     authorId: number;
     text: SerializedEditorState;
+    plainText?: string;
     createdAt: Date;
     updatedAt: Date;
+    mentionedUserIds?: number[];
   }>;
   createdAt?: Date;
   updatedAt?: Date;
@@ -44,7 +57,69 @@ export class OperationPlanCommentService {
     private readonly operationPlanCommentRepository: OperationPlanCommentRepository,
     private readonly operationPlanCopyRepository: OperationPlanCopyRepository,
     private readonly userService: UserService,
+    @Inject(forwardRef(() => OperationPlanService))
+    private readonly operationPlanService: OperationPlanService,
   ) {}
+
+  private normalizeMentionedUserIds(ids?: number[]): number[] {
+    if (!ids?.length) {
+      return [];
+    }
+    return [...new Set(ids)];
+  }
+
+  private async assertMentionedUsersValidForPlan(
+    planId: string,
+    rawIds?: number[],
+  ): Promise<void> {
+    const ids = this.normalizeMentionedUserIds(rawIds);
+    if (!ids.length) {
+      return;
+    }
+
+    const mainOp = await this.operationPlanService.getOPById(planId, true);
+
+    await Promise.all(
+      ids.map(async (id) => {
+        const user =
+          await this.userService.findByIdWithRolesForOpPlanAccess(id);
+        if (!user) {
+          throw new BadRequestException(
+            OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_INVALID_MENTION_USER_IDS,
+          );
+        }
+        const canView =
+          await this.operationPlanService.userHasViewAccessToOperationPlanEntity(
+            user,
+            mainOp.entityType,
+            mainOp.entityId,
+          );
+        if (!canView) {
+          throw new BadRequestException(
+            OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_INVALID_MENTION_USER_IDS,
+          );
+        }
+      }),
+    );
+  }
+
+  private toAuthorSnapshot(
+    userId: number,
+    byId: Map<number, TCommentAuthorFields>,
+  ): {
+    id: number;
+    firstName: string;
+    lastName: string;
+    isDeactivated: boolean;
+  } {
+    const u = byId.get(userId);
+    return {
+      id: userId,
+      firstName: u?.firstName ?? '',
+      lastName: u?.lastName ?? '',
+      isDeactivated: u ? !u.isActive : true,
+    };
+  }
 
   async findByPlanForUser(
     planId: string,
@@ -88,15 +163,20 @@ export class OperationPlanCommentService {
       );
     }
 
+    const mentionIds = this.normalizeMentionedUserIds(dto.mentionedUserIds);
+    await this.assertMentionedUsersValidForPlan(planId, mentionIds);
+
     const created = await this.operationPlanCommentRepository.create({
       planId,
       anchor: dto.anchor,
       text: { ...dto.text },
+      plainText: dto.plainText,
       status: 'active',
       visibility: 'draft',
       publishedAt: null,
       draftSourceCopyId: new Types.ObjectId(dto.editingCopyId),
       authorId: userId,
+      mentionedUserIds: mentionIds,
       resolvedByUserId: null,
       resolvedAt: null,
     });
@@ -134,14 +214,28 @@ export class OperationPlanCommentService {
   async updateCommentText(params: {
     commentId: string;
     userId: number;
+    planId: string;
     text: SerializedEditorState;
+    plainText: string;
+    mentionedUserIds?: number[];
   }): Promise<void> {
+    let mentionForRepo: number[] | undefined;
+    if (params.mentionedUserIds !== undefined) {
+      const mentionIds = this.normalizeMentionedUserIds(
+        params.mentionedUserIds,
+      );
+      await this.assertMentionedUsersValidForPlan(params.planId, mentionIds);
+      mentionForRepo = mentionIds;
+    }
+
     const now = new Date();
     const res = await this.operationPlanCommentRepository.updateCommentText({
       commentId: params.commentId,
       authorId: params.userId,
       text: { ...params.text },
+      plainText: params.plainText,
       editedAt: now,
+      mentionedUserIds: mentionForRepo,
     });
     if (res.matchedCount === 0) {
       throw new ForbiddenException(
@@ -168,17 +262,26 @@ export class OperationPlanCommentService {
   async addReply(params: {
     commentId: string;
     userId: number;
+    planId: string;
     text: SerializedEditorState;
-  }): Promise<void> {
+    plainText: string;
+    mentionedUserIds?: number[];
+  }): Promise<string> {
+    const mentionIds = this.normalizeMentionedUserIds(params.mentionedUserIds);
+    await this.assertMentionedUsersValidForPlan(params.planId, mentionIds);
+
+    const replyObjectId = new Types.ObjectId();
     const now = new Date();
     const res = await this.operationPlanCommentRepository.addReply({
       commentId: params.commentId,
       reply: {
-        _id: new Types.ObjectId(),
+        _id: replyObjectId,
         authorId: params.userId,
         text: { ...params.text },
+        plainText: params.plainText,
         createdAt: now,
         updatedAt: now,
+        mentionedUserIds: mentionIds,
       },
     });
     if (res.matchedCount === 0) {
@@ -186,21 +289,36 @@ export class OperationPlanCommentService {
         OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_WRONG_STATE,
       );
     }
+    return String(replyObjectId);
   }
 
   async updateReply(params: {
     commentId: string;
     replyId: string;
     userId: number;
+    planId: string;
     text: SerializedEditorState;
+    plainText: string;
+    mentionedUserIds?: number[];
   }): Promise<void> {
+    let mentionForRepo: number[] | undefined;
+    if (params.mentionedUserIds !== undefined) {
+      const mentionIds = this.normalizeMentionedUserIds(
+        params.mentionedUserIds,
+      );
+      await this.assertMentionedUsersValidForPlan(params.planId, mentionIds);
+      mentionForRepo = mentionIds;
+    }
+
     const now = new Date();
     const res = await this.operationPlanCommentRepository.updateReply({
       commentId: params.commentId,
       replyId: params.replyId,
       authorId: params.userId,
       text: { ...params.text },
+      plainText: params.plainText,
       updatedAt: now,
+      mentionedUserIds: mentionForRepo,
     });
     if (res.matchedCount === 0) {
       throw new ForbiddenException(
@@ -285,28 +403,20 @@ export class OperationPlanCommentService {
         userIds.add(reply.authorId);
       }
     }
-    const users = await this.userService.getBaseDataByIds([...userIds]);
-    const byId = new Map<number, TUserBase>();
+    const users = await this.userService.getCommentAuthorFieldsByIds([
+      ...userIds,
+    ]);
+    const byId = new Map<number, TCommentAuthorFields>();
     for (const u of users) {
-      byId.set(u.id, {
-        id: u.id,
-        email: u.email,
-        firstName: u.firstName,
-        lastName: u.lastName,
-      });
+      byId.set(u.id, u);
     }
 
     return rows.map((doc) => {
-      const author = byId.get(doc.authorId);
-      const resolvedBy =
-        doc.resolvedByUserId != null ? byId.get(doc.resolvedByUserId) : null;
-
       const replies =
         (doc.replies ?? [])
           .slice()
           .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
           .map((r, replyIndex) => {
-            const replyAuthor = byId.get(r.authorId);
             const replyId =
               r._id != null
                 ? String(r._id)
@@ -314,13 +424,11 @@ export class OperationPlanCommentService {
             return {
               id: replyId,
               text: r.text as SerializedEditorState,
-              author: {
-                id: r.authorId,
-                firstName: replyAuthor?.firstName ?? '',
-                lastName: replyAuthor?.lastName ?? '',
-              },
+              plainText: r.plainText ?? '',
+              author: this.toAuthorSnapshot(r.authorId, byId),
               createdAt: r.createdAt.toISOString(),
               updatedAt: r.updatedAt.toISOString(),
+              mentionedUserIds: r.mentionedUserIds ?? [],
             };
           }) ?? [];
 
@@ -329,27 +437,21 @@ export class OperationPlanCommentService {
         planId: doc.planId,
         anchor: doc.anchor,
         text: doc.text as SerializedEditorState,
+        plainText: doc.plainText ?? '',
         status: doc.status,
         visibility: doc.visibility,
         publishedAt: doc.publishedAt ? doc.publishedAt.toISOString() : null,
         textEditedAt: doc.textEditedAt ? doc.textEditedAt.toISOString() : null,
-        author: {
-          id: doc.authorId,
-          firstName: author?.firstName ?? '',
-          lastName: author?.lastName ?? '',
-        },
+        author: this.toAuthorSnapshot(doc.authorId, byId),
         resolvedBy:
           doc.resolvedByUserId != null
-            ? {
-                id: doc.resolvedByUserId,
-                firstName: resolvedBy?.firstName ?? '',
-                lastName: resolvedBy?.lastName ?? '',
-              }
+            ? this.toAuthorSnapshot(doc.resolvedByUserId, byId)
             : null,
         resolvedAt: doc.resolvedAt ? doc.resolvedAt.toISOString() : null,
         createdAt: doc.createdAt?.toISOString() ?? new Date(0).toISOString(),
         updatedAt: doc.updatedAt?.toISOString() ?? new Date(0).toISOString(),
         replies,
+        mentionedUserIds: doc.mentionedUserIds ?? [],
       };
     });
   }
