@@ -16,6 +16,7 @@ import { formatCommentNotificationTimestamp } from '@modules/operation-plan/help
 import {
   buildCommentDiscussionUrl,
   buildOperationalPlanReviewUrl,
+  type TOperationalPlanReviewQueryContext,
 } from '@modules/operation-plan/helpers/comment-notification-url.helper';
 import {
   hasRecipientRepliedAfter,
@@ -26,7 +27,7 @@ import {
   shouldEnqueueReplyToYoursForReply,
   threadActivityRecipientIdsForReply,
 } from '@modules/operation-plan/helpers/reply-comment-notification-dedupe.helper';
-import { lexicalToSnippet } from '@modules/operation-plan/helpers/lexical-plain-text.helper';
+import { buildCommentEmailSnippetHtml } from '@modules/operation-plan/helpers/comment-email-snippet-html.helper';
 import type { TCommentBatchEventInput } from '@modules/operation-plan/repositories/comment-notification-batch.repository';
 import { OperationPlanComment } from '@common/database/schemas/operation-plan-comment.schema';
 import { CommentNotificationBatch } from '@common/database/schemas/comment-notification-batch.schema';
@@ -303,9 +304,14 @@ export class OperationPlanCommentNotificationService {
 
     const clientUrl = this.appConfig.clientUrl;
     const planTitle = mainOp.title;
+    const reviewQuery: TOperationalPlanReviewQueryContext = {
+      entityType: mainOp.entityType as string,
+      isCopy: false,
+    };
     const operationalPlanUrl = buildOperationalPlanReviewUrl(
       clientUrl,
       batch.planId,
+      reviewQuery,
     );
 
     const eventKeys = batch.events.map((e) => e.eventKey);
@@ -345,6 +351,7 @@ export class OperationPlanCommentNotificationService {
         batch.planId,
         ev.commentId,
         ev.replyId,
+        reviewQuery,
       );
 
       if (
@@ -494,10 +501,12 @@ export class OperationPlanCommentNotificationService {
       comment.authorId,
       reply.authorId,
     ]);
-    const parentSnippet = lexicalToSnippet(
+    const parentSnippet = buildCommentEmailSnippetHtml(
+      comment.renderedHtml,
       comment.text as Record<string, unknown>,
     );
-    const replySnippet = lexicalToSnippet(
+    const replySnippet = buildCommentEmailSnippetHtml(
+      reply.renderedHtml,
       reply.text as Record<string, unknown>,
     );
     return {
@@ -536,10 +545,16 @@ export class OperationPlanCommentNotificationService {
       parent_time_label: formatCommentNotificationTimestamp(
         comment.updatedAt ?? comment.createdAt ?? new Date(),
       ),
-      parent_snippet: lexicalToSnippet(comment.text as Record<string, unknown>),
+      parent_snippet: buildCommentEmailSnippetHtml(
+        comment.renderedHtml,
+        comment.text as Record<string, unknown>,
+      ),
       reply_author_name: replyName,
       reply_time_label: formatCommentNotificationTimestamp(reply.createdAt),
-      reply_snippet: lexicalToSnippet(reply.text as Record<string, unknown>),
+      reply_snippet: buildCommentEmailSnippetHtml(
+        reply.renderedHtml,
+        reply.text as Record<string, unknown>,
+      ),
       open_discussion_url: discussionUrl,
     };
   }
@@ -558,7 +573,10 @@ export class OperationPlanCommentNotificationService {
       time_label: formatCommentNotificationTimestamp(
         comment.resolvedAt ?? new Date(),
       ),
-      snippet: lexicalToSnippet(comment.text as Record<string, unknown>),
+      snippet: buildCommentEmailSnippetHtml(
+        comment.renderedHtml,
+        comment.text as Record<string, unknown>,
+      ),
       open_discussion_url: discussionUrl,
     };
   }
@@ -572,7 +590,10 @@ export class OperationPlanCommentNotificationService {
     return {
       actor_name: actorName,
       time_label: formatCommentNotificationTimestamp(new Date()),
-      snippet: lexicalToSnippet(comment.text as Record<string, unknown>),
+      snippet: buildCommentEmailSnippetHtml(
+        comment.renderedHtml,
+        comment.text as Record<string, unknown>,
+      ),
       open_discussion_url: discussionUrl,
     };
   }
@@ -585,7 +606,10 @@ export class OperationPlanCommentNotificationService {
       const authorName = (
         await this.getUserDisplayNames([comment.authorId])
       )[0];
-      const snippet = lexicalToSnippet(comment.text as Record<string, unknown>);
+      const snippet = buildCommentEmailSnippetHtml(
+        comment.renderedHtml,
+        comment.text as Record<string, unknown>,
+      );
       return {
         authorName,
         snippet,
@@ -601,7 +625,10 @@ export class OperationPlanCommentNotificationService {
     const authorName = (await this.getUserDisplayNames([reply.authorId]))[0];
     return {
       authorName,
-      snippet: lexicalToSnippet(reply.text as Record<string, unknown>),
+      snippet: buildCommentEmailSnippetHtml(
+        reply.renderedHtml,
+        reply.text as Record<string, unknown>,
+      ),
       atIso: reply.createdAt,
     };
   }

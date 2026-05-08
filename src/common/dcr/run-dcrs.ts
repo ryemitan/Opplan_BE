@@ -42,16 +42,18 @@ async function run() {
         await dataChangeRequestRepo.markAsDone(dcr.key);
         logger.log('DCR', `DCR ${dcr.key} executed successfully.`);
       } catch (error) {
+        const err = error as Error;
         logger.error('DCR', `DCR ${dcr.key} failed.`);
-        logger.error('DCR', (error as Error).message);
+        logger.error('DCR', err.stack ?? err.message);
         process.exitCode = 1;
         break;
       }
     }
     logger.log('DCR', 'Data Change Requests execution completed.');
   } catch (error) {
+    const err = error as Error;
     logger.error('DCR', `Data Change Requests execution failed.`);
-    logger.error('DCR', (error as Error).message);
+    logger.error('DCR', err.stack ?? err.message);
     process.exitCode = 1;
   } finally {
     logger.log('DCR', 'Exit code: ' + process.exitCode);

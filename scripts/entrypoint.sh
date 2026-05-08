@@ -1,12 +1,17 @@
 #!/bin/sh
 set -e
 
-# Run Sequelize migrations
-node /app/dist/common/database/migrate-up.js > /var/log/migrstions-output.txt
+echo "==> Running migrations..."
+if ! node /app/dist/common/database/migrate-up.js; then
+  echo "==> FATAL: migrations failed"
+  exit 1
+fi
 
-# Run DCR scripts
-echo "Executing DCR scripts..."
-node /app/dist/common/dcr/run-dcrs.js
+echo "==> Running DCR scripts..."
+if ! node /app/dist/common/dcr/run-dcrs.js; then
+  echo "==> FATAL: DCR runner failed (see stderr above)"
+  exit 1
+fi
 
-echo "Executing command: $@"
+echo "==> Starting app: $@"
 exec "$@"
