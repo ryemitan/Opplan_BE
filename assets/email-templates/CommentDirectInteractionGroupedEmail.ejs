@@ -64,27 +64,10 @@
                 <% mentions.forEach(function (m) { %>
                 <tr>
                     <td style="border: 1px solid #e5e5e5; border-radius: 6px; padding: 16px">
-                        <p style="margin: 0 0 4px 0; font-weight: 600; font-size: 15px; color: #1a1a1a">
-                            <%= m.author_name %>
-                        </p>
-                        <p style="margin: 0 0 12px 0; font-size: 13px; color: #888888">
-                            <%= m.time_label %>
-                        </p>
-                        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #333333; white-space: pre-wrap">
-                            <%= m.snippet %>
-                        </p>
-                        <a
-                                href="<%= m.open_discussion_url %>"
-                                style="
-                    display: inline-block;
-                    padding: 8px 16px;
-                    border: 1px solid #00736e;
-                    color: #00736e;
-                    text-decoration: none;
-                    border-radius: 4px;
-                    font-size: 14px;
-                  "
-                        >Open Discussion</a>
+                        <p style="margin: 0 0 4px 0; font-weight: 600; font-size: 15px; color: #1a1a1a"><%= m.author_name %></p>
+                        <p style="margin: 0 0 12px 0; font-size: 13px; color: #888888"><%= m.time_label %></p>
+                        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #333333; white-space: pre-wrap"><%- m.snippet %></p>
+                        <a href="<%- m.open_discussion_url %>" style="display: inline-block; padding: 8px 16px; border: 1px solid #00736e; color: #00736e; text-decoration: none; border-radius: 4px; font-size: 14px;">Open Discussion</a>
                     </td>
                 </tr>
                 <tr><td style="height: 12px; line-height: 12px; font-size: 0">&nbsp;</td></tr>
@@ -103,11 +86,11 @@
                         <p style="margin: 0 0 6px 0; font-size: 13px; color: #888888">Your comment:</p>
                         <p style="margin: 0 0 4px 0; font-weight: 600; font-size: 15px; color: #1a1a1a"><%= row.your_author_name %></p>
                         <p style="margin: 0 0 12px 0; font-size: 13px; color: #888888"><%= row.your_time_label %></p>
-                        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #333333; white-space: pre-wrap"><%= row.your_snippet %></p>
+                        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #333333; white-space: pre-wrap"><%- row.your_snippet %></p>
                         <p style="margin: 0 0 6px 0; font-size: 13px; color: #888888">Reply:</p>
                         <p style="margin: 0 0 4px 0; font-weight: 600; font-size: 15px; color: #1a1a1a"><%= row.reply_author_name %></p>
                         <p style="margin: 0 0 12px 0; font-size: 13px; color: #888888"><%= row.reply_time_label %></p>
-                        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #333333; white-space: pre-wrap"><%= row.reply_snippet %></p>
+                        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #333333; white-space: pre-wrap"><%- row.reply_snippet %></p>
                         <a href="<%= row.open_discussion_url %>" style="display: inline-block; padding: 8px 16px; border: 1px solid #00736e; color: #00736e; text-decoration: none; border-radius: 4px; font-size: 14px;">Open Discussion</a>
                     </td>
                 </tr>
@@ -127,11 +110,11 @@
                         <p style="margin: 0 0 6px 0; font-size: 13px; color: #888888">Comment:</p>
                         <p style="margin: 0 0 4px 0; font-weight: 600; font-size: 15px; color: #1a1a1a"><%= row.parent_author_name %></p>
                         <p style="margin: 0 0 12px 0; font-size: 13px; color: #888888"><%= row.parent_time_label %></p>
-                        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #333333; white-space: pre-wrap"><%= row.parent_snippet %></p>
+                        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #333333; white-space: pre-wrap"><%- row.parent_snippet %></p>
                         <p style="margin: 0 0 6px 0; font-size: 13px; color: #888888">Reply:</p>
                         <p style="margin: 0 0 4px 0; font-weight: 600; font-size: 15px; color: #1a1a1a"><%= row.reply_author_name %></p>
                         <p style="margin: 0 0 12px 0; font-size: 13px; color: #888888"><%= row.reply_time_label %></p>
-                        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #333333; white-space: pre-wrap"><%= row.reply_snippet %></p>
+                        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #333333; white-space: pre-wrap"><%- row.reply_snippet %></p>
                         <a href="<%= row.open_discussion_url %>" style="display: inline-block; padding: 8px 16px; border: 1px solid #00736e; color: #00736e; text-decoration: none; border-radius: 4px; font-size: 14px;">Open Discussion</a>
                     </td>
                 </tr>
@@ -152,7 +135,7 @@
                             <%= row.resolver_name %> resolved
                         </p>
                         <p style="margin: 0 0 12px 0; font-size: 13px; color: #888888"><%= row.time_label %></p>
-                        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #333333; white-space: pre-wrap"><%= row.snippet %></p>
+                        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #333333; white-space: pre-wrap"><%- row.snippet %></p>
                         <a href="<%= row.open_discussion_url %>" style="display: inline-block; padding: 8px 16px; border: 1px solid #00736e; color: #00736e; text-decoration: none; border-radius: 4px; font-size: 14px;">Open Discussion</a>
                     </td>
                 </tr>
@@ -173,7 +156,7 @@
                             <%= row.actor_name %> reopened
                         </p>
                         <p style="margin: 0 0 12px 0; font-size: 13px; color: #888888"><%= row.time_label %></p>
-                        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #333333; white-space: pre-wrap"><%= row.snippet %></p>
+                        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 22px; color: #333333; white-space: pre-wrap"><%- row.snippet %></p>
                         <a href="<%= row.open_discussion_url %>" style="display: inline-block; padding: 8px 16px; border: 1px solid #00736e; color: #00736e; text-decoration: none; border-radius: 4px; font-size: 14px;">Open Discussion</a>
                     </td>
                 </tr>

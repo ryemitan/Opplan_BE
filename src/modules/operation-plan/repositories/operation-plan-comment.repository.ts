@@ -38,13 +38,13 @@ export class OperationPlanCommentRepository extends MongoAbstractRepository<Oper
     commentId: string;
     authorId: number;
     text: Record<string, unknown>;
-    plainText: string;
+    renderedHtml: string;
     editedAt: Date;
     mentionedUserIds?: number[];
   }) {
     const $set: Record<string, unknown> = {
       text: params.text,
-      plainText: params.plainText,
+      renderedHtml: params.renderedHtml,
       textEditedAt: params.editedAt,
     };
     if (params.mentionedUserIds !== undefined) {
@@ -106,7 +106,7 @@ export class OperationPlanCommentRepository extends MongoAbstractRepository<Oper
       _id: Types.ObjectId;
       authorId: number;
       text: Record<string, unknown>;
-      plainText: string;
+      renderedHtml: string;
       createdAt: Date;
       updatedAt: Date;
       mentionedUserIds: number[];
@@ -127,13 +127,13 @@ export class OperationPlanCommentRepository extends MongoAbstractRepository<Oper
     replyId: string;
     authorId: number;
     text: Record<string, unknown>;
-    plainText: string;
+    renderedHtml: string;
     updatedAt: Date;
     mentionedUserIds?: number[];
   }) {
     const $set: Record<string, unknown> = {
       'replies.$[r].text': params.text,
-      'replies.$[r].plainText': params.plainText,
+      'replies.$[r].renderedHtml': params.renderedHtml,
       'replies.$[r].updatedAt': params.updatedAt,
     };
     if (params.mentionedUserIds !== undefined) {
