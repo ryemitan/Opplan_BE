@@ -8,10 +8,15 @@ import { UserRepository } from '@modules/user/user.repository';
 import {
   CanActivate,
   ExecutionContext,
+  forwardRef,
+  Inject,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import * as OktaJwtVerifier from '@okta/jwt-verifier';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 
 @Injectable()
 export class OktaAuthGuard implements CanActivate {
@@ -20,6 +25,8 @@ export class OktaAuthGuard implements CanActivate {
   constructor(
     private readonly config: AppConfigService,
     private readonly userRepository: UserRepository,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
   ) {
     this.oktaVerifier = new OktaJwtVerifier({
       issuer: this.config.oktaIssuer,
@@ -38,6 +45,25 @@ export class OktaAuthGuard implements CanActivate {
     return `${username}@${newDomain}`;
   }
 
+  private recordFailedLogin(email: string | undefined, reason: string) {
+    if (!email) {
+      return;
+    }
+    try {
+      this.auditLogService.logAction({
+        actionType: EAuditAction.FAILED_LOGIN,
+        entityType: EAuditEntity.AUTHENTICATION,
+        entityId: email,
+        entityName: email,
+        actor: { id: 0, email },
+        metadata: {},
+        extra: { reason },
+      });
+    } catch {
+      // never let audit logging break the auth flow
+    }
+  }
+
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<TExtendedRequest>();
     const authHeader = request.headers['authorization'];
@@ -47,16 +73,24 @@ export class OktaAuthGuard implements CanActivate {
     }
 
     const token = authHeader.replace('Bearer ', '');
-    const payload = await this.oktaVerifier.verifyAccessToken(
-      token,
-      this.config.oktaAudience,
-    );
+    let payload: Awaited<ReturnType<OktaJwtVerifier['verifyAccessToken']>>;
+    try {
+      payload = await this.oktaVerifier.verifyAccessToken(
+        token,
+        this.config.oktaAudience,
+      );
+    } catch (error) {
+      this.recordFailedLogin(undefined, 'invalid_or_expired_token');
+      throw error;
+    }
+
+    const candidateEmail =
+      this.config.appEnv === ENodeEnv.PRODUCTION
+        ? this.replaceDomain(payload.claims.sub, 'afreximbank.com')
+        : payload.claims.sub;
 
     const user = await this.userRepository.findOneByEmail({
-      email:
-        this.config.appEnv === ENodeEnv.PRODUCTION
-          ? this.replaceDomain(payload.claims.sub, 'afreximbank.com')
-          : payload.claims.sub,
+      email: candidateEmail,
       include: [
         {
           model: UserRole,
@@ -67,6 +101,7 @@ export class OktaAuthGuard implements CanActivate {
     });
 
     if (!user) {
+      this.recordFailedLogin(candidateEmail, 'user_not_found_or_inactive');
       throw new UnauthorizedException(
         USER_ERROR_VOCABULARY.USER_DOES_NOT_EXIST_IN_SYSTEM_OR_INACTIVE,
       );
@@ -78,12 +113,15 @@ export class OktaAuthGuard implements CanActivate {
       user.currentAuthTime !== null ? Number(user.currentAuthTime) : null;
 
     if (storedAuthTime !== null && authTime < storedAuthTime) {
+      this.recordFailedLogin(user.email, 'user_logged_in_elsewhere');
       throw new UnauthorizedException(
         USER_ERROR_VOCABULARY.USER_LOGGED_IN_ELSEWHERE,
       );
     }
 
+    let isNewLogin = false;
     if (storedAuthTime === null || authTime > storedAuthTime) {
+      isNewLogin = true;
       if (storedAuthTime !== null) {
         context
           .switchToHttp()
@@ -96,6 +134,26 @@ export class OktaAuthGuard implements CanActivate {
     const userData = user.toJSON();
 
     request.user = { ...userData, token };
+
+    if (isNewLogin) {
+      try {
+        this.auditLogService.logAction({
+          actionType: EAuditAction.LOGIN,
+          entityType: EAuditEntity.AUTHENTICATION,
+          entityId: user.id,
+          entityName: `${user.firstName} ${user.lastName}`.trim(),
+          actor: {
+            id: user.id,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            email: user.email,
+          },
+          metadata: {},
+        });
+      } catch {
+        // never let audit logging break auth
+      }
+    }
 
     return true;
   }

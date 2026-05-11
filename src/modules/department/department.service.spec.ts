@@ -23,6 +23,7 @@ import { EDepartmentType } from '../../common/enums/department';
 import { ERole } from '../user-role/enums/role.enum';
 import { EUserAssignment } from '../user/enums/user-assignment.enum';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 const mockDepartmentRepository = () => ({
   create: jest.fn(),
@@ -133,6 +134,16 @@ describe('DepartmentService', () => {
         {
           provide: EventEmitter2,
           useValue: { emit: jest.fn() },
+        },
+        {
+          provide: AuditLogService,
+          useValue: {
+            logCreate: jest.fn(),
+            logUpdate: jest.fn(),
+            logDelete: jest.fn(),
+            logAction: jest.fn(),
+            diffChanges: jest.fn().mockReturnValue([]),
+          },
         },
       ],
     }).compile();

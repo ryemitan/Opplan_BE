@@ -53,8 +53,9 @@ export class DepartmentController {
   )
   create(
     @Body() createDepartmentDto: CreateDepartmentDto,
+    @GetUser() user: User,
   ): Promise<TCreatedResponse> {
-    return this.departmentService.create(createDepartmentDto);
+    return this.departmentService.create(createDepartmentDto, user);
   }
 
   @Get('/')
@@ -91,8 +92,13 @@ export class DepartmentController {
   update(
     @Param() idDto: IdDtoPG,
     @Body() changeDepartmentReq: UpdateDepartmentDto,
+    @GetUser() user: User,
   ): Promise<void> {
-    return this.departmentService.updateById(idDto.id, changeDepartmentReq);
+    return this.departmentService.updateById(
+      idDto.id,
+      changeDepartmentReq,
+      user,
+    );
   }
 
   @Delete(':id')
@@ -103,7 +109,7 @@ export class DepartmentController {
     EPermissionAction.MANIPULATE_DEPARTMENT,
     DepartmentPermissionEntity,
   )
-  deleteById(@Param() idDto: IdDtoPG): Promise<number> {
-    return this.departmentService.deleteById(idDto.id);
+  deleteById(@Param() idDto: IdDtoPG, @GetUser() user: User): Promise<number> {
+    return this.departmentService.deleteById(idDto.id, user);
   }
 }

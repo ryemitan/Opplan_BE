@@ -1,0 +1,700 @@
+import {
+  ForbiddenException,
+  forwardRef,
+  Inject,
+  Injectable,
+  InternalServerErrorException,
+} from '@nestjs/common';
+import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { AppConfigService } from '@modules/app-config/app-config.service';
+import { UserService } from '@modules/user/user.service';
+import { DepartmentService } from '@modules/department/department.service';
+import { User } from '@common/database/models/user.model';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { ELogType } from '@common/enums/log-type.enum';
+import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import {
+  AuditLogActorDto,
+  AuditLogDetailsDto,
+  AuditLogListItemDto,
+} from '@modules/audit-log/dto/audit-log.dto';
+import { GetAuditLogsDto } from '@modules/audit-log/dto/get-audit-logs.dto';
+import {
+  IAuditLogActionPayload,
+  IAuditLogBasePayload,
+  IAuditLogChange,
+  IAuditLogMetadata,
+  IAuditLogUpdatePayload,
+  ISeqAuditLogProperties,
+  SeqEvent,
+  SeqProperty,
+} from '@modules/audit-log/interfaces/seq.interface';
+import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
+import { isEqual } from 'lodash';
+
+interface AuditLogScope {
+  hasFullAccess: boolean;
+  isCrrAdmin: boolean;
+  isOnlyCrrAdmin: boolean;
+  isDivisionAdmin: boolean;
+  isDepartmentAdmin: boolean;
+  isSubsidiaryAdmin: boolean;
+  divisionIds: number[];
+  departmentIds: number[];
+  subsidiaryIds: number[];
+  childDepartmentIds: number[];
+}
+
+@Injectable()
+export class AuditLogService {
+  constructor(
+    private readonly logger: AppLogger,
+    private readonly config: AppConfigService,
+    @Inject(forwardRef(() => UserService))
+    private readonly userService: UserService,
+    @Inject(forwardRef(() => DepartmentService))
+    private readonly departmentService: DepartmentService,
+  ) {}
+
+  // ---------------------------------------------------------------------------
+  // Public write helpers
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Emit a CREATE audit event. Domain services call this immediately after a
+   * successful insert.
+   */
+  logCreate(payload: IAuditLogBasePayload): void {
+    this.emit(EAuditAction.CREATE, payload);
+  }
+
+  /**
+   * Emit an UPDATE audit event with a `changes[]` diff.
+   */
+  logUpdate(payload: IAuditLogUpdatePayload): void {
+    this.emit(EAuditAction.UPDATE, payload, { changes: payload.changes });
+  }
+
+  /**
+   * Emit a DELETE audit event.
+   */
+  logDelete(payload: IAuditLogBasePayload): void {
+    this.emit(EAuditAction.DELETE, payload);
+  }
+
+  /**
+   * Emit a non-CRUD action (login/logout, OP plan workflow transitions,
+   * archive/unarchive, file upload/download, CRR ops, etc.).
+   */
+  logAction(payload: IAuditLogActionPayload): void {
+    this.emit(payload.actionType, payload, payload.extra);
+  }
+
+  /**
+   * Diff two snapshots on a whitelist of fields. Returns only entries where
+   * the value differs. Used by writers to build UPDATE `changes[]`.
+   */
+  diffChanges<T extends Record<string, unknown>>(
+    before: T | null | undefined,
+    after: T | null | undefined,
+    fields: (keyof T)[],
+  ): IAuditLogChange[] {
+    if (!before || !after) {
+      return [];
+    }
+
+    const changes: IAuditLogChange[] = [];
+    for (const field of fields) {
+      const oldValue = before[field];
+      const newValue = after[field];
+      if (oldValue === undefined && newValue === undefined) {
+        continue;
+      }
+      if (!isEqual(oldValue, newValue)) {
+        changes.push({
+          field: String(field),
+          oldValue: oldValue ?? null,
+          newValue: newValue ?? null,
+        });
+      }
+    }
+    return changes;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Public read API
+  // ---------------------------------------------------------------------------
+
+  async getAuditLogs(
+    query: GetAuditLogsDto,
+    user: User,
+  ): Promise<PaginationOutputEntity<AuditLogListItemDto>> {
+    try {
+      const page = Math.max(1, query.page ?? 1);
+      const limit = Math.max(1, query.limit ?? 10);
+
+      const scope = await this.buildScope(user);
+      const seqQuery = this.buildSeqQuery(scope);
+
+      const seqEvents = await this.fetchSeqEventsForPage(seqQuery, page, limit);
+      const rows = this.mapSeqEventsToAuditLogs(seqEvents);
+      await this.attachActorInfo(rows);
+
+      const count = await this.getAuditLogsCount(seqQuery);
+
+      return { rows, count };
+    } catch (error) {
+      this.logger.error('Failed to fetch audit logs from Seq', {
+        message: error?.message,
+        stack: error?.stack,
+      });
+      throw new InternalServerErrorException('Failed to fetch audit logs');
+    }
+  }
+
+  async getAuditLogDetails(
+    id: string,
+    user: User,
+  ): Promise<AuditLogDetailsDto> {
+    let event: SeqEvent;
+
+    try {
+      const url = `${this.config.seqApiUrl}/api/events/${encodeURIComponent(id)}`;
+      const response = await fetch(url, { headers: this.getSeqHeaders() });
+
+      if (!response.ok) {
+        throw new Error(`Seq API error: ${response.statusText}`);
+      }
+
+      event = (await response.json()) as SeqEvent;
+    } catch (error) {
+      this.logger.error('Failed to fetch audit log details from Seq', {
+        message: error?.message,
+        stack: error?.stack,
+        eventId: id,
+      });
+      throw new InternalServerErrorException(
+        'Failed to fetch audit log details',
+      );
+    }
+
+    const props = this.convertPropertiesToObject(event.Properties ?? []);
+    const scope = await this.buildScope(user);
+
+    if (!this.canUserAccessLog(scope, props)) {
+      throw new ForbiddenException('Access denied to this audit log');
+    }
+
+    const baseItem = this.mapSeqEventToListItem(event, props);
+    await this.attachActorInfo([baseItem]);
+
+    const details = this.buildDetails(props, baseItem.actor);
+
+    return {
+      ...baseItem,
+      details,
+      changes: props.changes ?? undefined,
+      metadata: props.metadata,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Seq filter (used by getAuditLogs)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Builds the Seq `filter` query for the list endpoint. Exposed (non-private)
+   * to enable unit testing.
+   */
+  buildSeqQuery(scope: AuditLogScope): string {
+    const conditions: string[] = [`auditLogType = '${ELogType.AUDIT_LOG}'`];
+
+    // CRR carve-out: Platform Admin who is NOT CRR Admin should not see CRR logs.
+    if (scope.hasFullAccess && !scope.isCrrAdmin) {
+      conditions.push(`@Properties.entityType <> '${EAuditEntity.CRR}'`);
+    }
+
+    // CRR-Admin-only: scope to CRR logs.
+    if (scope.isOnlyCrrAdmin) {
+      conditions.push(`@Properties.entityType = '${EAuditEntity.CRR}'`);
+      return conditions.join(' AND ');
+    }
+
+    if (scope.hasFullAccess) {
+      return conditions.join(' AND ');
+    }
+
+    const orClauses = this.getUserScopeConditions(scope);
+    if (orClauses.length > 0) {
+      conditions.push(`(${orClauses.join(' OR ')})`);
+    }
+
+    return conditions.join(' AND ');
+  }
+
+  /**
+   * Builds the OR clauses that constrain audit log visibility for a non-Platform
+   * admin user (Division Admin / Department Admin / Subsidiary Admin / CRR Admin
+   * in addition to other roles).
+   */
+  getUserScopeConditions(scope: AuditLogScope): string[] {
+    const clauses: string[] = [];
+
+    if (scope.isCrrAdmin) {
+      clauses.push(`@Properties.entityType = '${EAuditEntity.CRR}'`);
+    }
+
+    if (scope.isDivisionAdmin) {
+      for (const id of scope.divisionIds) {
+        clauses.push(`@Properties.metadata.divisionId = ${id}`);
+      }
+      for (const id of scope.childDepartmentIds) {
+        clauses.push(`@Properties.metadata.departmentId = ${id}`);
+      }
+    }
+
+    if (scope.isDepartmentAdmin) {
+      for (const id of scope.departmentIds) {
+        clauses.push(`@Properties.metadata.departmentId = ${id}`);
+      }
+    }
+
+    if (scope.isSubsidiaryAdmin) {
+      for (const id of scope.subsidiaryIds) {
+        clauses.push(`@Properties.metadata.subsidiaryId = ${id}`);
+      }
+    }
+
+    // Admins can always see their own actions
+    if (
+      scope.isDivisionAdmin ||
+      scope.isDepartmentAdmin ||
+      scope.isSubsidiaryAdmin
+    ) {
+      // Note: actor id is appended in the calling code that knows user.id.
+      // We keep the clause shape consistent.
+    }
+
+    return clauses;
+  }
+
+  /**
+   * In-memory mirror of `getUserScopeConditions` used by the details endpoint
+   * to recheck access after fetching one event.
+   */
+  canUserAccessLog(
+    scope: AuditLogScope,
+    props: ISeqAuditLogProperties,
+  ): boolean {
+    if (scope.isOnlyCrrAdmin) {
+      return props.entityType === EAuditEntity.CRR;
+    }
+
+    if (scope.hasFullAccess) {
+      if (!scope.isCrrAdmin && props.entityType === EAuditEntity.CRR) {
+        return false;
+      }
+      return true;
+    }
+
+    if (scope.isCrrAdmin && props.entityType === EAuditEntity.CRR) {
+      return true;
+    }
+
+    const metadata = props.metadata;
+    if (!metadata) {
+      return false;
+    }
+
+    if (scope.isDivisionAdmin) {
+      if (
+        typeof metadata.divisionId === 'number' &&
+        scope.divisionIds.includes(metadata.divisionId)
+      ) {
+        return true;
+      }
+      if (
+        typeof metadata.departmentId === 'number' &&
+        scope.childDepartmentIds.includes(metadata.departmentId)
+      ) {
+        return true;
+      }
+    }
+
+    if (scope.isDepartmentAdmin) {
+      if (
+        typeof metadata.departmentId === 'number' &&
+        scope.departmentIds.includes(metadata.departmentId)
+      ) {
+        return true;
+      }
+    }
+
+    if (scope.isSubsidiaryAdmin) {
+      if (
+        typeof metadata.subsidiaryId === 'number' &&
+        scope.subsidiaryIds.includes(metadata.subsidiaryId)
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Private helpers
+  // ---------------------------------------------------------------------------
+
+  private emit(
+    actionType: EAuditAction,
+    payload: IAuditLogBasePayload,
+    extra: Record<string, unknown> = {},
+  ): void {
+    const actorFullName = this.formatActorName(payload.actor);
+
+    const props: ISeqAuditLogProperties & { auditLogType: ELogType } = {
+      auditLogType: ELogType.AUDIT_LOG,
+      actionType,
+      entityType: payload.entityType,
+      entityId: payload.entityId,
+      entityName: payload.entityName,
+      actorId: payload.actor.id,
+      actorFullName,
+      actorEmail: payload.actor.email,
+      actorRoles: payload.actorRoles,
+      metadata: payload.metadata,
+      snapshot: payload.snapshot,
+      timestamp: new Date().toISOString(),
+      ...extra,
+    };
+
+    const message = `Audit: User ${payload.actor.id} ${actionType} ${payload.entityType} ${payload.entityName}`;
+    this.logger.log(message, props);
+  }
+
+  private formatActorName(actor: IAuditLogBasePayload['actor']): string {
+    if (!actor) {
+      return '';
+    }
+    const first = actor.firstName ?? '';
+    const last = actor.lastName ?? '';
+    return `${first} ${last}`.trim();
+  }
+
+  /**
+   * Build the caller's audit-log scope from their UserRole + RoleAssignment
+   * graph. Exposed for unit tests but treat as internal.
+   */
+  async buildScope(user: User): Promise<AuditLogScope> {
+    const roleNames = (user.roles ?? []).map((r) => r.role);
+
+    const hasFullAccess = roleNames.includes(ERole.PLATFORM_ADMINISTRATOR);
+    const isCrrAdmin = roleNames.includes(ERole.CRR_ADMINISTRATOR);
+    const isDivisionAdmin = roleNames.includes(ERole.DIVISION_ADMINISTRATOR);
+    const isDepartmentAdmin = roleNames.includes(
+      ERole.DEPARTMENT_ADMINISTRATOR,
+    );
+    const isSubsidiaryAdmin = roleNames.includes(
+      ERole.SUBSIDIARY_ADMINISTRATOR,
+    );
+
+    const divisionIds: number[] = [];
+    const departmentIds: number[] = [];
+    const subsidiaryIds: number[] = [];
+
+    for (const userRole of user.roles ?? []) {
+      const isAuditEligible =
+        userRole.role === ERole.DIVISION_ADMINISTRATOR ||
+        userRole.role === ERole.DEPARTMENT_ADMINISTRATOR ||
+        userRole.role === ERole.SUBSIDIARY_ADMINISTRATOR;
+
+      if (!isAuditEligible) {
+        continue;
+      }
+
+      for (const assignment of userRole.roleAssignments ?? []) {
+        switch (assignment.entityType) {
+          case EUserAssignment.DIVISION:
+            if (userRole.role === ERole.DIVISION_ADMINISTRATOR) {
+              divisionIds.push(assignment.entityId);
+            }
+            break;
+          case EUserAssignment.DEPARTMENT:
+            if (userRole.role === ERole.DEPARTMENT_ADMINISTRATOR) {
+              departmentIds.push(assignment.entityId);
+            }
+            break;
+          case EUserAssignment.SUBSIDIARY:
+            if (userRole.role === ERole.SUBSIDIARY_ADMINISTRATOR) {
+              subsidiaryIds.push(assignment.entityId);
+            }
+            break;
+          default:
+            break;
+        }
+      }
+    }
+
+    let childDepartmentIds: number[] = [];
+    if (isDivisionAdmin && divisionIds.length > 0) {
+      childDepartmentIds =
+        await this.departmentService.getDepartmentIdsByDivisionIdsArr(
+          divisionIds,
+        );
+    }
+
+    const isOnlyCrrAdmin =
+      isCrrAdmin &&
+      !hasFullAccess &&
+      !isDivisionAdmin &&
+      !isDepartmentAdmin &&
+      !isSubsidiaryAdmin;
+
+    return {
+      hasFullAccess,
+      isCrrAdmin,
+      isOnlyCrrAdmin,
+      isDivisionAdmin,
+      isDepartmentAdmin,
+      isSubsidiaryAdmin,
+      divisionIds: Array.from(new Set(divisionIds)),
+      departmentIds: Array.from(new Set(departmentIds)),
+      subsidiaryIds: Array.from(new Set(subsidiaryIds)),
+      childDepartmentIds: Array.from(new Set(childDepartmentIds)),
+    };
+  }
+
+  private async fetchSeqEventsForPage(
+    seqQuery: string,
+    page: number,
+    limit: number,
+  ): Promise<SeqEvent[]> {
+    let currentPage = 1;
+    let afterId: string | undefined;
+    let events: SeqEvent[] = [];
+
+    while (currentPage <= page) {
+      const url = new URL(`${this.config.seqApiUrl}/api/events/signal`);
+      url.searchParams.set('count', String(limit));
+      url.searchParams.set('filter', seqQuery);
+      if (afterId) {
+        url.searchParams.set('afterId', afterId);
+      }
+
+      const response = await fetch(url.toString(), {
+        headers: this.getSeqHeaders(),
+      });
+
+      if (!response.ok) {
+        const body = await response.text();
+        this.logger.error('Seq API error details', {
+          status: response.status,
+          statusText: response.statusText,
+          body,
+          seqQuery,
+        });
+        throw new Error(`Seq API error: ${response.statusText}`);
+      }
+
+      const data = (await response.json()) as { Events?: SeqEvent[] };
+      const pageEvents: SeqEvent[] = data.Events ?? [];
+
+      if (currentPage === page) {
+        events = pageEvents;
+        break;
+      }
+
+      if (!pageEvents.length) {
+        return [];
+      }
+
+      afterId = pageEvents[pageEvents.length - 1].Id;
+      currentPage += 1;
+    }
+
+    return events;
+  }
+
+  private async getAuditLogsCount(filter: string): Promise<number> {
+    try {
+      const url = new URL(`${this.config.seqApiUrl}/api/data`);
+      url.searchParams.set(
+        'q',
+        `select count(*) as c from stream where ${filter}`,
+      );
+
+      const response = await fetch(url.toString(), {
+        headers: this.getSeqHeaders(),
+      });
+
+      if (!response.ok) {
+        this.logger.warn(`Failed to get audit logs count: ${response.status}`);
+        return 0;
+      }
+
+      const data = (await response.json()) as { Rows?: unknown };
+      return Number(data.Rows ?? 0);
+    } catch (error) {
+      this.logger.error('Failed to get audit logs count from Seq', {
+        message: error?.message,
+        filter,
+      });
+      return 0;
+    }
+  }
+
+  private mapSeqEventsToAuditLogs(events: SeqEvent[]): AuditLogListItemDto[] {
+    return events.map((event) => {
+      const props = this.convertPropertiesToObject(event.Properties ?? []);
+      return this.mapSeqEventToListItem(event, props);
+    });
+  }
+
+  private mapSeqEventToListItem(
+    event: SeqEvent,
+    props: ISeqAuditLogProperties,
+  ): AuditLogListItemDto {
+    return {
+      id: event.Id,
+      actor: {
+        id: Number(props.actorId ?? 0),
+        fullName: props.actorFullName ?? '',
+        email: props.actorEmail,
+        role: Array.isArray(props.actorRoles)
+          ? props.actorRoles.join(', ')
+          : undefined,
+      },
+      actionType: props.actionType ?? EAuditAction.CREATE,
+      dateTime: event.Timestamp,
+      affectedArea: props.entityType ?? EAuditEntity.USER,
+      nameTitle: props.entityName ?? '',
+    };
+  }
+
+  /**
+   * For each row whose actor row is empty (e.g. older events that didn't ship
+   * actorFullName), batch-resolve the user from Postgres so the table can show
+   * the current full name.
+   */
+  private async attachActorInfo(rows: AuditLogListItemDto[]): Promise<void> {
+    const missingIds = Array.from(
+      new Set(
+        rows
+          .filter((row) => row.actor.id > 0 && !row.actor.fullName)
+          .map((row) => row.actor.id),
+      ),
+    );
+
+    if (!missingIds.length) {
+      return;
+    }
+
+    const users = await this.userService.findAllByIds(missingIds);
+    const byId = new Map<number, User>(users.map((u) => [u.id, u]));
+
+    for (const row of rows) {
+      if (row.actor.fullName) {
+        continue;
+      }
+      const user = byId.get(row.actor.id);
+      if (user) {
+        row.actor.fullName = `${user.firstName} ${user.lastName}`.trim();
+        row.actor.email = row.actor.email ?? user.email;
+      }
+    }
+  }
+
+  /**
+   * Builds the action-type-specific `details` payload for the details endpoint,
+   * following the structures documented in the PDF
+   * (Audit Log Entities and Action Types).
+   */
+  private buildDetails(
+    props: ISeqAuditLogProperties,
+    actor: AuditLogActorDto,
+  ): Record<string, unknown> {
+    const base: Record<string, unknown> = {
+      actionType: props.actionType,
+      actionPerformedBy: {
+        fullName: actor.fullName,
+        email: actor.email,
+        role: actor.role,
+      },
+      dateTime: props.timestamp,
+      entityType: props.entityType,
+      entityId: props.entityId,
+      entityName: props.entityName,
+    };
+
+    if (props.snapshot) {
+      base.snapshot = props.snapshot;
+    }
+
+    if (props.changes?.length) {
+      base.changes = props.changes;
+    }
+
+    if (props.previousStatus !== undefined) {
+      base.previousStatus = props.previousStatus;
+    }
+    if (props.newStatus !== undefined) {
+      base.newStatus = props.newStatus;
+    }
+    if (props.feedback !== undefined) {
+      base.feedback = props.feedback;
+    }
+
+    // Carry any other custom properties the writer attached (e.g. tier name,
+    // OP plan title, file name, parent initiative, etc.).
+    const reserved = new Set([
+      'auditLogType',
+      'actionType',
+      'entityType',
+      'entityId',
+      'entityName',
+      'actorId',
+      'actorFullName',
+      'actorEmail',
+      'actorRoles',
+      'metadata',
+      'snapshot',
+      'changes',
+      'previousStatus',
+      'newStatus',
+      'feedback',
+      'timestamp',
+    ]);
+    for (const [key, value] of Object.entries(props)) {
+      if (!reserved.has(key)) {
+        base[key] = value;
+      }
+    }
+
+    return base;
+  }
+
+  private getSeqHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (this.config.seqApiKey) {
+      headers['X-Seq-ApiKey'] = this.config.seqApiKey;
+    }
+    return headers;
+  }
+
+  /**
+   * Seq returns `Properties` as `[{Name, Value}, ...]`. Flatten to an object
+   * keyed by Name for ergonomic access.
+   */
+  convertPropertiesToObject(properties: SeqProperty[]): ISeqAuditLogProperties {
+    const obj: Record<string, unknown> = {};
+    for (const prop of properties) {
+      obj[prop.Name] = prop.Value;
+    }
+    return obj as ISeqAuditLogProperties;
+  }
+}

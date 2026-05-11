@@ -7,6 +7,8 @@ import { EAllowedSystemSettingKeys } from '@modules/system/enums/allowed-system-
 import { SystemSettingsPermissionEntity } from '@common/permissions/entities';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
 
 @ApiTags('System')
 @Controller('system')
@@ -44,7 +46,8 @@ export class SystemController {
   storeSetting(
     @Param('key') key: EAllowedSystemSettingKeys,
     @Body() dto: UpdateSystemSettingsDto,
+    @GetUser() user: User,
   ): Promise<void> {
-    return this.systemService.storeSetting(key, dto.value);
+    return this.systemService.storeSetting(key, dto.value, user);
   }
 }

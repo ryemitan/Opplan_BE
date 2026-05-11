@@ -20,6 +20,7 @@ import { IManipulateDivisionRequest } from '../../common/interfaces/division.int
 import { ERole } from '../user-role/enums/role.enum';
 import { EUserAssignment } from '../user/enums/user-assignment.enum';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 const mockDivisionRepository = () => ({
   create: jest.fn(),
@@ -112,6 +113,16 @@ describe('DivisionService', () => {
         {
           provide: EventEmitter2,
           useValue: { emit: jest.fn() },
+        },
+        {
+          provide: AuditLogService,
+          useValue: {
+            logCreate: jest.fn(),
+            logUpdate: jest.fn(),
+            logDelete: jest.fn(),
+            logAction: jest.fn(),
+            diffChanges: jest.fn().mockReturnValue([]),
+          },
         },
       ],
     }).compile();

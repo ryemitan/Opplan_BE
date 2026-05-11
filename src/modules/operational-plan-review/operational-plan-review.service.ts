@@ -46,6 +46,9 @@ import { ActivityDuplicateDetectionService } from '@modules/operational-plan-rev
 import { IRecallStageConfig } from '@modules/operational-plan-review/interfaces/recall-permissions-interface';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { SubsidiaryRepository } from '@modules/subsidiary/subsidiary.repository';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -68,7 +71,62 @@ export class OperationalPlanReviewService {
     private readonly operationPlanValidationService: OperationPlanValidationService,
     private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
     private readonly logger: AppLogger,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
   ) {}
+
+  private auditActor(user?: User) {
+    if (!user) {
+      return null;
+    }
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+    };
+  }
+
+  private opPlanAuditMetadata(document: OperationPlan) {
+    const metadata: Record<string, unknown> = {
+      opPlanId: document?._id?.toString?.() ?? '',
+    };
+    switch (document?.entityType) {
+      case EOperationPlanEntityType.DIVISION:
+        metadata.divisionId = document.entityId;
+        break;
+      case EOperationPlanEntityType.DEPARTMENT:
+        metadata.departmentId = document.entityId;
+        break;
+      case EOperationPlanEntityType.SUBSIDIARY:
+        metadata.subsidiaryId = document.entityId;
+        break;
+      default:
+        break;
+    }
+    return metadata;
+  }
+
+  private logOpPlanAction(
+    actionType: EAuditAction,
+    document: OperationPlan,
+    user: User,
+    extra: Record<string, unknown> = {},
+  ) {
+    const actor = this.auditActor(user);
+    if (!actor || !document) {
+      return;
+    }
+    this.auditLogService.logAction({
+      entityType: EAuditEntity.OP_PLAN,
+      entityId: document._id?.toString?.() ?? '',
+      entityName: document.title ?? '',
+      actor,
+      metadata: this.opPlanAuditMetadata(document),
+      actionType,
+      extra,
+    });
+  }
 
   async createOpReviewRequest(documentId: string, user: User) {
     const document = await this.operationPlanRepository.findOne(documentId);
@@ -240,6 +298,15 @@ export class OperationalPlanReviewService {
         status: EOperationalPlanReviewStatus.PENDING,
       });
 
+    const auditAction =
+      reviewStage === EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+        ? EAuditAction.SEND_FOR_PLATFORM_ADMIN_REVIEW
+        : EAuditAction.SEND_FOR_REVIEW;
+    this.logOpPlanAction(auditAction, document, user, {
+      reviewStage,
+      newStatus: status,
+    });
+
     return createdReviewEntity;
   }
 
@@ -356,6 +423,16 @@ export class OperationalPlanReviewService {
 
       await this.sendApproveNotification(review, document, user, transaction);
       await transaction.commit();
+
+      const auditAction =
+        review?.reviewStage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW
+          ? EAuditAction.CLEAR
+          : EAuditAction.APPROVE;
+      this.logOpPlanAction(auditAction, document, user, {
+        reviewStage: review.reviewStage,
+        previousStatus: document.status,
+        newStatus: documentStatus,
+      });
 
       if (generatePdf) {
         try {
@@ -489,6 +566,13 @@ export class OperationalPlanReviewService {
       }
 
       await transaction.commit();
+
+      this.logOpPlanAction(EAuditAction.REJECT, document, user, {
+        reviewStage: review.reviewStage,
+        previousStatus: document.status,
+        newStatus: documentStatus,
+        feedback,
+      });
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(
@@ -549,6 +633,16 @@ export class OperationalPlanReviewService {
       }
 
       await transaction.commit();
+
+      this.logOpPlanAction(
+        EAuditAction.SEND_FOR_EXECUTIVE_REVIEW,
+        document,
+        user,
+        {
+          previousStatus: document.status,
+          newStatus: EOperationPlanStatus.EXECUTIVE_REVIEW,
+        },
+      );
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(
@@ -585,6 +679,11 @@ export class OperationalPlanReviewService {
     } catch (e) {
       this.logger.error('OP_FAILED_GENERATE_PDF_ON_REOPEN', e);
     }
+
+    this.logOpPlanAction(EAuditAction.REOPEN, document, user, {
+      previousStatus: EOperationPlanStatus.APPROVED,
+      newStatus: EOperationPlanStatus.DRAFT,
+    });
   }
 
   async checkIfUserCanApproveRejectOp(
@@ -2034,6 +2133,11 @@ export class OperationalPlanReviewService {
         );
       }
       await tx.commit();
+
+      this.logOpPlanAction(EAuditAction.RECALL, document, user, {
+        previousStatus: currentStatus,
+        newStatus: previousStatus,
+      });
     } catch (error) {
       await tx.rollback();
       throw new HttpException(

@@ -1,6 +1,8 @@
 import { Transaction } from 'sequelize';
 import {
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -19,6 +21,9 @@ import {
 import { TCreatedResponse } from '@common/types/common.types';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
 import { MeasureToOperationPlan } from '@common/database/models/measure-to-operation-plan.model';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class MeasureService {
@@ -28,7 +33,21 @@ export class MeasureService {
     private readonly operationPlanToMeasureService: OperationPlanToMeasureService,
     private readonly operationPlanService: OperationPlanService,
     private readonly operationPlanComponentService: OperationPlanComponentService,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
   ) {}
+
+  private auditActor(user?: User) {
+    if (!user) {
+      return null;
+    }
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+    };
+  }
 
   async findByName(measureName: string, throwError = false): Promise<Measure> {
     const measure = await this.measureRepository.findOneByName(measureName);
@@ -42,13 +61,29 @@ export class MeasureService {
 
   async create(
     createMeasureDto: ManipulateMeasureDto,
+    sessionUser?: User,
   ): Promise<TCreatedResponse> {
     const { targetTypeId, measureName } = createMeasureDto;
 
     await this.targetTypeService.findById(targetTypeId);
     await this.findByName(measureName, true);
 
-    return this.measureRepository.createMeasure(createMeasureDto);
+    const created =
+      await this.measureRepository.createMeasure(createMeasureDto);
+
+    const actor = this.auditActor(sessionUser);
+    if (actor) {
+      this.auditLogService.logCreate({
+        entityType: EAuditEntity.MEASURE,
+        entityId: (created as { id?: number })?.id ?? 0,
+        entityName: measureName,
+        actor,
+        metadata: {},
+        snapshot: { measureName, targetTypeId },
+      });
+    }
+
+    return created;
   }
 
   async findAll(
@@ -103,6 +138,7 @@ export class MeasureService {
   async updateById(
     id: number,
     manipulateMeasureDto: ManipulateMeasureDto,
+    sessionUser?: User,
   ): Promise<void> {
     const measureFromDb = await this.findById(id, true);
     const { measureName, targetTypeId } = manipulateMeasureDto;
@@ -138,10 +174,31 @@ export class MeasureService {
     await this.targetTypeService.findById(targetTypeId);
 
     await this.measureRepository.updateMeasure(id, manipulateMeasureDto);
+
+    const actor = this.auditActor(sessionUser);
+    if (actor) {
+      const before = {
+        measureName: measureFromDb.measureName,
+        targetTypeId: measureFromDb.targetTypeId,
+      };
+      const after = { measureName, targetTypeId };
+      const changes = this.auditLogService.diffChanges(before, after, [
+        'measureName',
+        'targetTypeId',
+      ]);
+      this.auditLogService.logUpdate({
+        entityType: EAuditEntity.MEASURE,
+        entityId: id,
+        entityName: measureName ?? measureFromDb.measureName,
+        actor,
+        metadata: {},
+        changes,
+      });
+    }
   }
 
-  async deleteById(id: number): Promise<number> {
-    await this.findById(id, true);
+  async deleteById(id: number, sessionUser?: User): Promise<number> {
+    const existing = await this.findById(id, true);
     const measureToOPArr =
       await this.operationPlanToMeasureService.getAllById(id);
 
@@ -156,6 +213,23 @@ export class MeasureService {
       });
     }
 
-    return this.measureRepository.deleteById(id);
+    const result = await this.measureRepository.deleteById(id);
+
+    const actor = this.auditActor(sessionUser);
+    if (actor) {
+      this.auditLogService.logDelete({
+        entityType: EAuditEntity.MEASURE,
+        entityId: id,
+        entityName: existing.measureName,
+        actor,
+        metadata: {},
+        snapshot: {
+          measureName: existing.measureName,
+          targetTypeId: existing.targetTypeId,
+        },
+      });
+    }
+
+    return result;
   }
 }

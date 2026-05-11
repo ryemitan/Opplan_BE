@@ -21,6 +21,10 @@ import { EAllowedSystemSettingKeys } from '@modules/system/enums/allowed-system-
 import { EArchiveReason } from '@modules/operation-plan/enums/archive-reason.enum';
 import { OP_PLAN_ARCHIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-archive.error.vocabulary';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 
 export interface IArchiveabilityCheck {
   ok: boolean;
@@ -36,7 +40,41 @@ export class OperationPlanArchiveService {
     private readonly operationPlanService: OperationPlanService,
     private readonly systemService: SystemService,
     private readonly logger: AppLogger,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
   ) {}
+
+  private auditActor(user?: User) {
+    if (!user) {
+      return null;
+    }
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+    };
+  }
+
+  private opPlanAuditMetadata(plan: OperationPlan) {
+    const metadata: Record<string, unknown> = {
+      opPlanId: plan?._id?.toString?.() ?? '',
+    };
+    switch (plan?.entityType) {
+      case EOperationPlanEntityType.DIVISION:
+        metadata.divisionId = plan.entityId;
+        break;
+      case EOperationPlanEntityType.DEPARTMENT:
+        metadata.departmentId = plan.entityId;
+        break;
+      case EOperationPlanEntityType.SUBSIDIARY:
+        metadata.subsidiaryId = plan.entityId;
+        break;
+      default:
+        break;
+    }
+    return metadata;
+  }
 
   async isArchivable(
     plan: OperationPlan | null,
@@ -108,6 +146,21 @@ export class OperationPlanArchiveService {
       userId: user.id,
     });
 
+    const actor = this.auditActor(user);
+    if (actor) {
+      this.auditLogService.logAction({
+        entityType: EAuditEntity.OP_PLAN,
+        entityId: opId,
+        entityName: archived?.title ?? plan?.title ?? opId,
+        actor,
+        metadata: this.opPlanAuditMetadata(archived ?? plan),
+        actionType: EAuditAction.ARCHIVE,
+        extra: {
+          archiveReason: EArchiveReason.MANUAL,
+        },
+      });
+    }
+
     return archived;
   }
 
@@ -143,6 +196,22 @@ export class OperationPlanArchiveService {
       userId: user.id,
       exemptFromAutoArchiveApplied: exemptWillApply,
     });
+
+    const actor = this.auditActor(user);
+    if (actor) {
+      const unarchivedPlan = unarchived as unknown as OperationPlan;
+      this.auditLogService.logAction({
+        entityType: EAuditEntity.OP_PLAN,
+        entityId: opId,
+        entityName: unarchivedPlan?.title ?? plan.title ?? opId,
+        actor,
+        metadata: this.opPlanAuditMetadata(unarchivedPlan ?? plan),
+        actionType: EAuditAction.UNARCHIVE,
+        extra: {
+          exemptFromAutoArchiveApplied: exemptWillApply,
+        },
+      });
+    }
 
     return unarchived as unknown as OperationPlan;
   }

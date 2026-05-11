@@ -1,4 +1,10 @@
-import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  forwardRef,
+  HttpException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreateUnitDto } from './dto/create-unit.dto';
 import { UpdateUnitDto } from './dto/update-unit.dto';
 import { UnitRepository } from '@modules/unit/repositories/unit.repository';
@@ -16,6 +22,9 @@ import { ManagementUnitService } from '@modules/management-unit/management-unit.
 import { GetUnitByEntityTypeDto } from '@modules/unit/dto/get-unit-by-entity-type.dto';
 import { GetUnitListDto } from '@modules/unit/dto/get-unit-list.dto';
 import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
+import { User } from '@common/database/models/user.model';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 
 @Injectable()
 export class UnitService {
@@ -26,9 +35,23 @@ export class UnitService {
     private departmentService: DepartmentService,
     private readonly sequelize: Sequelize,
     private readonly managementUnitService: ManagementUnitService,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
   ) {}
 
-  async create(dto: CreateUnitDto): Promise<void> {
+  private auditActor(user?: User) {
+    if (!user) {
+      return null;
+    }
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+    };
+  }
+
+  async create(dto: CreateUnitDto, sessionUser?: User): Promise<void> {
     await Promise.all([
       this.validateCreateOrUpdateDto(dto),
       this.managementUnitService.checkIfShortNameAlreadyUsed(dto.shortName),
@@ -48,9 +71,26 @@ export class UnitService {
           association === Association.Department ? associationId : null,
       };
 
-      await this.unitRepository.create(dbDto);
+      const created = await this.unitRepository.create(dbDto);
       await this.managementUnitService.saveShortName(shortName, transaction);
       await transaction.commit();
+
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        const createdId = (created as unknown as { id?: number })?.id ?? 0;
+        this.auditLogService.logCreate({
+          entityType: EAuditEntity.UNIT,
+          entityId: createdId,
+          entityName: fullName,
+          actor,
+          metadata: {
+            unitId: createdId || undefined,
+            divisionId: dbDto.divisionId ?? undefined,
+            departmentId: dbDto.departmentId ?? undefined,
+          },
+          snapshot: { ...dbDto },
+        });
+      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(error?.response, error?.status || 500);
@@ -115,8 +155,19 @@ export class UnitService {
     return unit;
   }
 
-  async update(id: number, dto: UpdateUnitDto): Promise<void> {
+  async update(
+    id: number,
+    dto: UpdateUnitDto,
+    sessionUser?: User,
+  ): Promise<void> {
     const unit = await this.findById(id, true);
+    const before = {
+      shortName: unit?.shortName,
+      fullName: unit?.fullName,
+      headOfUnitId: unit?.headOfUnit?.id ?? null,
+      divisionId: unit?.division?.id ?? null,
+      departmentId: unit?.department?.id ?? null,
+    };
     await this.validateCreateOrUpdateDto(dto);
     const transaction = await this.sequelize.transaction();
 
@@ -148,6 +199,36 @@ export class UnitService {
 
       await this.unitRepository.update(id, dbDto, transaction);
       await transaction.commit();
+
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        const after = {
+          shortName: dbDto.shortName ?? before.shortName,
+          fullName: dbDto.fullName ?? before.fullName,
+          headOfUnitId: dbDto.headOfUnitId ?? before.headOfUnitId,
+          divisionId: dbDto.divisionId ?? before.divisionId,
+          departmentId: dbDto.departmentId ?? before.departmentId,
+        };
+        const changes = this.auditLogService.diffChanges(before, after, [
+          'shortName',
+          'fullName',
+          'headOfUnitId',
+          'divisionId',
+          'departmentId',
+        ]);
+        this.auditLogService.logUpdate({
+          entityType: EAuditEntity.UNIT,
+          entityId: id,
+          entityName: after.fullName,
+          actor,
+          metadata: {
+            unitId: id,
+            divisionId: after.divisionId ?? undefined,
+            departmentId: after.departmentId ?? undefined,
+          },
+          changes,
+        });
+      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(
@@ -157,7 +238,7 @@ export class UnitService {
     }
   }
 
-  async delete(id: number): Promise<void> {
+  async delete(id: number, sessionUser?: User): Promise<void> {
     // Check if the unit exists
     const unit = await this.findOne(id);
     const transaction = await this.sequelize.transaction();
@@ -170,6 +251,35 @@ export class UnitService {
         transaction,
       );
       await transaction.commit();
+
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        const divisionId =
+          unit.association?.associationType === Association.Division
+            ? unit.association?.id
+            : null;
+        const departmentId =
+          unit.association?.associationType === Association.Department
+            ? unit.association?.id
+            : null;
+        this.auditLogService.logDelete({
+          entityType: EAuditEntity.UNIT,
+          entityId: id,
+          entityName: unit.fullName,
+          actor,
+          metadata: {
+            unitId: id,
+            divisionId: divisionId ?? undefined,
+            departmentId: departmentId ?? undefined,
+          },
+          snapshot: {
+            shortName: unit.shortName,
+            fullName: unit.fullName,
+            divisionId,
+            departmentId,
+          },
+        });
+      }
 
       return result;
     } catch (error) {

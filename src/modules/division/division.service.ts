@@ -1,7 +1,9 @@
 import { Sequelize } from 'sequelize-typescript';
 import {
   BadRequestException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -33,6 +35,8 @@ import {
   ENTITY_NAME_UPDATED_EVENT,
   EntityNameUpdatedPayload,
 } from '@modules/operation-plan/events/entity-name-updated.event';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 
 @Injectable()
 export class DivisionService {
@@ -45,10 +49,25 @@ export class DivisionService {
     private readonly userRoleService: UserRoleService,
     private readonly assessmentLevelService: AssessmentLevelService,
     private readonly eventEmitter: EventEmitter2,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
   ) {}
+
+  private auditActor(user?: User) {
+    if (!user) {
+      return null;
+    }
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+    };
+  }
 
   async create(
     createClusterReq: IManipulateDivisionRequest,
+    sessionUser?: User,
   ): Promise<TCreatedResponse> {
     const {
       clusterId,
@@ -111,6 +130,18 @@ export class DivisionService {
       }
 
       await transaction.commit();
+
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        this.auditLogService.logCreate({
+          entityType: EAuditEntity.DIVISION,
+          entityId: division.id,
+          entityName: fullName,
+          actor,
+          metadata: { divisionId: division.id, clusterId },
+          snapshot: { shortName, fullName, clusterId, canHasAnOpPlan },
+        });
+      }
 
       return { id: division.id };
     } catch (error) {
@@ -223,7 +254,7 @@ export class DivisionService {
     return mappedDivision;
   }
 
-  async deleteById(id: number): Promise<number> {
+  async deleteById(id: number, sessionUser?: User): Promise<number> {
     const divisionWithDepartments =
       await this.divisionRepository.getDivisionWithRelations(id);
 
@@ -266,6 +297,25 @@ export class DivisionService {
 
       await transaction.commit();
 
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        this.auditLogService.logDelete({
+          entityType: EAuditEntity.DIVISION,
+          entityId: id,
+          entityName: divisionWithDepartments.fullName,
+          actor,
+          metadata: {
+            divisionId: id,
+            clusterId: divisionWithDepartments.clusterId,
+          },
+          snapshot: {
+            shortName: divisionWithDepartments.shortName,
+            fullName: divisionWithDepartments.fullName,
+            clusterId: divisionWithDepartments.clusterId,
+          },
+        });
+      }
+
       return result;
     } catch (error) {
       await transaction.rollback();
@@ -276,7 +326,11 @@ export class DivisionService {
     }
   }
 
-  async updateById(id: number, changeDivisionReq: IManipulateDivisionRequest) {
+  async updateById(
+    id: number,
+    changeDivisionReq: IManipulateDivisionRequest,
+    sessionUser?: User,
+  ) {
     const {
       personalAssistant,
       officeManager,
@@ -288,6 +342,12 @@ export class DivisionService {
       workProgramIds,
     } = changeDivisionReq;
     const division = await this.findById(id, true);
+    const before = {
+      shortName: division.shortName,
+      fullName: division.fullName,
+      clusterId: division.clusterId,
+      canHasAnOpPlan: division.canHasAnOpPlan,
+    };
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -367,6 +427,30 @@ export class DivisionService {
           shortName: updatedDivision.shortName,
           fullName: updatedDivision.fullName,
         } as EntityNameUpdatedPayload);
+      }
+
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        const after = {
+          shortName: shortName ?? before.shortName,
+          fullName: fullName ?? before.fullName,
+          clusterId: clusterId ?? before.clusterId,
+          canHasAnOpPlan: canHasAnOpPlan ?? before.canHasAnOpPlan,
+        };
+        const changes = this.auditLogService.diffChanges(before, after, [
+          'shortName',
+          'fullName',
+          'clusterId',
+          'canHasAnOpPlan',
+        ]);
+        this.auditLogService.logUpdate({
+          entityType: EAuditEntity.DIVISION,
+          entityId: id,
+          entityName: after.fullName,
+          actor,
+          metadata: { divisionId: id, clusterId: after.clusterId },
+          changes,
+        });
       }
     } catch (error) {
       await transaction.rollback();

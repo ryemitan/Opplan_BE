@@ -26,6 +26,7 @@ export class WorkProgramPermissionEntity extends Entity {}
 export class WorkEntityPermissionEntity extends Entity {}
 export class CrrPermissionEntity extends Entity {}
 export class SubsidiaryPermissionEntity extends Entity {}
+export class AuditLogPermissionEntity extends Entity {}
 
 export type PermissionEntity =
   | typeof ActivityPermissionEntity
@@ -49,4 +50,5 @@ export type PermissionEntity =
   | typeof WorkProgramPermissionEntity
   | typeof WorkEntityPermissionEntity
   | typeof CrrPermissionEntity
-  | typeof SubsidiaryPermissionEntity;
+  | typeof SubsidiaryPermissionEntity
+  | typeof AuditLogPermissionEntity;

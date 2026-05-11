@@ -27,6 +27,8 @@ import {
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { JobTitlePermissionEntity } from '@common/permissions/entities';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
 
 @ApiTags('Job title')
 @Controller('job-title')
@@ -43,8 +45,8 @@ export class JobTitleController {
     EPermissionAction.MANIPULATE_JOB_TILE,
     JobTitlePermissionEntity,
   )
-  async create(@Body() data: CreateJobTitleDto) {
-    return this.jobTitleService.create(data);
+  async create(@Body() data: CreateJobTitleDto, @GetUser() user: User) {
+    return this.jobTitleService.create(data, user);
   }
 
   @Get()
@@ -66,8 +68,12 @@ export class JobTitleController {
     EPermissionAction.MANIPULATE_JOB_TILE,
     JobTitlePermissionEntity,
   )
-  async update(@Param() query: IdDtoPG, @Body() data: UpdateJobTitleDto) {
-    return this.jobTitleService.update(query.id, data);
+  async update(
+    @Param() query: IdDtoPG,
+    @Body() data: UpdateJobTitleDto,
+    @GetUser() user: User,
+  ) {
+    return this.jobTitleService.update(query.id, data, user);
   }
 
   @Delete('/:id')
@@ -78,7 +84,7 @@ export class JobTitleController {
     EPermissionAction.MANIPULATE_JOB_TILE,
     JobTitlePermissionEntity,
   )
-  async delete(@Param() query: IdDtoPG) {
-    return this.jobTitleService.delete(query.id);
+  async delete(@Param() query: IdDtoPG, @GetUser() user: User) {
+    return this.jobTitleService.delete(query.id, user);
   }
 }

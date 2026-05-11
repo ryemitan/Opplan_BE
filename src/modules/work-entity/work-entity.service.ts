@@ -1,6 +1,8 @@
 import {
   BadRequestException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -66,6 +68,8 @@ import {
 } from './utils/import-validation';
 import { ClusterRepository } from '@modules/cluster/repositories/cluster.repository';
 import { getWorkEntityNameSearchThresholds } from './constants/constants';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 
 @Injectable()
 export class WorkEntityService {
@@ -81,7 +85,55 @@ export class WorkEntityService {
     private readonly appConfigService: AppConfigService,
     private readonly fileService: FileService,
     private logger: AppLogger,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
   ) {}
+
+  private auditActor(user?: User) {
+    if (!user) {
+      return null;
+    }
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+    };
+  }
+
+  private workEntityAuditType(typeId: number): EAuditEntity {
+    switch (typeId) {
+      case EWorkEntityTypeId.INITIATIVE:
+        return EAuditEntity.INITIATIVE;
+      case EWorkEntityTypeId.PROGRAMME:
+        return EAuditEntity.PROGRAMME;
+      case EWorkEntityTypeId.PROJECT:
+        return EAuditEntity.PROJECT;
+      case EWorkEntityTypeId.KEY_ACTIVITY:
+        return EAuditEntity.KEY_ACTIVITY;
+      default:
+        return EAuditEntity.INITIATIVE;
+    }
+  }
+
+  private workEntityAuditMetadata(node: {
+    responsibleDivision?: { id?: number } | null;
+    responsibleDepartment?: { id?: number } | null;
+    responsibleDivisionId?: number | null;
+    responsibleDepartmentId?: number | null;
+  }) {
+    const divisionId =
+      node?.responsibleDivision?.id ?? node?.responsibleDivisionId ?? undefined;
+    const departmentId =
+      node?.responsibleDepartment?.id ??
+      node?.responsibleDepartmentId ??
+      undefined;
+
+    return {
+      ...(divisionId ? { divisionId } : {}),
+      ...(departmentId ? { departmentId } : {}),
+    };
+  }
 
   async create(dto: CreateWorkEntityDto, user: User): Promise<any> {
     if (this.isStandardUserOnly(user)) {
@@ -103,7 +155,7 @@ export class WorkEntityService {
       // maybe fetch sse session token and validate against it
     }
 
-    return await this.sequelize.transaction(async (tx) => {
+    const createdNode = await this.sequelize.transaction(async (tx) => {
       const parentId = dto.parentId || null;
       const permissions = await this.getPermissions(
         user,
@@ -121,6 +173,24 @@ export class WorkEntityService {
         permissions,
       );
     });
+
+    const actor = this.auditActor(user);
+    if (actor && createdNode) {
+      this.auditLogService.logCreate({
+        entityType: this.workEntityAuditType(createdNode.typeId),
+        entityId: createdNode.id,
+        entityName: createdNode.name,
+        actor,
+        metadata: this.workEntityAuditMetadata(createdNode),
+        snapshot: {
+          typeId: createdNode.typeId,
+          name: createdNode.name,
+          parentId: createdNode.parentId,
+        },
+      });
+    }
+
+    return createdNode;
   }
 
   private async createNodeRecursive(
@@ -611,7 +681,7 @@ export class WorkEntityService {
     dto: UpdateWorkEntityDto,
     user: User,
   ): Promise<TWorkEntityNode> {
-    const { node, opIdsForRename } = await this.sequelize.transaction(
+    const { node, opIdsForRename, before } = await this.sequelize.transaction(
       async (tx) => {
         const current = await this.workEntityRepository.getRowWithParent(
           id,
@@ -889,7 +959,16 @@ export class WorkEntityService {
           this.workEntityRepository.getDirectChildren(id, tx),
         ]);
 
-        return { node: toWorkEntityNode({ ...row }, children), opIdsForRename };
+        return {
+          node: toWorkEntityNode({ ...row }, children),
+          opIdsForRename,
+          before: {
+            name: current.name,
+            responsibleDivisionId: current.responsibleDivisionId,
+            responsibleDepartmentId: current.responsibleDepartmentId,
+            parentId: current.parentId,
+          },
+        };
       },
     );
 
@@ -907,11 +986,35 @@ export class WorkEntityService {
       }
     }
 
+    const actor = this.auditActor(user);
+    if (actor && node) {
+      const after = {
+        name: node.name,
+        responsibleDivisionId: node.responsibleDivisionId ?? null,
+        responsibleDepartmentId: node.responsibleDepartmentId ?? null,
+        parentId: node.parentId ?? null,
+      };
+      const changes = this.auditLogService.diffChanges(before, after, [
+        'name',
+        'responsibleDivisionId',
+        'responsibleDepartmentId',
+        'parentId',
+      ]);
+      this.auditLogService.logUpdate({
+        entityType: this.workEntityAuditType(node.typeId),
+        entityId: node.id,
+        entityName: node.name,
+        actor,
+        metadata: this.workEntityAuditMetadata(node),
+        changes,
+      });
+    }
+
     return node;
   }
 
   async delete(id: number, user: User): Promise<void> {
-    await this.sequelize.transaction(async (tx) => {
+    const deletedSnapshot = await this.sequelize.transaction(async (tx) => {
       const workEntity = await this.workEntityRepository.getRowWithParent(
         id,
         tx,
@@ -939,7 +1042,23 @@ export class WorkEntityService {
       }
 
       await this.workEntityRepository.deleteMany([id], tx);
+      return workEntity;
     });
+
+    const actor = this.auditActor(user);
+    if (actor && deletedSnapshot) {
+      this.auditLogService.logDelete({
+        entityType: this.workEntityAuditType(deletedSnapshot.typeId),
+        entityId: id,
+        entityName: deletedSnapshot.name,
+        actor,
+        metadata: this.workEntityAuditMetadata(deletedSnapshot),
+        snapshot: {
+          typeId: deletedSnapshot.typeId,
+          name: deletedSnapshot.name,
+        },
+      });
+    }
   }
 
   async getAllEntities(user: User) {

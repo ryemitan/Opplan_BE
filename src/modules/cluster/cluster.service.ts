@@ -3,7 +3,9 @@ import { Sequelize } from 'sequelize-typescript';
 
 import {
   BadRequestException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -27,6 +29,9 @@ import { TCreatedResponse } from '@common/types/common.types';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
 import { UserRoleService } from '@modules/user-role/user-role.service';
+import { User } from '@common/database/models/user.model';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 
 @Injectable()
 export class ClusterService {
@@ -36,10 +41,25 @@ export class ClusterService {
     private readonly userService: UserService,
     private readonly sequelize: Sequelize,
     private readonly userRoleService: UserRoleService,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
   ) {}
+
+  private auditActor(user?: User) {
+    if (!user) {
+      return null;
+    }
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+    };
+  }
 
   async create(
     createClusterReq: IManipulateClusterRequest,
+    sessionUser?: User,
   ): Promise<TCreatedResponse> {
     const {
       executive,
@@ -107,6 +127,18 @@ export class ClusterService {
 
       await transaction.commit();
 
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        this.auditLogService.logCreate({
+          entityType: EAuditEntity.CLUSTER,
+          entityId: cluster.id,
+          entityName: fullName,
+          actor,
+          metadata: { clusterId: cluster.id },
+          snapshot: { shortName, fullName },
+        });
+      }
+
       return { id: cluster.id };
     } catch (error) {
       await transaction.rollback();
@@ -148,7 +180,7 @@ export class ClusterService {
     return mappedCluster;
   }
 
-  async deleteById(id: number): Promise<number> {
+  async deleteById(id: number, sessionUser?: User): Promise<number> {
     const clusterWithRelations =
       await this.clusterRepository.getClusterWithRelations(id);
 
@@ -187,6 +219,21 @@ export class ClusterService {
 
       await transaction.commit();
 
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        this.auditLogService.logDelete({
+          entityType: EAuditEntity.CLUSTER,
+          entityId: id,
+          entityName: clusterWithRelations.fullName,
+          actor,
+          metadata: { clusterId: id },
+          snapshot: {
+            shortName: clusterWithRelations.shortName,
+            fullName: clusterWithRelations.fullName,
+          },
+        });
+      }
+
       return result;
     } catch (error) {
       await transaction.rollback();
@@ -197,7 +244,11 @@ export class ClusterService {
     }
   }
 
-  async updateById(id: number, changeClusterReq: UpdateClusterDto) {
+  async updateById(
+    id: number,
+    changeClusterReq: UpdateClusterDto,
+    sessionUser?: User,
+  ) {
     const {
       executive,
       delegatedAuthority,
@@ -208,6 +259,10 @@ export class ClusterService {
       officeManager,
     } = changeClusterReq;
     const cluster = await this.findById(id, true);
+    const before = {
+      shortName: cluster.shortName,
+      fullName: cluster.fullName,
+    };
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -256,6 +311,26 @@ export class ClusterService {
       });
 
       await transaction.commit();
+
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        const after = {
+          shortName: shortName ?? before.shortName,
+          fullName: fullName ?? before.fullName,
+        };
+        const changes = this.auditLogService.diffChanges(before, after, [
+          'shortName',
+          'fullName',
+        ]);
+        this.auditLogService.logUpdate({
+          entityType: EAuditEntity.CLUSTER,
+          entityId: id,
+          entityName: after.fullName,
+          actor,
+          metadata: { clusterId: id },
+          changes,
+        });
+      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(

@@ -1,7 +1,9 @@
 import { Sequelize } from 'sequelize-typescript';
 import {
   BadRequestException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -26,6 +28,8 @@ import { subsidiaryMapper } from '@common/mappers/subsidiary.mapper';
 import { GetAllSubsidiariesDto } from './dto/subsidiary.dto';
 import { TSubsidiaryResponse } from '@common/types/subsidiary.types';
 import { TCreatedResponse } from '@common/types/common.types';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 
 @Injectable()
 export class SubsidiaryService {
@@ -38,10 +42,25 @@ export class SubsidiaryService {
     private readonly managementUnitService: ManagementUnitService,
     private readonly userRoleService: UserRoleService,
     private readonly assessmentLevelService: AssessmentLevelService,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
   ) {}
+
+  private auditActor(user?: User) {
+    if (!user) {
+      return null;
+    }
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+    };
+  }
 
   async create(
     createSubsidiaryReq: IManipulateSubsidiaryRequest,
+    sessionUser?: User,
   ): Promise<TCreatedResponse> {
     const {
       clusterId,
@@ -105,6 +124,18 @@ export class SubsidiaryService {
 
       await transaction.commit();
 
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        this.auditLogService.logCreate({
+          entityType: EAuditEntity.SUBSIDIARY,
+          entityId: subsidiary.id,
+          entityName: fullName,
+          actor,
+          metadata: { subsidiaryId: subsidiary.id, clusterId },
+          snapshot: { shortName, fullName, clusterId, canHasAnOpPlan },
+        });
+      }
+
       return { id: subsidiary.id };
     } catch (error) {
       await transaction.rollback();
@@ -145,7 +176,7 @@ export class SubsidiaryService {
     return mappedSubsidiary;
   }
 
-  async deleteById(id: number): Promise<number> {
+  async deleteById(id: number, sessionUser?: User): Promise<number> {
     const subsidiary = await this.findById(id, true);
     if (subsidiary?.hasAnOpPlan) {
       throw new BadRequestException(
@@ -173,6 +204,22 @@ export class SubsidiaryService {
 
       await transaction.commit();
 
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        this.auditLogService.logDelete({
+          entityType: EAuditEntity.SUBSIDIARY,
+          entityId: id,
+          entityName: subsidiary.fullName,
+          actor,
+          metadata: { subsidiaryId: id, clusterId: subsidiary.clusterId },
+          snapshot: {
+            shortName: subsidiary.shortName,
+            fullName: subsidiary.fullName,
+            clusterId: subsidiary.clusterId,
+          },
+        });
+      }
+
       return result;
     } catch (error) {
       await transaction.rollback();
@@ -186,6 +233,7 @@ export class SubsidiaryService {
   async updateById(
     id: number,
     updateSubsidiaryReq: IManipulateSubsidiaryRequest,
+    sessionUser?: User,
   ) {
     const {
       shortName,
@@ -198,6 +246,12 @@ export class SubsidiaryService {
       officeManager,
     } = updateSubsidiaryReq;
     const subsidiary = await this.findById(id, true);
+    const before = {
+      shortName: subsidiary.shortName,
+      fullName: subsidiary.fullName,
+      clusterId: subsidiary.clusterId,
+      canHasAnOpPlan: subsidiary.canHasAnOpPlan,
+    };
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -265,6 +319,30 @@ export class SubsidiaryService {
       });
 
       await transaction.commit();
+
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        const after = {
+          shortName: shortName ?? before.shortName,
+          fullName: fullName ?? before.fullName,
+          clusterId: clusterId ?? before.clusterId,
+          canHasAnOpPlan: canHasAnOpPlan ?? before.canHasAnOpPlan,
+        };
+        const changes = this.auditLogService.diffChanges(before, after, [
+          'shortName',
+          'fullName',
+          'clusterId',
+          'canHasAnOpPlan',
+        ]);
+        this.auditLogService.logUpdate({
+          entityType: EAuditEntity.SUBSIDIARY,
+          entityId: id,
+          entityName: after.fullName,
+          actor,
+          metadata: { subsidiaryId: id, clusterId: after.clusterId },
+          changes,
+        });
+      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(

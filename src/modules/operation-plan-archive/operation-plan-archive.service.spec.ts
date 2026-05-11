@@ -13,6 +13,7 @@ import { AppLogger } from '../app-logger/app-logger.service';
 import { EArchiveReason } from '../operation-plan/enums/archive-reason.enum';
 import { OP_PLAN_ARCHIVE_ERROR_VOCABULARY } from '../../common/error-vocabularies/op-plan-archive.error.vocabulary';
 import { EAllowedSystemSettingKeys } from '../system/enums/allowed-system-settings-keys.enum';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 const mockOperationPlanRepository = () => ({
   findOne: jest.fn(),
@@ -66,6 +67,16 @@ describe('OperationPlanArchiveService', () => {
         },
         { provide: SystemService, useFactory: mockSystemService },
         { provide: AppLogger, useFactory: mockLogger },
+        {
+          provide: AuditLogService,
+          useValue: {
+            logCreate: jest.fn(),
+            logUpdate: jest.fn(),
+            logDelete: jest.fn(),
+            logAction: jest.fn(),
+            diffChanges: jest.fn().mockReturnValue([]),
+          },
+        },
       ],
     }).compile();
 

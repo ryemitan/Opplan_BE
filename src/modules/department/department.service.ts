@@ -1,7 +1,9 @@
 import { Sequelize } from 'sequelize-typescript';
 import {
   BadRequestException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -34,6 +36,8 @@ import {
   ENTITY_NAME_UPDATED_EVENT,
   EntityNameUpdatedPayload,
 } from '@modules/operation-plan/events/entity-name-updated.event';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 
 @Injectable()
 export class DepartmentService {
@@ -48,10 +52,25 @@ export class DepartmentService {
     private readonly assessmentLevelService: AssessmentLevelService,
     private objectiveRepository: ObjectiveRepository,
     private readonly eventEmitter: EventEmitter2,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
   ) {}
+
+  private auditActor(user?: User) {
+    if (!user) {
+      return null;
+    }
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+    };
+  }
 
   async create(
     createClusterReq: IManipulateDepartmentRequest,
+    sessionUser?: User,
   ): Promise<TCreatedResponse> {
     const {
       clusterId,
@@ -124,6 +143,29 @@ export class DepartmentService {
       }
 
       await transaction.commit();
+
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        this.auditLogService.logCreate({
+          entityType: EAuditEntity.DEPARTMENT,
+          entityId: department.id,
+          entityName: fullName,
+          actor,
+          metadata: {
+            departmentId: department.id,
+            divisionId,
+            clusterId,
+          },
+          snapshot: {
+            shortName,
+            fullName,
+            type,
+            clusterId,
+            divisionId,
+            canHasAnOpPlan,
+          },
+        });
+      }
 
       return { id: department.id };
     } catch (error) {
@@ -293,7 +335,7 @@ export class DepartmentService {
     return mappedDepartment;
   }
 
-  async deleteById(id: number): Promise<number> {
+  async deleteById(id: number, sessionUser?: User): Promise<number> {
     const department = await this.findById(id, true);
     await this.userRoleService.checkIsAnyRolesAssignedToEntity(
       id,
@@ -326,6 +368,28 @@ export class DepartmentService {
 
       await transaction.commit();
 
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        this.auditLogService.logDelete({
+          entityType: EAuditEntity.DEPARTMENT,
+          entityId: id,
+          entityName: department.fullName,
+          actor,
+          metadata: {
+            departmentId: id,
+            divisionId: department.divisionId,
+            clusterId: department.clusterId,
+          },
+          snapshot: {
+            shortName: department.shortName,
+            fullName: department.fullName,
+            type: department.type,
+            clusterId: department.clusterId,
+            divisionId: department.divisionId,
+          },
+        });
+      }
+
       return result;
     } catch (error) {
       await transaction.rollback();
@@ -339,6 +403,7 @@ export class DepartmentService {
   async updateById(
     id: number,
     changeDepartmentReq: IManipulateDepartmentRequest,
+    sessionUser?: User,
   ) {
     const {
       personalAssistant,
@@ -347,6 +412,14 @@ export class DepartmentService {
       ...departmentRest
     } = changeDepartmentReq;
     const department = await this.findById(id, true);
+    const before = {
+      shortName: department.shortName,
+      fullName: department.fullName,
+      type: department.type,
+      clusterId: department.clusterId,
+      divisionId: department.divisionId,
+      canHasAnOpPlan: department.canHasAnOpPlan,
+    };
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -443,6 +516,39 @@ export class DepartmentService {
           fullName: updatedDepartment.fullName,
           departmentType: updatedDepartment.type,
         } as EntityNameUpdatedPayload);
+      }
+
+      const actor = this.auditActor(sessionUser);
+      if (actor) {
+        const after = {
+          shortName: changeDepartmentReq.shortName ?? before.shortName,
+          fullName: changeDepartmentReq.fullName ?? before.fullName,
+          type: changeDepartmentReq.type ?? before.type,
+          clusterId: changeDepartmentReq.clusterId ?? before.clusterId,
+          divisionId: changeDepartmentReq.divisionId ?? before.divisionId,
+          canHasAnOpPlan:
+            changeDepartmentReq.canHasAnOpPlan ?? before.canHasAnOpPlan,
+        };
+        const changes = this.auditLogService.diffChanges(before, after, [
+          'shortName',
+          'fullName',
+          'type',
+          'clusterId',
+          'divisionId',
+          'canHasAnOpPlan',
+        ]);
+        this.auditLogService.logUpdate({
+          entityType: EAuditEntity.DEPARTMENT,
+          entityId: id,
+          entityName: after.fullName,
+          actor,
+          metadata: {
+            departmentId: id,
+            divisionId: after.divisionId,
+            clusterId: after.clusterId,
+          },
+          changes,
+        });
       }
     } catch (error) {
       await transaction.rollback();

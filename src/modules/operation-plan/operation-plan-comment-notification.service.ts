@@ -27,7 +27,7 @@ import {
   shouldEnqueueReplyToYoursForReply,
   threadActivityRecipientIdsForReply,
 } from '@modules/operation-plan/helpers/reply-comment-notification-dedupe.helper';
-import { buildCommentEmailSnippetHtml } from '@modules/operation-plan/helpers/comment-email-snippet-html.helper';
+import { buildCommentEmailSnippetHtml } from '@modules/operation-plan/helpers/lexical-plain-text.helper';
 import type { TCommentBatchEventInput } from '@modules/operation-plan/repositories/comment-notification-batch.repository';
 import { OperationPlanComment } from '@common/database/schemas/operation-plan-comment.schema';
 import { CommentNotificationBatch } from '@common/database/schemas/comment-notification-batch.schema';

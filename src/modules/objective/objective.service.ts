@@ -4,6 +4,8 @@ import { DepartmentRepository } from '@modules/department/department.repository'
 import {
   BadRequestException,
   ForbiddenException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -52,6 +54,9 @@ import {
 } from '@modules/objective/interfaces/manipulate-objective.interface';
 import { Division } from '@common/database/models/division.model';
 import { Department } from '@common/database/models/department.model';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class ObjectiveService {
@@ -63,7 +68,31 @@ export class ObjectiveService {
     private readonly divisionRepository: DivisionRepository,
     private readonly objectivesToOperationPlansRepository: ObjectivesToOperationPlansRepository,
     private readonly operationPlanComponentService: OperationPlanComponentService,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
   ) {}
+
+  private auditActor(user?: User) {
+    if (!user) {
+      return null;
+    }
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+    };
+  }
+
+  private buildObjectiveMetadata(params: {
+    divisionId?: number;
+    departmentId?: number;
+  }) {
+    return {
+      ...(params.divisionId ? { divisionId: params.divisionId } : {}),
+      ...(params.departmentId ? { departmentId: params.departmentId } : {}),
+    };
+  }
 
   private isTier1Params({ tierId }: ICreateObjectiveParams): boolean {
     return tierId === EAssessmentLevelIdObjective.TIER_1;
@@ -99,45 +128,61 @@ export class ObjectiveService {
 
   async createObjective(
     createObjectiveParams: ICreateObjectiveParams,
+    sessionUser?: User,
   ): Promise<TCreatedResponse> {
     const params: ICreateObjectiveParams = createObjectiveParams;
+    let result: TCreatedResponse;
 
     if (this.isTier1Params(params)) {
-      return this.createTier1({
+      result = await this.createTier1({
         name: params.name,
       });
-    }
-
-    if (this.isTier2DivisionParams(params)) {
-      // Division → Cluster
-      return this.createTier2DivisionObjective({
+    } else if (this.isTier2DivisionParams(params)) {
+      result = await this.createTier2DivisionObjective({
         name: params.name,
         divisionId: params.divisionId!,
         parentIds: params.parentIds!,
       });
-    }
-
-    if (this.isTier2DepartmentParams(params)) {
-      // Department → Cluster
-      return this.createTier2DepartmentObjective({
+    } else if (this.isTier2DepartmentParams(params)) {
+      result = await this.createTier2DepartmentObjective({
         name: params.name,
         departmentId: params.departmentId!,
         parentIds: params.parentIds!,
       });
-    }
-
-    if (this.isTier25Params(params)) {
-      // Department → Division → Cluster
-      return this.createTier25DepartmentObjective({
+    } else if (this.isTier25Params(params)) {
+      result = await this.createTier25DepartmentObjective({
         name: params.name,
         departmentId: params.departmentId!,
         parentIds: params.parentIds!,
       });
+    } else {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+      );
     }
 
-    throw new BadRequestException(
-      OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
-    );
+    const actor = this.auditActor(sessionUser);
+    if (actor) {
+      this.auditLogService.logCreate({
+        entityType: EAuditEntity.OBJECTIVE,
+        entityId: (result as { id?: number })?.id ?? 0,
+        entityName: params.name,
+        actor,
+        metadata: this.buildObjectiveMetadata({
+          divisionId: params.divisionId,
+          departmentId: params.departmentId,
+        }),
+        snapshot: {
+          tierId: params.tierId,
+          name: params.name,
+          divisionId: params.divisionId,
+          departmentId: params.departmentId,
+          parentIds: params.parentIds,
+        },
+      });
+    }
+
+    return result;
   }
 
   async findManyByIds(ids: number[]) {
@@ -375,6 +420,7 @@ export class ObjectiveService {
       divisionId,
       tierId,
     }: IUpdateObjectiveParams,
+    sessionUser?: User,
   ) {
     const objective = await this.objectiveRepository.findById(objectiveId);
 
@@ -429,34 +475,63 @@ export class ObjectiveService {
       }
     }
 
+    const before = {
+      name: objective.name,
+      tierId: objective.tierId,
+      divisionId: objective.divisions?.[0]?.id,
+      departmentId: objective.departments?.[0]?.id,
+    };
+
     switch (tierId) {
       case EAssessmentLevelIdObjective.TIER_1:
-        return this.updateTier1Objective(objectiveId, { name }, objective);
+        await this.updateTier1Objective(objectiveId, { name }, objective);
+        break;
       case EAssessmentLevelIdObjective.TIER_2:
         if (divisionId && !departmentId) {
           // Division → Cluster
-          return this.updateTier2DivisionObjective(
+          await this.updateTier2DivisionObjective(
             objectiveId,
             { name, divisionId, parentIds: parentIds! },
             objective,
           );
         } else {
-          return this.updateTier2DepartmentObjective(
+          await this.updateTier2DepartmentObjective(
             objectiveId,
             { name, departmentId, parentIds: parentIds! },
             objective,
           );
         }
+        break;
       case EAssessmentLevelIdObjective.TIER_2_5:
-        return this.updateTier25DepartmentObjective(
+        await this.updateTier25DepartmentObjective(
           objectiveId,
           { name, departmentId: departmentId!, parentIds: parentIds! },
           objective,
         );
+        break;
       default:
         throw new BadRequestException(
           OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
         );
+    }
+
+    const actor = this.auditActor(sessionUser);
+    if (actor) {
+      const after = { name, tierId, divisionId, departmentId };
+      const changes = this.auditLogService.diffChanges(before, after, [
+        'name',
+        'tierId',
+        'divisionId',
+        'departmentId',
+      ]);
+      this.auditLogService.logUpdate({
+        entityType: EAuditEntity.OBJECTIVE,
+        entityId: objectiveId,
+        entityName: name ?? before.name,
+        actor,
+        metadata: this.buildObjectiveMetadata({ divisionId, departmentId }),
+        changes,
+      });
     }
   }
 
@@ -822,8 +897,12 @@ export class ObjectiveService {
     );
   }
 
-  async delete(id: number, userRoles: UserRole[]): Promise<void> {
-    await this.findOne(id, userRoles);
+  async delete(
+    id: number,
+    userRoles: UserRole[],
+    sessionUser?: User,
+  ): Promise<void> {
+    const existing = await this.findOne(id, userRoles);
 
     const isAssigned = await this.checkIsObjectiveAssignedToOP(id);
     if (isAssigned) {
@@ -842,6 +921,24 @@ export class ObjectiveService {
     }
 
     await this.objectiveRepository.delete(id);
+
+    const actor = this.auditActor(sessionUser);
+    if (actor) {
+      this.auditLogService.logDelete({
+        entityType: EAuditEntity.OBJECTIVE,
+        entityId: id,
+        entityName: existing.name,
+        actor,
+        metadata: this.buildObjectiveMetadata({
+          divisionId: existing.divisions?.[0]?.id,
+          departmentId: existing.departments?.[0]?.id,
+        }),
+        snapshot: {
+          tierId: existing.tier?.id,
+          name: existing.name,
+        },
+      });
+    }
   }
 
   private async checkAccessToObjective(
