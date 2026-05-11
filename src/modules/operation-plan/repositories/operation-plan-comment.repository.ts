@@ -34,6 +34,12 @@ export class OperationPlanCommentRepository extends MongoAbstractRepository<Oper
     return this.commentModel.findById(commentId).exec();
   }
 
+  async countUnresolvedPublishedForPlan(planId: string): Promise<number> {
+    return this.commentModel
+      .countDocuments({ planId, visibility: 'published', status: 'active' })
+      .exec();
+  }
+
   async updateCommentText(params: {
     commentId: string;
     authorId: number;

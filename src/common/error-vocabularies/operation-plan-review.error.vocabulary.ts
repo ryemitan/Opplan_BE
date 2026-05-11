@@ -102,6 +102,11 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     error_code: 143,
     message: 'Operation Plan has unresolved duplicates',
   },
+  UNRESOLVED_COMMENTS_EXIST: {
+    error_code: 206,
+    message:
+      'Cannot clear OP-Plan. Please resolve all unresolved comments before submitting.',
+  },
   ONLY_CEO_CAN_APPROVE: {
     error_code: 164,
     message: 'Only CEO of subsidiary can approve review',
