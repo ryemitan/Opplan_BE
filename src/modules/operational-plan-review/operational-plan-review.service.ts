@@ -31,6 +31,7 @@ import {
 import { Op, Transaction } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
+import { OperationPlanCommentService } from '@modules/operation-plan/operation-plan-comment.service';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { COMMON_ERROR_VOCABULARY } from '@common/error-vocabularies/common.error.vocabulary';
 import { EOperationalPlanReviewStage } from '@modules/operational-plan-review/enums/operational-plan-review-stage.enum';
@@ -61,6 +62,8 @@ export class OperationalPlanReviewService {
     private readonly subsidiaryRepository: SubsidiaryRepository,
     @Inject(forwardRef(() => OperationPlanService))
     private readonly operationPlanService: OperationPlanService,
+    @Inject(forwardRef(() => OperationPlanCommentService))
+    private readonly operationPlanCommentService: OperationPlanCommentService,
     private readonly operationalPlanVersionService: OperationalPlanVersionService,
     private readonly operationPlanValidationService: OperationPlanValidationService,
     private readonly activityDuplicateDetectionService: ActivityDuplicateDetectionService,
@@ -289,6 +292,21 @@ export class OperationalPlanReviewService {
       await this.operationPlanValidationService.validateOperationPlanForReview(
         document,
       );
+
+      if (
+        review?.reviewStage ===
+        EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
+      ) {
+        const hasUnresolved =
+          await this.operationPlanCommentService.hasUnresolvedComments(
+            document._id.toString(),
+          );
+        if (hasUnresolved) {
+          throw new BadRequestException(
+            OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.UNRESOLVED_COMMENTS_EXIST,
+          );
+        }
+      }
 
       await review.update(
         {

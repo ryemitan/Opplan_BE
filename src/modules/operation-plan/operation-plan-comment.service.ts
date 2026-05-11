@@ -133,6 +133,14 @@ export class OperationPlanCommentService {
     return this.mapCommentsToResponse(rows);
   }
 
+  async hasUnresolvedComments(planId: string): Promise<boolean> {
+    const count =
+      await this.operationPlanCommentRepository.countUnresolvedPublishedForPlan(
+        planId,
+      );
+    return count > 0;
+  }
+
   async create(
     planId: string,
     dto: CreateOperationPlanCommentDto,
