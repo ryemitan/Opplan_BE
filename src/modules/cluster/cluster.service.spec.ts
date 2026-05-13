@@ -10,6 +10,8 @@ import { CLUSTER_ERROR_VOCABULARY } from '../../common/error-vocabularies/cluste
 import { ManagementUnitService } from '../management-unit/management-unit.service';
 import { UserRoleService } from '../user-role/user-role.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { AuditActorContextService } from '../audit-log/audit-actor-context.service';
+import { UserRepository } from '../user/user.repository';
 
 const mockClusterRepository = () => ({
   create: jest.fn(),
@@ -51,6 +53,10 @@ const mockAuditLogService = () => ({
   diffChanges: jest.fn().mockReturnValue([]),
 });
 
+const mockUserRepository = () => ({
+  getUsersByAssignment: jest.fn().mockResolvedValue([]),
+});
+
 describe('ClusterService', () => {
   let clusterService: ClusterService;
   let clusterRepository: any;
@@ -86,6 +92,13 @@ describe('ClusterService', () => {
         {
           provide: AuditLogService,
           useFactory: mockAuditLogService,
+        },
+        { provide: UserRepository, useFactory: mockUserRepository },
+        {
+          provide: AuditActorContextService,
+          useValue: {
+            forUser: jest.fn().mockResolvedValue(null),
+          },
         },
       ],
     }).compile();

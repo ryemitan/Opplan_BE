@@ -9,6 +9,7 @@ import { ObjectivesToOperationPlansRepository } from './repositories/objectives-
 import { OperationPlanComponentService } from '../operation-plan-components/operation-plan-component.service';
 import { EAssessmentLevelIdObjective } from '../../common/enums/assessment-level.enum';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { AuditActorContextService } from '../audit-log/audit-actor-context.service';
 
 describe('ObjectiveService', () => {
   let service: ObjectiveService;
@@ -85,6 +86,12 @@ describe('ObjectiveService', () => {
             logDelete: jest.fn(),
             logAction: jest.fn(),
             diffChanges: jest.fn().mockReturnValue([]),
+          },
+        },
+        {
+          provide: AuditActorContextService,
+          useValue: {
+            forUser: jest.fn().mockResolvedValue(null),
           },
         },
       ],

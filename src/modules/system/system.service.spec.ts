@@ -11,6 +11,7 @@ import {
 import { SYSTEM_ERROR_VOCABULARY } from '../../common/error-vocabularies/system.error.vocabulary';
 import { SYSTEM_SETTING_UPDATED_EVENT } from './events/system.events';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { AuditActorContextService } from '../audit-log/audit-actor-context.service';
 
 const mockRepo = () => ({
   getSetting: jest.fn(),
@@ -40,6 +41,12 @@ describe('SystemService', () => {
             logDelete: jest.fn(),
             logAction: jest.fn(),
             diffChanges: jest.fn().mockReturnValue([]),
+          },
+        },
+        {
+          provide: AuditActorContextService,
+          useValue: {
+            forUser: jest.fn().mockResolvedValue(null),
           },
         },
       ],
