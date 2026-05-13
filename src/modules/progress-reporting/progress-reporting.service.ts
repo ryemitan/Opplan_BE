@@ -53,6 +53,7 @@ import { ExTopInfoRepository } from '@modules/operation-plan/repositories/ex-top
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 import { WorkEntityStepInfoRepository } from './work-entity-step-info.repository';
 // stub
 @Injectable()
@@ -88,19 +89,8 @@ export class ProgressReportingService {
     private readonly workEntityStepInfoRepository: WorkEntityStepInfoRepository,
     @Inject(forwardRef(() => AuditLogService))
     private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
-
-  private auditActor(user?: User) {
-    if (!user) {
-      return null;
-    }
-    return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-    };
-  }
 
   async getList(user: User, data: ProgressReportingListDto) {
     const permissions = await this.getPermissionList(user);
@@ -299,8 +289,8 @@ export class ProgressReportingService {
 
       await transaction.commit();
 
-      const actor = this.auditActor(user);
-      if (actor) {
+      const actorCtx = await this.auditActorContext.forUser(user);
+      if (actorCtx) {
         const opEntityType = document.entityType;
         const opEntityId = document.entityId;
         const metadata =
@@ -310,14 +300,35 @@ export class ProgressReportingService {
               ? { departmentId: opEntityId, opPlanId: documentId }
               : { opPlanId: documentId };
 
+        let divisionShortName: string | undefined;
+        let departmentShortName: string | undefined;
+        if (opEntityType === EOperationPlanEntityType.DIVISION) {
+          const d = await this.divisionService.findById(opEntityId, false);
+          divisionShortName = d?.shortName;
+        } else if (opEntityType === EOperationPlanEntityType.DEPARTMENT) {
+          const dep = await this.departmentService.findById(opEntityId, false);
+          departmentShortName = dep?.shortName;
+        }
+
         this.auditLogService.logAction({
           entityType: EAuditEntity.PROGRESS_REPORTING,
           entityId: stepId,
           entityName:
             (step?.item as { name?: string })?.name ?? `Step ${stepId}`,
-          actor,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
           metadata,
           actionType: EAuditAction.COMPLETE_ACTIVITY,
+          snapshot: {
+            opPlanId: documentId,
+            opPlanTitle: document.title,
+            entityType: opEntityType,
+            entityId: opEntityId,
+            ...(divisionShortName ? { divisionShortName } : {}),
+            ...(departmentShortName ? { departmentShortName } : {}),
+          },
           extra: {
             opPlanId: documentId,
             opPlanTitle: document.title,

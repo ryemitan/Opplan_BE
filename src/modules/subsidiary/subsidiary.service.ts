@@ -30,6 +30,11 @@ import { TSubsidiaryResponse } from '@common/types/subsidiary.types';
 import { TCreatedResponse } from '@common/types/common.types';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import {
+  buildIdToFullNameMap,
+  joinNamesForUserIds,
+} from '@modules/audit-log/helpers/audit-personnel-snapshot.helper';
 
 @Injectable()
 export class SubsidiaryService {
@@ -44,17 +49,30 @@ export class SubsidiaryService {
     private readonly assessmentLevelService: AssessmentLevelService,
     @Inject(forwardRef(() => AuditLogService))
     private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
 
-  private auditActor(user?: User) {
-    if (!user) {
-      return null;
-    }
+  private async buildSubsidiaryPersonnelSnapshot(
+    req: Pick<
+      IManipulateSubsidiaryRequest,
+      'subsidiaryCeoId' | 'personalAssistant' | 'officeManager'
+    >,
+  ): Promise<Record<string, unknown>> {
+    const ids = [
+      ...(req.subsidiaryCeoId ? [req.subsidiaryCeoId] : []),
+      ...(req.personalAssistant ?? []),
+      ...(req.officeManager ?? []),
+    ];
+    const map = await buildIdToFullNameMap(this.userService, ids);
     return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
+      subsidiaryCeoFullName: req.subsidiaryCeoId
+        ? joinNamesForUserIds([req.subsidiaryCeoId], map)
+        : '',
+      personalAssistantFullNames: joinNamesForUserIds(
+        req.personalAssistant ?? [],
+        map,
+      ),
+      officeManagerFullNames: joinNamesForUserIds(req.officeManager ?? [], map),
     };
   }
 
@@ -124,15 +142,31 @@ export class SubsidiaryService {
 
       await transaction.commit();
 
-      const actor = this.auditActor(sessionUser);
-      if (actor) {
+      const cluster = await this.clusterService.findById(clusterId, true);
+      const personnel = await this.buildSubsidiaryPersonnelSnapshot({
+        subsidiaryCeoId,
+        personalAssistant,
+        officeManager,
+      });
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
         this.auditLogService.logCreate({
           entityType: EAuditEntity.SUBSIDIARY,
           entityId: subsidiary.id,
           entityName: fullName,
-          actor,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
           metadata: { subsidiaryId: subsidiary.id, clusterId },
-          snapshot: { shortName, fullName, clusterId, canHasAnOpPlan },
+          snapshot: {
+            shortName,
+            fullName,
+            clusterId,
+            clusterShortName: cluster.shortName,
+            canHasAnOpPlan,
+            ...personnel,
+          },
         });
       }
 
@@ -204,18 +238,23 @@ export class SubsidiaryService {
 
       await transaction.commit();
 
-      const actor = this.auditActor(sessionUser);
-      if (actor) {
+      const cluster = await this.clusterService.findById(subsidiary.clusterId);
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
         this.auditLogService.logDelete({
           entityType: EAuditEntity.SUBSIDIARY,
           entityId: id,
           entityName: subsidiary.fullName,
-          actor,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
           metadata: { subsidiaryId: id, clusterId: subsidiary.clusterId },
           snapshot: {
             shortName: subsidiary.shortName,
             fullName: subsidiary.fullName,
             clusterId: subsidiary.clusterId,
+            clusterShortName: cluster.shortName,
           },
         });
       }
@@ -320,14 +359,20 @@ export class SubsidiaryService {
 
       await transaction.commit();
 
-      const actor = this.auditActor(sessionUser);
-      if (actor) {
-        const after = {
-          shortName: shortName ?? before.shortName,
-          fullName: fullName ?? before.fullName,
-          clusterId: clusterId ?? before.clusterId,
-          canHasAnOpPlan: canHasAnOpPlan ?? before.canHasAnOpPlan,
-        };
+      const after = {
+        shortName: shortName ?? before.shortName,
+        fullName: fullName ?? before.fullName,
+        clusterId: clusterId ?? before.clusterId,
+        canHasAnOpPlan: canHasAnOpPlan ?? before.canHasAnOpPlan,
+      };
+      const cluster = await this.clusterService.findById(after.clusterId, true);
+      const personnel = await this.buildSubsidiaryPersonnelSnapshot({
+        subsidiaryCeoId,
+        personalAssistant,
+        officeManager,
+      });
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
         const changes = this.auditLogService.diffChanges(before, after, [
           'shortName',
           'fullName',
@@ -338,9 +383,20 @@ export class SubsidiaryService {
           entityType: EAuditEntity.SUBSIDIARY,
           entityId: id,
           entityName: after.fullName,
-          actor,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
           metadata: { subsidiaryId: id, clusterId: after.clusterId },
           changes,
+          snapshot: {
+            shortName: after.shortName,
+            fullName: after.fullName,
+            clusterId: after.clusterId,
+            clusterShortName: cluster.shortName,
+            canHasAnOpPlan: after.canHasAnOpPlan,
+            ...personnel,
+          },
         });
       }
     } catch (error) {

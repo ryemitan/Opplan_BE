@@ -77,6 +77,7 @@ import { Department } from '@common/database/models/department.model';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 
 @Injectable()
 export class CrrService {
@@ -94,19 +95,8 @@ export class CrrService {
     private logger: AppLogger,
     @Inject(forwardRef(() => AuditLogService))
     private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
-
-  private auditActor(user?: User) {
-    if (!user) {
-      return null;
-    }
-    return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-    };
-  }
 
   async getCrrHierarchyTree(
     dto: getCrrHierarchyTreeDto,
@@ -332,15 +322,23 @@ export class CrrService {
 
       await transaction.commit();
 
-      const actor = this.auditActor(user);
-      if (actor) {
+      const actorCtx = await this.auditActorContext.forUser(user);
+      if (actorCtx) {
+        const snap = {
+          glSubheadId,
+          versionNumber: version.versionNumber,
+        };
         this.auditLogService.logAction({
           entityType: EAuditEntity.CRR,
           entityId: version.id,
           entityName: `CRR GL Subhead v${version.versionNumber}`,
-          actor,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
           metadata: { glSubheadId },
           actionType: EAuditAction.UPLOAD_VERSION,
+          snapshot: snap,
           extra: {
             versionNumber: version.versionNumber,
             uploadBatchId,
@@ -352,9 +350,13 @@ export class CrrService {
           entityType: EAuditEntity.CRR,
           entityId: version.id,
           entityName: `CRR GL Subhead v${version.versionNumber}`,
-          actor,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
           metadata: { glSubheadId },
           actionType: EAuditAction.SET_NEW_ACTUAL_VERSION,
+          snapshot: snap,
           extra: {
             versionNumber: version.versionNumber,
           },
@@ -386,15 +388,22 @@ export class CrrService {
     }
     await this.crrGlSubheadVersionRepository.softDeleteById(versionId);
 
-    const actor = this.auditActor(sessionUser);
-    if (actor) {
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
       this.auditLogService.logAction({
         entityType: EAuditEntity.CRR,
         entityId: versionId,
         entityName: `CRR GL Subhead v${version.versionNumber}`,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: { glSubheadId: version.glSubheadId },
         actionType: EAuditAction.DELETE_VERSION,
+        snapshot: {
+          glSubheadId: version.glSubheadId,
+          versionNumber: version.versionNumber,
+        },
         extra: {
           versionNumber: version.versionNumber,
         },
@@ -472,15 +481,22 @@ export class CrrService {
 
     const baseName = `crr_gl_subhead_${version.glSubheadId}_v${version.versionNumber}`;
 
-    const actor = this.auditActor(sessionUser);
-    if (actor) {
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
       this.auditLogService.logAction({
         entityType: EAuditEntity.CRR,
         entityId: version.id,
         entityName: `CRR GL Subhead v${version.versionNumber}`,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: { glSubheadId: version.glSubheadId },
         actionType: EAuditAction.DOWNLOAD_VERSION,
+        snapshot: {
+          glSubheadId: version.glSubheadId,
+          versionNumber: version.versionNumber,
+        },
         extra: {
           versionNumber: version.versionNumber,
           fileType: type,
@@ -727,15 +743,22 @@ export class CrrService {
 
       await tx.commit();
 
-      const actor = this.auditActor(sessionUser);
-      if (actor) {
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
         this.auditLogService.logAction({
           entityType: EAuditEntity.CRR,
           entityId: v.id,
           entityName: `CRR GL Subhead v${v.versionNumber}`,
-          actor,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
           metadata: { glSubheadId: v.glSubheadId },
           actionType: EAuditAction.SET_NEW_ACTUAL_VERSION,
+          snapshot: {
+            glSubheadId: v.glSubheadId,
+            versionNumber: v.versionNumber,
+          },
           extra: {
             versionNumber: v.versionNumber,
           },

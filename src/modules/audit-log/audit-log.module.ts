@@ -3,6 +3,7 @@ import { UserModule } from '@modules/user/user.module';
 import { DepartmentModule } from '@modules/department/department.module';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { AuditLogController } from '@modules/audit-log/audit-log.controller';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 
 /**
  * Global so any domain service can inject `AuditLogService` without each module
@@ -14,7 +15,7 @@ import { AuditLogController } from '@modules/audit-log/audit-log.controller';
 @Module({
   imports: [forwardRef(() => UserModule), forwardRef(() => DepartmentModule)],
   controllers: [AuditLogController],
-  providers: [AuditLogService],
-  exports: [AuditLogService],
+  providers: [AuditLogService, AuditActorContextService],
+  exports: [AuditLogService, AuditActorContextService],
 })
 export class AuditLogModule {}

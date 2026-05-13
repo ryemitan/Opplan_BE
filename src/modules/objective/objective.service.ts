@@ -56,6 +56,7 @@ import { Division } from '@common/database/models/division.model';
 import { Department } from '@common/database/models/department.model';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 import { User } from '@common/database/models/user.model';
 
 @Injectable()
@@ -70,19 +71,8 @@ export class ObjectiveService {
     private readonly operationPlanComponentService: OperationPlanComponentService,
     @Inject(forwardRef(() => AuditLogService))
     private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
-
-  private auditActor(user?: User) {
-    if (!user) {
-      return null;
-    }
-    return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-    };
-  }
 
   private buildObjectiveMetadata(params: {
     divisionId?: number;
@@ -92,6 +82,26 @@ export class ObjectiveService {
       ...(params.divisionId ? { divisionId: params.divisionId } : {}),
       ...(params.departmentId ? { departmentId: params.departmentId } : {}),
     };
+  }
+
+  private async buildObjectiveAuditSnapshotExtras(params: {
+    divisionId?: number;
+    departmentId?: number;
+  }): Promise<Record<string, unknown>> {
+    const out: Record<string, unknown> = {};
+    if (params.divisionId) {
+      const d = await this.divisionRepository.findOne(params.divisionId);
+      if (d?.shortName) {
+        out.divisionShortName = d.shortName;
+      }
+    }
+    if (params.departmentId) {
+      const dep = await this.departmentRepository.findOne(params.departmentId);
+      if (dep?.shortName) {
+        out.departmentShortName = dep.shortName;
+      }
+    }
+    return out;
   }
 
   private isTier1Params({ tierId }: ICreateObjectiveParams): boolean {
@@ -161,13 +171,20 @@ export class ObjectiveService {
       );
     }
 
-    const actor = this.auditActor(sessionUser);
-    if (actor) {
+    const snapshotExtras = await this.buildObjectiveAuditSnapshotExtras({
+      divisionId: params.divisionId,
+      departmentId: params.departmentId,
+    });
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
       this.auditLogService.logCreate({
         entityType: EAuditEntity.OBJECTIVE,
         entityId: (result as { id?: number })?.id ?? 0,
         entityName: params.name,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: this.buildObjectiveMetadata({
           divisionId: params.divisionId,
           departmentId: params.departmentId,
@@ -178,6 +195,7 @@ export class ObjectiveService {
           divisionId: params.divisionId,
           departmentId: params.departmentId,
           parentIds: params.parentIds,
+          ...snapshotExtras,
         },
       });
     }
@@ -515,8 +533,8 @@ export class ObjectiveService {
         );
     }
 
-    const actor = this.auditActor(sessionUser);
-    if (actor) {
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
       const after = { name, tierId, divisionId, departmentId };
       const changes = this.auditLogService.diffChanges(before, after, [
         'name',
@@ -524,13 +542,29 @@ export class ObjectiveService {
         'divisionId',
         'departmentId',
       ]);
+      const snapIds = {
+        divisionId: divisionId ?? before.divisionId,
+        departmentId: departmentId ?? before.departmentId,
+      };
+      const snapshotExtras =
+        await this.buildObjectiveAuditSnapshotExtras(snapIds);
       this.auditLogService.logUpdate({
         entityType: EAuditEntity.OBJECTIVE,
         entityId: objectiveId,
         entityName: name ?? before.name,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: this.buildObjectiveMetadata({ divisionId, departmentId }),
         changes,
+        snapshot: {
+          tierId,
+          name: name ?? before.name,
+          divisionId: snapIds.divisionId,
+          departmentId: snapIds.departmentId,
+          ...snapshotExtras,
+        },
       });
     }
   }
@@ -922,20 +956,32 @@ export class ObjectiveService {
 
     await this.objectiveRepository.delete(id);
 
-    const actor = this.auditActor(sessionUser);
-    if (actor) {
+    const divisionId = existing.divisions?.[0]?.id;
+    const departmentId = existing.departments?.[0]?.id;
+    const snapshotExtras = await this.buildObjectiveAuditSnapshotExtras({
+      divisionId,
+      departmentId,
+    });
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
       this.auditLogService.logDelete({
         entityType: EAuditEntity.OBJECTIVE,
         entityId: id,
         entityName: existing.name,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: this.buildObjectiveMetadata({
-          divisionId: existing.divisions?.[0]?.id,
-          departmentId: existing.departments?.[0]?.id,
+          divisionId,
+          departmentId,
         }),
         snapshot: {
           tierId: existing.tier?.id,
           name: existing.name,
+          divisionId,
+          departmentId,
+          ...snapshotExtras,
         },
       });
     }

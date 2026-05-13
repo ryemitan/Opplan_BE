@@ -98,6 +98,7 @@ import { CreatedByUser } from '@common/database/schemas/created-by-user.schema';
 import { ObjectId, Types } from 'mongoose';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
@@ -220,19 +221,8 @@ export class OperationPlanService {
     private readonly operationPlanCommentRepository: OperationPlanCommentRepository,
     @Inject(forwardRef(() => AuditLogService))
     private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
-
-  private auditActor(user?: User) {
-    if (!user) {
-      return null;
-    }
-    return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-    };
-  }
 
   private opAuditMetadata(plan: {
     entityType?: EOperationPlanEntityType;
@@ -2798,13 +2788,16 @@ export class OperationPlanService {
       this.logger.error('Error updating dashboard data:', error);
     }
 
-    const actor = this.auditActor(user);
-    if (actor) {
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx) {
       this.auditLogService.logCreate({
         entityType: EAuditEntity.OP_PLAN,
         entityId: result._id?.toString?.() ?? '',
         entityName: result.title ?? `OP Plan ${year}`,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: this.opAuditMetadata({
           entityType,
           entityId,
@@ -2815,6 +2808,7 @@ export class OperationPlanService {
           entityId,
           year,
           status: EOperationPlanStatus.DRAFT,
+          opPlanTitle: result.title ?? `OP Plan ${year}`,
         },
       });
     }
@@ -3575,19 +3569,53 @@ export class OperationPlanService {
 
       await transaction.commit();
 
-      const actor = this.auditActor(user);
-      if (actor) {
+      const actorCtx = await this.auditActorContext.forUser(user);
+      if (actorCtx) {
+        const merged = updatedOpPlan as Partial<OperationPlanCopy>;
+        const before = {
+          title: opCopy.title,
+          status: opCopy.status,
+          year: opCopy.year,
+          isConflictsResolved: opCopy.isConflictsResolved,
+        };
+        const after = {
+          title: merged.title ?? opCopy.title,
+          status: merged.status ?? opCopy.status,
+          year: merged.year ?? opCopy.year,
+          isConflictsResolved,
+        };
+        const changes = this.auditLogService.diffChanges(before, after, [
+          'title',
+          'status',
+          'year',
+          'isConflictsResolved',
+        ]);
+        const mainOpPlanIdStr =
+          (mainOpPlan as OperationPlan)?._id?.toString?.() ??
+          String(opCopy.mainOpPlanId ?? '');
+
         this.auditLogService.logUpdate({
           entityType: EAuditEntity.OP_PLAN,
           entityId: id,
-          entityName: updatedOpPlan?.title ?? id,
-          actor,
+          entityName: merged.title ?? opCopy.title ?? id,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
           metadata: this.opAuditMetadata({
             entityType,
             entityId,
             _id: id,
           }),
-          changes: [],
+          changes,
+          snapshot: {
+            opPlanTitle: merged.title ?? opCopy.title,
+            year: merged.year ?? opCopy.year,
+            status: merged.status ?? opCopy.status,
+            isOperationPlanCopy: true,
+            mainOpPlanId: mainOpPlanIdStr,
+            isConflictsResolved,
+          },
         });
       }
 
@@ -4785,14 +4813,17 @@ export class OperationPlanService {
 
     await this.opAttachmentRepository.bulkCreate(filesToSave);
 
-    const actor = this.auditActor(user);
-    if (actor) {
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx) {
       for (const f of filesToSave) {
         this.auditLogService.logAction({
           entityType: EAuditEntity.FILE,
           entityId: f.path,
           entityName: f.filename,
-          actor,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
           metadata: this.opAuditMetadata({
             entityType: document.entityType,
             entityId: document.entityId,
@@ -4862,13 +4893,16 @@ export class OperationPlanService {
       attachment.path,
     );
 
-    const actor = this.auditActor(user);
-    if (actor) {
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx) {
       this.auditLogService.logAction({
         entityType: EAuditEntity.FILE,
         entityId: String(attachmentId),
         entityName: attachment.filename,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: this.opAuditMetadata({
           entityType: document.entityType,
           entityId: document.entityId,
@@ -4954,13 +4988,16 @@ export class OperationPlanService {
     await this.fileService.deleteAttachmentFromS3(attachment.path);
     await this.opAttachmentRepository.delete({ where: { id: attachmentId } });
 
-    const actor = this.auditActor(user);
-    if (actor) {
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx) {
       this.auditLogService.logDelete({
         entityType: EAuditEntity.FILE,
         entityId: String(attachmentId),
         entityName: attachment.filename,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: this.opAuditMetadata({
           entityType: document.entityType,
           entityId: document.entityId,
@@ -5053,19 +5090,23 @@ export class OperationPlanService {
       this.logger.error('Error updating dashboard data:', error);
     }
 
-    const actor = this.auditActor(sessionUser);
-    if (actor) {
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
       this.auditLogService.logDelete({
         entityType: EAuditEntity.OP_PLAN,
         entityId: id,
         entityName: existingPlan?.title ?? id,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: this.opAuditMetadata({ entityType, entityId, _id: id }),
         snapshot: {
           entityType,
           entityId,
           year: existingPlan?.year,
           status: existingPlan?.status,
+          opPlanTitle: existingPlan?.title,
         },
       });
     }

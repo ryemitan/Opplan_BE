@@ -38,6 +38,14 @@ import {
 } from '@modules/operation-plan/events/entity-name-updated.event';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { UserRepository } from '@modules/user/user.repository';
+import {
+  buildIdToFullNameMap,
+  collectNamesByAssignmentRole,
+  departmentPersonnelFromRoleBuckets,
+  joinNamesForUserIds,
+} from '@modules/audit-log/helpers/audit-personnel-snapshot.helper';
 
 @Injectable()
 export class DepartmentService {
@@ -54,18 +62,48 @@ export class DepartmentService {
     private readonly eventEmitter: EventEmitter2,
     @Inject(forwardRef(() => AuditLogService))
     private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
+    private readonly userRepository: UserRepository,
   ) {}
 
-  private auditActor(user?: User) {
-    if (!user) {
-      return null;
-    }
+  private async buildDepartmentPersonnelFromCreate(
+    req: IManipulateDepartmentRequest,
+  ): Promise<Record<string, unknown>> {
+    const ids = [
+      ...(req.headOfDepartmentOrManagementUnitId
+        ? [req.headOfDepartmentOrManagementUnitId]
+        : []),
+      ...(req.personalAssistant ?? []),
+      ...(req.officeManager ?? []),
+    ].filter((x): x is number => typeof x === 'number');
+    const map = await buildIdToFullNameMap(this.userService, ids);
     return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
+      headOfDepartmentFullName: req.headOfDepartmentOrManagementUnitId
+        ? map.get(req.headOfDepartmentOrManagementUnitId) ?? ''
+        : '',
+      personalAssistantFullNames: joinNamesForUserIds(
+        req.personalAssistant ?? [],
+        map,
+      ),
+      officeManagerFullNames: joinNamesForUserIds(req.officeManager ?? [], map),
     };
+  }
+
+  private departmentPersonnelSnapshotFromUsers(
+    users: User[],
+    departmentId: number,
+  ): Record<string, unknown> {
+    const buckets = collectNamesByAssignmentRole(
+      users,
+      departmentId,
+      EUserAssignment.DEPARTMENT,
+      [
+        ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        ERole.PERSONAL_ASSISTANT,
+        ERole.OFFICE_MANAGER,
+      ],
+    );
+    return departmentPersonnelFromRoleBuckets(buckets);
   }
 
   async create(
@@ -144,13 +182,26 @@ export class DepartmentService {
 
       await transaction.commit();
 
-      const actor = this.auditActor(sessionUser);
-      if (actor) {
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        const personnel =
+          await this.buildDepartmentPersonnelFromCreate(createClusterReq);
+        let clusterShortName: string | undefined;
+        let divisionShortName: string | undefined;
+        if (clusterId) {
+          const c = await this.clusterService.findById(clusterId);
+          clusterShortName = c.shortName;
+        }
+        if (divisionId) {
+          const d = await this.divisionService.findById(divisionId);
+          divisionShortName = d.shortName;
+        }
         this.auditLogService.logCreate({
           entityType: EAuditEntity.DEPARTMENT,
           entityId: department.id,
           entityName: fullName,
-          actor,
+          actor: actorCtx.actor,
+          actorRoles: actorCtx.actorRoles,
           metadata: {
             departmentId: department.id,
             divisionId,
@@ -163,6 +214,9 @@ export class DepartmentService {
             clusterId,
             divisionId,
             canHasAnOpPlan,
+            ...(clusterShortName !== undefined ? { clusterShortName } : {}),
+            ...(divisionShortName !== undefined ? { divisionShortName } : {}),
+            ...personnel,
           },
         });
       }
@@ -352,6 +406,15 @@ export class DepartmentService {
       );
     }
 
+    const assignees = await this.userRepository.getUsersByAssignment(
+      id,
+      EUserAssignment.DEPARTMENT,
+    );
+    const personnelSnapshot = this.departmentPersonnelSnapshotFromUsers(
+      assignees,
+      id,
+    );
+
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -368,13 +431,24 @@ export class DepartmentService {
 
       await transaction.commit();
 
-      const actor = this.auditActor(sessionUser);
-      if (actor) {
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        let clusterShortName: string | undefined;
+        let divisionShortName: string | undefined;
+        if (department.clusterId) {
+          const c = await this.clusterService.findById(department.clusterId);
+          clusterShortName = c.shortName;
+        }
+        if (department.divisionId) {
+          const d = await this.divisionService.findById(department.divisionId);
+          divisionShortName = d.shortName;
+        }
         this.auditLogService.logDelete({
           entityType: EAuditEntity.DEPARTMENT,
           entityId: id,
           entityName: department.fullName,
-          actor,
+          actor: actorCtx.actor,
+          actorRoles: actorCtx.actorRoles,
           metadata: {
             departmentId: id,
             divisionId: department.divisionId,
@@ -386,6 +460,9 @@ export class DepartmentService {
             type: department.type,
             clusterId: department.clusterId,
             divisionId: department.divisionId,
+            ...(clusterShortName !== undefined ? { clusterShortName } : {}),
+            ...(divisionShortName !== undefined ? { divisionShortName } : {}),
+            ...personnelSnapshot,
           },
         });
       }
@@ -518,8 +595,8 @@ export class DepartmentService {
         } as EntityNameUpdatedPayload);
       }
 
-      const actor = this.auditActor(sessionUser);
-      if (actor) {
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
         const after = {
           shortName: changeDepartmentReq.shortName ?? before.shortName,
           fullName: changeDepartmentReq.fullName ?? before.fullName,
@@ -537,17 +614,70 @@ export class DepartmentService {
           'divisionId',
           'canHasAnOpPlan',
         ]);
+        const assigneesAfter = await this.userRepository.getUsersByAssignment(
+          id,
+          EUserAssignment.DEPARTMENT,
+        );
+        const personnel = this.departmentPersonnelSnapshotFromUsers(
+          assigneesAfter,
+          id,
+        );
+        let clusterShortName: string | undefined;
+        let divisionShortName: string | undefined;
+        if (after.clusterId) {
+          const c = await this.clusterService.findById(after.clusterId);
+          clusterShortName = c.shortName;
+        }
+        if (after.divisionId) {
+          const d = await this.divisionService.findById(after.divisionId);
+          divisionShortName = d.shortName;
+        }
+        const dtoPersonnel: Record<string, unknown> = {};
+        if (headOfDepartmentOrManagementUnitId != null) {
+          const map = await buildIdToFullNameMap(this.userService, [
+            headOfDepartmentOrManagementUnitId,
+          ]);
+          dtoPersonnel.headOfDepartmentFullName =
+            map.get(headOfDepartmentOrManagementUnitId) ?? '';
+        }
+        if (personalAssistant?.length) {
+          const map = await buildIdToFullNameMap(
+            this.userService,
+            personalAssistant,
+          );
+          dtoPersonnel.personalAssistantFullNames = joinNamesForUserIds(
+            personalAssistant,
+            map,
+          );
+        }
+        if (officeManager?.length) {
+          const map = await buildIdToFullNameMap(
+            this.userService,
+            officeManager,
+          );
+          dtoPersonnel.officeManagerFullNames = joinNamesForUserIds(
+            officeManager,
+            map,
+          );
+        }
         this.auditLogService.logUpdate({
           entityType: EAuditEntity.DEPARTMENT,
           entityId: id,
           entityName: after.fullName,
-          actor,
+          actor: actorCtx.actor,
+          actorRoles: actorCtx.actorRoles,
           metadata: {
             departmentId: id,
             divisionId: after.divisionId,
             clusterId: after.clusterId,
           },
           changes,
+          snapshot: {
+            ...(clusterShortName !== undefined ? { clusterShortName } : {}),
+            ...(divisionShortName !== undefined ? { divisionShortName } : {}),
+            ...personnel,
+            ...dtoPersonnel,
+          },
         });
       }
     } catch (error) {

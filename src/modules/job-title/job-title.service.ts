@@ -15,6 +15,7 @@ import { IJobTitleBase } from '@common/interfaces/job-title.interface';
 import { UserRepository } from '@modules/user/user.repository';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 
 @Injectable()
 export class JobTitleService {
@@ -23,19 +24,8 @@ export class JobTitleService {
     private readonly userRepository: UserRepository,
     @Inject(forwardRef(() => AuditLogService))
     private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
-
-  private auditActor(user?: User) {
-    if (!user) {
-      return null;
-    }
-    return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-    };
-  }
 
   async create(data: CreateJobTitleDto, sessionUser?: User) {
     const shortNameExists = await this.jobTitleRepository.findByShortName(
@@ -58,13 +48,16 @@ export class JobTitleService {
 
     const created = await this.jobTitleRepository.create(data);
 
-    const actor = this.auditActor(sessionUser);
-    if (actor) {
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
       this.auditLogService.logCreate({
         entityType: EAuditEntity.JOB_TITLE,
         entityId: (created as { id?: number })?.id ?? 0,
         entityName: data.fullName,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: {},
         snapshot: { shortName: data.shortName, fullName: data.fullName },
       });
@@ -121,8 +114,8 @@ export class JobTitleService {
       { where: { id } },
     );
 
-    const actor = this.auditActor(sessionUser);
-    if (actor) {
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
       const after = {
         shortName: data.shortName ?? before.shortName,
         fullName: data.fullName ?? before.fullName,
@@ -135,9 +128,16 @@ export class JobTitleService {
         entityType: EAuditEntity.JOB_TITLE,
         entityId: id,
         entityName: after.fullName,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: {},
         changes,
+        snapshot: {
+          shortName: after.shortName,
+          fullName: after.fullName,
+        },
       });
     }
 
@@ -157,13 +157,16 @@ export class JobTitleService {
     const existing = await this.jobTitleRepository.findOne(id);
     const result = await this.jobTitleRepository.delete({ where: { id } });
 
-    const actor = this.auditActor(sessionUser);
-    if (actor && existing) {
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx && existing) {
       this.auditLogService.logDelete({
         entityType: EAuditEntity.JOB_TITLE,
         entityId: id,
         entityName: existing.fullName,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: {},
         snapshot: {
           shortName: existing.shortName,

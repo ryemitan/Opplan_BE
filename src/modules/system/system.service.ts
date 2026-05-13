@@ -20,6 +20,7 @@ import {
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 import { User } from '@common/database/models/user.model';
 
 @Injectable()
@@ -29,19 +30,8 @@ export class SystemService {
     private readonly eventEmitter: EventEmitter2,
     @Inject(forwardRef(() => AuditLogService))
     private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
-
-  private auditActor(user?: User) {
-    if (!user) {
-      return null;
-    }
-    return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-    };
-  }
 
   async getSetting(
     key: EAllowedSystemSettingKeys,
@@ -80,15 +70,23 @@ export class SystemService {
     this.eventEmitter.emit(SYSTEM_SETTING_UPDATED_EVENT, payload);
 
     if (key === EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS) {
-      const actor = this.auditActor(sessionUser);
-      if (actor) {
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
         this.auditLogService.logAction({
           entityType: EAuditEntity.ARCHIVING_SETTINGS,
           entityId: key,
           entityName: key,
-          actor,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
           metadata: {},
           actionType: EAuditAction.UPDATE_ARCHIVING_SETTINGS,
+          snapshot: {
+            settingKey: key,
+            previousValue: previous?.value ?? null,
+            newValue: value,
+          },
           extra: {
             previousValue: previous?.value ?? null,
             newValue: value,

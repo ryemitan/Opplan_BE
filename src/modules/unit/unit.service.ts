@@ -25,6 +25,7 @@ import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 import { User } from '@common/database/models/user.model';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 
 @Injectable()
 export class UnitService {
@@ -37,18 +38,39 @@ export class UnitService {
     private readonly managementUnitService: ManagementUnitService,
     @Inject(forwardRef(() => AuditLogService))
     private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
 
-  private auditActor(user?: User) {
-    if (!user) {
-      return null;
+  private async buildUnitAuditSnapshotExtras(params: {
+    divisionId: number | null;
+    departmentId: number | null;
+    headOfUnitId: number | null;
+  }): Promise<Record<string, unknown>> {
+    const out: Record<string, unknown> = {};
+    if (params.divisionId) {
+      const d = await this.divisionService.findById(params.divisionId, false);
+      if (d?.shortName) {
+        out.divisionShortName = d.shortName;
+      }
     }
-    return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-    };
+    if (params.departmentId) {
+      const dep = await this.departmentService.findById(
+        params.departmentId,
+        false,
+      );
+      if (dep?.shortName) {
+        out.departmentShortName = dep.shortName;
+      }
+    }
+    if (params.headOfUnitId) {
+      const users = await this.userService.findAllByIds([params.headOfUnitId]);
+      const u = users[0];
+      if (u) {
+        out.headOfUnitFullName =
+          `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim();
+      }
+    }
+    return out;
   }
 
   async create(dto: CreateUnitDto, sessionUser?: User): Promise<void> {
@@ -75,20 +97,28 @@ export class UnitService {
       await this.managementUnitService.saveShortName(shortName, transaction);
       await transaction.commit();
 
-      const actor = this.auditActor(sessionUser);
-      if (actor) {
+      const snapshotExtras = await this.buildUnitAuditSnapshotExtras({
+        divisionId: dbDto.divisionId ?? null,
+        departmentId: dbDto.departmentId ?? null,
+        headOfUnitId: headOfUnitId ?? null,
+      });
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
         const createdId = (created as unknown as { id?: number })?.id ?? 0;
         this.auditLogService.logCreate({
           entityType: EAuditEntity.UNIT,
           entityId: createdId,
           entityName: fullName,
-          actor,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
           metadata: {
             unitId: createdId || undefined,
             divisionId: dbDto.divisionId ?? undefined,
             departmentId: dbDto.departmentId ?? undefined,
           },
-          snapshot: { ...dbDto },
+          snapshot: { ...dbDto, ...snapshotExtras },
         });
       }
     } catch (error) {
@@ -200,15 +230,20 @@ export class UnitService {
       await this.unitRepository.update(id, dbDto, transaction);
       await transaction.commit();
 
-      const actor = this.auditActor(sessionUser);
-      if (actor) {
-        const after = {
-          shortName: dbDto.shortName ?? before.shortName,
-          fullName: dbDto.fullName ?? before.fullName,
-          headOfUnitId: dbDto.headOfUnitId ?? before.headOfUnitId,
-          divisionId: dbDto.divisionId ?? before.divisionId,
-          departmentId: dbDto.departmentId ?? before.departmentId,
-        };
+      const after = {
+        shortName: dbDto.shortName ?? before.shortName,
+        fullName: dbDto.fullName ?? before.fullName,
+        headOfUnitId: dbDto.headOfUnitId ?? before.headOfUnitId,
+        divisionId: dbDto.divisionId ?? before.divisionId,
+        departmentId: dbDto.departmentId ?? before.departmentId,
+      };
+      const snapshotExtras = await this.buildUnitAuditSnapshotExtras({
+        divisionId: after.divisionId ?? null,
+        departmentId: after.departmentId ?? null,
+        headOfUnitId: after.headOfUnitId ?? null,
+      });
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
         const changes = this.auditLogService.diffChanges(before, after, [
           'shortName',
           'fullName',
@@ -220,13 +255,24 @@ export class UnitService {
           entityType: EAuditEntity.UNIT,
           entityId: id,
           entityName: after.fullName,
-          actor,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
           metadata: {
             unitId: id,
             divisionId: after.divisionId ?? undefined,
             departmentId: after.departmentId ?? undefined,
           },
           changes,
+          snapshot: {
+            shortName: after.shortName,
+            fullName: after.fullName,
+            divisionId: after.divisionId,
+            departmentId: after.departmentId,
+            headOfUnitId: after.headOfUnitId,
+            ...snapshotExtras,
+          },
         });
       }
     } catch (error) {
@@ -252,21 +298,30 @@ export class UnitService {
       );
       await transaction.commit();
 
-      const actor = this.auditActor(sessionUser);
-      if (actor) {
-        const divisionId =
-          unit.association?.associationType === Association.Division
-            ? unit.association?.id
-            : null;
-        const departmentId =
-          unit.association?.associationType === Association.Department
-            ? unit.association?.id
-            : null;
+      const divisionId =
+        unit.association?.associationType === Association.Division
+          ? unit.association?.id
+          : null;
+      const departmentId =
+        unit.association?.associationType === Association.Department
+          ? unit.association?.id
+          : null;
+      const headOfUnitId = unit.headOfUnit?.id ?? null;
+      const snapshotExtras = await this.buildUnitAuditSnapshotExtras({
+        divisionId,
+        departmentId,
+        headOfUnitId,
+      });
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
         this.auditLogService.logDelete({
           entityType: EAuditEntity.UNIT,
           entityId: id,
           entityName: unit.fullName,
-          actor,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
           metadata: {
             unitId: id,
             divisionId: divisionId ?? undefined,
@@ -277,6 +332,8 @@ export class UnitService {
             fullName: unit.fullName,
             divisionId,
             departmentId,
+            headOfUnitId,
+            ...snapshotExtras,
           },
         });
       }

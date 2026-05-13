@@ -49,6 +49,7 @@ import { SubsidiaryRepository } from '@modules/subsidiary/subsidiary.repository'
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 
 @Injectable()
 export class OperationalPlanReviewService {
@@ -73,19 +74,8 @@ export class OperationalPlanReviewService {
     private readonly logger: AppLogger,
     @Inject(forwardRef(() => AuditLogService))
     private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
-
-  private auditActor(user?: User) {
-    if (!user) {
-      return null;
-    }
-    return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-    };
-  }
 
   private opPlanAuditMetadata(document: OperationPlan) {
     const metadata: Record<string, unknown> = {
@@ -107,23 +97,33 @@ export class OperationalPlanReviewService {
     return metadata;
   }
 
-  private logOpPlanAction(
+  private async logOpPlanAction(
     actionType: EAuditAction,
     document: OperationPlan,
     user: User,
     extra: Record<string, unknown> = {},
-  ) {
-    const actor = this.auditActor(user);
-    if (!actor || !document) {
+  ): Promise<void> {
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (!actorCtx || !document) {
       return;
     }
     this.auditLogService.logAction({
       entityType: EAuditEntity.OP_PLAN,
       entityId: document._id?.toString?.() ?? '',
       entityName: document.title ?? '',
-      actor,
+      actor: actorCtx.actor,
+      ...(actorCtx.actorRoles?.length
+        ? { actorRoles: actorCtx.actorRoles }
+        : {}),
       metadata: this.opPlanAuditMetadata(document),
       actionType,
+      snapshot: {
+        opPlanTitle: document.title,
+        year: document.year,
+        status: document.status,
+        entityType: document.entityType,
+        entityId: document.entityId,
+      },
       extra,
     });
   }
@@ -302,7 +302,7 @@ export class OperationalPlanReviewService {
       reviewStage === EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
         ? EAuditAction.SEND_FOR_PLATFORM_ADMIN_REVIEW
         : EAuditAction.SEND_FOR_REVIEW;
-    this.logOpPlanAction(auditAction, document, user, {
+    await this.logOpPlanAction(auditAction, document, user, {
       reviewStage,
       newStatus: status,
     });
@@ -428,7 +428,7 @@ export class OperationalPlanReviewService {
         review?.reviewStage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW
           ? EAuditAction.CLEAR
           : EAuditAction.APPROVE;
-      this.logOpPlanAction(auditAction, document, user, {
+      await this.logOpPlanAction(auditAction, document, user, {
         reviewStage: review.reviewStage,
         previousStatus: document.status,
         newStatus: documentStatus,
@@ -567,7 +567,7 @@ export class OperationalPlanReviewService {
 
       await transaction.commit();
 
-      this.logOpPlanAction(EAuditAction.REJECT, document, user, {
+      await this.logOpPlanAction(EAuditAction.REJECT, document, user, {
         reviewStage: review.reviewStage,
         previousStatus: document.status,
         newStatus: documentStatus,
@@ -634,7 +634,7 @@ export class OperationalPlanReviewService {
 
       await transaction.commit();
 
-      this.logOpPlanAction(
+      await this.logOpPlanAction(
         EAuditAction.SEND_FOR_EXECUTIVE_REVIEW,
         document,
         user,
@@ -680,7 +680,7 @@ export class OperationalPlanReviewService {
       this.logger.error('OP_FAILED_GENERATE_PDF_ON_REOPEN', e);
     }
 
-    this.logOpPlanAction(EAuditAction.REOPEN, document, user, {
+    await this.logOpPlanAction(EAuditAction.REOPEN, document, user, {
       previousStatus: EOperationPlanStatus.APPROVED,
       newStatus: EOperationPlanStatus.DRAFT,
     });
@@ -2134,7 +2134,7 @@ export class OperationalPlanReviewService {
       }
       await tx.commit();
 
-      this.logOpPlanAction(EAuditAction.RECALL, document, user, {
+      await this.logOpPlanAction(EAuditAction.RECALL, document, user, {
         previousStatus: currentStatus,
         newStatus: previousStatus,
       });

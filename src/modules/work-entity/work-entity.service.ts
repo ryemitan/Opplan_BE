@@ -70,6 +70,7 @@ import { ClusterRepository } from '@modules/cluster/repositories/cluster.reposit
 import { getWorkEntityNameSearchThresholds } from './constants/constants';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 
 @Injectable()
 export class WorkEntityService {
@@ -87,18 +88,58 @@ export class WorkEntityService {
     private logger: AppLogger,
     @Inject(forwardRef(() => AuditLogService))
     private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
 
-  private auditActor(user?: User) {
-    if (!user) {
-      return null;
+  private workEntityTypeLabel(typeId: EWorkEntityTypeId): string {
+    switch (typeId) {
+      case EWorkEntityTypeId.INITIATIVE:
+        return 'Initiative';
+      case EWorkEntityTypeId.PROGRAMME:
+        return 'Programme';
+      case EWorkEntityTypeId.PROJECT:
+        return 'Project';
+      case EWorkEntityTypeId.KEY_ACTIVITY:
+        return 'Key Activity';
+      default:
+        return 'Work entity';
     }
-    return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-    };
+  }
+
+  private async buildWorkEntityAuditSnapshotExtras(
+    node: IWorkEntityRowBase & { parentId?: number | null },
+  ): Promise<Record<string, unknown>> {
+    const out: Record<string, unknown> = {};
+    const parentId = node.parentId ?? null;
+    if (parentId) {
+      const parent = await this.workEntityRepository.getMeta(parentId);
+      if (parent) {
+        const parentType = this.workEntityTypeLabel(parent.typeId);
+        out.parentWorkEntityType = parentType;
+        out.parentWorkEntityName = parent.name;
+        out.linkedParentLabel = `${parentType}: ${parent.name}`;
+      }
+    }
+    if (node.typeId === EWorkEntityTypeId.KEY_ACTIVITY) {
+      if (node.responsibleDivisionId) {
+        const div = await this.divisionRepository.findOne(
+          node.responsibleDivisionId,
+        );
+        if (div?.shortName) {
+          out.responsibleKind = EWorkEntityResponsibleKind.DIVISION;
+          out.responsibleEntityShortName = div.shortName;
+        }
+      } else if (node.responsibleDepartmentId) {
+        const dep = await this.departmentRepository.findOne(
+          node.responsibleDepartmentId,
+        );
+        if (dep?.shortName) {
+          out.responsibleKind = EWorkEntityResponsibleKind.DEPARTMENT;
+          out.responsibleEntityShortName = dep.shortName;
+        }
+      }
+    }
+    return out;
   }
 
   private workEntityAuditType(typeId: number): EAuditEntity {
@@ -174,18 +215,24 @@ export class WorkEntityService {
       );
     });
 
-    const actor = this.auditActor(user);
-    if (actor && createdNode) {
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx && createdNode) {
+      const snapshotExtras =
+        await this.buildWorkEntityAuditSnapshotExtras(createdNode);
       this.auditLogService.logCreate({
         entityType: this.workEntityAuditType(createdNode.typeId),
         entityId: createdNode.id,
         entityName: createdNode.name,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: this.workEntityAuditMetadata(createdNode),
         snapshot: {
           typeId: createdNode.typeId,
           name: createdNode.name,
           parentId: createdNode.parentId,
+          ...snapshotExtras,
         },
       });
     }
@@ -986,8 +1033,8 @@ export class WorkEntityService {
       }
     }
 
-    const actor = this.auditActor(user);
-    if (actor && node) {
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx && node) {
       const after = {
         name: node.name,
         responsibleDivisionId: node.responsibleDivisionId ?? null,
@@ -1000,13 +1047,24 @@ export class WorkEntityService {
         'responsibleDepartmentId',
         'parentId',
       ]);
+      const snapshotExtras =
+        await this.buildWorkEntityAuditSnapshotExtras(node);
       this.auditLogService.logUpdate({
         entityType: this.workEntityAuditType(node.typeId),
         entityId: node.id,
         entityName: node.name,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: this.workEntityAuditMetadata(node),
         changes,
+        snapshot: {
+          typeId: node.typeId,
+          name: node.name,
+          parentId: node.parentId ?? null,
+          ...snapshotExtras,
+        },
       });
     }
 
@@ -1045,17 +1103,24 @@ export class WorkEntityService {
       return workEntity;
     });
 
-    const actor = this.auditActor(user);
-    if (actor && deletedSnapshot) {
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx && deletedSnapshot) {
+      const snapshotExtras =
+        await this.buildWorkEntityAuditSnapshotExtras(deletedSnapshot);
       this.auditLogService.logDelete({
         entityType: this.workEntityAuditType(deletedSnapshot.typeId),
         entityId: id,
         entityName: deletedSnapshot.name,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: this.workEntityAuditMetadata(deletedSnapshot),
         snapshot: {
           typeId: deletedSnapshot.typeId,
           name: deletedSnapshot.name,
+          parentId: deletedSnapshot.parentId ?? null,
+          ...snapshotExtras,
         },
       });
     }

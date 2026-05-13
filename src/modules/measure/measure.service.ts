@@ -10,6 +10,7 @@ import { PaginationDto } from '@common/validation/common.dto';
 import { MeasureRepository } from '@modules/measure/repositories/measure.repository';
 import { MEASURE_ERROR_VOCABULARY } from '@common/error-vocabularies/measure.error.vocabulary';
 import { Measure } from '@common/database/models/measure.model';
+import { TargetType } from '@common/database/models/target-type.model';
 import { ManipulateMeasureDto } from '@modules/measure/dto/manipulate-measure.dto';
 import { TargetTypeService } from '@modules/target-type/target-type.service';
 import { OperationPlanToMeasureService } from '@modules/operation-plan-to-measure/operation-plan-to-measure.service';
@@ -23,6 +24,7 @@ import { OperationPlanComponentService } from '@modules/operation-plan-component
 import { MeasureToOperationPlan } from '@common/database/models/measure-to-operation-plan.model';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 import { User } from '@common/database/models/user.model';
 
 @Injectable()
@@ -35,18 +37,18 @@ export class MeasureService {
     private readonly operationPlanComponentService: OperationPlanComponentService,
     @Inject(forwardRef(() => AuditLogService))
     private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
 
-  private auditActor(user?: User) {
-    if (!user) {
-      return null;
+  private async resolveTargetTypeName(
+    targetTypeId: number,
+    nested?: Pick<TargetType, 'title'> | null,
+  ): Promise<string | undefined> {
+    if (nested?.title) {
+      return nested.title;
     }
-    return {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-    };
+    const tt = await this.targetTypeService.findById(targetTypeId, true);
+    return tt?.title;
   }
 
   async findByName(measureName: string, throwError = false): Promise<Measure> {
@@ -65,21 +67,31 @@ export class MeasureService {
   ): Promise<TCreatedResponse> {
     const { targetTypeId, measureName } = createMeasureDto;
 
-    await this.targetTypeService.findById(targetTypeId);
+    const targetType = await this.targetTypeService.findById(targetTypeId);
     await this.findByName(measureName, true);
 
     const created =
       await this.measureRepository.createMeasure(createMeasureDto);
 
-    const actor = this.auditActor(sessionUser);
-    if (actor) {
+    const row = await this.measureRepository.findOne(created.id);
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx && row) {
       this.auditLogService.logCreate({
         entityType: EAuditEntity.MEASURE,
-        entityId: (created as { id?: number })?.id ?? 0,
+        entityId: row.id,
         entityName: measureName,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: {},
-        snapshot: { measureName, targetTypeId },
+        snapshot: {
+          measureId: row.measureId,
+          measureName: row.measureName,
+          description: row.description ?? null,
+          targetTypeId,
+          targetTypeName: targetType.title,
+        },
       });
     }
 
@@ -175,24 +187,49 @@ export class MeasureService {
 
     await this.measureRepository.updateMeasure(id, manipulateMeasureDto);
 
-    const actor = this.auditActor(sessionUser);
-    if (actor) {
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
+      const afterDescription =
+        manipulateMeasureDto.description !== undefined
+          ? manipulateMeasureDto.description
+          : measureFromDb.description ?? null;
       const before = {
         measureName: measureFromDb.measureName,
         targetTypeId: measureFromDb.targetTypeId,
+        description: measureFromDb.description ?? null,
       };
-      const after = { measureName, targetTypeId };
+      const after = {
+        measureName,
+        targetTypeId,
+        description: afterDescription,
+      };
       const changes = this.auditLogService.diffChanges(before, after, [
         'measureName',
         'targetTypeId',
+        'description',
       ]);
+      const updatedRow = await this.measureRepository.findOne(id);
+      const targetTypeName = await this.resolveTargetTypeName(
+        targetTypeId,
+        updatedRow?.targetType,
+      );
       this.auditLogService.logUpdate({
         entityType: EAuditEntity.MEASURE,
         entityId: id,
         entityName: measureName ?? measureFromDb.measureName,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: {},
         changes,
+        snapshot: {
+          measureId: updatedRow?.measureId,
+          measureName: measureName ?? measureFromDb.measureName,
+          description: updatedRow?.description ?? null,
+          targetTypeId,
+          targetTypeName,
+        },
       });
     }
   }
@@ -215,17 +252,27 @@ export class MeasureService {
 
     const result = await this.measureRepository.deleteById(id);
 
-    const actor = this.auditActor(sessionUser);
-    if (actor) {
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
+      const targetTypeName = await this.resolveTargetTypeName(
+        existing.targetTypeId,
+        existing.targetType,
+      );
       this.auditLogService.logDelete({
         entityType: EAuditEntity.MEASURE,
         entityId: id,
         entityName: existing.measureName,
-        actor,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
         metadata: {},
         snapshot: {
+          measureId: existing.measureId,
           measureName: existing.measureName,
+          description: existing.description ?? null,
           targetTypeId: existing.targetTypeId,
+          targetTypeName,
         },
       });
     }
