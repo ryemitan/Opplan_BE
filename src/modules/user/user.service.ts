@@ -54,6 +54,13 @@ import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import {
+  buildUserAssignmentMetadata as buildUserAssignmentMetadataFromUser,
+  buildUserAuditSnapshotPayload,
+  getDistinctActorRolesFromUser,
+  getMainRoleAssignment,
+} from '@modules/audit-log/helpers/user-audit-context.helper';
+import { IAuditLogMetadata } from '@modules/audit-log/interfaces/seq.interface';
 
 @Injectable()
 export class UserService {
@@ -87,26 +94,42 @@ export class UserService {
     };
   }
 
-  private buildUserAuditMetadata(target: User | ICreateUserResponse) {
-    const roleAssignments =
-      (target as User)?.roles?.flatMap((r) => r.roleAssignments ?? []) ?? [];
-    const main =
-      roleAssignments.find((ra) => ra.isMainAssignment) ?? roleAssignments[0];
-    if (!main) {
-      return {};
+  private buildUserAuditMetadata(
+    target: User | ICreateUserResponse,
+  ): IAuditLogMetadata {
+    const roles = target.roles;
+    if (
+      Array.isArray(roles) &&
+      roles.length > 0 &&
+      'roleAssignments' in (roles[0] as object)
+    ) {
+      return buildUserAssignmentMetadataFromUser(target as User);
     }
-    switch (main.entityType) {
-      case EUserAssignment.DIVISION:
-        return { divisionId: main.entityId };
-      case EUserAssignment.DEPARTMENT:
-        return { departmentId: main.entityId };
-      case EUserAssignment.SUBSIDIARY:
-        return { subsidiaryId: main.entityId };
-      case EUserAssignment.CLUSTER:
-        return { clusterId: main.entityId };
-      default:
-        return {};
-    }
+    return {};
+  }
+
+  private async buildAuditSnapshotForUser(user: User) {
+    const jobTitle =
+      user.jobTitle ??
+      (user.jobTitleId
+        ? await this.jobTitleModel.findByPk(user.jobTitleId, {
+            attributes: ['shortName', 'fullName'],
+          })
+        : null);
+    const main = getMainRoleAssignment(user);
+    const roleNames = getDistinctActorRolesFromUser(user);
+    return buildUserAuditSnapshotPayload({
+      employeeId: user.employeeId,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      jobTitleId: user.jobTitleId,
+      jobTitleShortName: jobTitle?.shortName,
+      jobTitleFullName: jobTitle?.fullName,
+      roles: roleNames,
+      assignment: main?.entityType,
+      assignmentId: main?.entityId,
+    });
   }
 
   /**
@@ -180,22 +203,30 @@ export class UserService {
                   ? { clusterId: createUserDto.assignmentId }
                   : {};
 
+        const jobTitleRow = await this.jobTitleModel.findByPk(
+          userObject.jobTitleId,
+          { attributes: ['shortName', 'fullName'] },
+        );
+
         this.auditLogService.logCreate({
           entityType: EAuditEntity.USER,
           entityId: userObject.id,
           entityName: `${userObject.firstName} ${userObject.lastName}`.trim(),
           actor: this.buildAuditActor(sessionUser),
+          actorRoles: getDistinctActorRolesFromUser(sessionUser),
           metadata,
-          snapshot: {
+          snapshot: buildUserAuditSnapshotPayload({
             employeeId: userObject.employeeId,
             firstName: userObject.firstName,
             lastName: userObject.lastName,
             email: userObject.email,
             jobTitleId: userObject.jobTitleId,
+            jobTitleShortName: jobTitleRow?.shortName,
+            jobTitleFullName: jobTitleRow?.fullName,
             roles,
             assignment: createUserDto.assignment,
             assignmentId: createUserDto.assignmentId,
-          },
+          }),
         });
       }
 
@@ -621,6 +652,7 @@ export class UserService {
         entityId: id,
         entityName: `${after.firstName} ${after.lastName}`.trim(),
         actor: this.buildAuditActor(sessionUser),
+        actorRoles: getDistinctActorRolesFromUser(sessionUser),
         metadata,
         changes,
       });
@@ -642,20 +674,31 @@ export class UserService {
       );
     }
 
-    const target = await this.userRepository.findOne(id);
+    const rows = await this.userRepository.getUserWithAssignedRoles(id);
+    let target = rows[0] as User | undefined;
+    if (!target) {
+      const fallback = await this.userRepository.findOne(id, undefined, [
+        { model: JobTitle, as: 'jobTitle', required: false },
+      ]);
+      target = fallback ?? undefined;
+    }
+
     const result = await this.userRepository.update(
       { isActive: false },
       { where: { id } },
     );
 
     if (target) {
+      const snapshot = await this.buildAuditSnapshotForUser(target);
       this.auditLogService.logAction({
         actionType: EAuditAction.DEACTIVATE,
         entityType: EAuditEntity.USER,
         entityId: id,
         entityName: `${target.firstName} ${target.lastName}`.trim(),
         actor: this.buildAuditActor(sessionUser),
+        actorRoles: getDistinctActorRolesFromUser(sessionUser),
         metadata: this.buildUserAuditMetadata(target),
+        snapshot,
       });
     }
 
@@ -1290,13 +1333,16 @@ export class UserService {
       await transaction.commit();
 
       const reactivated = user[0];
+      const snapshot = await this.buildAuditSnapshotForUser(reactivated);
       this.auditLogService.logAction({
         actionType: EAuditAction.REACTIVATE,
         entityType: EAuditEntity.USER,
         entityId: reactivated.id,
         entityName: `${reactivated.firstName} ${reactivated.lastName}`.trim(),
         actor: this.buildAuditActor(sessionUser),
+        actorRoles: getDistinctActorRolesFromUser(sessionUser),
         metadata: this.buildUserAuditMetadata(reactivated),
+        snapshot,
       });
 
       return reactivated;
@@ -1326,18 +1372,8 @@ export class UserService {
       entityId: sessionUser.id,
       entityName: `${sessionUser.firstName} ${sessionUser.lastName}`.trim(),
       actor: this.buildAuditActor(sessionUser),
+      actorRoles: getDistinctActorRolesFromUser(sessionUser),
       metadata: this.buildUserAuditMetadata(sessionUser),
-    });
-  }
-
-  recordSuccessfulLogin(user: User): void {
-    this.auditLogService.logAction({
-      actionType: EAuditAction.LOGIN,
-      entityType: EAuditEntity.AUTHENTICATION,
-      entityId: user.id,
-      entityName: `${user.firstName} ${user.lastName}`.trim(),
-      actor: this.buildAuditActor(user),
-      metadata: this.buildUserAuditMetadata(user),
     });
   }
 

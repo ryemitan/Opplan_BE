@@ -17,6 +17,11 @@ import * as OktaJwtVerifier from '@okta/jwt-verifier';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import {
+  buildUserAssignmentMetadata,
+  getDistinctActorRolesFromUser,
+} from '@modules/audit-log/helpers/user-audit-context.helper';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class OktaAuthGuard implements CanActivate {
@@ -148,7 +153,8 @@ export class OktaAuthGuard implements CanActivate {
             lastName: user.lastName,
             email: user.email,
           },
-          metadata: {},
+          actorRoles: getDistinctActorRolesFromUser(user as User),
+          metadata: buildUserAssignmentMetadata(user as User),
         });
       } catch {
         // never let audit logging break auth
