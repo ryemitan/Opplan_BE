@@ -11,6 +11,9 @@ import { Types } from 'mongoose';
 
 @Schema({ _id: false })
 export class Manpower {
+  @Prop({ required: false, type: String })
+  uid?: string;
+
   @Prop({ required: true, type: ManpowerUnitSchema })
   unit: ManpowerUnit;
 

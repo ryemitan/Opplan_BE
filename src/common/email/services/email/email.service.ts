@@ -57,6 +57,7 @@ export class EmailService {
       opIsCleared,
       opIsReopened,
       responseToFeedback,
+      commentDirectInteractionGrouped,
     } = this.moduleOptions.emailTemplates.templateFilesNames;
     const { type, data } = payload;
 
@@ -137,6 +138,19 @@ export class EmailService {
 
       return {
         subject: `New Response to Your Feedback on ${data.operationPlanName}.`,
+        body,
+      };
+    }
+    if (type === EmailTemplateType.COMMENT_DIRECT_INTERACTION_GROUPED) {
+      const templatePath = this.getTemplatePath(
+        commentDirectInteractionGrouped,
+      );
+      const body = await ejs.renderFile(templatePath, {
+        ...data,
+      });
+
+      return {
+        subject: data.email_subject,
         body,
       };
     }

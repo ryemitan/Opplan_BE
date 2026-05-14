@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserService } from '@modules/user/user.service';
 import { ClusterService } from '@modules/cluster/cluster.service';
 import { Op, Transaction } from 'sequelize';
@@ -28,6 +29,11 @@ import { User } from '@common/database/models/user.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { ObjectiveRepository } from '@modules/objective/repositories/objective.repository';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import {
+  ENTITY_NAME_UPDATED_EVENT,
+  EntityNameUpdatedPayload,
+} from '@modules/operation-plan/events/entity-name-updated.event';
 
 @Injectable()
 export class DepartmentService {
@@ -41,6 +47,7 @@ export class DepartmentService {
     private readonly userRoleService: UserRoleService,
     private readonly assessmentLevelService: AssessmentLevelService,
     private objectiveRepository: ObjectiveRepository,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async create(
@@ -421,6 +428,22 @@ export class DepartmentService {
       });
 
       await transaction.commit();
+
+      const nameChanged =
+        (changeDepartmentReq.shortName &&
+          changeDepartmentReq.shortName !== department.shortName) ||
+        (changeDepartmentReq.fullName &&
+          changeDepartmentReq.fullName !== department.fullName);
+      if (nameChanged) {
+        const updatedDepartment = await this.findById(id);
+        this.eventEmitter.emit(ENTITY_NAME_UPDATED_EVENT, {
+          entityId: id,
+          entityType: EOperationPlanEntityType.DEPARTMENT,
+          shortName: updatedDepartment.shortName,
+          fullName: updatedDepartment.fullName,
+          departmentType: updatedDepartment.type,
+        } as EntityNameUpdatedPayload);
+      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(

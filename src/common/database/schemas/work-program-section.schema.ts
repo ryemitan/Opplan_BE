@@ -4,6 +4,9 @@ import { Table, TableSchema } from './table.schema';
 
 @Schema({ _id: false })
 export class WorkProgramSection {
+  @Prop({ required: false, type: String })
+  uid?: string;
+
   @Prop({ required: true, type: Number })
   id: number;
 

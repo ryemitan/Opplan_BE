@@ -30,6 +30,7 @@ export interface IEmailTemplatePathsOptions {
   opIsCleared: string;
   opIsReopened: string;
   responseToFeedback: string;
+  commentDirectInteractionGrouped: string;
 }
 
 export enum EmailServiceToUse {

@@ -2,6 +2,9 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 
 @Schema({ _id: false })
 export class BudgetRevenue {
+  @Prop({ required: false, type: String })
+  uid?: string;
+
   @Prop({
     required: false,
     type: Number,

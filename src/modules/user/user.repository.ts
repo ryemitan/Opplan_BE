@@ -61,6 +61,21 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     });
   }
 
+  /** For OP comment author display (isDeactivated). */
+  async findCommentAuthorFieldsByIds(ids: number[]) {
+    if (!ids.length) {
+      return [];
+    }
+    return this.userModel.findAll({
+      where: {
+        id: {
+          [Op.in]: ids,
+        },
+      },
+      attributes: ['id', 'firstName', 'lastName', 'isActive'],
+    });
+  }
+
   async findOneByEmail(data: { email: string; include?: object[] }) {
     return this.userModel.findOne({
       where: { email: data.email },

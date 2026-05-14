@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Put } from '@nestjs/common';
-import { ApiParam, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { UpdateSystemSettingsDto } from '@modules/system/dto/update-system-settings.dto';
 import { SystemService } from '@modules/system/system.service';
 import { SystemSetting } from '@common/database/models/system-setting.model';
@@ -22,7 +22,20 @@ export class SystemController {
     return this.systemService.getSetting(key);
   }
 
+  @ApiOperation({
+    summary: 'Update a system setting',
+    description:
+      'Requires MANIPULATE_SYSTEM_SETTINGS (Platform Administrator). ' +
+      'When "key" is "op_plan_archive_retention_years", "value" must be a string of digits ' +
+      'representing a positive integer years count of at least 3; otherwise the API returns 400 ' +
+      'with error_code 170 and message "Must be an integer number greater than 2".',
+  })
   @ApiParam({ name: 'key', example: 'support_email' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Invalid body for "op_plan_archive_retention_years" (not a positive integer, or less than 3).',
+  })
   @CheckPermission(
     EPermissionAction.MANIPULATE_SYSTEM_SETTINGS,
     SystemSettingsPermissionEntity,

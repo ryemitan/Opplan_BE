@@ -17,6 +17,7 @@ import {
   ESectionContentType,
 } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
+import { OP_PLAN_ARCHIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-archive.error.vocabulary';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { TDepartmentResponse } from '@common/types/department.types';
 import { TDivisionResponse } from '@common/types/division.types';
@@ -75,6 +76,16 @@ import {
 } from '@modules/operation-plan/interfaces/activity-entity.interface';
 import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
 import { OperationPlanCopyRepository } from '@modules/operation-plan/repositories/operation-plan-copy.repository';
+import { OperationPlanCommentService } from '@modules/operation-plan/operation-plan-comment.service';
+import { OperationPlanCommentNotificationService } from '@modules/operation-plan/operation-plan-comment-notification.service';
+import { OperationPlanCommentRepository } from '@modules/operation-plan/repositories/operation-plan-comment.repository';
+import { CreateOperationPlanCommentDto } from '@modules/operation-plan/dto/create-operation-plan-comment.dto';
+import {
+  CreateCommentReplyDto,
+  UpdateCommentReplyDto,
+  UpdateOperationPlanCommentDto,
+} from '@modules/operation-plan/dto/comment-crud.dto';
+import { OperationPlanCommentResponseEntity } from '@modules/operation-plan/entities/operation-plan-comment.entity';
 import { TOperationPlanCopyWithEntity } from '@common/types/operation-plan.types';
 import { RedisService } from '@modules/redis/redis.service';
 import { OperationPlanEventService } from '@modules/operation-plan/operation-plan-event.service';
@@ -113,6 +124,7 @@ import { ManpowerStaff } from '@common/database/schemas/manpower-staff.schema';
 import { JobTitleService } from '@modules/job-title/job-title.service';
 import { ObjectiveForObjectivesActivitiesHierarchy } from '@modules/objective/interfaces/db-objective.interface';
 import { randomUUID } from 'node:crypto';
+import { assignSectionUids } from '@modules/operation-plan/utils/section-uids.util';
 import { ExItemsDataRepository } from './repositories/ex-items-data.repository';
 import { ExGeneralMetricsRepository } from './repositories/ex-general-metrics.repository';
 import { ExTopInfoRepository } from './repositories/ex-top-info.repository';
@@ -134,6 +146,11 @@ import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto'
 import { Content } from '@common/database/schemas/content.schema';
 import { SubsidiaryService } from '@modules/subsidiary/subsidiary.service';
 import { TSubsidiaryResponse } from '@common/types/subsidiary.types';
+import { OnEvent } from '@nestjs/event-emitter';
+import {
+  ENTITY_NAME_UPDATED_EVENT,
+  EntityNameUpdatedPayload,
+} from '@modules/operation-plan/events/entity-name-updated.event';
 
 @Injectable()
 export class OperationPlanService {
@@ -193,7 +210,58 @@ export class OperationPlanService {
     private readonly workEntityService: WorkEntityService,
     private readonly workEntityStepRepository: WorkEntityStepRepository,
     private readonly subsidiaryService: SubsidiaryService,
+    @Inject(forwardRef(() => OperationPlanCommentService))
+    private readonly operationPlanCommentService: OperationPlanCommentService,
+    @Inject(forwardRef(() => OperationPlanCommentNotificationService))
+    private readonly operationPlanCommentNotificationService: OperationPlanCommentNotificationService,
+    private readonly operationPlanCommentRepository: OperationPlanCommentRepository,
   ) {}
+
+  @OnEvent(ENTITY_NAME_UPDATED_EVENT)
+  async handleEntityNameUpdated(payload: EntityNameUpdatedPayload) {
+    const { entityId, entityType, shortName, fullName, departmentType } =
+      payload;
+
+    let entityLabel: string;
+    switch (entityType) {
+      case EOperationPlanEntityType.DIVISION:
+        entityLabel = 'Division';
+        break;
+      case EOperationPlanEntityType.DEPARTMENT:
+        entityLabel =
+          departmentType === EDepartmentType.MANAGEMENT_UNIT
+            ? 'Unit'
+            : 'Department';
+        break;
+      default:
+        return;
+    }
+
+    try {
+      await this.operationPlanRepository.updateEntityTitles(
+        entityId,
+        entityType,
+        {
+          title: `${fullName} ${entityLabel} (${shortName}) `,
+          sectionOneTitle: `Overview of the ${shortName} ${entityLabel}`,
+          sectionThreeTitle: `${shortName} Collaboration and Synergies across the Bank`,
+          sectionFourTitle: `${shortName}'s Operational Plan for `,
+          sectionSixTitle: `Manpower Resources needed to support ${shortName}'s `,
+        },
+      );
+    } catch (error) {
+      // Event handlers are fire-and-forget, so we must log failures here
+      // instead of letting them be silently swallowed.
+      this.logger.error('HANDLE_ENTITY_NAME_UPDATED_FAILED', {
+        payload,
+        error:
+          error instanceof Error
+            ? { message: error.message, stack: error.stack }
+            : error,
+      });
+      throw error;
+    }
+  }
 
   private findDifferencesBetweenTwoOPsWithDateCheck(
     mainOperationPlan: OperationPlan,
@@ -1706,6 +1774,31 @@ export class OperationPlanService {
     };
   }
 
+  /**
+   * Same rule as findOne: user can see an OP if VIEW_OP_PLAN scope includes the plan entity.
+   */
+  async userHasViewAccessToOperationPlanEntity(
+    user: User,
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ): Promise<boolean> {
+    const opPlanEntityIds = await this.getUserOPPermissions(
+      user,
+      EPermissionAction.VIEW_OP_PLAN,
+    );
+
+    switch (entityType) {
+      case EOperationPlanEntityType.DIVISION:
+        return opPlanEntityIds.divisionIds.includes(entityId);
+      case EOperationPlanEntityType.DEPARTMENT:
+        return opPlanEntityIds.departmentIds.includes(entityId);
+      case EOperationPlanEntityType.SUBSIDIARY:
+        return opPlanEntityIds.subsidiaryIds.includes(entityId);
+      default:
+        return false;
+    }
+  }
+
   async getUserOPUpdatePermissions(
     user: User,
     assignment?: EUserAssignment,
@@ -1839,7 +1932,7 @@ export class OperationPlanService {
       ],
       data: [
         {
-          rowId: randomUUID(),
+          uid: randomUUID(),
           keyProcesses: this.emptyRichText(),
           outcomes: this.emptyRichText(),
           deliverables: this.emptyRichText(),
@@ -2070,7 +2163,7 @@ export class OperationPlanService {
       section2: workProgramSection,
     };
 
-    return {
+    const prefilled = {
       title,
       sections:
         entityType === EOperationPlanEntityType.SUBSIDIARY
@@ -2228,6 +2321,10 @@ export class OperationPlanService {
               },
             },
     };
+
+    assignSectionUids(prefilled.sections);
+
+    return prefilled;
   }
 
   async checkOPermissions(
@@ -2264,6 +2361,342 @@ export class OperationPlanService {
       default:
         break;
     }
+  }
+
+  async listOperationPlanComments(
+    planId: string,
+    user: User,
+  ): Promise<OperationPlanCommentResponseEntity[]> {
+    await this.assertMainNotArchivedById(planId);
+    const mainOp = await this.getOPById(planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.VIEW_OP_PLAN,
+      mainOp.year,
+    );
+    return this.operationPlanCommentService.findByPlanForUser(planId, user.id);
+  }
+
+  async createOperationPlanComment(
+    planId: string,
+    dto: CreateOperationPlanCommentDto,
+    user: User,
+  ): Promise<OperationPlanCommentResponseEntity> {
+    await this.assertMainNotArchivedById(planId);
+    const mainOp = await this.getOPById(planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+      mainOp.year,
+    );
+    return this.operationPlanCommentService.create(planId, dto, user.id);
+  }
+
+  async updateOperationPlanComment(
+    commentId: string,
+    dto: UpdateOperationPlanCommentDto,
+    user: User,
+  ): Promise<void> {
+    const comment =
+      await this.operationPlanCommentService.getCommentById(commentId);
+    if (!comment) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_NOT_FOUND,
+      );
+    }
+    await this.assertMainNotArchivedById(comment.planId);
+    const mainOp = await this.getOPById(comment.planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+      mainOp.year,
+    );
+    await this.operationPlanCommentService.updateCommentText({
+      commentId,
+      userId: user.id,
+      planId: comment.planId,
+      text: dto.text,
+      renderedHtml: dto.renderedHtml,
+      mentionedUserIds: dto.mentionedUserIds,
+    });
+
+    if (dto.mentionedUserIds !== undefined) {
+      const after =
+        await this.operationPlanCommentService.getCommentById(commentId);
+      if (after && after.visibility === 'published') {
+        try {
+          await this.operationPlanCommentNotificationService.handleCommentOrReplyMentionsAfterUpdate(
+            {
+              planId: comment.planId,
+              commentId,
+              replyId: null,
+              mentionedUserIds: dto.mentionedUserIds ?? [],
+              actorUserId: user.id,
+            },
+          );
+        } catch (err) {
+          this.logger.error('COMMENT_NOTIFY_MENTION_UPDATE_FAILED', {
+            commentId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    }
+
+    this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
+      action: 'comment_updated',
+      commentId,
+    });
+  }
+
+  async deleteOperationPlanComment(
+    commentId: string,
+    user: User,
+  ): Promise<void> {
+    const comment =
+      await this.operationPlanCommentService.getCommentById(commentId);
+    if (!comment) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_NOT_FOUND,
+      );
+    }
+    await this.assertMainNotArchivedById(comment.planId);
+    const mainOp = await this.getOPById(comment.planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+      mainOp.year,
+    );
+    await this.operationPlanCommentService.deleteComment({
+      commentId,
+      userId: user.id,
+    });
+
+    this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
+      action: 'comment_deleted',
+      commentId,
+    });
+  }
+
+  async addOperationPlanCommentReply(
+    commentId: string,
+    dto: CreateCommentReplyDto,
+    user: User,
+  ): Promise<void> {
+    const comment =
+      await this.operationPlanCommentService.getCommentById(commentId);
+    if (!comment) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_NOT_FOUND,
+      );
+    }
+    await this.assertMainNotArchivedById(comment.planId);
+    const mainOp = await this.getOPById(comment.planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+      mainOp.year,
+    );
+    const replyId = await this.operationPlanCommentService.addReply({
+      commentId,
+      userId: user.id,
+      planId: comment.planId,
+      text: dto.text,
+      renderedHtml: dto.renderedHtml,
+      mentionedUserIds: dto.mentionedUserIds,
+    });
+
+    try {
+      await this.operationPlanCommentNotificationService.handleReplyCreated({
+        planId: comment.planId,
+        commentId,
+        replyId,
+        actorUserId: user.id,
+      });
+    } catch (err) {
+      this.logger.error('COMMENT_NOTIFY_REPLY_FAILED', {
+        planId: comment.planId,
+        commentId,
+        replyId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
+      action: 'reply_created',
+      commentId,
+    });
+  }
+
+  async updateOperationPlanCommentReply(
+    commentId: string,
+    replyId: string,
+    dto: UpdateCommentReplyDto,
+    user: User,
+  ): Promise<void> {
+    const comment =
+      await this.operationPlanCommentService.getCommentById(commentId);
+    if (!comment) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_NOT_FOUND,
+      );
+    }
+    await this.assertMainNotArchivedById(comment.planId);
+    const mainOp = await this.getOPById(comment.planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+      mainOp.year,
+    );
+    await this.operationPlanCommentService.updateReply({
+      commentId,
+      replyId,
+      userId: user.id,
+      planId: comment.planId,
+      text: dto.text,
+      renderedHtml: dto.renderedHtml,
+      mentionedUserIds: dto.mentionedUserIds,
+    });
+
+    if (dto.mentionedUserIds !== undefined) {
+      const after =
+        await this.operationPlanCommentService.getCommentById(commentId);
+      if (after && after.visibility === 'published') {
+        try {
+          await this.operationPlanCommentNotificationService.handleCommentOrReplyMentionsAfterUpdate(
+            {
+              planId: comment.planId,
+              commentId,
+              replyId,
+              mentionedUserIds: dto.mentionedUserIds ?? [],
+              actorUserId: user.id,
+            },
+          );
+        } catch (err) {
+          this.logger.error('COMMENT_NOTIFY_MENTION_REPLY_UPDATE_FAILED', {
+            commentId,
+            replyId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    }
+
+    this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
+      action: 'reply_updated',
+      commentId,
+      replyId,
+    });
+  }
+
+  async resolveOperationPlanComment(
+    commentId: string,
+    user: User,
+  ): Promise<void> {
+    const comment =
+      await this.operationPlanCommentService.getCommentById(commentId);
+    if (!comment) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_NOT_FOUND,
+      );
+    }
+    await this.assertMainNotArchivedById(comment.planId);
+    const mainOp = await this.getOPById(comment.planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+      mainOp.year,
+    );
+
+    const author = await this.userService.findById(comment.authorId);
+    const allowNonAuthor = author ? author.isActive === false : false;
+
+    await this.operationPlanCommentService.resolveComment({
+      commentId,
+      resolverUserId: user.id,
+      allowNonAuthor,
+    });
+
+    try {
+      await this.operationPlanCommentNotificationService.handleResolved({
+        planId: comment.planId,
+        commentId,
+        resolverUserId: user.id,
+      });
+    } catch (err) {
+      this.logger.error('COMMENT_NOTIFY_RESOLVED_FAILED', {
+        commentId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
+      action: 'comment_resolved',
+      commentId,
+    });
+  }
+
+  async unresolveOperationPlanComment(
+    commentId: string,
+    user: User,
+  ): Promise<void> {
+    const comment =
+      await this.operationPlanCommentService.getCommentById(commentId);
+    if (!comment) {
+      throw new NotFoundException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OP_PLAN_COMMENT_NOT_FOUND,
+      );
+    }
+    await this.assertMainNotArchivedById(comment.planId);
+    const mainOp = await this.getOPById(comment.planId, true);
+    await this.checkOPermissions(
+      user,
+      mainOp.entityId,
+      mainOp.entityType,
+      EPermissionAction.UPDATE_OP_PLAN,
+      mainOp.year,
+    );
+
+    const author = await this.userService.findById(comment.authorId);
+    const allowNonAuthor = author ? author.isActive === false : false;
+
+    await this.operationPlanCommentService.unresolveComment({
+      commentId,
+      resolverUserId: user.id,
+      allowNonAuthor,
+    });
+
+    try {
+      await this.operationPlanCommentNotificationService.handleReopened({
+        planId: comment.planId,
+        commentId,
+        actorUserId: user.id,
+      });
+    } catch (err) {
+      this.logger.error('COMMENT_NOTIFY_REOPENED_FAILED', {
+        commentId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    this.operationPlanEventService.emitCommentsUpdate(comment.planId, {
+      action: 'comment_unresolved',
+      commentId,
+    });
   }
 
   async create(data: CreateOperationPlanDto, user: User) {
@@ -2338,6 +2771,21 @@ export class OperationPlanService {
     }
 
     return op;
+  }
+
+  assertNotArchived(plan: Partial<OperationPlan> | null | undefined): void {
+    if (plan?.isArchived) {
+      throw new ForbiddenException(
+        OP_PLAN_ARCHIVE_ERROR_VOCABULARY.PLAN_IS_ARCHIVED,
+      );
+    }
+  }
+
+  async assertMainNotArchivedById(mainOpId: string): Promise<void> {
+    const plan = (await this.operationPlanRepository.findOne(
+      mainOpId,
+    )) as unknown as OperationPlan | null;
+    this.assertNotArchived(plan);
   }
 
   async findOne({
@@ -2535,6 +2983,20 @@ export class OperationPlanService {
         this.logger.error('Failed to sort operation plans:', error);
         sortedOP = opPlansWithVersions;
       }
+
+      let copyCountByPlanId: Record<string, number> = {};
+      try {
+        copyCountByPlanId =
+          await this.operationPlanCopyRepository.countCopiesByMainOpIds(
+            sortedOP.map((op) => op._id.toString()),
+          );
+      } catch (error) {
+        this.logger.warn(
+          'Failed to fetch unpublished changes counts for operation plans:',
+          error,
+        );
+      }
+
       const opPlanWithRelations = await Promise.all(
         sortedOP.map(async (opPlan) => {
           try {
@@ -2587,11 +3049,17 @@ export class OperationPlanService {
               ),
             ]);
 
+            const copyIds = opPlan.copies
+              ? opPlan.copies.map((copy) => copy._id)
+              : [];
+
+            const totalUnpublishedChanges =
+              copyCountByPlanId[opPlan._id.toString()] ?? 0;
+
             const formatedResponse = {
               ...opPlan,
-              copies: opPlan.copies
-                ? opPlan.copies.map((copy) => copy._id)
-                : [],
+              copies: copyIds,
+              hasUnpublishedChanges: totalUnpublishedChanges > 0,
               id: opPlan._id,
               changedByUser,
               createdByUser,
@@ -2955,6 +3423,7 @@ export class OperationPlanService {
       return;
     }
 
+    // Only drops null/undefined content entries — preserves FE-provided `uid` on blocks and tables.
     for (const sectionKey in operationPlan.sections) {
       const section = operationPlan.sections[sectionKey];
       if (section && section.content && Array.isArray(section.content)) {
@@ -2964,6 +3433,10 @@ export class OperationPlanService {
         );
       }
     }
+
+    // Self-heal missing `uid`s from FE-supplied payloads (idempotent: leaves
+    // existing uids untouched). Keeps every dynamic section structure stable.
+    assignSectionUids(operationPlan.sections);
   }
 
   async updateOpPlan(
@@ -2981,6 +3454,10 @@ export class OperationPlanService {
         user,
         copy: true,
       });
+
+      const mainPlanIdForArchiveCheck =
+        (opDocument as OperationPlanCopy)?.mainOpPlanId?.toString?.() ?? id;
+      await this.assertMainNotArchivedById(mainPlanIdForArchiveCheck);
 
       await this.checkOPermissions(
         user,
@@ -3438,6 +3915,8 @@ export class OperationPlanService {
       [ERole.MANAGING_DIRECTOR]: new Set([EOperationPlanStatus.CLEARED]),
       [ERole.DIVISION_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
       [ERole.PLATFORM_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.SUBSIDIARY_CEO]: new Set([EOperationPlanStatus.CLEARED]),
+      [ERole.SUBSIDIARY_ADMINISTRATOR]: new Set([EOperationPlanStatus.CLEARED]),
     },
   };
 
@@ -3489,6 +3968,8 @@ export class OperationPlanService {
       id,
       userId: user.id,
     });
+
+    await this.assertMainNotArchivedById(id);
 
     let previouslyCreatedCopy = await this.getOPCopyByOPIdForEdit(id, user.id);
 
@@ -3604,6 +4085,8 @@ export class OperationPlanService {
     });
 
     const existsCopy = await this.getOpCopyById(id, user.id, true);
+    await this.assertMainNotArchivedById(existsCopy.mainOpPlanId.toString());
+
     await this.operationPlanCopyRepository.getOPCopyByMainOpIdAndUserId(
       id,
       user.id,
@@ -3619,6 +4102,7 @@ export class OperationPlanService {
       existsCopy._id as unknown as ObjectId,
     );
     await this.workEntityStepRepository.delete({ where: { documentId: id } });
+    await this.operationPlanCommentService.discardDraftsForCopy(id);
     await this.operationPlanCopyRepository.delete(id);
 
     this.logger.log('OP_EDIT_CANCELED', {
@@ -3636,6 +4120,7 @@ export class OperationPlanService {
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
       );
     }
+    await this.assertMainNotArchivedById(copy.mainOpPlanId.toString());
     const { entityType, entityId } = copy;
     await this.checkOPermissions(
       user,
@@ -3658,6 +4143,7 @@ export class OperationPlanService {
         new Types.ObjectId(id),
       );
       await this.workEntityStepRepository.delete({ where: { documentId: id } });
+      await this.operationPlanCommentService.discardDraftsForCopy(id);
       await this.operationPlanCopyRepository.delete(id);
     }
   }
@@ -3690,6 +4176,7 @@ export class OperationPlanService {
       await this.workEntityStepRepository.delete({
         where: { documentId: copyId },
       });
+      await this.operationPlanCommentService.discardDraftsForCopy(copyId);
       await this.operationPlanCopyRepository.delete(copyId);
     }
   }
@@ -3709,6 +4196,8 @@ export class OperationPlanService {
 
       const { entityType, entityId } = copy;
       const mainOperationPlanId = copy.mainOpPlanId.toString();
+
+      await this.assertMainNotArchivedById(mainOperationPlanId);
 
       await this.checkOPermissions(
         user,
@@ -3741,6 +4230,7 @@ export class OperationPlanService {
         await this.workEntityStepRepository.delete({
           where: { documentId: id },
         });
+        await this.operationPlanCommentService.discardDraftsForCopy(id);
         await this.operationPlanCopyRepository.delete(id);
         await transaction.rollback();
         return { ...mainOp, generatePDF: false } as OperationPlan & {
@@ -3893,6 +4383,28 @@ export class OperationPlanService {
       updatedOpPlan = operationPlanWithImages.updatedOpPlan;
 
       await transaction.commit();
+
+      const draftCommentDocs =
+        await this.operationPlanCommentRepository.findDraftCommentsForCopy(
+          mainOperationPlanId,
+          id,
+        );
+      await this.operationPlanCommentService.promoteDraftsForCopy(
+        id,
+        mainOperationPlanId,
+      );
+
+      try {
+        await this.operationPlanCommentNotificationService.handleCommentsFirstPublished(
+          mainOperationPlanId,
+          draftCommentDocs as Record<string, unknown>[],
+        );
+      } catch (err) {
+        this.logger.error('COMMENT_NOTIFY_FIRST_PUBLISH_FAILED', {
+          planId: mainOperationPlanId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
 
       return {
         id: mainOperationPlanId,
@@ -4158,6 +4670,7 @@ export class OperationPlanService {
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_NOT_FOUND,
       );
     }
+    this.assertNotArchived(document);
     await this.checkOPermissions(
       user,
       document.entityId,
@@ -4307,6 +4820,8 @@ export class OperationPlanService {
       );
     }
 
+    this.assertNotArchived(document);
+
     await this.checkOPermissions(
       user,
       document.entityId,
@@ -4326,27 +4841,47 @@ export class OperationPlanService {
     const removedCopies =
       await this.operationPlanCopyRepository.removeOPCopies(threeDaysAgo);
 
-    if (removedCopies.length) {
-      for (const removedCopy of removedCopies) {
-        await this.operationPlanRepository.pullCopyIdFromOPCopies(
-          removedCopy.mainOpPlanId.toString(),
-          removedCopy._id,
-        );
-        await this.workEntityStepRepository.delete({
-          where: { documentId: removedCopy._id.toString() },
-        });
-      }
+    await this.cleanupRemovedCopyArtifacts(removedCopies);
+  }
 
-      const images = await this.operationPlanImageRepository.removeOPImages(
-        removedCopies.map((copy) => copy._id.toString()),
+  async discardAllCopiesForOp(opId: string): Promise<number> {
+    const removedCopies =
+      await this.operationPlanCopyRepository.removeOPCopiesByMainOpId(opId);
+
+    await this.cleanupRemovedCopyArtifacts(removedCopies);
+
+    return removedCopies.length;
+  }
+
+  private async cleanupRemovedCopyArtifacts(
+    removedCopies: Array<{
+      _id: ObjectId | Types.ObjectId;
+      mainOpPlanId: ObjectId | Types.ObjectId;
+    }>,
+  ) {
+    if (!removedCopies.length) {
+      return;
+    }
+
+    for (const removedCopy of removedCopies) {
+      await this.operationPlanRepository.pullCopyIdFromOPCopies(
+        removedCopy.mainOpPlanId.toString(),
+        removedCopy._id,
       );
-      if (images.length) {
-        for (const image of images) {
-          await Promise.all([
-            this.operationPlanImageRepository.delete(String(image._id)),
-            this.fileService.deleteImageFromS3(image.url),
-          ]);
-        }
+      await this.workEntityStepRepository.delete({
+        where: { documentId: removedCopy._id.toString() },
+      });
+    }
+
+    const images = await this.operationPlanImageRepository.removeOPImages(
+      removedCopies.map((copy) => copy._id.toString()),
+    );
+    if (images.length) {
+      for (const image of images) {
+        await Promise.all([
+          this.operationPlanImageRepository.delete(String(image._id)),
+          this.fileService.deleteImageFromS3(image.url),
+        ]);
       }
     }
   }
@@ -4358,6 +4893,8 @@ export class OperationPlanService {
 
   async delete(id: string, data: DeleteOperationPlanDto) {
     const { entityType, entityId } = data;
+
+    await this.assertMainNotArchivedById(id);
 
     await this.operationPlanRepository.delete(id);
     const existing = await this.operationPlanRepository.getOPYearsByEntity(
