@@ -373,6 +373,18 @@ describe('AuditLogService', () => {
       expect(query).toContain("O''Brien");
     });
 
+    it('AND-combines scope with action type and affected area filters', () => {
+      const query = service.buildSeqQuery(
+        { ...baseScope, hasFullAccess: true },
+        {
+          actionTypes: [EAuditAction.CREATE],
+          affectedAreas: [EAuditEntity.OBJECTIVE],
+        },
+      );
+      expect(query).toContain("@Properties.actionType = 'create'");
+      expect(query).toContain("@Properties.entityType = 'objective'");
+    });
+
     it('emits OR clauses for Division Admin scope', () => {
       const query = service.buildSeqQuery({
         ...baseScope,
@@ -558,6 +570,42 @@ describe('AuditLogService', () => {
 
       const countUrl = fetchMock.mock.calls[1][0] as string;
       expect(decodeURIComponent(countUrl)).toContain('trade');
+    });
+
+    it('passes action and affected area filters to Seq signal and count', async () => {
+      fetchMock
+        .mockResolvedValueOnce({
+          ok: true,
+          statusText: 'OK',
+          json: async () => ({ Events: [] }),
+          text: async () => '',
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          statusText: 'OK',
+          json: async () => ({ Rows: 0 }),
+        });
+
+      await service.getAuditLogs(
+        {
+          page: 1,
+          limit: 10,
+          actionTypes: [EAuditAction.LOGIN],
+          affectedAreas: [EAuditEntity.USER],
+        },
+        user,
+      );
+
+      const decodedSignal = decodeURIComponent(
+        fetchMock.mock.calls[0][0] as string,
+      ).replace(/\+/g, ' ');
+      expect(decodedSignal).toContain("@Properties.actionType = 'login'");
+      expect(decodedSignal).toContain("@Properties.entityType = 'user'");
+
+      const decodedCount = decodeURIComponent(
+        fetchMock.mock.calls[1][0] as string,
+      ).replace(/\+/g, ' ');
+      expect(decodedCount).toContain("@Properties.actionType = 'login'");
     });
 
     it('wraps Seq failures in InternalServerErrorException', async () => {

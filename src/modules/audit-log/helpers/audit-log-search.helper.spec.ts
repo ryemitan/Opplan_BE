@@ -1,5 +1,8 @@
 import {
   applyAuditLogSearchIndexToProps,
+  appendSearchAndDateFilters,
+  buildActionTypesClause,
+  buildAffectedAreasClause,
   buildDateRangeClause,
   buildSummarySearchTerms,
   buildSummarySearchText,
@@ -7,6 +10,8 @@ import {
   escapeSeqLiteral,
   humanizeEnum,
 } from './audit-log-search.helper';
+import { EAuditAction } from '../enums/audit-action.enum';
+import { EAuditEntity } from '../enums/audit-entity.enum';
 import { ELogType } from '../../../common/enums/log-type.enum';
 import { ISeqAuditLogProperties } from '../interfaces/seq.interface';
 
@@ -138,6 +143,61 @@ describe('audit-log-search.helper', () => {
       expect(clause).toContain(
         "@Properties.actorRoles[?] = 'platform_administrator'",
       );
+    });
+  });
+
+  describe('buildActionTypesClause', () => {
+    it('returns OR of actionType equals', () => {
+      expect(
+        buildActionTypesClause([EAuditAction.CREATE, EAuditAction.UPDATE]),
+      ).toBe(
+        "(@Properties.actionType = 'create' OR @Properties.actionType = 'update')",
+      );
+    });
+
+    it('returns null when undefined or empty', () => {
+      expect(buildActionTypesClause(undefined)).toBeNull();
+      expect(buildActionTypesClause([])).toBeNull();
+    });
+  });
+
+  describe('buildAffectedAreasClause', () => {
+    it('returns OR of entityType equals', () => {
+      expect(
+        buildAffectedAreasClause([
+          EAuditEntity.DIVISION,
+          EAuditEntity.DEPARTMENT,
+        ]),
+      ).toBe(
+        "(@Properties.entityType = 'division' OR @Properties.entityType = 'department')",
+      );
+    });
+
+    it('returns null when undefined or empty', () => {
+      expect(buildAffectedAreasClause(undefined)).toBeNull();
+      expect(buildAffectedAreasClause([])).toBeNull();
+    });
+  });
+
+  describe('appendSearchAndDateFilters', () => {
+    it('AND-combines search, date, action types, and affected areas', () => {
+      const conditions: string[] = ['base'];
+      appendSearchAndDateFilters(conditions, {
+        search: 'x',
+        dateFrom: '2026-01-01',
+        dateTo: '2026-01-02',
+        actionTypes: [EAuditAction.LOGIN],
+        affectedAreas: [EAuditEntity.USER],
+      });
+      expect(conditions[0]).toBe('base');
+      expect(conditions.some((c) => c.includes('actorFullName'))).toBe(true);
+      expect(conditions.some((c) => c.includes('@Timestamp'))).toBe(true);
+      expect(
+        conditions.some((c) => c.includes("@Properties.actionType = 'login'")),
+      ).toBe(true);
+      expect(
+        conditions.some((c) => c.includes("@Properties.entityType = 'user'")),
+      ).toBe(true);
     });
   });
 

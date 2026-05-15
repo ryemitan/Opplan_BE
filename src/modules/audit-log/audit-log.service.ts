@@ -145,6 +145,8 @@ export class AuditLogService {
         search: query.search,
         dateFrom: query.dateFrom,
         dateTo: query.dateTo,
+        actionTypes: query.actionTypes,
+        affectedAreas: query.affectedAreas,
       });
 
       const seqEvents = await this.fetchSeqEventsForPage(seqQuery, page, limit);
