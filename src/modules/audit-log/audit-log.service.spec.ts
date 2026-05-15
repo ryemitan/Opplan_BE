@@ -357,8 +357,12 @@ describe('AuditLogService', () => {
         { ...baseScope, hasFullAccess: true },
         { dateFrom: '2026-05-01', dateTo: '2026-05-15' },
       );
-      expect(query).toContain("@Timestamp >= DateTime('2026-05-01T00:00:00.000Z')");
-      expect(query).toContain("@Timestamp <= DateTime('2026-05-15T23:59:59.999Z')");
+      expect(query).toContain(
+        "@Timestamp >= DateTime('2026-05-01T00:00:00.000Z')",
+      );
+      expect(query).toContain(
+        "@Timestamp <= DateTime('2026-05-15T23:59:59.999Z')",
+      );
     });
 
     it('escapes quotes in search term', () => {
@@ -548,7 +552,9 @@ describe('AuditLogService', () => {
       const signalUrl = fetchMock.mock.calls[0][0] as string;
       expect(signalUrl).toContain('filter=');
       expect(decodeURIComponent(signalUrl)).toContain('trade');
-      expect(decodeURIComponent(signalUrl)).toContain('2026-01-01T00:00:00.000Z');
+      expect(decodeURIComponent(signalUrl)).toContain(
+        '2026-01-01T00:00:00.000Z',
+      );
 
       const countUrl = fetchMock.mock.calls[1][0] as string;
       expect(decodeURIComponent(countUrl)).toContain('trade');

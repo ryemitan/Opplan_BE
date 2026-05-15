@@ -110,7 +110,9 @@ describe('audit-log-search.helper', () => {
       expect(clause).toContain(
         "Contains(@Properties.summarySearchText, 'ops') ci",
       );
-      expect(clause).toContain("@Properties.summarySearchTerms[?] like '%ops%' ci");
+      expect(clause).toContain(
+        "@Properties.summarySearchTerms[?] like '%ops%' ci",
+      );
       expect(clause).toContain(
         "@Properties.changes[?].oldValue like '%ops%' ci",
       );
@@ -142,8 +144,12 @@ describe('audit-log-search.helper', () => {
   describe('buildDateRangeClause', () => {
     it('builds inclusive start and end for date-only values', () => {
       const clause = buildDateRangeClause('2026-05-01', '2026-05-15');
-      expect(clause).toContain("@Timestamp >= DateTime('2026-05-01T00:00:00.000Z')");
-      expect(clause).toContain("@Timestamp <= DateTime('2026-05-15T23:59:59.999Z')");
+      expect(clause).toContain(
+        "@Timestamp >= DateTime('2026-05-01T00:00:00.000Z')",
+      );
+      expect(clause).toContain(
+        "@Timestamp <= DateTime('2026-05-15T23:59:59.999Z')",
+      );
     });
 
     it('returns null when no dates provided', () => {
