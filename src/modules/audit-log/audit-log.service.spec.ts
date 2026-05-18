@@ -17,6 +17,7 @@ import { ERole } from '../user-role/enums/role.enum';
 import { EUserAssignment } from '../user/enums/user-assignment.enum';
 import { User } from '../../common/database/models/user.model';
 import { ELogType } from '../../common/enums/log-type.enum';
+import { MAX_AUDIT_LOG_PDF_ROWS } from './audit-log-export.constants';
 
 describe('AuditLogService', () => {
   let service: AuditLogService;
@@ -526,7 +527,7 @@ describe('AuditLogService', () => {
         .mockResolvedValueOnce({
           ok: true,
           statusText: 'OK',
-          json: async () => ({ Rows: 1 }),
+          json: async () => ({ Rows: [[1]] }),
         });
 
       const result = await service.getAuditLogs({ page: 1, limit: 10 }, user);
@@ -730,6 +731,20 @@ describe('AuditLogService', () => {
       });
     });
 
+    it('throws NotFoundException when Seq returns 200 without event Id', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        statusText: 'OK',
+        json: async () => ({}),
+      });
+
+      await expect(
+        service.getAuditLogDetails('missing-event', platformAdmin),
+      ).rejects.toMatchObject({
+        response: AUDIT_LOG_ERROR_VOCABULARY.AUDIT_LOG_NOT_FOUND,
+      });
+    });
+
     it('wraps Seq fetch failures in InternalServerErrorException', async () => {
       fetchMock.mockResolvedValueOnce({
         ok: false,
@@ -780,6 +795,55 @@ describe('AuditLogService', () => {
       );
       expect(seqQuery).toContain("DateTime('2026-05-01T00:00:00.000Z')");
       expect(seqQuery).toContain("DateTime('2026-05-15T23:59:59.999Z')");
+    });
+  });
+
+  describe('parseSeqCountResult', () => {
+    it('parses Seq nested Rows [[n]]', () => {
+      expect(service.parseSeqCountResult([[42]])).toBe(42);
+    });
+
+    it('parses scalar Rows', () => {
+      expect(service.parseSeqCountResult(5)).toBe(5);
+    });
+
+    it('returns 0 for missing rows', () => {
+      expect(service.parseSeqCountResult(undefined)).toBe(0);
+    });
+  });
+
+  describe('list PDF export limits', () => {
+    const platformAdmin = {
+      id: 1,
+      roles: [{ role: ERole.PLATFORM_ADMINISTRATOR, roleAssignments: [] }],
+    } as unknown as User;
+
+    it('throws PayloadTooLargeException when count exceeds PDF cap', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        statusText: 'OK',
+        json: async () => ({ Rows: [[MAX_AUDIT_LOG_PDF_ROWS + 1]] }),
+      });
+
+      await expect(
+        service.generateAuditLogPdf({}, platformAdmin, undefined),
+      ).rejects.toMatchObject({
+        response: AUDIT_LOG_ERROR_VOCABULARY.AUDIT_LOG_EXPORT_PDF_TOO_LARGE,
+      });
+    });
+
+    it('rethrows NotFoundException from getAuditLogDetails in detail PDF export', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        statusText: 'OK',
+        json: async () => ({}),
+      });
+
+      await expect(
+        service.generateAuditLogDetailPdf('missing', platformAdmin, undefined),
+      ).rejects.toMatchObject({
+        response: AUDIT_LOG_ERROR_VOCABULARY.AUDIT_LOG_NOT_FOUND,
+      });
     });
   });
 });

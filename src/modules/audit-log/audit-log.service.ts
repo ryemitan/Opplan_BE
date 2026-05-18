@@ -5,9 +5,10 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  PayloadTooLargeException,
 } from '@nestjs/common';
 import { Response } from 'express';
-import ExcelJS from 'exceljs';
+import * as ExcelJS from 'exceljs';
 import { stringify } from 'csv-stringify';
 import PDFDocument from 'pdfkit-table';
 import { getIsoDate30DaysAgo } from '@common/helpers/date';
@@ -18,6 +19,7 @@ import {
   AuditLogListExportColumns,
 } from '@modules/audit-log/presenters/audit-log-export.presenter';
 import { humanizeEnum } from '@modules/audit-log/helpers/audit-log-search.helper';
+import { MAX_AUDIT_LOG_PDF_ROWS } from '@modules/audit-log/audit-log-export.constants';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { UserService } from '@modules/user/user.service';
@@ -199,6 +201,12 @@ export class AuditLogService {
       }
 
       event = (await response.json()) as SeqEvent;
+
+      if (!event?.Id) {
+        throw new NotFoundException(
+          AUDIT_LOG_ERROR_VOCABULARY.AUDIT_LOG_NOT_FOUND,
+        );
+      }
     } catch (error) {
       if (error instanceof NotFoundException) {
         throw error;
@@ -214,6 +222,12 @@ export class AuditLogService {
     }
 
     const props = this.convertPropertiesToObject(event.Properties ?? []);
+
+    if (props.auditLogType && props.auditLogType !== ELogType.AUDIT_LOG) {
+      throw new NotFoundException(
+        AUDIT_LOG_ERROR_VOCABULARY.AUDIT_LOG_NOT_FOUND,
+      );
+    }
     const scope = await this.buildScope(user);
 
     if (!this.canUserAccessLog(scope, props)) {
@@ -406,6 +420,19 @@ export class AuditLogService {
     return this.buildSeqQuery(scope, filters);
   }
 
+  /**
+   * Preflight for list exports: builds Seq filter and ensures at least one row.
+   * Call before setting download headers so errors return JSON (not 500).
+   */
+  async validateListExport(
+    query: GetAuditLogsDto,
+    user: User,
+  ): Promise<string> {
+    const seqQuery = await this.buildExportSeqQuery(query, user);
+    await this.ensureExportHasData(seqQuery);
+    return seqQuery;
+  }
+
   async fetchSeqEventsForPages(
     seqQuery: string,
     pageSize: number,
@@ -450,15 +477,11 @@ export class AuditLogService {
   }
 
   async generateAuditLogXlsx(
-    query: GetAuditLogsDto,
-    user: User,
+    seqQuery: string,
     timeZone: string | undefined,
     res: Response,
   ): Promise<void> {
     try {
-      const seqQuery = await this.buildExportSeqQuery(query, user);
-      await this.ensureExportHasData(seqQuery);
-
       const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
         stream: res,
         useSharedStrings: true,
@@ -485,15 +508,11 @@ export class AuditLogService {
   }
 
   async generateAuditLogCsv(
-    query: GetAuditLogsDto,
-    user: User,
+    seqQuery: string,
     timeZone: string | undefined,
     res: Response,
   ): Promise<void> {
     try {
-      const seqQuery = await this.buildExportSeqQuery(query, user);
-      await this.ensureExportHasData(seqQuery);
-
       const columns = Object.values(AuditLogListExportColumns);
       const stringifier = stringify({
         header: true,
@@ -525,7 +544,8 @@ export class AuditLogService {
   ): Promise<PDFDocument> {
     try {
       const seqQuery = await this.buildExportSeqQuery(query, user);
-      await this.ensureExportHasData(seqQuery);
+      const count = await this.ensureExportHasData(seqQuery);
+      this.ensurePdfExportWithinLimit(count);
 
       const tableRows: string[][] = [];
 
@@ -630,11 +650,20 @@ export class AuditLogService {
     }
   }
 
-  private async ensureExportHasData(seqQuery: string): Promise<void> {
+  private async ensureExportHasData(seqQuery: string): Promise<number> {
     const count = await this.getAuditLogsCount(seqQuery);
     if (count === 0) {
       throw new NotFoundException(
         AUDIT_LOG_ERROR_VOCABULARY.AUDIT_LOG_EXPORT_NO_DATA,
+      );
+    }
+    return count;
+  }
+
+  private ensurePdfExportWithinLimit(count: number): void {
+    if (count > MAX_AUDIT_LOG_PDF_ROWS) {
+      throw new PayloadTooLargeException(
+        AUDIT_LOG_ERROR_VOCABULARY.AUDIT_LOG_EXPORT_PDF_TOO_LARGE,
       );
     }
   }
@@ -642,7 +671,8 @@ export class AuditLogService {
   private rethrowExportError(error: unknown): never {
     if (
       error instanceof NotFoundException ||
-      error instanceof ForbiddenException
+      error instanceof ForbiddenException ||
+      error instanceof PayloadTooLargeException
     ) {
       throw error;
     }
@@ -855,7 +885,7 @@ export class AuditLogService {
       }
 
       const data = (await response.json()) as { Rows?: unknown };
-      return Number(data.Rows ?? 0);
+      return this.parseSeqCountResult(data.Rows);
     } catch (error) {
       this.logger.error('Failed to get audit logs count from Seq', {
         message: error?.message,
@@ -1006,6 +1036,23 @@ export class AuditLogService {
       headers['X-Seq-ApiKey'] = this.config.seqApiKey;
     }
     return headers;
+  }
+
+  /**
+   * Seq `/api/data` returns `Rows` as `[[count]]` or occasionally a scalar.
+   */
+  parseSeqCountResult(rows: unknown): number {
+    if (rows === undefined || rows === null) {
+      return 0;
+    }
+    if (Array.isArray(rows)) {
+      const first = rows[0];
+      if (Array.isArray(first)) {
+        return Number(first[0] ?? 0);
+      }
+      return Number(first ?? 0);
+    }
+    return Number(rows);
   }
 
   /**

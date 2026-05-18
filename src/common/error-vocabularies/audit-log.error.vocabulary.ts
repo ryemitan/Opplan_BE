@@ -17,4 +17,9 @@ export const AUDIT_LOG_ERROR_VOCABULARY = {
     error_code: 210,
     message: 'Audit log not found.',
   },
+  AUDIT_LOG_EXPORT_PDF_TOO_LARGE: {
+    error_code: 211,
+    message:
+      'Too many audit logs to export as PDF (5000 rows max). Please apply filters or export as Excel/CSV.',
+  },
 } as const satisfies IErrorVocabulary;

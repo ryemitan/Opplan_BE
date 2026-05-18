@@ -66,6 +66,8 @@ export class AuditLogController {
     @GetUser() user: User,
     @Res() res: Response,
   ): Promise<void> {
+    const seqQuery = await this.auditLogService.validateListExport(query, user);
+
     res.setHeader(
       'Content-Disposition',
       `attachment; filename=Audit_Logs_${getCurrentDateStr()}.xlsx`,
@@ -76,8 +78,7 @@ export class AuditLogController {
     );
 
     await this.auditLogService.generateAuditLogXlsx(
-      query,
-      user,
+      seqQuery,
       headers['x-time-zone'],
       res,
     );
@@ -144,6 +145,8 @@ export class AuditLogController {
     @GetUser() user: User,
     @Res() res: Response,
   ): Promise<void> {
+    const seqQuery = await this.auditLogService.validateListExport(query, user);
+
     res.setHeader(
       'Content-Disposition',
       `attachment; filename=Audit_Logs_${getCurrentDateStr()}.csv`,
@@ -151,8 +154,7 @@ export class AuditLogController {
     res.setHeader('Content-Type', 'text/csv');
 
     await this.auditLogService.generateAuditLogCsv(
-      query,
-      user,
+      seqQuery,
       headers['x-time-zone'],
       res,
     );
