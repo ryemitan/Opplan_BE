@@ -4,7 +4,20 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
+import { Response } from 'express';
+import ExcelJS from 'exceljs';
+import { stringify } from 'csv-stringify';
+import PDFDocument from 'pdfkit-table';
+import { getIsoDate30DaysAgo } from '@common/helpers/date';
+import { AUDIT_LOG_ERROR_VOCABULARY } from '@common/error-vocabularies/audit-log.error.vocabulary';
+import { AuditLogExportTransformer } from '@modules/audit-log/presenters/audit-log-export.transformer';
+import {
+  AuditLogDetailChangesExportFields,
+  AuditLogListExportColumns,
+} from '@modules/audit-log/presenters/audit-log-export.presenter';
+import { humanizeEnum } from '@modules/audit-log/helpers/audit-log-search.helper';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { AppConfigService } from '@modules/app-config/app-config.service';
 import { UserService } from '@modules/user/user.service';
@@ -61,6 +74,7 @@ export class AuditLogService {
     private readonly userService: UserService,
     @Inject(forwardRef(() => DepartmentService))
     private readonly departmentService: DepartmentService,
+    private readonly exportTransformer: AuditLogExportTransformer,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -176,11 +190,19 @@ export class AuditLogService {
       const response = await fetch(url, { headers: this.getSeqHeaders() });
 
       if (!response.ok) {
+        if (response.status === 404) {
+          throw new NotFoundException(
+            AUDIT_LOG_ERROR_VOCABULARY.AUDIT_LOG_NOT_FOUND,
+          );
+        }
         throw new Error(`Seq API error: ${response.statusText}`);
       }
 
       event = (await response.json()) as SeqEvent;
     } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
       this.logger.error('Failed to fetch audit log details from Seq', {
         message: error?.message,
         stack: error?.stack,
@@ -353,6 +375,290 @@ export class AuditLogService {
     }
 
     return false;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Export
+  // ---------------------------------------------------------------------------
+
+  resolveExportFilters(query: GetAuditLogsDto): AuditLogSeqFilterOptions {
+    const filters: AuditLogSeqFilterOptions = {
+      search: query.search,
+      dateFrom: query.dateFrom,
+      dateTo: query.dateTo,
+      actionTypes: query.actionTypes,
+      affectedAreas: query.affectedAreas,
+    };
+
+    if (!filters.dateFrom) {
+      filters.dateFrom = getIsoDate30DaysAgo();
+    }
+
+    return filters;
+  }
+
+  async buildExportSeqQuery(
+    query: GetAuditLogsDto,
+    user: User,
+  ): Promise<string> {
+    const scope = await this.buildScope(user);
+    const filters = this.resolveExportFilters(query);
+    return this.buildSeqQuery(scope, filters);
+  }
+
+  async fetchSeqEventsForPages(
+    seqQuery: string,
+    pageSize: number,
+    onPage: (events: SeqEvent[]) => Promise<void>,
+  ): Promise<void> {
+    let afterId: string | undefined;
+    let hasMore = true;
+
+    while (hasMore) {
+      const url = new URL(`${this.config.seqApiUrl}/api/events/signal`);
+      url.searchParams.set('count', String(pageSize));
+      url.searchParams.set('filter', seqQuery);
+      if (afterId) {
+        url.searchParams.set('afterId', afterId);
+      }
+
+      const response = await fetch(url.toString(), {
+        headers: this.getSeqHeaders(),
+      });
+
+      if (!response.ok) {
+        const body = await response.text();
+        this.logger.error('Seq API error during audit log export', {
+          status: response.status,
+          statusText: response.statusText,
+          body,
+          seqQuery,
+        });
+        throw new InternalServerErrorException(
+          AUDIT_LOG_ERROR_VOCABULARY.AUDIT_LOG_EXPORT_FAILED,
+        );
+      }
+
+      const data = (await response.json()) as { Events?: SeqEvent[] };
+      const events: SeqEvent[] = data.Events ?? [];
+
+      await onPage(events);
+
+      hasMore = events.length === pageSize;
+      afterId = events[events.length - 1]?.Id;
+    }
+  }
+
+  async generateAuditLogXlsx(
+    query: GetAuditLogsDto,
+    user: User,
+    timeZone: string | undefined,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const seqQuery = await this.buildExportSeqQuery(query, user);
+      await this.ensureExportHasData(seqQuery);
+
+      const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
+        stream: res,
+        useSharedStrings: true,
+        useStyles: false,
+      });
+
+      const worksheet = workbook.addWorksheet('Audit logs');
+      worksheet.addRow(Object.values(AuditLogListExportColumns)).commit();
+
+      await this.fetchSeqEventsForPages(seqQuery, 200, async (events) => {
+        const rows = this.mapSeqEventsToAuditLogs(events);
+        await this.attachActorInfo(rows);
+
+        for (const row of rows) {
+          const presented = this.exportTransformer.toListRow(row, timeZone);
+          worksheet.addRow(Object.values(presented)).commit();
+        }
+      });
+
+      await workbook.commit();
+    } catch (error) {
+      this.rethrowExportError(error);
+    }
+  }
+
+  async generateAuditLogCsv(
+    query: GetAuditLogsDto,
+    user: User,
+    timeZone: string | undefined,
+    res: Response,
+  ): Promise<void> {
+    try {
+      const seqQuery = await this.buildExportSeqQuery(query, user);
+      await this.ensureExportHasData(seqQuery);
+
+      const columns = Object.values(AuditLogListExportColumns);
+      const stringifier = stringify({
+        header: true,
+        columns,
+      });
+
+      stringifier.pipe(res);
+
+      await this.fetchSeqEventsForPages(seqQuery, 200, async (events) => {
+        const rows = this.mapSeqEventsToAuditLogs(events);
+        await this.attachActorInfo(rows);
+
+        for (const row of rows) {
+          const presented = this.exportTransformer.toListRow(row, timeZone);
+          stringifier.write(Object.values(presented));
+        }
+      });
+
+      stringifier.end();
+    } catch (error) {
+      this.rethrowExportError(error);
+    }
+  }
+
+  async generateAuditLogPdf(
+    query: GetAuditLogsDto,
+    user: User,
+    timeZone: string | undefined,
+  ): Promise<PDFDocument> {
+    try {
+      const seqQuery = await this.buildExportSeqQuery(query, user);
+      await this.ensureExportHasData(seqQuery);
+
+      const tableRows: string[][] = [];
+
+      await this.fetchSeqEventsForPages(seqQuery, 200, async (events) => {
+        const rows = this.mapSeqEventsToAuditLogs(events);
+        await this.attachActorInfo(rows);
+
+        for (const row of rows) {
+          const presented = this.exportTransformer.toListRow(row, timeZone);
+          tableRows.push(
+            Object.values(presented).map((cell) => cell?.toString() ?? ''),
+          );
+        }
+      });
+
+      const doc = new PDFDocument({
+        size: 'A4',
+        layout: 'landscape',
+        margin: 40,
+      });
+
+      doc.font('Helvetica').fontSize(20).text('Audit Logs\n\n');
+      doc.font('Helvetica').fontSize(10);
+
+      await doc.table(
+        {
+          headers: Object.values(AuditLogListExportColumns),
+          rows: tableRows,
+        },
+        {
+          prepareHeader: () => doc.font('Helvetica-Bold'),
+          prepareRow: () => doc.font('Helvetica').fontSize(10),
+        },
+      );
+
+      return doc;
+    } catch (error) {
+      this.rethrowExportError(error);
+    }
+  }
+
+  async generateAuditLogDetailPdf(
+    id: string,
+    user: User,
+    timeZone: string | undefined,
+  ): Promise<PDFDocument> {
+    try {
+      const auditLogDetails = await this.getAuditLogDetails(id, user);
+
+      const doc = new PDFDocument({
+        size: 'A4',
+        layout: 'portrait',
+        margin: 40,
+      });
+
+      doc
+        .font('Helvetica')
+        .fontSize(15)
+        .text(
+          `${humanizeEnum(auditLogDetails.actionType)} ${humanizeEnum(auditLogDetails.affectedArea)}\n\n`,
+        );
+
+      doc.font('Helvetica').fontSize(10);
+
+      const detailFields = this.exportTransformer.toDetailFields(
+        auditLogDetails,
+        timeZone,
+      );
+
+      for (const [field, value] of Object.entries(detailFields)) {
+        const y = doc.y;
+        doc.text(field);
+        doc.x = 180;
+        doc.y = y;
+        doc.text(value);
+        doc.x = 40;
+      }
+
+      doc.text('\n\n');
+
+      if (auditLogDetails.changes?.length) {
+        await doc.table(
+          {
+            headers: Object.values(AuditLogDetailChangesExportFields),
+            rows: auditLogDetails.changes.map((change) =>
+              Object.values(this.exportTransformer.toChangeRow(change)).map(
+                (cell) => cell?.toString() ?? '',
+              ),
+            ),
+          },
+          {
+            width: 500,
+            prepareHeader: () => doc.font('Helvetica-Bold'),
+            prepareRow: () => doc.font('Helvetica').fontSize(10),
+          },
+        );
+      }
+
+      return doc;
+    } catch (error) {
+      this.rethrowExportError(error);
+    }
+  }
+
+  private async ensureExportHasData(seqQuery: string): Promise<void> {
+    const count = await this.getAuditLogsCount(seqQuery);
+    if (count === 0) {
+      throw new NotFoundException(
+        AUDIT_LOG_ERROR_VOCABULARY.AUDIT_LOG_EXPORT_NO_DATA,
+      );
+    }
+  }
+
+  private rethrowExportError(error: unknown): never {
+    if (
+      error instanceof NotFoundException ||
+      error instanceof ForbiddenException
+    ) {
+      throw error;
+    }
+
+    if (error instanceof InternalServerErrorException) {
+      throw error;
+    }
+
+    this.logger.error('Audit log export failed', {
+      message: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+    });
+
+    throw new InternalServerErrorException(
+      AUDIT_LOG_ERROR_VOCABULARY.AUDIT_LOG_EXPORT_GENERATION_FAILED,
+    );
   }
 
   // ---------------------------------------------------------------------------

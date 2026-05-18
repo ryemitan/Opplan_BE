@@ -4,6 +4,9 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 import { AuditLogService } from './audit-log.service';
+import { AuditLogExportTransformer } from './presenters/audit-log-export.transformer';
+import { AUDIT_LOG_ERROR_VOCABULARY } from '../../common/error-vocabularies/audit-log.error.vocabulary';
+import { getIsoDate30DaysAgo } from '../../common/helpers/date';
 import { AppLogger } from '../app-logger/app-logger.service';
 import { AppConfigService } from '../app-config/app-config.service';
 import { UserService } from '../user/user.service';
@@ -43,6 +46,7 @@ describe('AuditLogService', () => {
         { provide: AppConfigService, useValue: config },
         { provide: UserService, useValue: userService },
         { provide: DepartmentService, useValue: departmentService },
+        AuditLogExportTransformer,
       ],
     }).compile();
 
@@ -712,6 +716,20 @@ describe('AuditLogService', () => {
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
+    it('throws NotFoundException when Seq returns 404', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        statusText: 'Not Found',
+      });
+
+      await expect(
+        service.getAuditLogDetails('missing-event', platformAdmin),
+      ).rejects.toMatchObject({
+        response: AUDIT_LOG_ERROR_VOCABULARY.AUDIT_LOG_NOT_FOUND,
+      });
+    });
+
     it('wraps Seq fetch failures in InternalServerErrorException', async () => {
       fetchMock.mockResolvedValueOnce({
         ok: false,
@@ -721,6 +739,47 @@ describe('AuditLogService', () => {
       await expect(
         service.getAuditLogDetails('event-x', platformAdmin),
       ).rejects.toBeInstanceOf(InternalServerErrorException);
+    });
+  });
+
+  describe('export filters', () => {
+    const platformAdmin = {
+      id: 1,
+      roles: [{ role: ERole.PLATFORM_ADMINISTRATOR, roleAssignments: [] }],
+    } as unknown as User;
+
+    it('resolveExportFilters sets dateFrom to 30 days ago when omitted', () => {
+      const before = Date.now();
+      const filters = service.resolveExportFilters({});
+      const after = Date.now();
+
+      expect(filters.dateFrom).toBeDefined();
+      const fromMs = Date.parse(filters.dateFrom!);
+      const expectedMs = Date.parse(getIsoDate30DaysAgo());
+      expect(fromMs).toBeGreaterThanOrEqual(expectedMs - 1000);
+      expect(fromMs).toBeLessThanOrEqual(after);
+      expect(before).toBeLessThanOrEqual(after);
+    });
+
+    it('resolveExportFilters preserves an explicit dateFrom', () => {
+      const filters = service.resolveExportFilters({
+        dateFrom: '2026-01-01',
+      });
+      expect(filters.dateFrom).toBe('2026-01-01');
+    });
+
+    it('buildExportSeqQuery includes default date range when dateFrom is omitted', async () => {
+      const seqQuery = await service.buildExportSeqQuery({}, platformAdmin);
+      expect(seqQuery).toContain('@Timestamp >=');
+    });
+
+    it('buildExportSeqQuery preserves explicit date filters', async () => {
+      const seqQuery = await service.buildExportSeqQuery(
+        { dateFrom: '2026-05-01', dateTo: '2026-05-15' },
+        platformAdmin,
+      );
+      expect(seqQuery).toContain("DateTime('2026-05-01T00:00:00.000Z')");
+      expect(seqQuery).toContain("DateTime('2026-05-15T23:59:59.999Z')");
     });
   });
 });

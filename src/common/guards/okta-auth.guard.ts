@@ -78,6 +78,7 @@ export class OktaAuthGuard implements CanActivate {
     }
 
     const token = authHeader.replace('Bearer ', '');
+    console.log('token\n', token);
     let payload: Awaited<ReturnType<OktaJwtVerifier['verifyAccessToken']>>;
     try {
       payload = await this.oktaVerifier.verifyAccessToken(
