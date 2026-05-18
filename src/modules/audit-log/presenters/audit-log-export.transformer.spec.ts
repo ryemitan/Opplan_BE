@@ -2,7 +2,9 @@ import { AuditLogExportTransformer } from './audit-log-export.transformer';
 import {
   AuditLogDetailChangesExportFields,
   AuditLogDetailExportFields,
+  AuditLogDetailPdfSectionTitle,
   AuditLogListExportColumns,
+  AuditLogSnapshotTableColumns,
 } from './audit-log-export.presenter';
 import { EAuditAction } from '../enums/audit-action.enum';
 import { EAuditEntity } from '../enums/audit-entity.enum';
@@ -79,5 +81,120 @@ describe('AuditLogExportTransformer', () => {
 
     expect(row[AuditLogListExportColumns.ACTOR_NAME]).toBe('–');
     expect(row[AuditLogListExportColumns.SUMMARY]).toBe('–');
+  });
+
+  describe('toDetailPdfSections', () => {
+    const deleteDto = {
+      id: 'event-066d8d30b28008de3807000000000000',
+      actor: {
+        id: 1,
+        fullName: 'Platform Admin',
+        email: 'platform-admin@test.com',
+        role: 'platform_administrator',
+      },
+      actionType: EAuditAction.DELETE,
+      dateTime: '2026-05-15T12:46:46.6590000Z',
+      affectedArea: EAuditEntity.INITIATIVE,
+      summary: 'E2E Initiative VM0MCKO',
+      details: {
+        actionType: EAuditAction.DELETE,
+        actionPerformedBy: {
+          fullName: 'Platform Admin',
+          email: 'platform-admin@test.com',
+          role: 'platform_administrator',
+        },
+        dateTime: '2026-05-15 15:46:46',
+        entityType: EAuditEntity.INITIATIVE,
+        entityId: 1,
+        entityName: 'E2E Initiative VM0MCKO',
+        snapshot: {
+          name: 'E2E Initiative VM0MCKO',
+          parentId: null,
+          typeId: 1,
+        },
+        application: 'operation-plan-be-test',
+        env: 'local',
+      },
+      metadata: {},
+    };
+
+    it('includes snapshot table for DELETE with details.snapshot', () => {
+      const sections = transformer.toDetailPdfSections(deleteDto, 'UTC');
+      const snapshot = sections.find(
+        (s) => s.title === AuditLogDetailPdfSectionTitle.SNAPSHOT,
+      );
+
+      expect(snapshot?.table?.headers).toEqual([
+        AuditLogSnapshotTableColumns.FIELD,
+        AuditLogSnapshotTableColumns.VALUE,
+      ]);
+      expect(snapshot?.table?.rows).toEqual(
+        expect.arrayContaining([
+          ['Name', 'E2E Initiative VM0MCKO'],
+          ['Parent Id', '–'],
+          ['Type Id', '1'],
+        ]),
+      );
+    });
+
+    it('includes application and env in additional details section', () => {
+      const sections = transformer.toDetailPdfSections(deleteDto, 'UTC');
+      const additional = sections.find(
+        (s) => s.title === AuditLogDetailPdfSectionTitle.ADDITIONAL_DETAILS,
+      );
+
+      expect(additional?.rows).toEqual(
+        expect.arrayContaining([
+          { label: 'Application', value: 'operation-plan-be-test' },
+          { label: 'Env', value: 'local' },
+        ]),
+      );
+    });
+
+    it('includes entity id in core section', () => {
+      const sections = transformer.toDetailPdfSections(deleteDto, 'UTC');
+      const core = sections[0];
+
+      expect(core.rows).toEqual(
+        expect.arrayContaining([{ label: 'Entity id', value: '1' }]),
+      );
+    });
+
+    it('includes changes table for UPDATE', () => {
+      const sections = transformer.toDetailPdfSections(
+        {
+          ...listItem,
+          actionType: EAuditAction.UPDATE,
+          details: {},
+          changes: [{ field: 'name', oldValue: 'A', newValue: 'B' }],
+        },
+        'UTC',
+      );
+      const changes = sections.find(
+        (s) => s.title === AuditLogDetailPdfSectionTitle.CHANGES,
+      );
+
+      expect(changes?.table?.headers).toEqual(
+        Object.values(AuditLogDetailChangesExportFields),
+      );
+      expect(changes?.table?.rows).toEqual([['name', 'A', 'B']]);
+    });
+
+    it('reads changes from details when root changes is absent', () => {
+      const sections = transformer.toDetailPdfSections(
+        {
+          ...listItem,
+          details: {
+            changes: [{ field: 'status', oldValue: 'draft', newValue: 'live' }],
+          },
+        },
+        'UTC',
+      );
+
+      const changes = sections.find(
+        (s) => s.title === AuditLogDetailPdfSectionTitle.CHANGES,
+      );
+      expect(changes?.table?.rows).toHaveLength(1);
+    });
   });
 });

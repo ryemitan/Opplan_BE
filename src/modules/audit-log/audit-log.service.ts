@@ -14,10 +14,8 @@ import PDFDocument from 'pdfkit-table';
 import { getIsoDate30DaysAgo } from '@common/helpers/date';
 import { AUDIT_LOG_ERROR_VOCABULARY } from '@common/error-vocabularies/audit-log.error.vocabulary';
 import { AuditLogExportTransformer } from '@modules/audit-log/presenters/audit-log-export.transformer';
-import {
-  AuditLogDetailChangesExportFields,
-  AuditLogListExportColumns,
-} from '@modules/audit-log/presenters/audit-log-export.presenter';
+import { AuditLogListExportColumns } from '@modules/audit-log/presenters/audit-log-export.presenter';
+import { TDetailPdfSection } from '@modules/audit-log/presenters/audit-log-detail-pdf.types';
 import { humanizeEnum } from '@modules/audit-log/helpers/audit-log-search.helper';
 import { MAX_AUDIT_LOG_PDF_ROWS } from '@modules/audit-log/audit-log-export.constants';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
@@ -610,31 +608,45 @@ export class AuditLogService {
 
       doc.font('Helvetica').fontSize(10);
 
-      const detailFields = this.exportTransformer.toDetailFields(
+      const sections = this.exportTransformer.toDetailPdfSections(
         auditLogDetails,
         timeZone,
       );
+      await this.renderDetailPdfSections(doc, sections);
 
-      for (const [field, value] of Object.entries(detailFields)) {
-        const y = doc.y;
-        doc.text(field);
-        doc.x = 180;
-        doc.y = y;
-        doc.text(value);
-        doc.x = 40;
+      return doc;
+    } catch (error) {
+      this.rethrowExportError(error);
+    }
+  }
+
+  private async renderDetailPdfSections(
+    doc: PDFDocument,
+    sections: TDetailPdfSection[],
+  ): Promise<void> {
+    for (const section of sections) {
+      if (section.title) {
+        doc.font('Helvetica-Bold').fontSize(11).text(`${section.title}\n`);
+        doc.font('Helvetica').fontSize(10);
       }
 
-      doc.text('\n\n');
+      if (section.rows?.length) {
+        for (const { label, value } of section.rows) {
+          const y = doc.y;
+          doc.text(label);
+          doc.x = 180;
+          doc.y = y;
+          doc.text(value);
+          doc.x = 40;
+        }
+        doc.text('\n');
+      }
 
-      if (auditLogDetails.changes?.length) {
+      if (section.table?.rows.length) {
         await doc.table(
           {
-            headers: Object.values(AuditLogDetailChangesExportFields),
-            rows: auditLogDetails.changes.map((change) =>
-              Object.values(this.exportTransformer.toChangeRow(change)).map(
-                (cell) => cell?.toString() ?? '',
-              ),
-            ),
+            headers: section.table.headers,
+            rows: section.table.rows,
           },
           {
             width: 500,
@@ -642,11 +654,8 @@ export class AuditLogService {
             prepareRow: () => doc.font('Helvetica').fontSize(10),
           },
         );
+        doc.text('\n');
       }
-
-      return doc;
-    } catch (error) {
-      this.rethrowExportError(error);
     }
   }
 

@@ -22,3 +22,15 @@ export enum AuditLogDetailChangesExportFields {
   OLD_VALUE = 'Old value',
   NEW_VALUE = 'New value',
 }
+
+export enum AuditLogDetailPdfSectionTitle {
+  SNAPSHOT = 'Snapshot',
+  CHANGES = 'Changes',
+  METADATA = 'Metadata',
+  ADDITIONAL_DETAILS = 'Additional details',
+}
+
+export enum AuditLogSnapshotTableColumns {
+  FIELD = 'Field',
+  VALUE = 'Value',
+}
