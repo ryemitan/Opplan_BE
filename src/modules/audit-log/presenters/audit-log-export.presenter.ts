@@ -24,11 +24,14 @@ export enum AuditLogDetailChangesExportFields {
 }
 
 export enum AuditLogDetailPdfSectionTitle {
-  SNAPSHOT = 'Snapshot',
   CHANGES = 'Changes',
-  METADATA = 'Metadata',
-  ADDITIONAL_DETAILS = 'Additional details',
 }
+
+/** Snapshot table row order: these keys first, then remaining keys A–Z. */
+export const AUDIT_LOG_SNAPSHOT_FIELD_PRIORITY = [
+  'shortName',
+  'fullName',
+] as const;
 
 export enum AuditLogSnapshotTableColumns {
   FIELD = 'Field',

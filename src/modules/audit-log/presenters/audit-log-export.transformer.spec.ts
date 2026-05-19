@@ -118,17 +118,19 @@ describe('AuditLogExportTransformer', () => {
       metadata: {},
     };
 
-    it('includes snapshot table for DELETE with details.snapshot', () => {
+    it('includes snapshot table with Field/Value headers for DELETE', () => {
       const sections = transformer.toDetailPdfSections(deleteDto, 'UTC');
-      const snapshot = sections.find(
-        (s) => s.title === AuditLogDetailPdfSectionTitle.SNAPSHOT,
+      const snapshotTable = sections.find(
+        (s) =>
+          s.table?.headers?.[0] === AuditLogSnapshotTableColumns.FIELD &&
+          !s.title,
       );
 
-      expect(snapshot?.table?.headers).toEqual([
+      expect(snapshotTable?.table?.headers).toEqual([
         AuditLogSnapshotTableColumns.FIELD,
         AuditLogSnapshotTableColumns.VALUE,
       ]);
-      expect(snapshot?.table?.rows).toEqual(
+      expect(snapshotTable?.table?.rows).toEqual(
         expect.arrayContaining([
           ['Name', 'E2E Initiative VM0MCKO'],
           ['Parent Id', '–'],
@@ -137,26 +139,65 @@ describe('AuditLogExportTransformer', () => {
       );
     });
 
-    it('includes application and env in additional details section', () => {
+    it('does not include metadata or additional-details sections', () => {
       const sections = transformer.toDetailPdfSections(deleteDto, 'UTC');
-      const additional = sections.find(
-        (s) => s.title === AuditLogDetailPdfSectionTitle.ADDITIONAL_DETAILS,
-      );
+      const titles = sections.map((s) => s.title).filter(Boolean);
 
-      expect(additional?.rows).toEqual(
-        expect.arrayContaining([
-          { label: 'Application', value: 'operation-plan-be-test' },
-          { label: 'Env', value: 'local' },
-        ]),
-      );
+      expect(titles).not.toContain('Metadata');
+      expect(titles).not.toContain('Additional details');
     });
 
-    it('includes entity id in core section', () => {
+    it('does not include entity id or entity type in core section', () => {
+      const sections = transformer.toDetailPdfSections(deleteDto, 'UTC');
+      const core = sections[0];
+      const labels = core.rows?.map((r) => r.label) ?? [];
+
+      expect(labels).not.toContain('Entity id');
+      expect(labels).not.toContain('Entity type');
+    });
+
+    it('humanizes raw actor role in core section', () => {
       const sections = transformer.toDetailPdfSections(deleteDto, 'UTC');
       const core = sections[0];
 
       expect(core.rows).toEqual(
-        expect.arrayContaining([{ label: 'Entity id', value: '1' }]),
+        expect.arrayContaining([
+          { label: 'Actor role', value: 'Platform Administrator' },
+        ]),
+      );
+    });
+
+    it('orders snapshot fields with shortName and fullName first', () => {
+      const sections = transformer.toDetailPdfSections(
+        {
+          ...deleteDto,
+          details: {
+            ...deleteDto.details,
+            snapshot: {
+              name: 'Alpha',
+              shortName: 'SN',
+              fullName: 'Full Name Value',
+              typeId: 2,
+            },
+          },
+        },
+        'UTC',
+      );
+      const snapshotTable = sections.find(
+        (s) =>
+          s.table?.headers?.[0] === AuditLogSnapshotTableColumns.FIELD &&
+          !s.title,
+      );
+      const fieldLabels = snapshotTable?.table?.rows?.map((r) => r[0]) ?? [];
+
+      expect(fieldLabels.indexOf('Short Name')).toBeLessThan(
+        fieldLabels.indexOf('Full Name'),
+      );
+      expect(fieldLabels.indexOf('Full Name')).toBeLessThan(
+        fieldLabels.indexOf('Name'),
+      );
+      expect(fieldLabels.indexOf('Name')).toBeLessThan(
+        fieldLabels.indexOf('Type Id'),
       );
     });
 

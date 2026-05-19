@@ -4,14 +4,15 @@ import {
   AuditLogDetailsDto,
   AuditLogListItemDto,
 } from '@modules/audit-log/dto/audit-log.dto';
+import { IAuditLogChange } from '@modules/audit-log/interfaces/seq.interface';
 import {
-  IAuditLogChange,
-  IAuditLogMetadata,
-} from '@modules/audit-log/interfaces/seq.interface';
-import { humanizeEnum } from '@modules/audit-log/helpers/audit-log-search.helper';
+  formatActorRoleDisplay,
+  humanizeEnum,
+} from '@modules/audit-log/helpers/audit-log-search.helper';
 import {
   AuditLogDetailChangesExportFields,
   AuditLogDetailExportFields,
+  AUDIT_LOG_SNAPSHOT_FIELD_PRIORITY,
   AuditLogDetailPdfSectionTitle,
   AuditLogListExportColumns,
   AuditLogSnapshotTableColumns,
@@ -22,20 +23,6 @@ import {
 } from '@modules/audit-log/presenters/audit-log-detail-pdf.types';
 
 const EMPTY_CELL = '–';
-
-const CORE_DETAIL_KEYS = new Set([
-  'actionType',
-  'actionPerformedBy',
-  'changes',
-  'snapshot',
-  'entityType',
-  'entityId',
-  'entityName',
-  'dateTime',
-  'previousStatus',
-  'newStatus',
-  'feedback',
-]);
 
 @Injectable()
 export class AuditLogExportTransformer {
@@ -89,7 +76,7 @@ export class AuditLogExportTransformer {
     const sections: TDetailPdfSection[] = [];
     const details = dto.details ?? {};
 
-    const coreRows = this.buildCoreDetailRows(dto, details, tz);
+    const coreRows = this.buildCoreDetailRows(dto, tz);
     if (coreRows.length) {
       sections.push({ rows: coreRows });
     }
@@ -108,22 +95,6 @@ export class AuditLogExportTransformer {
     const changesSection = this.buildChangesSection(changes);
     if (changesSection) {
       sections.push(changesSection);
-    }
-
-    const metadataRows = this.buildMetadataRows(dto.metadata);
-    if (metadataRows.length) {
-      sections.push({
-        title: AuditLogDetailPdfSectionTitle.METADATA,
-        rows: metadataRows,
-      });
-    }
-
-    const extraRows = this.buildExtraDetailRows(details);
-    if (extraRows.length) {
-      sections.push({
-        title: AuditLogDetailPdfSectionTitle.ADDITIONAL_DETAILS,
-        rows: extraRows,
-      });
     }
 
     return sections;
@@ -145,10 +116,9 @@ export class AuditLogExportTransformer {
 
   private buildCoreDetailRows(
     dto: AuditLogDetailsDto,
-    details: Record<string, unknown>,
     tz?: string,
   ): TDetailPdfRow[] {
-    const rows: TDetailPdfRow[] = [
+    return [
       {
         label: AuditLogDetailExportFields.ACTION_PERFORMED_BY,
         value: dto.actor.fullName || EMPTY_CELL,
@@ -159,7 +129,7 @@ export class AuditLogExportTransformer {
       },
       {
         label: AuditLogDetailExportFields.ACTOR_ROLE,
-        value: dto.actor.role ?? EMPTY_CELL,
+        value: formatActorRoleDisplay({}, dto.actor.role) ?? EMPTY_CELL,
       },
       {
         label: AuditLogDetailExportFields.ACTION_TYPE,
@@ -178,30 +148,6 @@ export class AuditLogExportTransformer {
         value: dto.summary || EMPTY_CELL,
       },
     ];
-
-    if (details.entityType !== undefined) {
-      rows.push({
-        label: 'Entity type',
-        value: this.formatDetailValue(details.entityType, tz),
-      });
-    }
-    if (details.entityId !== undefined) {
-      rows.push({
-        label: 'Entity id',
-        value: this.formatDetailValue(details.entityId, tz),
-      });
-    }
-    if (
-      details.entityName !== undefined &&
-      String(details.entityName) !== dto.summary
-    ) {
-      rows.push({
-        label: 'Entity name',
-        value: this.formatDetailValue(details.entityName, tz),
-      });
-    }
-
-    return rows;
   }
 
   private buildSnapshotSection(
@@ -211,19 +157,18 @@ export class AuditLogExportTransformer {
       return undefined;
     }
 
-    const tableRows = Object.entries(snapshot as Record<string, unknown>).map(
-      ([key, value]) => [
-        this.humanizeFieldName(key),
-        this.formatDetailValue(value),
-      ],
-    );
+    const tableRows = this.sortSnapshotEntries(
+      snapshot as Record<string, unknown>,
+    ).map(([key, value]) => [
+      this.humanizeFieldName(key),
+      this.formatDetailValue(value),
+    ]);
 
     if (!tableRows.length) {
       return undefined;
     }
 
     return {
-      title: AuditLogDetailPdfSectionTitle.SNAPSHOT,
       table: {
         headers: [
           AuditLogSnapshotTableColumns.FIELD,
@@ -232,6 +177,28 @@ export class AuditLogExportTransformer {
         rows: tableRows,
       },
     };
+  }
+
+  private sortSnapshotEntries(
+    snapshot: Record<string, unknown>,
+  ): [string, unknown][] {
+    const entries = Object.entries(snapshot);
+    const priorityIndex = (key: string): number => {
+      const idx = AUDIT_LOG_SNAPSHOT_FIELD_PRIORITY.indexOf(
+        key as (typeof AUDIT_LOG_SNAPSHOT_FIELD_PRIORITY)[number],
+      );
+      return idx === -1 ? AUDIT_LOG_SNAPSHOT_FIELD_PRIORITY.length : idx;
+    };
+
+    return entries.sort((a, b) => {
+      const byPriority = priorityIndex(a[0]) - priorityIndex(b[0]);
+      if (byPriority !== 0) {
+        return byPriority;
+      }
+      return this.humanizeFieldName(a[0]).localeCompare(
+        this.humanizeFieldName(b[0]),
+      );
+    });
   }
 
   private buildStatusRows(details: Record<string, unknown>): TDetailPdfRow[] {
@@ -291,31 +258,6 @@ export class AuditLogExportTransformer {
         ),
       },
     };
-  }
-
-  private buildMetadataRows(metadata?: IAuditLogMetadata): TDetailPdfRow[] {
-    if (!metadata || typeof metadata !== 'object') {
-      return [];
-    }
-
-    return Object.entries(metadata)
-      .filter(([, value]) => value !== undefined && value !== null)
-      .map(([key, value]) => ({
-        label: this.humanizeFieldName(key),
-        value: this.formatDetailValue(value),
-      }));
-  }
-
-  private buildExtraDetailRows(
-    details: Record<string, unknown>,
-  ): TDetailPdfRow[] {
-    return Object.entries(details)
-      .filter(([key]) => !CORE_DETAIL_KEYS.has(key))
-      .filter(([, value]) => value !== undefined && value !== null)
-      .map(([key, value]) => ({
-        label: this.humanizeFieldName(key),
-        value: this.formatDetailValue(value),
-      }));
   }
 
   private humanizeFieldName(key: string): string {

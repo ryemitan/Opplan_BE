@@ -38,6 +38,7 @@ import {
   appendSearchAndDateFilters,
   applyAuditLogSearchIndexToProps,
   AuditLogSeqFilterOptions,
+  formatActorRoleDisplay,
 } from '@modules/audit-log/helpers/audit-log-search.helper';
 import {
   IAuditLogActionPayload,
@@ -921,9 +922,7 @@ export class AuditLogService {
         id: Number(props.actorId ?? 0),
         fullName: props.actorFullName ?? '',
         email: props.actorEmail,
-        role: Array.isArray(props.actorRoles)
-          ? props.actorRoles.join(', ')
-          : undefined,
+        role: formatActorRoleDisplay(props),
       },
       actionType: props.actionType ?? EAuditAction.CREATE,
       dateTime: event.Timestamp,
