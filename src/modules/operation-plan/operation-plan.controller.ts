@@ -797,12 +797,13 @@ export class OperationPlanController {
   async delete(
     @Param('id') id: string,
     @Query() deleteOperationPlanDto: DeleteOperationPlanDto,
+    @GetUser() user: User,
   ) {
     const env = this.appConfigService.appEnv;
     if (env === ENodeEnv.PRODUCTION) {
       return;
     }
 
-    await this.operationPlanService.delete(id, deleteOperationPlanDto);
+    await this.operationPlanService.delete(id, deleteOperationPlanDto, user);
   }
 }

@@ -20,6 +20,7 @@ export interface AppConfig {
 export interface SeqLoggerConfig {
   apiKey: string;
   serverUrl: string;
+  apiUrl: string;
 }
 
 export interface MongoDatabaseConfig {

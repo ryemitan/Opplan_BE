@@ -1,7 +1,9 @@
 import { Sequelize } from 'sequelize-typescript';
 import {
   BadRequestException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -33,6 +35,16 @@ import {
   ENTITY_NAME_UPDATED_EVENT,
   EntityNameUpdatedPayload,
 } from '@modules/operation-plan/events/entity-name-updated.event';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { UserRepository } from '@modules/user/user.repository';
+import {
+  buildIdToFullNameMap,
+  collectNamesByAssignmentRole,
+  divisionPersonnelFromRoleBuckets,
+  joinNamesForUserIds,
+} from '@modules/audit-log/helpers/audit-personnel-snapshot.helper';
 
 @Injectable()
 export class DivisionService {
@@ -45,10 +57,49 @@ export class DivisionService {
     private readonly userRoleService: UserRoleService,
     private readonly assessmentLevelService: AssessmentLevelService,
     private readonly eventEmitter: EventEmitter2,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
+    private readonly userRepository: UserRepository,
   ) {}
+
+  private async buildDivisionPersonnelFromCreate(
+    req: IManipulateDivisionRequest,
+  ): Promise<Record<string, unknown>> {
+    const ids = [
+      ...(req.managingDirectorId ? [req.managingDirectorId] : []),
+      ...(req.personalAssistant ?? []),
+      ...(req.officeManager ?? []),
+    ].filter((x): x is number => typeof x === 'number');
+    const map = await buildIdToFullNameMap(this.userService, ids);
+    return {
+      managingDirectorFullName: req.managingDirectorId
+        ? map.get(req.managingDirectorId) ?? ''
+        : '',
+      personalAssistantFullNames: joinNamesForUserIds(
+        req.personalAssistant ?? [],
+        map,
+      ),
+      officeManagerFullNames: joinNamesForUserIds(req.officeManager ?? [], map),
+    };
+  }
+
+  private divisionPersonnelSnapshotFromUsers(
+    users: User[],
+    divisionId: number,
+  ): Record<string, unknown> {
+    const buckets = collectNamesByAssignmentRole(
+      users,
+      divisionId,
+      EUserAssignment.DIVISION,
+      [ERole.MANAGING_DIRECTOR, ERole.PERSONAL_ASSISTANT, ERole.OFFICE_MANAGER],
+    );
+    return divisionPersonnelFromRoleBuckets(buckets);
+  }
 
   async create(
     createClusterReq: IManipulateDivisionRequest,
+    sessionUser?: User,
   ): Promise<TCreatedResponse> {
     const {
       clusterId,
@@ -111,6 +162,29 @@ export class DivisionService {
       }
 
       await transaction.commit();
+
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        const clusterMeta = await this.clusterService.findById(clusterId);
+        const personnel =
+          await this.buildDivisionPersonnelFromCreate(createClusterReq);
+        this.auditLogService.logCreate({
+          entityType: EAuditEntity.DIVISION,
+          entityId: division.id,
+          entityName: fullName,
+          actor: actorCtx.actor,
+          actorRoles: actorCtx.actorRoles,
+          metadata: { divisionId: division.id, clusterId },
+          snapshot: {
+            shortName,
+            fullName,
+            clusterId,
+            clusterShortName: clusterMeta.shortName,
+            canHasAnOpPlan,
+            ...personnel,
+          },
+        });
+      }
 
       return { id: division.id };
     } catch (error) {
@@ -223,7 +297,7 @@ export class DivisionService {
     return mappedDivision;
   }
 
-  async deleteById(id: number): Promise<number> {
+  async deleteById(id: number, sessionUser?: User): Promise<number> {
     const divisionWithDepartments =
       await this.divisionRepository.getDivisionWithRelations(id);
 
@@ -249,6 +323,15 @@ export class DivisionService {
       );
     }
 
+    const assignees = await this.userRepository.getUsersByAssignment(
+      id,
+      EUserAssignment.DIVISION,
+    );
+    const personnelSnapshot = this.divisionPersonnelSnapshotFromUsers(
+      assignees,
+      id,
+    );
+
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -266,6 +349,31 @@ export class DivisionService {
 
       await transaction.commit();
 
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        const clusterMeta = await this.clusterService.findById(
+          divisionWithDepartments.clusterId,
+        );
+        this.auditLogService.logDelete({
+          entityType: EAuditEntity.DIVISION,
+          entityId: id,
+          entityName: divisionWithDepartments.fullName,
+          actor: actorCtx.actor,
+          actorRoles: actorCtx.actorRoles,
+          metadata: {
+            divisionId: id,
+            clusterId: divisionWithDepartments.clusterId,
+          },
+          snapshot: {
+            shortName: divisionWithDepartments.shortName,
+            fullName: divisionWithDepartments.fullName,
+            clusterId: divisionWithDepartments.clusterId,
+            clusterShortName: clusterMeta.shortName,
+            ...personnelSnapshot,
+          },
+        });
+      }
+
       return result;
     } catch (error) {
       await transaction.rollback();
@@ -276,7 +384,11 @@ export class DivisionService {
     }
   }
 
-  async updateById(id: number, changeDivisionReq: IManipulateDivisionRequest) {
+  async updateById(
+    id: number,
+    changeDivisionReq: IManipulateDivisionRequest,
+    sessionUser?: User,
+  ) {
     const {
       personalAssistant,
       officeManager,
@@ -288,6 +400,12 @@ export class DivisionService {
       workProgramIds,
     } = changeDivisionReq;
     const division = await this.findById(id, true);
+    const before = {
+      shortName: division.shortName,
+      fullName: division.fullName,
+      clusterId: division.clusterId,
+      canHasAnOpPlan: division.canHasAnOpPlan,
+    };
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -367,6 +485,73 @@ export class DivisionService {
           shortName: updatedDivision.shortName,
           fullName: updatedDivision.fullName,
         } as EntityNameUpdatedPayload);
+      }
+
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        const after = {
+          shortName: shortName ?? before.shortName,
+          fullName: fullName ?? before.fullName,
+          clusterId: clusterId ?? before.clusterId,
+          canHasAnOpPlan: canHasAnOpPlan ?? before.canHasAnOpPlan,
+        };
+        const changes = this.auditLogService.diffChanges(before, after, [
+          'shortName',
+          'fullName',
+          'clusterId',
+          'canHasAnOpPlan',
+        ]);
+        const assigneesAfter = await this.userRepository.getUsersByAssignment(
+          id,
+          EUserAssignment.DIVISION,
+        );
+        const personnel = this.divisionPersonnelSnapshotFromUsers(
+          assigneesAfter,
+          id,
+        );
+        const clusterMeta = await this.clusterService.findById(after.clusterId);
+        const dtoPersonnel: Record<string, unknown> = {};
+        if (managingDirectorId != null) {
+          const map = await buildIdToFullNameMap(this.userService, [
+            managingDirectorId,
+          ]);
+          dtoPersonnel.managingDirectorFullName =
+            map.get(managingDirectorId) ?? '';
+        }
+        if (personalAssistant?.length) {
+          const map = await buildIdToFullNameMap(
+            this.userService,
+            personalAssistant,
+          );
+          dtoPersonnel.personalAssistantFullNames = joinNamesForUserIds(
+            personalAssistant,
+            map,
+          );
+        }
+        if (officeManager?.length) {
+          const map = await buildIdToFullNameMap(
+            this.userService,
+            officeManager,
+          );
+          dtoPersonnel.officeManagerFullNames = joinNamesForUserIds(
+            officeManager,
+            map,
+          );
+        }
+        this.auditLogService.logUpdate({
+          entityType: EAuditEntity.DIVISION,
+          entityId: id,
+          entityName: after.fullName,
+          actor: actorCtx.actor,
+          actorRoles: actorCtx.actorRoles,
+          metadata: { divisionId: id, clusterId: after.clusterId },
+          changes,
+          snapshot: {
+            clusterShortName: clusterMeta.shortName,
+            ...personnel,
+            ...dtoPersonnel,
+          },
+        });
       }
     } catch (error) {
       await transaction.rollback();

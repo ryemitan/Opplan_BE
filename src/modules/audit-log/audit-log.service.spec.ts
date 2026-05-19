@@ -1,0 +1,593 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import {
+  ForbiddenException,
+  InternalServerErrorException,
+} from '@nestjs/common';
+import { AuditLogService } from './audit-log.service';
+import { AppLogger } from '../app-logger/app-logger.service';
+import { AppConfigService } from '../app-config/app-config.service';
+import { UserService } from '../user/user.service';
+import { DepartmentService } from '../department/department.service';
+import { EAuditAction } from './enums/audit-action.enum';
+import { EAuditEntity } from './enums/audit-entity.enum';
+import { ERole } from '../user-role/enums/role.enum';
+import { EUserAssignment } from '../user/enums/user-assignment.enum';
+import { User } from '../../common/database/models/user.model';
+import { ELogType } from '../../common/enums/log-type.enum';
+
+describe('AuditLogService', () => {
+  let service: AuditLogService;
+  let logger: { log: jest.Mock; warn: jest.Mock; error: jest.Mock };
+  let userService: { findAllByIds: jest.Mock };
+  let departmentService: { getDepartmentIdsByDivisionIdsArr: jest.Mock };
+  let config: { seqApiKey: string; seqApiUrl: string };
+
+  const fetchMock = jest.fn();
+  const originalFetch = global.fetch;
+
+  beforeEach(async () => {
+    logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
+    userService = { findAllByIds: jest.fn().mockResolvedValue([]) };
+    departmentService = {
+      getDepartmentIdsByDivisionIdsArr: jest.fn().mockResolvedValue([]),
+    };
+    config = {
+      seqApiKey: 'test-api-key',
+      seqApiUrl: 'http://seq.local',
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AuditLogService,
+        { provide: AppLogger, useValue: logger },
+        { provide: AppConfigService, useValue: config },
+        { provide: UserService, useValue: userService },
+        { provide: DepartmentService, useValue: departmentService },
+      ],
+    }).compile();
+
+    service = module.get<AuditLogService>(AuditLogService);
+
+    global.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+    global.fetch = originalFetch;
+  });
+
+  const actor = {
+    id: 42,
+    firstName: 'Jane',
+    lastName: 'Doe',
+    email: 'jane@example.com',
+  };
+
+  describe('logCreate / logUpdate / logDelete / logAction', () => {
+    it('emits a CREATE event with the actor and entity payload', () => {
+      service.logCreate({
+        entityType: EAuditEntity.OBJECTIVE,
+        entityId: 7,
+        entityName: 'Increase Trade',
+        actor,
+        metadata: { divisionId: 1 },
+        snapshot: { name: 'Increase Trade' },
+      });
+
+      expect(logger.log).toHaveBeenCalledTimes(1);
+      const [message, payload] = logger.log.mock.calls[0];
+      expect(message).toMatch(/Audit:/);
+      expect(payload).toMatchObject({
+        auditLogType: ELogType.AUDIT_LOG,
+        actionType: EAuditAction.CREATE,
+        entityType: EAuditEntity.OBJECTIVE,
+        entityId: 7,
+        entityName: 'Increase Trade',
+        actorId: 42,
+        actorFullName: 'Jane Doe',
+        actorEmail: 'jane@example.com',
+        metadata: { divisionId: 1 },
+        snapshot: { name: 'Increase Trade' },
+      });
+      expect(payload.timestamp).toBeDefined();
+    });
+
+    it('emits an UPDATE event including the changes diff', () => {
+      service.logUpdate({
+        entityType: EAuditEntity.JOB_TITLE,
+        entityId: 1,
+        entityName: 'Engineer',
+        actor,
+        changes: [
+          { field: 'fullName', oldValue: 'Engineer', newValue: 'Engineer II' },
+        ],
+      });
+
+      expect(logger.log).toHaveBeenCalledTimes(1);
+      const [, payload] = logger.log.mock.calls[0];
+      expect(payload.actionType).toBe(EAuditAction.UPDATE);
+      expect(payload.changes).toEqual([
+        { field: 'fullName', oldValue: 'Engineer', newValue: 'Engineer II' },
+      ]);
+    });
+
+    it('emits a DELETE event', () => {
+      service.logDelete({
+        entityType: EAuditEntity.DIVISION,
+        entityId: 9,
+        entityName: 'Operations',
+        actor,
+      });
+
+      const [, payload] = logger.log.mock.calls[0];
+      expect(payload.actionType).toBe(EAuditAction.DELETE);
+      expect(payload.entityType).toBe(EAuditEntity.DIVISION);
+    });
+
+    it('emits a generic action with extra props merged at top level', () => {
+      service.logAction({
+        entityType: EAuditEntity.OP_PLAN,
+        entityId: 100,
+        entityName: 'OP Plan FY26',
+        actor,
+        actionType: EAuditAction.SEND_FOR_REVIEW,
+        extra: {
+          previousStatus: 'draft',
+          newStatus: 'submitted_for_review',
+        },
+      });
+
+      const [, payload] = logger.log.mock.calls[0];
+      expect(payload.actionType).toBe(EAuditAction.SEND_FOR_REVIEW);
+      expect(payload.previousStatus).toBe('draft');
+      expect(payload.newStatus).toBe('submitted_for_review');
+    });
+  });
+
+  describe('diffChanges', () => {
+    it('returns only fields that actually changed', () => {
+      const changes = service.diffChanges(
+        { name: 'A', tierId: 1, divisionId: 5 },
+        { name: 'B', tierId: 1, divisionId: 5 },
+        ['name', 'tierId', 'divisionId'],
+      );
+
+      expect(changes).toEqual([
+        { field: 'name', oldValue: 'A', newValue: 'B' },
+      ]);
+    });
+
+    it('returns an empty array when before is missing', () => {
+      const changes = service.diffChanges(null, { name: 'B' }, [
+        'name',
+      ] as Array<'name'>);
+      expect(changes).toEqual([]);
+    });
+
+    it('coerces undefined values to null in the diff', () => {
+      const changes = service.diffChanges(
+        { name: 'A', extra: undefined as unknown as string },
+        { name: 'B', extra: 'something' },
+        ['name', 'extra'],
+      );
+
+      const extraChange = changes.find((c) => c.field === 'extra');
+      expect(extraChange).toEqual({
+        field: 'extra',
+        oldValue: null,
+        newValue: 'something',
+      });
+    });
+
+    it('skips fields where both values are undefined', () => {
+      const changes = service.diffChanges(
+        { name: 'A' } as Record<string, unknown>,
+        { name: 'A' } as Record<string, unknown>,
+        ['missing'],
+      );
+      expect(changes).toEqual([]);
+    });
+  });
+
+  describe('buildScope', () => {
+    function buildUser(
+      roles: Array<{
+        role: ERole;
+        roleAssignments?: Array<{
+          entityType: EUserAssignment;
+          entityId: number;
+        }>;
+      }>,
+    ): User {
+      return {
+        id: 1,
+        firstName: 'Test',
+        lastName: 'User',
+        email: 't@example.com',
+        roles: roles.map((r) => ({
+          role: r.role,
+          roleAssignments: r.roleAssignments ?? [],
+        })),
+      } as unknown as User;
+    }
+
+    it('flags Platform Administrators as full access', async () => {
+      const scope = await service.buildScope(
+        buildUser([{ role: ERole.PLATFORM_ADMINISTRATOR }]),
+      );
+
+      expect(scope.hasFullAccess).toBe(true);
+      expect(scope.isCrrAdmin).toBe(false);
+      expect(scope.isOnlyCrrAdmin).toBe(false);
+    });
+
+    it('detects CRR-only Administrators', async () => {
+      const scope = await service.buildScope(
+        buildUser([{ role: ERole.CRR_ADMINISTRATOR }]),
+      );
+
+      expect(scope.hasFullAccess).toBe(false);
+      expect(scope.isCrrAdmin).toBe(true);
+      expect(scope.isOnlyCrrAdmin).toBe(true);
+    });
+
+    it('collects division ids for Division Administrators and resolves children', async () => {
+      departmentService.getDepartmentIdsByDivisionIdsArr.mockResolvedValue([
+        11, 12,
+      ]);
+
+      const scope = await service.buildScope(
+        buildUser([
+          {
+            role: ERole.DIVISION_ADMINISTRATOR,
+            roleAssignments: [
+              { entityType: EUserAssignment.DIVISION, entityId: 3 },
+              { entityType: EUserAssignment.DIVISION, entityId: 4 },
+            ],
+          },
+        ]),
+      );
+
+      expect(scope.isDivisionAdmin).toBe(true);
+      expect(scope.divisionIds.sort()).toEqual([3, 4]);
+      expect(scope.childDepartmentIds.sort()).toEqual([11, 12]);
+      expect(
+        departmentService.getDepartmentIdsByDivisionIdsArr,
+      ).toHaveBeenCalledWith([3, 4]);
+    });
+
+    it('collects department/subsidiary ids for matching admin roles', async () => {
+      const scope = await service.buildScope(
+        buildUser([
+          {
+            role: ERole.DEPARTMENT_ADMINISTRATOR,
+            roleAssignments: [
+              { entityType: EUserAssignment.DEPARTMENT, entityId: 21 },
+            ],
+          },
+          {
+            role: ERole.SUBSIDIARY_ADMINISTRATOR,
+            roleAssignments: [
+              { entityType: EUserAssignment.SUBSIDIARY, entityId: 31 },
+            ],
+          },
+        ]),
+      );
+
+      expect(scope.isDepartmentAdmin).toBe(true);
+      expect(scope.isSubsidiaryAdmin).toBe(true);
+      expect(scope.departmentIds).toEqual([21]);
+      expect(scope.subsidiaryIds).toEqual([31]);
+    });
+  });
+
+  describe('buildSeqQuery', () => {
+    const baseScope = {
+      hasFullAccess: false,
+      isCrrAdmin: false,
+      isOnlyCrrAdmin: false,
+      isDivisionAdmin: false,
+      isDepartmentAdmin: false,
+      isSubsidiaryAdmin: false,
+      divisionIds: [],
+      departmentIds: [],
+      subsidiaryIds: [],
+      childDepartmentIds: [],
+    };
+
+    it('always asserts the auditLogType filter', () => {
+      const query = service.buildSeqQuery({
+        ...baseScope,
+        hasFullAccess: true,
+      });
+      expect(query).toContain(`auditLogType = '${ELogType.AUDIT_LOG}'`);
+    });
+
+    it('excludes CRR events for a non-CRR Platform Administrator', () => {
+      const query = service.buildSeqQuery({
+        ...baseScope,
+        hasFullAccess: true,
+      });
+      expect(query).toContain(
+        `@Properties.entityType <> '${EAuditEntity.CRR}'`,
+      );
+    });
+
+    it('restricts CRR-only Administrators to CRR events', () => {
+      const query = service.buildSeqQuery({
+        ...baseScope,
+        isCrrAdmin: true,
+        isOnlyCrrAdmin: true,
+      });
+      expect(query).toBe(
+        `auditLogType = '${ELogType.AUDIT_LOG}' AND @Properties.entityType = '${EAuditEntity.CRR}'`,
+      );
+    });
+
+    it('emits OR clauses for Division Admin scope', () => {
+      const query = service.buildSeqQuery({
+        ...baseScope,
+        isDivisionAdmin: true,
+        divisionIds: [3],
+        childDepartmentIds: [11],
+      });
+
+      expect(query).toContain('@Properties.metadata.divisionId = 3');
+      expect(query).toContain('@Properties.metadata.departmentId = 11');
+      expect(query).toMatch(/\(.* OR .*\)/);
+    });
+  });
+
+  describe('canUserAccessLog', () => {
+    const baseScope = {
+      hasFullAccess: false,
+      isCrrAdmin: false,
+      isOnlyCrrAdmin: false,
+      isDivisionAdmin: false,
+      isDepartmentAdmin: false,
+      isSubsidiaryAdmin: false,
+      divisionIds: [] as number[],
+      departmentIds: [] as number[],
+      subsidiaryIds: [] as number[],
+      childDepartmentIds: [] as number[],
+    };
+
+    it('allows Platform Admin (non CRR) to see non-CRR logs', () => {
+      const access = service.canUserAccessLog(
+        { ...baseScope, hasFullAccess: true },
+        { entityType: EAuditEntity.DIVISION, metadata: {} },
+      );
+      expect(access).toBe(true);
+    });
+
+    it('denies non-CRR Platform Admin access to CRR logs', () => {
+      const access = service.canUserAccessLog(
+        { ...baseScope, hasFullAccess: true },
+        { entityType: EAuditEntity.CRR, metadata: {} },
+      );
+      expect(access).toBe(false);
+    });
+
+    it('allows CRR-only Admin only on CRR logs', () => {
+      const scope = { ...baseScope, isCrrAdmin: true, isOnlyCrrAdmin: true };
+      expect(
+        service.canUserAccessLog(scope, { entityType: EAuditEntity.CRR }),
+      ).toBe(true);
+      expect(
+        service.canUserAccessLog(scope, { entityType: EAuditEntity.OP_PLAN }),
+      ).toBe(false);
+    });
+
+    it('allows Division Admin to see logs from owned divisions and child departments', () => {
+      const scope = {
+        ...baseScope,
+        isDivisionAdmin: true,
+        divisionIds: [3],
+        childDepartmentIds: [11],
+      };
+      expect(
+        service.canUserAccessLog(scope, {
+          entityType: EAuditEntity.OBJECTIVE,
+          metadata: { divisionId: 3 },
+        }),
+      ).toBe(true);
+      expect(
+        service.canUserAccessLog(scope, {
+          entityType: EAuditEntity.OBJECTIVE,
+          metadata: { departmentId: 11 },
+        }),
+      ).toBe(true);
+      expect(
+        service.canUserAccessLog(scope, {
+          entityType: EAuditEntity.OBJECTIVE,
+          metadata: { divisionId: 99 },
+        }),
+      ).toBe(false);
+    });
+
+    it('denies access when metadata is empty for a scoped admin', () => {
+      const scope = {
+        ...baseScope,
+        isDepartmentAdmin: true,
+        departmentIds: [5],
+      };
+      expect(
+        service.canUserAccessLog(scope, {
+          entityType: EAuditEntity.OBJECTIVE,
+        }),
+      ).toBe(false);
+    });
+  });
+
+  describe('convertPropertiesToObject', () => {
+    it('flattens Seq Properties array into an object', () => {
+      const props = service.convertPropertiesToObject([
+        { Name: 'actorId', Value: 1 },
+        { Name: 'actionType', Value: 'create' },
+      ]);
+      expect(props).toEqual({ actorId: 1, actionType: 'create' });
+    });
+  });
+
+  describe('getAuditLogs', () => {
+    const user = {
+      id: 1,
+      firstName: 'Test',
+      lastName: 'User',
+      email: 't@example.com',
+      roles: [{ role: ERole.PLATFORM_ADMINISTRATOR, roleAssignments: [] }],
+    } as unknown as User;
+
+    it('returns rows and count on success', async () => {
+      const fakeEvent = {
+        Id: 'event-1',
+        Timestamp: '2026-01-01T00:00:00Z',
+        Properties: [
+          { Name: 'actorId', Value: 42 },
+          { Name: 'actorFullName', Value: 'Jane Doe' },
+          { Name: 'actionType', Value: EAuditAction.CREATE },
+          { Name: 'entityType', Value: EAuditEntity.OBJECTIVE },
+          { Name: 'entityName', Value: 'Increase Trade' },
+        ],
+      };
+
+      fetchMock
+        .mockResolvedValueOnce({
+          ok: true,
+          statusText: 'OK',
+          json: async () => ({ Events: [fakeEvent] }),
+          text: async () => '',
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          statusText: 'OK',
+          json: async () => ({ Rows: 1 }),
+        });
+
+      const result = await service.getAuditLogs({ page: 1, limit: 10 }, user);
+
+      expect(result.count).toBe(1);
+      expect(result.rows).toHaveLength(1);
+      expect(result.rows[0].id).toBe('event-1');
+      expect(result.rows[0].actor.fullName).toBe('Jane Doe');
+      expect(result.rows[0].actionType).toBe(EAuditAction.CREATE);
+      expect(result.rows[0].affectedArea).toBe(EAuditEntity.OBJECTIVE);
+      expect(result.rows[0].nameTitle).toBe('Increase Trade');
+    });
+
+    it('wraps Seq failures in InternalServerErrorException', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        statusText: 'boom',
+        text: async () => 'fail',
+      });
+
+      await expect(
+        service.getAuditLogs({ page: 1, limit: 10 }, user),
+      ).rejects.toBeInstanceOf(InternalServerErrorException);
+    });
+  });
+
+  describe('getAuditLogDetails', () => {
+    const platformAdmin = {
+      id: 1,
+      firstName: 'Admin',
+      lastName: 'User',
+      email: 'a@example.com',
+      roles: [{ role: ERole.PLATFORM_ADMINISTRATOR, roleAssignments: [] }],
+    } as unknown as User;
+
+    const divisionAdmin = {
+      id: 2,
+      firstName: 'Div',
+      lastName: 'Admin',
+      email: 'd@example.com',
+      roles: [
+        {
+          role: ERole.DIVISION_ADMINISTRATOR,
+          roleAssignments: [
+            { entityType: EUserAssignment.DIVISION, entityId: 5 },
+          ],
+        },
+      ],
+    } as unknown as User;
+
+    it('returns a fully-shaped details payload', async () => {
+      const event = {
+        Id: 'event-99',
+        Timestamp: '2026-02-02T00:00:00Z',
+        Properties: [
+          { Name: 'auditLogType', Value: ELogType.AUDIT_LOG },
+          { Name: 'actorId', Value: 5 },
+          { Name: 'actorFullName', Value: 'Jane Doe' },
+          { Name: 'actionType', Value: EAuditAction.UPDATE },
+          { Name: 'entityType', Value: EAuditEntity.OBJECTIVE },
+          { Name: 'entityName', Value: 'Increase Trade' },
+          {
+            Name: 'changes',
+            Value: [{ field: 'name', oldValue: 'A', newValue: 'B' }],
+          },
+          { Name: 'metadata', Value: { divisionId: 5 } },
+        ],
+      };
+
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        statusText: 'OK',
+        json: async () => event,
+      });
+
+      const result = await service.getAuditLogDetails(
+        'event-99',
+        platformAdmin,
+      );
+
+      expect(result.id).toBe('event-99');
+      expect(result.actionType).toBe(EAuditAction.UPDATE);
+      expect(result.affectedArea).toBe(EAuditEntity.OBJECTIVE);
+      expect(result.changes).toEqual([
+        { field: 'name', oldValue: 'A', newValue: 'B' },
+      ]);
+      expect(result.details).toMatchObject({
+        actionType: EAuditAction.UPDATE,
+        entityType: EAuditEntity.OBJECTIVE,
+        entityName: 'Increase Trade',
+      });
+    });
+
+    it('throws ForbiddenException when a scoped admin tries to access an out-of-scope log', async () => {
+      const event = {
+        Id: 'event-99',
+        Timestamp: '2026-02-02T00:00:00Z',
+        Properties: [
+          { Name: 'actorId', Value: 5 },
+          { Name: 'actionType', Value: EAuditAction.UPDATE },
+          { Name: 'entityType', Value: EAuditEntity.OBJECTIVE },
+          { Name: 'metadata', Value: { divisionId: 99 } },
+        ],
+      };
+
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        statusText: 'OK',
+        json: async () => event,
+      });
+
+      await expect(
+        service.getAuditLogDetails('event-99', divisionAdmin),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('wraps Seq fetch failures in InternalServerErrorException', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: false,
+        statusText: 'fail',
+      });
+
+      await expect(
+        service.getAuditLogDetails('event-x', platformAdmin),
+      ).rejects.toBeInstanceOf(InternalServerErrorException);
+    });
+  });
+});

@@ -1,7 +1,9 @@
 import { Sequelize } from 'sequelize-typescript';
 import {
   BadRequestException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -34,6 +36,16 @@ import {
   ENTITY_NAME_UPDATED_EVENT,
   EntityNameUpdatedPayload,
 } from '@modules/operation-plan/events/entity-name-updated.event';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { UserRepository } from '@modules/user/user.repository';
+import {
+  buildIdToFullNameMap,
+  collectNamesByAssignmentRole,
+  departmentPersonnelFromRoleBuckets,
+  joinNamesForUserIds,
+} from '@modules/audit-log/helpers/audit-personnel-snapshot.helper';
 
 @Injectable()
 export class DepartmentService {
@@ -48,10 +60,55 @@ export class DepartmentService {
     private readonly assessmentLevelService: AssessmentLevelService,
     private objectiveRepository: ObjectiveRepository,
     private readonly eventEmitter: EventEmitter2,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
+    private readonly userRepository: UserRepository,
   ) {}
+
+  private async buildDepartmentPersonnelFromCreate(
+    req: IManipulateDepartmentRequest,
+  ): Promise<Record<string, unknown>> {
+    const ids = [
+      ...(req.headOfDepartmentOrManagementUnitId
+        ? [req.headOfDepartmentOrManagementUnitId]
+        : []),
+      ...(req.personalAssistant ?? []),
+      ...(req.officeManager ?? []),
+    ].filter((x): x is number => typeof x === 'number');
+    const map = await buildIdToFullNameMap(this.userService, ids);
+    return {
+      headOfDepartmentFullName: req.headOfDepartmentOrManagementUnitId
+        ? map.get(req.headOfDepartmentOrManagementUnitId) ?? ''
+        : '',
+      personalAssistantFullNames: joinNamesForUserIds(
+        req.personalAssistant ?? [],
+        map,
+      ),
+      officeManagerFullNames: joinNamesForUserIds(req.officeManager ?? [], map),
+    };
+  }
+
+  private departmentPersonnelSnapshotFromUsers(
+    users: User[],
+    departmentId: number,
+  ): Record<string, unknown> {
+    const buckets = collectNamesByAssignmentRole(
+      users,
+      departmentId,
+      EUserAssignment.DEPARTMENT,
+      [
+        ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        ERole.PERSONAL_ASSISTANT,
+        ERole.OFFICE_MANAGER,
+      ],
+    );
+    return departmentPersonnelFromRoleBuckets(buckets);
+  }
 
   async create(
     createClusterReq: IManipulateDepartmentRequest,
+    sessionUser?: User,
   ): Promise<TCreatedResponse> {
     const {
       clusterId,
@@ -124,6 +181,45 @@ export class DepartmentService {
       }
 
       await transaction.commit();
+
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        const personnel =
+          await this.buildDepartmentPersonnelFromCreate(createClusterReq);
+        let clusterShortName: string | undefined;
+        let divisionShortName: string | undefined;
+        if (clusterId) {
+          const c = await this.clusterService.findById(clusterId);
+          clusterShortName = c.shortName;
+        }
+        if (divisionId) {
+          const d = await this.divisionService.findById(divisionId);
+          divisionShortName = d.shortName;
+        }
+        this.auditLogService.logCreate({
+          entityType: EAuditEntity.DEPARTMENT,
+          entityId: department.id,
+          entityName: fullName,
+          actor: actorCtx.actor,
+          actorRoles: actorCtx.actorRoles,
+          metadata: {
+            departmentId: department.id,
+            divisionId,
+            clusterId,
+          },
+          snapshot: {
+            shortName,
+            fullName,
+            type,
+            clusterId,
+            divisionId,
+            canHasAnOpPlan,
+            ...(clusterShortName !== undefined ? { clusterShortName } : {}),
+            ...(divisionShortName !== undefined ? { divisionShortName } : {}),
+            ...personnel,
+          },
+        });
+      }
 
       return { id: department.id };
     } catch (error) {
@@ -293,7 +389,7 @@ export class DepartmentService {
     return mappedDepartment;
   }
 
-  async deleteById(id: number): Promise<number> {
+  async deleteById(id: number, sessionUser?: User): Promise<number> {
     const department = await this.findById(id, true);
     await this.userRoleService.checkIsAnyRolesAssignedToEntity(
       id,
@@ -309,6 +405,15 @@ export class DepartmentService {
         DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_CAN_NOT_BE_DELETED,
       );
     }
+
+    const assignees = await this.userRepository.getUsersByAssignment(
+      id,
+      EUserAssignment.DEPARTMENT,
+    );
+    const personnelSnapshot = this.departmentPersonnelSnapshotFromUsers(
+      assignees,
+      id,
+    );
 
     const transaction = await this.sequelize.transaction();
 
@@ -326,6 +431,42 @@ export class DepartmentService {
 
       await transaction.commit();
 
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        let clusterShortName: string | undefined;
+        let divisionShortName: string | undefined;
+        if (department.clusterId) {
+          const c = await this.clusterService.findById(department.clusterId);
+          clusterShortName = c.shortName;
+        }
+        if (department.divisionId) {
+          const d = await this.divisionService.findById(department.divisionId);
+          divisionShortName = d.shortName;
+        }
+        this.auditLogService.logDelete({
+          entityType: EAuditEntity.DEPARTMENT,
+          entityId: id,
+          entityName: department.fullName,
+          actor: actorCtx.actor,
+          actorRoles: actorCtx.actorRoles,
+          metadata: {
+            departmentId: id,
+            divisionId: department.divisionId,
+            clusterId: department.clusterId,
+          },
+          snapshot: {
+            shortName: department.shortName,
+            fullName: department.fullName,
+            type: department.type,
+            clusterId: department.clusterId,
+            divisionId: department.divisionId,
+            ...(clusterShortName !== undefined ? { clusterShortName } : {}),
+            ...(divisionShortName !== undefined ? { divisionShortName } : {}),
+            ...personnelSnapshot,
+          },
+        });
+      }
+
       return result;
     } catch (error) {
       await transaction.rollback();
@@ -339,6 +480,7 @@ export class DepartmentService {
   async updateById(
     id: number,
     changeDepartmentReq: IManipulateDepartmentRequest,
+    sessionUser?: User,
   ) {
     const {
       personalAssistant,
@@ -347,6 +489,14 @@ export class DepartmentService {
       ...departmentRest
     } = changeDepartmentReq;
     const department = await this.findById(id, true);
+    const before = {
+      shortName: department.shortName,
+      fullName: department.fullName,
+      type: department.type,
+      clusterId: department.clusterId,
+      divisionId: department.divisionId,
+      canHasAnOpPlan: department.canHasAnOpPlan,
+    };
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -443,6 +593,92 @@ export class DepartmentService {
           fullName: updatedDepartment.fullName,
           departmentType: updatedDepartment.type,
         } as EntityNameUpdatedPayload);
+      }
+
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        const after = {
+          shortName: changeDepartmentReq.shortName ?? before.shortName,
+          fullName: changeDepartmentReq.fullName ?? before.fullName,
+          type: changeDepartmentReq.type ?? before.type,
+          clusterId: changeDepartmentReq.clusterId ?? before.clusterId,
+          divisionId: changeDepartmentReq.divisionId ?? before.divisionId,
+          canHasAnOpPlan:
+            changeDepartmentReq.canHasAnOpPlan ?? before.canHasAnOpPlan,
+        };
+        const changes = this.auditLogService.diffChanges(before, after, [
+          'shortName',
+          'fullName',
+          'type',
+          'clusterId',
+          'divisionId',
+          'canHasAnOpPlan',
+        ]);
+        const assigneesAfter = await this.userRepository.getUsersByAssignment(
+          id,
+          EUserAssignment.DEPARTMENT,
+        );
+        const personnel = this.departmentPersonnelSnapshotFromUsers(
+          assigneesAfter,
+          id,
+        );
+        let clusterShortName: string | undefined;
+        let divisionShortName: string | undefined;
+        if (after.clusterId) {
+          const c = await this.clusterService.findById(after.clusterId);
+          clusterShortName = c.shortName;
+        }
+        if (after.divisionId) {
+          const d = await this.divisionService.findById(after.divisionId);
+          divisionShortName = d.shortName;
+        }
+        const dtoPersonnel: Record<string, unknown> = {};
+        if (headOfDepartmentOrManagementUnitId != null) {
+          const map = await buildIdToFullNameMap(this.userService, [
+            headOfDepartmentOrManagementUnitId,
+          ]);
+          dtoPersonnel.headOfDepartmentFullName =
+            map.get(headOfDepartmentOrManagementUnitId) ?? '';
+        }
+        if (personalAssistant?.length) {
+          const map = await buildIdToFullNameMap(
+            this.userService,
+            personalAssistant,
+          );
+          dtoPersonnel.personalAssistantFullNames = joinNamesForUserIds(
+            personalAssistant,
+            map,
+          );
+        }
+        if (officeManager?.length) {
+          const map = await buildIdToFullNameMap(
+            this.userService,
+            officeManager,
+          );
+          dtoPersonnel.officeManagerFullNames = joinNamesForUserIds(
+            officeManager,
+            map,
+          );
+        }
+        this.auditLogService.logUpdate({
+          entityType: EAuditEntity.DEPARTMENT,
+          entityId: id,
+          entityName: after.fullName,
+          actor: actorCtx.actor,
+          actorRoles: actorCtx.actorRoles,
+          metadata: {
+            departmentId: id,
+            divisionId: after.divisionId,
+            clusterId: after.clusterId,
+          },
+          changes,
+          snapshot: {
+            ...(clusterShortName !== undefined ? { clusterShortName } : {}),
+            ...(divisionShortName !== undefined ? { divisionShortName } : {}),
+            ...personnel,
+            ...dtoPersonnel,
+          },
+        });
       }
     } catch (error) {
       await transaction.rollback();

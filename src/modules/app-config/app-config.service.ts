@@ -35,6 +35,10 @@ export class AppConfigService {
     return this.configService.get<string>('seqLogger.serverUrl');
   }
 
+  get seqApiUrl(): string {
+    return this.configService.get<string>('seqLogger.apiUrl');
+  }
+
   get mongoConfig(): string {
     const name = this.configService.get<string>('mongoDatabase.name');
     const port = this.configService.get<string>('mongoDatabase.port');

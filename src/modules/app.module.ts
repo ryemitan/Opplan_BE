@@ -53,6 +53,7 @@ import { WorkEntityModule } from './work-entity/work-entity.module';
 import { DataChangeRequestModule } from './data-change-request/data-change-request.module';
 import { CrrModule } from './crr/crr.module';
 import { SubsidiaryModule } from './subsidiary/subsidiary.module';
+import { AuditLogModule } from '@modules/audit-log/audit-log.module';
 
 @Module({
   imports: [
@@ -178,6 +179,7 @@ import { SubsidiaryModule } from './subsidiary/subsidiary.module';
     DataChangeRequestModule,
     CrrModule,
     SubsidiaryModule,
+    AuditLogModule,
   ],
 })
 export class AppModule {}

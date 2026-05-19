@@ -66,8 +66,9 @@ export class ObjectiveController {
   @CheckPermission(EPermissionAction.CREATE, ObjectivePermissionEntity)
   create(
     @Body() createObjectiveDto: CreateObjectiveDto,
+    @GetUser() user: User,
   ): Promise<TCreatedResponse> {
-    return this.objectiveService.createObjective(createObjectiveDto);
+    return this.objectiveService.createObjective(createObjectiveDto, user);
   }
 
   @Get()
@@ -120,8 +121,13 @@ export class ObjectiveController {
   update(
     @Param() idDto: IdDtoPG,
     @Body() updateObjectiveDto: UpdateObjectiveDto,
+    @GetUser() user: User,
   ) {
-    return this.objectiveService.updateObjective(idDto.id, updateObjectiveDto);
+    return this.objectiveService.updateObjective(
+      idDto.id,
+      updateObjectiveDto,
+      user,
+    );
   }
 
   @Delete(':id')
@@ -135,7 +141,7 @@ export class ObjectiveController {
   )
   @CheckPermission(EPermissionAction.DELETE, ObjectivePermissionEntity)
   async delete(@GetUser() user: User, @Param() idDto: IdDtoPG): Promise<void> {
-    return await this.objectiveService.delete(idDto.id, user.roles);
+    return await this.objectiveService.delete(idDto.id, user.roles, user);
   }
 
   @Get('/by-tier/:tierId')

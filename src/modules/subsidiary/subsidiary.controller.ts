@@ -52,8 +52,9 @@ export class SubsidiaryController {
   )
   create(
     @Body() createSubsidiaryDto: CreateSubsidiaryDto,
+    @GetUser() user: User,
   ): Promise<TCreatedResponse> {
-    return this.subsidiaryService.create(createSubsidiaryDto);
+    return this.subsidiaryService.create(createSubsidiaryDto, user);
   }
 
   @Get('/')
@@ -77,8 +78,13 @@ export class SubsidiaryController {
   update(
     @Param() idDto: IdDtoPG,
     @Body() updateSubsidiaryReq: UpdateSubsidiaryDto,
+    @GetUser() user: User,
   ): Promise<void> {
-    return this.subsidiaryService.updateById(idDto.id, updateSubsidiaryReq);
+    return this.subsidiaryService.updateById(
+      idDto.id,
+      updateSubsidiaryReq,
+      user,
+    );
   }
 
   @Delete(':id')
@@ -89,7 +95,7 @@ export class SubsidiaryController {
     EPermissionAction.MANIPULATE_SUBSIDIARY,
     SubsidiaryPermissionEntity,
   )
-  deleteById(@Param() idDto: IdDtoPG): Promise<number> {
-    return this.subsidiaryService.deleteById(idDto.id);
+  deleteById(@Param() idDto: IdDtoPG, @GetUser() user: User): Promise<number> {
+    return this.subsidiaryService.deleteById(idDto.id, user);
   }
 }

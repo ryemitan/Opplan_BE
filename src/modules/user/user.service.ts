@@ -15,7 +15,9 @@ import { UpdateUserDto } from '@modules/user/dto/update-user.dto';
 import { ICreateUserResponse } from '@modules/user/interfaces/create-user-response.interface';
 import {
   BadRequestException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -49,6 +51,16 @@ import type { OperationPlanService } from '@modules/operation-plan/operation-pla
 import { OPERATION_PLAN_SERVICE_TOKEN } from '@modules/operation-plan/const/operation-plan-service.token';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import {
+  buildUserAssignmentMetadata as buildUserAssignmentMetadataFromUser,
+  buildUserAuditSnapshotPayload,
+  getDistinctActorRolesFromUser,
+  getMainRoleAssignment,
+} from '@modules/audit-log/helpers/user-audit-context.helper';
+import { IAuditLogMetadata } from '@modules/audit-log/interfaces/seq.interface';
 
 @Injectable()
 export class UserService {
@@ -64,7 +76,61 @@ export class UserService {
     @InjectModel(Subsidiary)
     private readonly subsidiaryModel: typeof Subsidiary,
     private readonly moduleRef: ModuleRef,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
   ) {}
+
+  private buildAuditActor(user: {
+    id?: number;
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+  }) {
+    return {
+      id: user.id ?? 0,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+    };
+  }
+
+  private buildUserAuditMetadata(
+    target: User | ICreateUserResponse,
+  ): IAuditLogMetadata {
+    const roles = target.roles;
+    if (
+      Array.isArray(roles) &&
+      roles.length > 0 &&
+      'roleAssignments' in (roles[0] as object)
+    ) {
+      return buildUserAssignmentMetadataFromUser(target as User);
+    }
+    return {};
+  }
+
+  private async buildAuditSnapshotForUser(user: User) {
+    const jobTitle =
+      user.jobTitle ??
+      (user.jobTitleId
+        ? await this.jobTitleModel.findByPk(user.jobTitleId, {
+            attributes: ['shortName', 'fullName'],
+          })
+        : null);
+    const main = getMainRoleAssignment(user);
+    const roleNames = getDistinctActorRolesFromUser(user);
+    return buildUserAuditSnapshotPayload({
+      employeeId: user.employeeId,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      jobTitleId: user.jobTitleId,
+      jobTitleShortName: jobTitle?.shortName,
+      jobTitleFullName: jobTitle?.fullName,
+      roles: roleNames,
+      assignment: main?.entityType,
+      assignmentId: main?.entityId,
+    });
+  }
 
   /**
    * Lazily resolves OperationPlanService via ModuleRef instead of injecting
@@ -84,6 +150,7 @@ export class UserService {
 
   async create(
     createUserDto: ICreateUserRequest,
+    sessionUser?: User,
   ): Promise<ICreateUserResponse> {
     const emailExists = await this.userRepository.existsByEmail(
       createUserDto.email,
@@ -123,6 +190,45 @@ export class UserService {
       );
 
       await transaction.commit();
+
+      if (sessionUser) {
+        const metadata =
+          createUserDto.assignment === EUserAssignment.DIVISION
+            ? { divisionId: createUserDto.assignmentId }
+            : createUserDto.assignment === EUserAssignment.DEPARTMENT
+              ? { departmentId: createUserDto.assignmentId }
+              : createUserDto.assignment === EUserAssignment.SUBSIDIARY
+                ? { subsidiaryId: createUserDto.assignmentId }
+                : createUserDto.assignment === EUserAssignment.CLUSTER
+                  ? { clusterId: createUserDto.assignmentId }
+                  : {};
+
+        const jobTitleRow = await this.jobTitleModel.findByPk(
+          userObject.jobTitleId,
+          { attributes: ['shortName', 'fullName'] },
+        );
+
+        this.auditLogService.logCreate({
+          entityType: EAuditEntity.USER,
+          entityId: userObject.id,
+          entityName: `${userObject.firstName} ${userObject.lastName}`.trim(),
+          actor: this.buildAuditActor(sessionUser),
+          actorRoles: getDistinctActorRolesFromUser(sessionUser),
+          metadata,
+          snapshot: buildUserAuditSnapshotPayload({
+            employeeId: userObject.employeeId,
+            firstName: userObject.firstName,
+            lastName: userObject.lastName,
+            email: userObject.email,
+            jobTitleId: userObject.jobTitleId,
+            jobTitleShortName: jobTitleRow?.shortName,
+            jobTitleFullName: jobTitleRow?.fullName,
+            roles,
+            assignment: createUserDto.assignment,
+            assignmentId: createUserDto.assignmentId,
+          }),
+        });
+      }
 
       return userObject;
     } catch (error) {
@@ -508,6 +614,49 @@ export class UserService {
 
       await transaction.commit();
 
+      const before = {
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        employeeId: user.employeeId,
+        jobTitleId: user.jobTitleId,
+      };
+      const after = {
+        firstName: updatedUser.firstName ?? before.firstName,
+        lastName: updatedUser.lastName ?? before.lastName,
+        email: updatedUser.email ?? before.email,
+        employeeId: updatedUser.employeeId ?? before.employeeId,
+        jobTitleId: updatedUser.jobTitleId ?? before.jobTitleId,
+      };
+      const changes = this.auditLogService.diffChanges(before, after, [
+        'firstName',
+        'lastName',
+        'email',
+        'employeeId',
+        'jobTitleId',
+      ]);
+
+      const metadata =
+        assignment === EUserAssignment.DIVISION
+          ? { divisionId: assignmentId }
+          : assignment === EUserAssignment.DEPARTMENT
+            ? { departmentId: assignmentId }
+            : assignment === EUserAssignment.SUBSIDIARY
+              ? { subsidiaryId: assignmentId }
+              : assignment === EUserAssignment.CLUSTER
+                ? { clusterId: assignmentId }
+                : {};
+
+      this.auditLogService.logUpdate({
+        entityType: EAuditEntity.USER,
+        entityId: id,
+        entityName: `${after.firstName} ${after.lastName}`.trim(),
+        actor: this.buildAuditActor(sessionUser),
+        actorRoles: getDistinctActorRolesFromUser(sessionUser),
+        metadata,
+        changes,
+      });
+
       return { ...updatedUser, roles: createdRoles };
     } catch (error) {
       await transaction.rollback();
@@ -525,7 +674,35 @@ export class UserService {
       );
     }
 
-    return this.userRepository.update({ isActive: false }, { where: { id } });
+    const rows = await this.userRepository.getUserWithAssignedRoles(id);
+    let target = rows[0] as User | undefined;
+    if (!target) {
+      const fallback = await this.userRepository.findOne(id, undefined, [
+        { model: JobTitle, as: 'jobTitle', required: false },
+      ]);
+      target = fallback ?? undefined;
+    }
+
+    const result = await this.userRepository.update(
+      { isActive: false },
+      { where: { id } },
+    );
+
+    if (target) {
+      const snapshot = await this.buildAuditSnapshotForUser(target);
+      this.auditLogService.logAction({
+        actionType: EAuditAction.DEACTIVATE,
+        entityType: EAuditEntity.USER,
+        entityId: id,
+        entityName: `${target.firstName} ${target.lastName}`.trim(),
+        actor: this.buildAuditActor(sessionUser),
+        actorRoles: getDistinctActorRolesFromUser(sessionUser),
+        metadata: this.buildUserAuditMetadata(target),
+        snapshot,
+      });
+    }
+
+    return result;
   }
 
   async findAllByEmails(emails: string[]): Promise<IUserByEmail[]> {
@@ -1154,7 +1331,21 @@ export class UserService {
         throw new NotFoundException(USER_ERROR_VOCABULARY.USER_NOT_FOUND);
       }
       await transaction.commit();
-      return user[0];
+
+      const reactivated = user[0];
+      const snapshot = await this.buildAuditSnapshotForUser(reactivated);
+      this.auditLogService.logAction({
+        actionType: EAuditAction.REACTIVATE,
+        entityType: EAuditEntity.USER,
+        entityId: reactivated.id,
+        entityName: `${reactivated.firstName} ${reactivated.lastName}`.trim(),
+        actor: this.buildAuditActor(sessionUser),
+        actorRoles: getDistinctActorRolesFromUser(sessionUser),
+        metadata: this.buildUserAuditMetadata(reactivated),
+        snapshot,
+      });
+
+      return reactivated;
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(
@@ -1171,5 +1362,30 @@ export class UserService {
         where: { id: userId },
       },
     );
+  }
+
+  async logoutAndAudit(sessionUser: User): Promise<void> {
+    await this.clearAuthSession(sessionUser.id);
+    this.auditLogService.logAction({
+      actionType: EAuditAction.LOGOUT,
+      entityType: EAuditEntity.AUTHENTICATION,
+      entityId: sessionUser.id,
+      entityName: `${sessionUser.firstName} ${sessionUser.lastName}`.trim(),
+      actor: this.buildAuditActor(sessionUser),
+      actorRoles: getDistinctActorRolesFromUser(sessionUser),
+      metadata: this.buildUserAuditMetadata(sessionUser),
+    });
+  }
+
+  recordFailedLogin(email: string, reason: string): void {
+    this.auditLogService.logAction({
+      actionType: EAuditAction.FAILED_LOGIN,
+      entityType: EAuditEntity.AUTHENTICATION,
+      entityId: email,
+      entityName: email,
+      actor: { id: 0, email },
+      metadata: {},
+      extra: { reason },
+    });
   }
 }

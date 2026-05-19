@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   ForbiddenException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
@@ -48,6 +50,10 @@ import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { ExItemsDataRepository } from '@modules/operation-plan/repositories/ex-items-data.repository';
 import { ExGeneralMetricsRepository } from '@modules/operation-plan/repositories/ex-general-metrics.repository';
 import { ExTopInfoRepository } from '@modules/operation-plan/repositories/ex-top-info.repository';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 import { WorkEntityStepInfoRepository } from './work-entity-step-info.repository';
 // stub
 @Injectable()
@@ -81,6 +87,9 @@ export class ProgressReportingService {
     private readonly exGeneralMetricsRepository: ExGeneralMetricsRepository,
     private readonly exTopInfoRepository: ExTopInfoRepository,
     private readonly workEntityStepInfoRepository: WorkEntityStepInfoRepository,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
 
   async getList(user: User, data: ProgressReportingListDto) {
@@ -279,6 +288,57 @@ export class ProgressReportingService {
       }
 
       await transaction.commit();
+
+      const actorCtx = await this.auditActorContext.forUser(user);
+      if (actorCtx) {
+        const opEntityType = document.entityType;
+        const opEntityId = document.entityId;
+        const metadata =
+          opEntityType === EOperationPlanEntityType.DIVISION
+            ? { divisionId: opEntityId, opPlanId: documentId }
+            : opEntityType === EOperationPlanEntityType.DEPARTMENT
+              ? { departmentId: opEntityId, opPlanId: documentId }
+              : { opPlanId: documentId };
+
+        let divisionShortName: string | undefined;
+        let departmentShortName: string | undefined;
+        if (opEntityType === EOperationPlanEntityType.DIVISION) {
+          const d = await this.divisionService.findById(opEntityId, false);
+          divisionShortName = d?.shortName;
+        } else if (opEntityType === EOperationPlanEntityType.DEPARTMENT) {
+          const dep = await this.departmentService.findById(opEntityId, false);
+          departmentShortName = dep?.shortName;
+        }
+
+        this.auditLogService.logAction({
+          entityType: EAuditEntity.PROGRESS_REPORTING,
+          entityId: stepId,
+          entityName:
+            (step?.item as { name?: string })?.name ?? `Step ${stepId}`,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
+          metadata,
+          actionType: EAuditAction.COMPLETE_ACTIVITY,
+          snapshot: {
+            opPlanId: documentId,
+            opPlanTitle: document.title,
+            entityType: opEntityType,
+            entityId: opEntityId,
+            ...(divisionShortName ? { divisionShortName } : {}),
+            ...(departmentShortName ? { departmentShortName } : {}),
+          },
+          extra: {
+            opPlanId: documentId,
+            opPlanTitle: document.title,
+            description: data.description,
+            timeSpent: data.timeSpent,
+            timeSpentUnit: data.timeSpentUnit,
+            budgetSpent: data.budgetSpent,
+          },
+        });
+      }
     } catch (error) {
       await transaction.rollback();
 

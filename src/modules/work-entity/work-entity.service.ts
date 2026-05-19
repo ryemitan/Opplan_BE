@@ -1,6 +1,8 @@
 import {
   BadRequestException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -66,6 +68,9 @@ import {
 } from './utils/import-validation';
 import { ClusterRepository } from '@modules/cluster/repositories/cluster.repository';
 import { getWorkEntityNameSearchThresholds } from './constants/constants';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 
 @Injectable()
 export class WorkEntityService {
@@ -81,7 +86,95 @@ export class WorkEntityService {
     private readonly appConfigService: AppConfigService,
     private readonly fileService: FileService,
     private logger: AppLogger,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
+
+  private workEntityTypeLabel(typeId: EWorkEntityTypeId): string {
+    switch (typeId) {
+      case EWorkEntityTypeId.INITIATIVE:
+        return 'Initiative';
+      case EWorkEntityTypeId.PROGRAMME:
+        return 'Programme';
+      case EWorkEntityTypeId.PROJECT:
+        return 'Project';
+      case EWorkEntityTypeId.KEY_ACTIVITY:
+        return 'Key Activity';
+      default:
+        return 'Work entity';
+    }
+  }
+
+  private async buildWorkEntityAuditSnapshotExtras(
+    node: IWorkEntityRowBase & { parentId?: number | null },
+  ): Promise<Record<string, unknown>> {
+    const out: Record<string, unknown> = {};
+    const parentId = node.parentId ?? null;
+    if (parentId) {
+      const parent = await this.workEntityRepository.getMeta(parentId);
+      if (parent) {
+        const parentType = this.workEntityTypeLabel(parent.typeId);
+        out.parentWorkEntityType = parentType;
+        out.parentWorkEntityName = parent.name;
+        out.linkedParentLabel = `${parentType}: ${parent.name}`;
+      }
+    }
+    if (node.typeId === EWorkEntityTypeId.KEY_ACTIVITY) {
+      if (node.responsibleDivisionId) {
+        const div = await this.divisionRepository.findOne(
+          node.responsibleDivisionId,
+        );
+        if (div?.shortName) {
+          out.responsibleKind = EWorkEntityResponsibleKind.DIVISION;
+          out.responsibleEntityShortName = div.shortName;
+        }
+      } else if (node.responsibleDepartmentId) {
+        const dep = await this.departmentRepository.findOne(
+          node.responsibleDepartmentId,
+        );
+        if (dep?.shortName) {
+          out.responsibleKind = EWorkEntityResponsibleKind.DEPARTMENT;
+          out.responsibleEntityShortName = dep.shortName;
+        }
+      }
+    }
+    return out;
+  }
+
+  private workEntityAuditType(typeId: number): EAuditEntity {
+    switch (typeId) {
+      case EWorkEntityTypeId.INITIATIVE:
+        return EAuditEntity.INITIATIVE;
+      case EWorkEntityTypeId.PROGRAMME:
+        return EAuditEntity.PROGRAMME;
+      case EWorkEntityTypeId.PROJECT:
+        return EAuditEntity.PROJECT;
+      case EWorkEntityTypeId.KEY_ACTIVITY:
+        return EAuditEntity.KEY_ACTIVITY;
+      default:
+        return EAuditEntity.INITIATIVE;
+    }
+  }
+
+  private workEntityAuditMetadata(node: {
+    responsibleDivision?: { id?: number } | null;
+    responsibleDepartment?: { id?: number } | null;
+    responsibleDivisionId?: number | null;
+    responsibleDepartmentId?: number | null;
+  }) {
+    const divisionId =
+      node?.responsibleDivision?.id ?? node?.responsibleDivisionId ?? undefined;
+    const departmentId =
+      node?.responsibleDepartment?.id ??
+      node?.responsibleDepartmentId ??
+      undefined;
+
+    return {
+      ...(divisionId ? { divisionId } : {}),
+      ...(departmentId ? { departmentId } : {}),
+    };
+  }
 
   async create(dto: CreateWorkEntityDto, user: User): Promise<any> {
     if (this.isStandardUserOnly(user)) {
@@ -103,7 +196,7 @@ export class WorkEntityService {
       // maybe fetch sse session token and validate against it
     }
 
-    return await this.sequelize.transaction(async (tx) => {
+    const createdNode = await this.sequelize.transaction(async (tx) => {
       const parentId = dto.parentId || null;
       const permissions = await this.getPermissions(
         user,
@@ -121,6 +214,30 @@ export class WorkEntityService {
         permissions,
       );
     });
+
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx && createdNode) {
+      const snapshotExtras =
+        await this.buildWorkEntityAuditSnapshotExtras(createdNode);
+      this.auditLogService.logCreate({
+        entityType: this.workEntityAuditType(createdNode.typeId),
+        entityId: createdNode.id,
+        entityName: createdNode.name,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: this.workEntityAuditMetadata(createdNode),
+        snapshot: {
+          typeId: createdNode.typeId,
+          name: createdNode.name,
+          parentId: createdNode.parentId,
+          ...snapshotExtras,
+        },
+      });
+    }
+
+    return createdNode;
   }
 
   private async createNodeRecursive(
@@ -611,7 +728,7 @@ export class WorkEntityService {
     dto: UpdateWorkEntityDto,
     user: User,
   ): Promise<TWorkEntityNode> {
-    const { node, opIdsForRename } = await this.sequelize.transaction(
+    const { node, opIdsForRename, before } = await this.sequelize.transaction(
       async (tx) => {
         const current = await this.workEntityRepository.getRowWithParent(
           id,
@@ -889,7 +1006,16 @@ export class WorkEntityService {
           this.workEntityRepository.getDirectChildren(id, tx),
         ]);
 
-        return { node: toWorkEntityNode({ ...row }, children), opIdsForRename };
+        return {
+          node: toWorkEntityNode({ ...row }, children),
+          opIdsForRename,
+          before: {
+            name: current.name,
+            responsibleDivisionId: current.responsibleDivisionId,
+            responsibleDepartmentId: current.responsibleDepartmentId,
+            parentId: current.parentId,
+          },
+        };
       },
     );
 
@@ -907,11 +1033,46 @@ export class WorkEntityService {
       }
     }
 
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx && node) {
+      const after = {
+        name: node.name,
+        responsibleDivisionId: node.responsibleDivisionId ?? null,
+        responsibleDepartmentId: node.responsibleDepartmentId ?? null,
+        parentId: node.parentId ?? null,
+      };
+      const changes = this.auditLogService.diffChanges(before, after, [
+        'name',
+        'responsibleDivisionId',
+        'responsibleDepartmentId',
+        'parentId',
+      ]);
+      const snapshotExtras =
+        await this.buildWorkEntityAuditSnapshotExtras(node);
+      this.auditLogService.logUpdate({
+        entityType: this.workEntityAuditType(node.typeId),
+        entityId: node.id,
+        entityName: node.name,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: this.workEntityAuditMetadata(node),
+        changes,
+        snapshot: {
+          typeId: node.typeId,
+          name: node.name,
+          parentId: node.parentId ?? null,
+          ...snapshotExtras,
+        },
+      });
+    }
+
     return node;
   }
 
   async delete(id: number, user: User): Promise<void> {
-    await this.sequelize.transaction(async (tx) => {
+    const deletedSnapshot = await this.sequelize.transaction(async (tx) => {
       const workEntity = await this.workEntityRepository.getRowWithParent(
         id,
         tx,
@@ -939,7 +1100,30 @@ export class WorkEntityService {
       }
 
       await this.workEntityRepository.deleteMany([id], tx);
+      return workEntity;
     });
+
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx && deletedSnapshot) {
+      const snapshotExtras =
+        await this.buildWorkEntityAuditSnapshotExtras(deletedSnapshot);
+      this.auditLogService.logDelete({
+        entityType: this.workEntityAuditType(deletedSnapshot.typeId),
+        entityId: id,
+        entityName: deletedSnapshot.name,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: this.workEntityAuditMetadata(deletedSnapshot),
+        snapshot: {
+          typeId: deletedSnapshot.typeId,
+          name: deletedSnapshot.name,
+          parentId: deletedSnapshot.parentId ?? null,
+          ...snapshotExtras,
+        },
+      });
+    }
   }
 
   async getAllEntities(user: User) {

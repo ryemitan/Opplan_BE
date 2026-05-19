@@ -23,6 +23,9 @@ import { EDepartmentType } from '../../common/enums/department';
 import { ERole } from '../user-role/enums/role.enum';
 import { EUserAssignment } from '../user/enums/user-assignment.enum';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { AuditLogService } from '../audit-log/audit-log.service';
+import { AuditActorContextService } from '../audit-log/audit-actor-context.service';
+import { UserRepository } from '../user/user.repository';
 
 const mockDepartmentRepository = () => ({
   create: jest.fn(),
@@ -76,6 +79,10 @@ const mockSequelize = () => ({
     commit: jest.fn(),
     rollback: jest.fn(),
   }),
+});
+
+const mockUserRepository = () => ({
+  getUsersByAssignment: jest.fn().mockResolvedValue([]),
 });
 
 describe('DepartmentService', () => {
@@ -133,6 +140,23 @@ describe('DepartmentService', () => {
         {
           provide: EventEmitter2,
           useValue: { emit: jest.fn() },
+        },
+        {
+          provide: AuditLogService,
+          useValue: {
+            logCreate: jest.fn(),
+            logUpdate: jest.fn(),
+            logDelete: jest.fn(),
+            logAction: jest.fn(),
+            diffChanges: jest.fn().mockReturnValue([]),
+          },
+        },
+        { provide: UserRepository, useFactory: mockUserRepository },
+        {
+          provide: AuditActorContextService,
+          useValue: {
+            forUser: jest.fn().mockResolvedValue(null),
+          },
         },
       ],
     }).compile();

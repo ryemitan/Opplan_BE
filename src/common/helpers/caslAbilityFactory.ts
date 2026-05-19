@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import {
   ActivityPermissionEntity,
   AssessmentLevelPermissionEntity,
+  AuditLogPermissionEntity,
   ClusterPermissionEntity,
   DepartmentPermissionEntity,
   DivisionPermissionEntity,
@@ -1140,6 +1141,21 @@ export class CaslAbilityFactory {
         if (user.roles.some((el) => el.role === ERole.CRR_ADMINISTRATOR)) {
           can(EPermissionAction.CREATE, CrrPermissionEntity);
           can(EPermissionAction.DELETE, CrrPermissionEntity);
+        }
+        break;
+      case AuditLogPermissionEntity:
+        if (
+          user.roles.some((el) =>
+            [
+              ERole.PLATFORM_ADMINISTRATOR,
+              ERole.DIVISION_ADMINISTRATOR,
+              ERole.DEPARTMENT_ADMINISTRATOR,
+              ERole.SUBSIDIARY_ADMINISTRATOR,
+              ERole.CRR_ADMINISTRATOR,
+            ].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.READ, AuditLogPermissionEntity);
         }
         break;
       default:

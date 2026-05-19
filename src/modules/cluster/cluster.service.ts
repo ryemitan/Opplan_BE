@@ -3,7 +3,9 @@ import { Sequelize } from 'sequelize-typescript';
 
 import {
   BadRequestException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -27,6 +29,17 @@ import { TCreatedResponse } from '@common/types/common.types';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
 import { UserRoleService } from '@modules/user-role/user-role.service';
+import { User } from '@common/database/models/user.model';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { UserRepository } from '@modules/user/user.repository';
+import {
+  buildIdToFullNameMap,
+  clusterPersonnelFromRoleBuckets,
+  collectNamesByAssignmentRole,
+  joinNamesForUserIds,
+} from '@modules/audit-log/helpers/audit-personnel-snapshot.helper';
 
 @Injectable()
 export class ClusterService {
@@ -36,10 +49,114 @@ export class ClusterService {
     private readonly userService: UserService,
     private readonly sequelize: Sequelize,
     private readonly userRoleService: UserRoleService,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
+    private readonly userRepository: UserRepository,
   ) {}
+
+  private async buildClusterPersonnelFromRequest(
+    req: IManipulateClusterRequest,
+  ): Promise<Record<string, unknown>> {
+    const ids = [
+      req.executive,
+      ...(req.personalAssistant ?? []),
+      ...(req.specialAssistant ?? []),
+      ...(req.delegatedAuthority ?? []),
+      ...(req.officeManager ?? []),
+    ].filter((x): x is number => typeof x === 'number');
+    const map = await buildIdToFullNameMap(this.userService, ids);
+    return {
+      executiveFullName: map.get(req.executive) ?? '',
+      personalAssistantFullNames: joinNamesForUserIds(
+        req.personalAssistant ?? [],
+        map,
+      ),
+      specialAssistantFullNames: joinNamesForUserIds(
+        req.specialAssistant ?? [],
+        map,
+      ),
+      delegatedAuthorityFullNames: joinNamesForUserIds(
+        req.delegatedAuthority ?? [],
+        map,
+      ),
+      officeManagerFullNames: joinNamesForUserIds(req.officeManager ?? [], map),
+    };
+  }
+
+  private async buildClusterPersonnelFromUpdateDto(
+    dto: UpdateClusterDto,
+  ): Promise<Record<string, unknown>> {
+    const ids: number[] = [];
+    if (dto.executive != null) {
+      ids.push(dto.executive);
+    }
+    if (dto.personalAssistant?.length) {
+      ids.push(...dto.personalAssistant);
+    }
+    if (dto.specialAssistant?.length) {
+      ids.push(...dto.specialAssistant);
+    }
+    if (dto.delegatedAuthority?.length) {
+      ids.push(...dto.delegatedAuthority);
+    }
+    if (dto.officeManager?.length) {
+      ids.push(...dto.officeManager);
+    }
+    if (!ids.length) {
+      return {};
+    }
+    const map = await buildIdToFullNameMap(this.userService, ids);
+    const out: Record<string, unknown> = {};
+    if (dto.executive != null) {
+      out.executiveFullName = map.get(dto.executive) ?? '';
+    }
+    if (dto.personalAssistant?.length) {
+      out.personalAssistantFullNames = joinNamesForUserIds(
+        dto.personalAssistant,
+        map,
+      );
+    }
+    if (dto.specialAssistant?.length) {
+      out.specialAssistantFullNames = joinNamesForUserIds(
+        dto.specialAssistant,
+        map,
+      );
+    }
+    if (dto.delegatedAuthority?.length) {
+      out.delegatedAuthorityFullNames = joinNamesForUserIds(
+        dto.delegatedAuthority,
+        map,
+      );
+    }
+    if (dto.officeManager?.length) {
+      out.officeManagerFullNames = joinNamesForUserIds(dto.officeManager, map);
+    }
+    return out;
+  }
+
+  private clusterPersonnelSnapshotFromUsers(
+    users: User[],
+    clusterId: number,
+  ): Record<string, unknown> {
+    const buckets = collectNamesByAssignmentRole(
+      users,
+      clusterId,
+      EUserAssignment.CLUSTER,
+      [
+        ERole.EXECUTIVE,
+        ERole.PERSONAL_ASSISTANT,
+        ERole.SPECIAL_ASSISTANT,
+        ERole.DELEGATED_AUTHORITY,
+        ERole.OFFICE_MANAGER,
+      ],
+    );
+    return clusterPersonnelFromRoleBuckets(buckets);
+  }
 
   async create(
     createClusterReq: IManipulateClusterRequest,
+    sessionUser?: User,
   ): Promise<TCreatedResponse> {
     const {
       executive,
@@ -107,6 +224,21 @@ export class ClusterService {
 
       await transaction.commit();
 
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        const personnel =
+          await this.buildClusterPersonnelFromRequest(createClusterReq);
+        this.auditLogService.logCreate({
+          entityType: EAuditEntity.CLUSTER,
+          entityId: cluster.id,
+          entityName: fullName,
+          actor: actorCtx.actor,
+          actorRoles: actorCtx.actorRoles,
+          metadata: { clusterId: cluster.id },
+          snapshot: { shortName, fullName, ...personnel },
+        });
+      }
+
       return { id: cluster.id };
     } catch (error) {
       await transaction.rollback();
@@ -148,7 +280,7 @@ export class ClusterService {
     return mappedCluster;
   }
 
-  async deleteById(id: number): Promise<number> {
+  async deleteById(id: number, sessionUser?: User): Promise<number> {
     const clusterWithRelations =
       await this.clusterRepository.getClusterWithRelations(id);
 
@@ -170,6 +302,15 @@ export class ClusterService {
         CLUSTER_ERROR_VOCABULARY.CLUSTER_CAN_NOT_BE_DELETED,
       );
     }
+    const assignees = await this.userRepository.getUsersByAssignment(
+      id,
+      EUserAssignment.CLUSTER,
+    );
+    const personnelSnapshot = this.clusterPersonnelSnapshotFromUsers(
+      assignees,
+      id,
+    );
+
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -187,6 +328,23 @@ export class ClusterService {
 
       await transaction.commit();
 
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        this.auditLogService.logDelete({
+          entityType: EAuditEntity.CLUSTER,
+          entityId: id,
+          entityName: clusterWithRelations.fullName,
+          actor: actorCtx.actor,
+          actorRoles: actorCtx.actorRoles,
+          metadata: { clusterId: id },
+          snapshot: {
+            shortName: clusterWithRelations.shortName,
+            fullName: clusterWithRelations.fullName,
+            ...personnelSnapshot,
+          },
+        });
+      }
+
       return result;
     } catch (error) {
       await transaction.rollback();
@@ -197,7 +355,11 @@ export class ClusterService {
     }
   }
 
-  async updateById(id: number, changeClusterReq: UpdateClusterDto) {
+  async updateById(
+    id: number,
+    changeClusterReq: UpdateClusterDto,
+    sessionUser?: User,
+  ) {
     const {
       executive,
       delegatedAuthority,
@@ -208,6 +370,10 @@ export class ClusterService {
       officeManager,
     } = changeClusterReq;
     const cluster = await this.findById(id, true);
+    const before = {
+      shortName: cluster.shortName,
+      fullName: cluster.fullName,
+    };
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -256,6 +422,38 @@ export class ClusterService {
       });
 
       await transaction.commit();
+
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        const after = {
+          shortName: shortName ?? before.shortName,
+          fullName: fullName ?? before.fullName,
+        };
+        const changes = this.auditLogService.diffChanges(before, after, [
+          'shortName',
+          'fullName',
+        ]);
+        const assigneesAfter = await this.userRepository.getUsersByAssignment(
+          id,
+          EUserAssignment.CLUSTER,
+        );
+        const personnel = this.clusterPersonnelSnapshotFromUsers(
+          assigneesAfter,
+          id,
+        );
+        const personnelFromDto =
+          await this.buildClusterPersonnelFromUpdateDto(changeClusterReq);
+        this.auditLogService.logUpdate({
+          entityType: EAuditEntity.CLUSTER,
+          entityId: id,
+          entityName: after.fullName,
+          actor: actorCtx.actor,
+          actorRoles: actorCtx.actorRoles,
+          metadata: { clusterId: id },
+          changes,
+          snapshot: { ...personnel, ...personnelFromDto },
+        });
+      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(

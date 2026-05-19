@@ -11,6 +11,8 @@ import { CreateUnitDto } from './dto/create-unit.dto';
 import { UpdateUnitDto } from './dto/update-unit.dto';
 import { Association } from './enums/association.enum';
 import { UnitEntity } from './entities/unit.entity';
+import { AuditLogService } from '../audit-log/audit-log.service';
+import { AuditActorContextService } from '../audit-log/audit-actor-context.service';
 
 describe('UnitService', () => {
   let service: UnitService;
@@ -37,6 +39,7 @@ describe('UnitService', () => {
 
   const mockUserService = {
     findById: jest.fn(),
+    findAllByIds: jest.fn().mockResolvedValue([]),
   };
 
   const mockDivisionService = {
@@ -96,6 +99,22 @@ describe('UnitService', () => {
         {
           provide: Sequelize,
           useValue: mockSequelize,
+        },
+        {
+          provide: AuditLogService,
+          useValue: {
+            logCreate: jest.fn(),
+            logUpdate: jest.fn(),
+            logDelete: jest.fn(),
+            logAction: jest.fn(),
+            diffChanges: jest.fn().mockReturnValue([]),
+          },
+        },
+        {
+          provide: AuditActorContextService,
+          useValue: {
+            forUser: jest.fn().mockResolvedValue(null),
+          },
         },
       ],
     }).compile();

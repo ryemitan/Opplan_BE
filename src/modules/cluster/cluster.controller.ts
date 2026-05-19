@@ -34,6 +34,8 @@ import {
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { ClusterPermissionEntity } from '@common/permissions/entities';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
 
 @ApiTags('Cluster')
 @Controller('cluster')
@@ -51,8 +53,9 @@ export class ClusterController {
   )
   create(
     @Body() createClusterDto: CreateClusterDto,
+    @GetUser() user: User,
   ): Promise<TCreatedResponse> {
-    return this.clusterService.create(createClusterDto);
+    return this.clusterService.create(createClusterDto, user);
   }
 
   @Get('/')
@@ -88,8 +91,9 @@ export class ClusterController {
   updateCluster(
     @Param() idDto: IdDtoPG,
     @Body() changeClusterReq: UpdateClusterDto,
+    @GetUser() user: User,
   ): Promise<void> {
-    return this.clusterService.updateById(idDto.id, changeClusterReq);
+    return this.clusterService.updateById(idDto.id, changeClusterReq, user);
   }
 
   @Delete(':id')
@@ -100,7 +104,10 @@ export class ClusterController {
     EPermissionAction.MANIPULATE_CLUSTER,
     ClusterPermissionEntity,
   )
-  deleteClusterById(@Param() idDto: IdDtoPG): Promise<number> {
-    return this.clusterService.deleteById(idDto.id);
+  deleteClusterById(
+    @Param() idDto: IdDtoPG,
+    @GetUser() user: User,
+  ): Promise<number> {
+    return this.clusterService.deleteById(idDto.id, user);
   }
 }

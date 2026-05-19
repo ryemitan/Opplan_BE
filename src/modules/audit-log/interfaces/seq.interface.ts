@@ -1,0 +1,81 @@
+import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+
+export interface SeqProperty {
+  Name: string;
+  Value: unknown;
+}
+
+export interface SeqEvent {
+  Id: string;
+  Timestamp: string;
+  Level?: string;
+  MessageTemplate?: string;
+  RenderedMessage?: string;
+  Properties?: SeqProperty[];
+}
+
+export interface IAuditLogChange {
+  field: string;
+  oldValue: unknown;
+  newValue: unknown;
+}
+
+export interface IAuditLogMetadata {
+  divisionId?: number;
+  departmentId?: number;
+  subsidiaryId?: number;
+  unitId?: number;
+  clusterId?: number;
+  opPlanId?: number | string;
+  // Free-form keys for entity-specific extras
+  [key: string]: unknown;
+}
+
+export interface IAuditLogActor {
+  id: number;
+  fullName: string;
+  email?: string;
+  role?: string;
+}
+
+export interface ISeqAuditLogProperties {
+  auditLogType?: string;
+  actionType?: EAuditAction;
+  entityType?: EAuditEntity;
+  entityId?: string | number;
+  entityName?: string;
+  actorId?: number;
+  actorFullName?: string;
+  actorEmail?: string;
+  actorRoles?: string[];
+  metadata?: IAuditLogMetadata;
+  changes?: IAuditLogChange[];
+  snapshot?: Record<string, unknown>;
+  previousStatus?: string;
+  newStatus?: string;
+  feedback?: string;
+  timestamp?: string;
+}
+
+/**
+ * Common writer payload used by domain services.
+ */
+export interface IAuditLogBasePayload {
+  entityType: EAuditEntity;
+  entityId: string | number;
+  entityName: string;
+  actor: { id: number; firstName?: string; lastName?: string; email?: string };
+  actorRoles?: string[];
+  metadata?: IAuditLogMetadata;
+  snapshot?: Record<string, unknown>;
+}
+
+export interface IAuditLogUpdatePayload extends IAuditLogBasePayload {
+  changes: IAuditLogChange[];
+}
+
+export interface IAuditLogActionPayload extends IAuditLogBasePayload {
+  actionType: EAuditAction;
+  extra?: Record<string, unknown>;
+}
