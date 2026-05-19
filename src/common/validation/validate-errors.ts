@@ -13,6 +13,7 @@ import { ACTIVITY_ERROR_VOCABULARY } from '@common/error-vocabularies/activity.e
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 import { UNIT_ERROR_VOCABULARY } from '@common/error-vocabularies/unit.error.vocabulary';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
+import { AUDIT_LOG_ERROR_VOCABULARY } from '@common/error-vocabularies/audit-log.error.vocabulary';
 
 const errorVocabularies = [
   COMMON_ERROR_VOCABULARY,
@@ -28,6 +29,7 @@ const errorVocabularies = [
   OPERATION_PLAN_REVIEW_ERROR_VOCABULARY,
   UNIT_ERROR_VOCABULARY,
   OBJECTIVE_ERROR_VOCABULARY,
+  AUDIT_LOG_ERROR_VOCABULARY,
 ];
 
 export const duplicateErrors = validateUniqueApiErrorCodesAcrossFiles(

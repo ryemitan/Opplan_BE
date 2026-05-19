@@ -8,6 +8,7 @@ import {
   buildSummarySearchText,
   buildTextSearchOrClause,
   escapeSeqLiteral,
+  formatActorRoleDisplay,
   humanizeEnum,
 } from './audit-log-search.helper';
 import { EAuditAction } from '../enums/audit-action.enum';
@@ -29,6 +30,44 @@ describe('audit-log-search.helper', () => {
       expect(humanizeEnum('platform_administrator')).toBe(
         'Platform Administrator',
       );
+    });
+  });
+
+  describe('formatActorRoleDisplay', () => {
+    it('prefers actorRoleDisplay from indexed props', () => {
+      expect(
+        formatActorRoleDisplay({
+          actorRoleDisplay: 'Platform Administrator',
+          actorRoles: ['division_administrator'],
+        }),
+      ).toBe('Platform Administrator');
+    });
+
+    it('humanizes actorRoles when display is absent', () => {
+      expect(
+        formatActorRoleDisplay({
+          actorRoles: ['platform_administrator', 'division_administrator'],
+        }),
+      ).toBe('Platform Administrator, Division Administrator');
+    });
+
+    it('humanizes legacy comma-separated snake_case role string', () => {
+      expect(
+        formatActorRoleDisplay(
+          {},
+          'platform_administrator, division_administrator',
+        ),
+      ).toBe('Platform Administrator, Division Administrator');
+    });
+
+    it('leaves already humanized legacy role unchanged', () => {
+      expect(formatActorRoleDisplay({}, 'Platform Administrator')).toBe(
+        'Platform Administrator',
+      );
+    });
+
+    it('returns undefined when no role data', () => {
+      expect(formatActorRoleDisplay({})).toBeUndefined();
     });
   });
 

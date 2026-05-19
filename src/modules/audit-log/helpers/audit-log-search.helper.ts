@@ -28,6 +28,40 @@ export function humanizeEnum(value: string): string {
     .join(' ');
 }
 
+/**
+ * Human-readable actor role(s) for API and PDF. Prefers indexed display from
+ * write path; falls back to humanizing enum values (no manual role map).
+ */
+export function formatActorRoleDisplay(
+  props: Partial<
+    Pick<ISeqAuditLogProperties, 'actorRoleDisplay' | 'actorRoles'>
+  >,
+  legacyRole?: string,
+): string | undefined {
+  const indexed = props.actorRoleDisplay?.trim();
+  if (indexed) {
+    return indexed;
+  }
+
+  if (props.actorRoles?.length) {
+    return props.actorRoles.map(humanizeEnum).join(', ');
+  }
+
+  if (legacyRole?.trim()) {
+    const parts = legacyRole
+      .split(',')
+      .map((r) => r.trim())
+      .filter(Boolean);
+    if (parts.length) {
+      return parts
+        .map((r) => (r.includes('_') ? humanizeEnum(r) : r))
+        .join(', ');
+    }
+  }
+
+  return undefined;
+}
+
 function enumValuesMatchingTerm(
   term: string,
   enumObject: Record<string, string>,
