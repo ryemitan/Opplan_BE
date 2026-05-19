@@ -42,9 +42,10 @@ export class AuditLogListItemDto {
 
   @ApiProperty({
     example: 'Operations',
-    description: 'Current name/title of the affected entity',
+    description:
+      'Summary — current name/title of the affected entity (previous values searchable via text search)',
   })
-  nameTitle: string;
+  summary: string;
 }
 
 export class AuditLogChangeDto implements IAuditLogChange {

@@ -90,13 +90,15 @@ describe('AuditLogService', () => {
         snapshot: { name: 'Increase Trade' },
       });
       expect(payload.timestamp).toBeDefined();
+      expect(payload.summarySearchTerms).toEqual(['Increase Trade']);
+      expect(payload.summarySearchText).toBe('Increase Trade');
     });
 
     it('emits an UPDATE event including the changes diff', () => {
       service.logUpdate({
         entityType: EAuditEntity.JOB_TITLE,
         entityId: 1,
-        entityName: 'Engineer',
+        entityName: 'Engineer II',
         actor,
         changes: [
           { field: 'fullName', oldValue: 'Engineer', newValue: 'Engineer II' },
@@ -109,6 +111,23 @@ describe('AuditLogService', () => {
       expect(payload.changes).toEqual([
         { field: 'fullName', oldValue: 'Engineer', newValue: 'Engineer II' },
       ]);
+      expect(payload.summarySearchTerms).toEqual(
+        expect.arrayContaining(['Engineer II', 'Engineer']),
+      );
+      expect(payload.summarySearchText).toBe('Engineer II Engineer');
+    });
+
+    it('emits actorRoleDisplay when actorRoles are present', () => {
+      service.logCreate({
+        entityType: EAuditEntity.USER,
+        entityId: 1,
+        entityName: 'Jane Doe',
+        actor,
+        actorRoles: ['platform_administrator'],
+      });
+
+      const [, payload] = logger.log.mock.calls[0];
+      expect(payload.actorRoleDisplay).toBe('Platform Administrator');
     });
 
     it('emits a DELETE event', () => {
@@ -324,6 +343,36 @@ describe('AuditLogService', () => {
       );
     });
 
+    it('AND-combines scope with text search', () => {
+      const query = service.buildSeqQuery(
+        { ...baseScope, hasFullAccess: true },
+        { search: 'jane' },
+      );
+      expect(query).toContain(`auditLogType = '${ELogType.AUDIT_LOG}'`);
+      expect(query).toContain("Contains(@Properties.actorFullName, 'jane') ci");
+    });
+
+    it('AND-combines scope with date range', () => {
+      const query = service.buildSeqQuery(
+        { ...baseScope, hasFullAccess: true },
+        { dateFrom: '2026-05-01', dateTo: '2026-05-15' },
+      );
+      expect(query).toContain(
+        "@Timestamp >= DateTime('2026-05-01T00:00:00.000Z')",
+      );
+      expect(query).toContain(
+        "@Timestamp <= DateTime('2026-05-15T23:59:59.999Z')",
+      );
+    });
+
+    it('escapes quotes in search term', () => {
+      const query = service.buildSeqQuery(
+        { ...baseScope, hasFullAccess: true },
+        { search: "O'Brien" },
+      );
+      expect(query).toContain("O''Brien");
+    });
+
     it('emits OR clauses for Division Admin scope', () => {
       const query = service.buildSeqQuery({
         ...baseScope,
@@ -472,7 +521,43 @@ describe('AuditLogService', () => {
       expect(result.rows[0].actor.fullName).toBe('Jane Doe');
       expect(result.rows[0].actionType).toBe(EAuditAction.CREATE);
       expect(result.rows[0].affectedArea).toBe(EAuditEntity.OBJECTIVE);
-      expect(result.rows[0].nameTitle).toBe('Increase Trade');
+      expect(result.rows[0].summary).toBe('Increase Trade');
+    });
+
+    it('passes search and date filters to Seq signal and count', async () => {
+      fetchMock
+        .mockResolvedValueOnce({
+          ok: true,
+          statusText: 'OK',
+          json: async () => ({ Events: [] }),
+          text: async () => '',
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          statusText: 'OK',
+          json: async () => ({ Rows: 0 }),
+        });
+
+      await service.getAuditLogs(
+        {
+          page: 1,
+          limit: 10,
+          search: 'trade',
+          dateFrom: '2026-01-01',
+          dateTo: '2026-12-31',
+        },
+        user,
+      );
+
+      const signalUrl = fetchMock.mock.calls[0][0] as string;
+      expect(signalUrl).toContain('filter=');
+      expect(decodeURIComponent(signalUrl)).toContain('trade');
+      expect(decodeURIComponent(signalUrl)).toContain(
+        '2026-01-01T00:00:00.000Z',
+      );
+
+      const countUrl = fetchMock.mock.calls[1][0] as string;
+      expect(decodeURIComponent(countUrl)).toContain('trade');
     });
 
     it('wraps Seq failures in InternalServerErrorException', async () => {

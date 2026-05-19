@@ -22,6 +22,11 @@ import {
 } from '@modules/audit-log/dto/audit-log.dto';
 import { GetAuditLogsDto } from '@modules/audit-log/dto/get-audit-logs.dto';
 import {
+  appendSearchAndDateFilters,
+  applyAuditLogSearchIndexToProps,
+  AuditLogSeqFilterOptions,
+} from '@modules/audit-log/helpers/audit-log-search.helper';
+import {
   IAuditLogActionPayload,
   IAuditLogBasePayload,
   IAuditLogChange,
@@ -136,7 +141,11 @@ export class AuditLogService {
       const limit = Math.max(1, query.limit ?? 10);
 
       const scope = await this.buildScope(user);
-      const seqQuery = this.buildSeqQuery(scope);
+      const seqQuery = this.buildSeqQuery(scope, {
+        search: query.search,
+        dateFrom: query.dateFrom,
+        dateTo: query.dateTo,
+      });
 
       const seqEvents = await this.fetchSeqEventsForPage(seqQuery, page, limit);
       const rows = this.mapSeqEventsToAuditLogs(seqEvents);
@@ -208,7 +217,10 @@ export class AuditLogService {
    * Builds the Seq `filter` query for the list endpoint. Exposed (non-private)
    * to enable unit testing.
    */
-  buildSeqQuery(scope: AuditLogScope): string {
+  buildSeqQuery(
+    scope: AuditLogScope,
+    options?: AuditLogSeqFilterOptions,
+  ): string {
     const conditions: string[] = [`auditLogType = '${ELogType.AUDIT_LOG}'`];
 
     // CRR carve-out: Platform Admin who is NOT CRR Admin should not see CRR logs.
@@ -219,17 +231,14 @@ export class AuditLogService {
     // CRR-Admin-only: scope to CRR logs.
     if (scope.isOnlyCrrAdmin) {
       conditions.push(`@Properties.entityType = '${EAuditEntity.CRR}'`);
-      return conditions.join(' AND ');
+    } else if (!scope.hasFullAccess) {
+      const orClauses = this.getUserScopeConditions(scope);
+      if (orClauses.length > 0) {
+        conditions.push(`(${orClauses.join(' OR ')})`);
+      }
     }
 
-    if (scope.hasFullAccess) {
-      return conditions.join(' AND ');
-    }
-
-    const orClauses = this.getUserScopeConditions(scope);
-    if (orClauses.length > 0) {
-      conditions.push(`(${orClauses.join(' OR ')})`);
-    }
+    appendSearchAndDateFilters(conditions, options);
 
     return conditions.join(' AND ');
   }
@@ -370,6 +379,8 @@ export class AuditLogService {
       timestamp: new Date().toISOString(),
       ...extra,
     };
+
+    applyAuditLogSearchIndexToProps(props, extra);
 
     const message = `Audit: User ${payload.actor.id} ${actionType} ${payload.entityType} ${payload.entityName}`;
     this.logger.log(message, props);
@@ -570,7 +581,7 @@ export class AuditLogService {
       actionType: props.actionType ?? EAuditAction.CREATE,
       dateTime: event.Timestamp,
       affectedArea: props.entityType ?? EAuditEntity.USER,
-      nameTitle: props.entityName ?? '',
+      summary: props.entityName ?? '',
     };
   }
 
@@ -666,6 +677,9 @@ export class AuditLogService {
       'newStatus',
       'feedback',
       'timestamp',
+      'summarySearchTerms',
+      'summarySearchText',
+      'actorRoleDisplay',
     ]);
     for (const [key, value] of Object.entries(props)) {
       if (!reserved.has(key)) {

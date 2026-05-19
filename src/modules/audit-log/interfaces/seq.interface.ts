@@ -56,6 +56,12 @@ export interface ISeqAuditLogProperties {
   newStatus?: string;
   feedback?: string;
   timestamp?: string;
+  /** Write-time index for Summary text search (current + previous name/title values). */
+  summarySearchTerms?: string[];
+  /** Space-joined summarySearchTerms for reliable Seq Contains() queries. */
+  summarySearchText?: string;
+  /** Humanized comma-separated actor roles for table display and search. */
+  actorRoleDisplay?: string;
 }
 
 /**
