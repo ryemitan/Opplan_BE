@@ -132,10 +132,36 @@ export function buildDateRangeClause(
   return parts.length > 0 ? parts.join(' AND ') : null;
 }
 
+export function buildActionTypesClause(
+  actions: EAuditAction[] | undefined,
+): string | null {
+  if (!actions?.length) {
+    return null;
+  }
+  const parts = actions.map(
+    (a) => `@Properties.actionType = '${escapeSeqLiteral(a)}'`,
+  );
+  return `(${parts.join(' OR ')})`;
+}
+
+export function buildAffectedAreasClause(
+  entities: EAuditEntity[] | undefined,
+): string | null {
+  if (!entities?.length) {
+    return null;
+  }
+  const parts = entities.map(
+    (e) => `@Properties.entityType = '${escapeSeqLiteral(e)}'`,
+  );
+  return `(${parts.join(' OR ')})`;
+}
+
 export interface AuditLogSeqFilterOptions {
   search?: string;
   dateFrom?: string;
   dateTo?: string;
+  actionTypes?: EAuditAction[];
+  affectedAreas?: EAuditEntity[];
 }
 
 export function appendSearchAndDateFilters(
@@ -149,6 +175,16 @@ export function appendSearchAndDateFilters(
   const dateClause = buildDateRangeClause(options?.dateFrom, options?.dateTo);
   if (dateClause) {
     conditions.push(dateClause);
+  }
+
+  const actionClause = buildActionTypesClause(options?.actionTypes);
+  if (actionClause) {
+    conditions.push(actionClause);
+  }
+
+  const areaClause = buildAffectedAreasClause(options?.affectedAreas);
+  if (areaClause) {
+    conditions.push(areaClause);
   }
 }
 
