@@ -30,12 +30,12 @@
     "test:e2e:clean": "bash scripts/test-db.sh cleanup"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.779.0",
-    "@aws-sdk/client-secrets-manager": "3.1003.0",
-    "@aws-sdk/client-ses": "^3.734.0",
-    "@aws-sdk/client-sqs": "^3.894.0",
+    "@aws-sdk/client-s3": "^3.1025.0",
+    "@aws-sdk/client-secrets-manager": "3.1008.0",
+    "@aws-sdk/client-ses": "^3.1008.0",
+    "@aws-sdk/client-sqs": "^3.1008.0",
     "@aws-sdk/credential-provider-node": "3.972.28",
-    "@aws-sdk/lib-storage": "^3.779.0",
+    "@aws-sdk/lib-storage": "^3.1008.0",
     "@aws-sdk/s3-request-presigner": "^3.779.0",
     "@casl/ability": "6.7.5",
     "@datalust/winston-seq": "2.0.0",

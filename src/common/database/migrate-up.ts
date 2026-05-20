@@ -2,6 +2,14 @@ import * as path from 'path';
 import * as process from 'process';
 import * as childProcess from 'child_process';
 import { loadConfig } from '../../modules/app-config/configuration-loader';
+import { ENodeEnv } from '../enums/node-env.enum';
+
+const SSL_ENVS: ENodeEnv[] = [
+  ENodeEnv.PRODUCTION,
+  ENodeEnv.DEVELOP,
+  ENodeEnv.STAGING,
+  ENodeEnv.TESTING,
+];
 
 async function spawnCommand(command: string, args: string[]) {
   await new Promise((resolve, reject) => {
@@ -37,9 +45,7 @@ async function spawnCommand(command: string, args: string[]) {
   const config = await loadConfig();
   const sequelizePath = '../../../node_modules/.bin/sequelize';
 
-  const useSSL = ['production', 'develop', 'staging'].includes(
-    process.env.NODE_ENV,
-  );
+  const useSSL = SSL_ENVS.includes(process.env.NODE_ENV as ENodeEnv);
 
   const dbUrl = useSSL
     ? `postgres://${config.postgresDatabase.username}:${config.postgresDatabase.password}@${config.postgresDatabase.host}:${config.postgresDatabase.port}/${config.postgresDatabase.name}?sslmode=require&sslrootcert=${caCertPath}`

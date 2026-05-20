@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserService } from '@modules/user/user.service';
 import { DivisionRepository } from '@modules/division/division.repository';
 import { ClusterService } from '@modules/cluster/cluster.service';
@@ -27,6 +28,11 @@ import { UserRoleService } from '@modules/user-role/user-role.service';
 import { User } from '@common/database/models/user.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import {
+  ENTITY_NAME_UPDATED_EVENT,
+  EntityNameUpdatedPayload,
+} from '@modules/operation-plan/events/entity-name-updated.event';
 
 @Injectable()
 export class DivisionService {
@@ -38,6 +44,7 @@ export class DivisionService {
     private readonly managementUnitService: ManagementUnitService,
     private readonly userRoleService: UserRoleService,
     private readonly assessmentLevelService: AssessmentLevelService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async create(
@@ -348,6 +355,19 @@ export class DivisionService {
       });
 
       await transaction.commit();
+
+      const nameChanged =
+        (shortName && shortName !== division.shortName) ||
+        (fullName && fullName !== division.fullName);
+      if (nameChanged) {
+        const updatedDivision = await this.findById(id);
+        this.eventEmitter.emit(ENTITY_NAME_UPDATED_EVENT, {
+          entityId: id,
+          entityType: EOperationPlanEntityType.DIVISION,
+          shortName: updatedDivision.shortName,
+          fullName: updatedDivision.fullName,
+        } as EntityNameUpdatedPayload);
+      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(

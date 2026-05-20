@@ -782,6 +782,11 @@ export class CaslAbilityFactory {
           )
         ) {
           can(EPermissionAction.DELETE_OP_PLAN, OperationPlanPermissionEntity);
+          can(EPermissionAction.ARCHIVE_OP_PLAN, OperationPlanPermissionEntity);
+          can(
+            EPermissionAction.UNARCHIVE_OP_PLAN,
+            OperationPlanPermissionEntity,
+          );
         }
         break;
       case OPActivityDuplicatePermissionEntity:

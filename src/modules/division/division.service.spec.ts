@@ -19,6 +19,7 @@ import { AssessmentLevelService } from '../assessment-level/assessment.level.ser
 import { IManipulateDivisionRequest } from '../../common/interfaces/division.interface';
 import { ERole } from '../user-role/enums/role.enum';
 import { EUserAssignment } from '../user/enums/user-assignment.enum';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 const mockDivisionRepository = () => ({
   create: jest.fn(),
@@ -107,6 +108,10 @@ describe('DivisionService', () => {
         {
           provide: Sequelize,
           useFactory: mockSequelize,
+        },
+        {
+          provide: EventEmitter2,
+          useValue: { emit: jest.fn() },
         },
       ],
     }).compile();

@@ -181,7 +181,7 @@ export class OperationPlanValidationService {
     const table = s.keyProcessesTable?.data;
     const rows = table?.filter(
       (r: IKeyProcessesTableRow) =>
-        r.rowId && this.hasRichTextContent(r.keyProcesses),
+        r.uid && this.hasRichTextContent(r.keyProcesses),
     );
     if (!rows?.length) {
       throw new BadRequestException(
