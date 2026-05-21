@@ -103,4 +103,26 @@ export const OBJECTIVE_ERROR_VOCABULARY = {
     message:
       'Objective responsible can not be updated because objective has children/parent elements',
   },
+  OBJECTIVE_ALREADY_RETIRED: {
+    error_code: 180,
+    message: 'Objective is already retired',
+  },
+  OBJECTIVE_NOT_RETIRED: {
+    error_code: 181,
+    message: 'Objective is not retired',
+  },
+  OBJECTIVE_CANNOT_RETIRE_USED_IN_ACTIVE_OP: {
+    error_code: 182,
+    message:
+      'This objective is used in an active OP Plan and cannot be retired.',
+  },
+  OBJECTIVE_CANNOT_RETIRE_NEVER_USED_IN_OP: {
+    error_code: 183,
+    message:
+      'You can only retire objectives used in past OP Plans. Consider deleting this objective',
+  },
+  OBJECTIVE_CANNOT_ASSIGN_RETIRED: {
+    error_code: 184,
+    message: 'Retired objectives cannot be assigned to an operation plan',
+  },
 } as const satisfies IErrorVocabulary;

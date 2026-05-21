@@ -23,6 +23,15 @@ import {
   ObjectiveBriefDto,
   ObjectiveEntity,
 } from '@modules/objective/entities/objective.entity';
+import { ObjectiveListOutputEntity } from '@modules/objective/entities/objective-list-output.entity';
+import { EObjectiveRetirementStatus } from '@modules/objective/enums/objective-retirement-status.enum';
+import {
+  buildObjectiveOpUsageFlagsMap,
+  EMPTY_OBJECTIVE_OP_USAGE_FLAGS,
+  TObjectiveOpUsageFlags,
+  TOpPlanUsageSnapshot,
+} from '@modules/objective/helpers/objective-op-usage.helper';
+import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { ObjectivesFilterDto } from '@modules/objective/dto/objectives-filter.dto';
 import { DepartmentService } from '@modules/department/department.service';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
@@ -370,6 +379,20 @@ export class ObjectiveService {
     operationPlanId: string,
     transaction?: Transaction,
   ) {
+    if (objectiveIds.length) {
+      const objectives = await this.objectiveRepository.findAllByIds(
+        objectiveIds,
+        transaction,
+      );
+      const hasRetired = objectives.some((objective) => objective.isRetired);
+
+      if (hasRetired) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CANNOT_ASSIGN_RETIRED.message,
+        );
+      }
+    }
+
     const data = objectiveIds.map((objectiveId) => {
       return {
         objectiveId,
@@ -679,19 +702,118 @@ export class ObjectiveService {
   async findAllWithoutRestrictions(
     entityFilter: ObjectivesFilterDto,
     assessmentLevelId?: number,
-  ) {
-    return this.objectiveRepository
-      .findMany(entityFilter, assessmentLevelId)
-      .then(({ count, rows }) => ({
-        count,
-        rows: rows.map((row) => ObjectiveEntity.fromDbObjective(row)),
-      }));
+  ): Promise<ObjectiveListOutputEntity> {
+    return this.buildObjectiveListOutput(entityFilter, assessmentLevelId);
+  }
+
+  private async buildObjectiveListOutput(
+    entityFilter: ObjectivesFilterDto,
+    assessmentLevelId?: number,
+  ): Promise<ObjectiveListOutputEntity> {
+    const retirementStatus =
+      entityFilter.retirementStatus ?? EObjectiveRetirementStatus.ACTIVE;
+
+    const [listResult, activeCount, retiredCount] = await Promise.all([
+      this.objectiveRepository.findMany(
+        { ...entityFilter, retirementStatus },
+        assessmentLevelId,
+      ),
+      this.objectiveRepository.countMany(
+        {
+          ...entityFilter,
+          retirementStatus: EObjectiveRetirementStatus.ACTIVE,
+        },
+        assessmentLevelId,
+      ),
+      this.objectiveRepository.countMany(
+        {
+          ...entityFilter,
+          retirementStatus: EObjectiveRetirementStatus.RETIRED,
+        },
+        assessmentLevelId,
+      ),
+    ]);
+
+    const opUsageByObjectiveId = await this.resolveOpUsageFlagsForObjectives(
+      listResult.rows.map((row) => row.id),
+    );
+
+    return {
+      count: listResult.count,
+      activeCount,
+      retiredCount,
+      rows: listResult.rows.map((row) =>
+        ObjectiveEntity.fromDbObjective(
+          row,
+          opUsageByObjectiveId.get(row.id) ?? EMPTY_OBJECTIVE_OP_USAGE_FLAGS,
+        ),
+      ),
+    };
+  }
+
+  private async resolveOpUsageFlagsForObjectives(
+    objectiveIds: number[],
+  ): Promise<Map<number, TObjectiveOpUsageFlags>> {
+    if (!objectiveIds.length) {
+      return new Map();
+    }
+
+    const junctionRows =
+      await this.objectivesToOperationPlansRepository.findAllByObjectiveIds(
+        objectiveIds,
+      );
+
+    const objectiveToOpPlanIds = new Map<number, string[]>();
+
+    for (const row of junctionRows) {
+      const existing = objectiveToOpPlanIds.get(row.objectiveId) ?? [];
+      existing.push(row.operationPlanId);
+      objectiveToOpPlanIds.set(row.objectiveId, existing);
+    }
+
+    const uniqueOpIds = [
+      ...new Set(junctionRows.map((row) => row.operationPlanId)),
+    ];
+
+    const opSnapshots =
+      await this.operationPlanComponentService.getOpPlanUsageSnapshotsByIds(
+        uniqueOpIds,
+      );
+
+    const opPlansById = new Map<string, TOpPlanUsageSnapshot>();
+
+    for (const op of opSnapshots) {
+      opPlansById.set(String(op._id), {
+        year: op.year,
+        isArchived: op.isArchived,
+      });
+    }
+
+    const usageMap = buildObjectiveOpUsageFlagsMap(
+      objectiveToOpPlanIds,
+      opPlansById,
+    );
+
+    for (const objectiveId of objectiveIds) {
+      if (!usageMap.has(objectiveId)) {
+        usageMap.set(objectiveId, EMPTY_OBJECTIVE_OP_USAGE_FLAGS);
+      }
+    }
+
+    return usageMap;
+  }
+
+  private async resolveOpUsageFlagsForObjective(
+    objectiveId: number,
+  ): Promise<TObjectiveOpUsageFlags> {
+    const map = await this.resolveOpUsageFlagsForObjectives([objectiveId]);
+    return map.get(objectiveId) ?? EMPTY_OBJECTIVE_OP_USAGE_FLAGS;
   }
 
   async findMany(
     filter: GetObjectiveListDto,
     userRoles: UserRole[],
-  ): Promise<PaginationOutputEntity<ObjectiveEntity>> {
+  ): Promise<ObjectiveListOutputEntity> {
     const isExecutiveOrPlatformAdmin =
       this.checkIfExecutiveOrPlatformAdministrator(userRoles);
 
@@ -711,7 +833,7 @@ export class ObjectiveService {
     }
 
     if (isExecutiveOrPlatformAdmin) {
-      return this.findAllWithoutRestrictions(entityFilter);
+      return this.buildObjectiveListOutput(entityFilter);
     }
     let repositoryFilter: ObjectivesFilterDto;
     const personalAssistant = await this.isJustPersonalAssistant(userRoles);
@@ -747,6 +869,8 @@ export class ObjectiveService {
             return {
               rows: [],
               count: 0,
+              activeCount: 0,
+              retiredCount: 0,
             };
           }
           repositoryFilter.divisionIds = [filter.entityId];
@@ -760,6 +884,8 @@ export class ObjectiveService {
             return {
               rows: [],
               count: 0,
+              activeCount: 0,
+              retiredCount: 0,
             };
           }
           repositoryFilter.departmentIds = [filter.entityId];
@@ -769,12 +895,101 @@ export class ObjectiveService {
       }
     }
 
-    return await this.objectiveRepository
-      .findMany(repositoryFilter)
-      .then(({ count, rows }) => ({
-        count,
-        rows: rows.map((row) => ObjectiveEntity.fromDbObjective(row)),
-      }));
+    return this.buildObjectiveListOutput(repositoryFilter);
+  }
+
+  async retire(
+    id: number,
+    userRoles: UserRole[],
+    sessionUser?: User,
+  ): Promise<void> {
+    const existing = await this.findOne(id, userRoles);
+
+    if (existing.isRetired) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_ALREADY_RETIRED.message,
+      );
+    }
+
+    const opUsage = await this.resolveOpUsageFlagsForObjective(id);
+
+    if (!opUsage.canRetire) {
+      if (opUsage.retireDisabledReason === 'active') {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CANNOT_RETIRE_USED_IN_ACTIVE_OP.message,
+        );
+      }
+
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CANNOT_RETIRE_NEVER_USED_IN_OP.message,
+      );
+    }
+
+    await this.objectiveRepository.updateRetirementStatus(id, true);
+
+    const divisionId = existing.divisions?.[0]?.id;
+    const departmentId = existing.departments?.[0]?.id;
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+
+    if (actorCtx) {
+      this.auditLogService.logAction({
+        actionType: EAuditAction.RETIRE,
+        entityType: EAuditEntity.OBJECTIVE,
+        entityId: id,
+        entityName: existing.name,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: this.buildObjectiveMetadata({
+          divisionId,
+          departmentId,
+        }),
+        snapshot: {
+          isRetired: true,
+        },
+      });
+    }
+  }
+
+  async reactivate(
+    id: number,
+    userRoles: UserRole[],
+    sessionUser?: User,
+  ): Promise<void> {
+    const existing = await this.findOne(id, userRoles);
+
+    if (!existing.isRetired) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_NOT_RETIRED.message,
+      );
+    }
+
+    await this.objectiveRepository.updateRetirementStatus(id, false);
+
+    const divisionId = existing.divisions?.[0]?.id;
+    const departmentId = existing.departments?.[0]?.id;
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+
+    if (actorCtx) {
+      this.auditLogService.logAction({
+        actionType: EAuditAction.REACTIVATE,
+        entityType: EAuditEntity.OBJECTIVE,
+        entityId: id,
+        entityName: existing.name,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: this.buildObjectiveMetadata({
+          divisionId,
+          departmentId,
+        }),
+        snapshot: {
+          isRetired: false,
+        },
+      });
+    }
   }
 
   async findOne(id: number, userRoles: UserRole[]): Promise<IDbObjective> {

@@ -9,6 +9,7 @@ import { EObjectiveAssignmentEntityType } from '@common/enums/objective-enum';
 export interface IDbObjective {
   id: number;
   name: string;
+  isRetired?: boolean;
   hasAnOpPlan?: boolean;
   tier: {
     id: number;

@@ -3160,6 +3160,25 @@ export class OperationPlanService {
     return this.operationPlanRepository.findAllByIdsArr(opIdsArr); //- test
   }
 
+  async getOpPlanUsageSnapshotsByIds(
+    opIds: string[],
+  ): Promise<{ _id: string; year: number; isArchived?: boolean }[]> {
+    if (!opIds.length) {
+      return [];
+    }
+
+    const plans = await this.operationPlanRepository.findAllByIdsArr(opIds, {
+      year: 1,
+      isArchived: 1,
+    });
+
+    return plans.map((plan) => ({
+      _id: String(plan._id),
+      year: plan.year,
+      isArchived: plan.isArchived,
+    }));
+  }
+
   async findAllForDCR() {
     return this.operationPlanRepository.findAll();
   }
@@ -3179,7 +3198,10 @@ export class OperationPlanService {
           EAssessmentLevelOP.TIER_1,
         );
       return this.objectiveService.findAllWithoutRestrictions(
-        filters,
+        {
+          ...filters,
+          onlyActiveRetirementStatus: true,
+        },
         assessmentLevelId,
       );
     }
@@ -3197,6 +3219,7 @@ export class OperationPlanService {
         return this.objectiveService.findAllWithoutRestrictions({
           departmentIds,
           ...filters,
+          onlyActiveRetirementStatus: true,
         });
       case EOperationPlanEntityType.DIVISION:
         if (!divisionIds.length) {
@@ -3208,6 +3231,7 @@ export class OperationPlanService {
         return this.objectiveService.findAllWithoutRestrictions({
           divisionIds,
           ...filters,
+          onlyActiveRetirementStatus: true,
         });
       default:
         break;

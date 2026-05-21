@@ -10,6 +10,8 @@ import {
   Put,
   ForbiddenException,
   NotFoundException,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { ObjectiveService } from './objective.service';
 import { CreateObjectiveDto } from './dto/create-objective.dto';
@@ -24,6 +26,7 @@ import {
   ObjectiveBriefDto,
   ObjectiveEntity,
 } from '@modules/objective/entities/objective.entity';
+import { ObjectiveListOutputEntity } from '@modules/objective/entities/objective-list-output.entity';
 import { ApiPagePaginatedRes } from '@common/open-api/decorators/api-page-pagineted-res.decorator';
 import { ApiHttpExceptionRes } from '@common/open-api/decorators/api-http-exception-response.decorator';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
@@ -72,13 +75,57 @@ export class ObjectiveController {
   }
 
   @Get()
-  @ApiPagePaginatedRes(ObjectiveEntity)
+  @ApiResponse({ status: 200, type: ObjectiveListOutputEntity })
   @CheckPermission(EPermissionAction.VIEW, ObjectivePermissionEntity)
   async findMany(
     @GetUser() user: User,
     @Query() filter: GetObjectiveListDto,
-  ): Promise<PaginationOutputEntity<ObjectiveEntity>> {
+  ): Promise<ObjectiveListOutputEntity> {
     return await this.objectiveService.findMany(filter, user.roles);
+  }
+
+  @Post(':id/retire')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiHttpExceptionRes(
+    BadRequestException,
+    OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_ALREADY_RETIRED.message,
+    OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CANNOT_RETIRE_USED_IN_ACTIVE_OP
+      .message,
+    OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CANNOT_RETIRE_NEVER_USED_IN_OP.message,
+  )
+  @ApiHttpExceptionRes(
+    ForbiddenException,
+    OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
+  )
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND.message,
+  )
+  @CheckPermission(EPermissionAction.UPDATE, ObjectivePermissionEntity)
+  async retire(@GetUser() user: User, @Param() idDto: IdDtoPG): Promise<void> {
+    return this.objectiveService.retire(idDto.id, user.roles, user);
+  }
+
+  @Post(':id/reactivate')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiHttpExceptionRes(
+    BadRequestException,
+    OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_NOT_RETIRED.message,
+  )
+  @ApiHttpExceptionRes(
+    ForbiddenException,
+    OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
+  )
+  @ApiHttpExceptionRes(
+    NotFoundException,
+    OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND.message,
+  )
+  @CheckPermission(EPermissionAction.UPDATE, ObjectivePermissionEntity)
+  async reactivate(
+    @GetUser() user: User,
+    @Param() idDto: IdDtoPG,
+  ): Promise<void> {
+    return this.objectiveService.reactivate(idDto.id, user.roles, user);
   }
 
   @Get(':id')

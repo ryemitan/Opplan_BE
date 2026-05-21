@@ -6,6 +6,7 @@ export enum EAuditAction {
   LOGOUT = 'logout',
   FAILED_LOGIN = 'failed_login',
   DEACTIVATE = 'deactivate',
+  RETIRE = 'retire',
   REACTIVATE = 'reactivate',
   SEND_FOR_REVIEW = 'send_for_review',
   RECALL = 'recall',

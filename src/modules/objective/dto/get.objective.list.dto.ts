@@ -10,6 +10,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import { EObjectiveRetirementStatus } from '@modules/objective/enums/objective-retirement-status.enum';
 
 export class GetObjectiveListDto extends PaginationDto {
   @ApiProperty({
@@ -53,4 +54,15 @@ export class GetObjectiveListDto extends PaginationDto {
   @Type(() => Number)
   @IsInt()
   tierId?: number;
+
+  @ApiProperty({
+    example: EObjectiveRetirementStatus.ACTIVE,
+    description: `retirement status (${Object.values(EObjectiveRetirementStatus).join()})`,
+    required: false,
+    enum: EObjectiveRetirementStatus,
+    default: EObjectiveRetirementStatus.ACTIVE,
+  })
+  @IsOptional()
+  @IsEnum(EObjectiveRetirementStatus)
+  retirementStatus?: EObjectiveRetirementStatus;
 }
