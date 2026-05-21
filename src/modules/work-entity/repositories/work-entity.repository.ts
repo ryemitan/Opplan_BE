@@ -3,21 +3,10 @@ import { col, fn, literal, Op, Transaction, where } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { WorkEntity } from '@common/database/models/work-entity.model';
 import { UpdateWorkEntityDto } from '../dto/update-work-entity.dto';
-import { getWorkEntityNameSearchThresholds } from '../constants/constants';
-
-/** Expands camelCase boundaries into spaces so pg_trgm can score short typos per word (e.g. SomeNewActivity). */
-function workEntityNameSplitLowerSql(nameColumnSql: string): string {
-  return `lower(regexp_replace(regexp_replace(${nameColumnSql}::text, '([a-z])([A-Z])', '\\1 \\2', 'g'), '([A-Z])([A-Z][a-z])', '\\1 \\2', 'g'))`;
-}
-
-function workEntityNameFuzzyMatchSql(nameColumnSql: string): string {
-  const split = workEntityNameSplitLowerSql(nameColumnSql);
-  return `(
-    similarity(lower(${nameColumnSql}::text), lower(:search::text)) > :simThreshold
-    OR word_similarity(lower(:search::text), lower(${nameColumnSql}::text)) > :wordThreshold
-    OR word_similarity(lower(:search::text), ${split}) > :wordThreshold
-  )`;
-}
+import {
+  buildWorkEntityNameFuzzyLiteral,
+  buildWorkEntityNameFuzzyWhere,
+} from '../utils/work-entity-name-search';
 import {
   IWorkEntityRowBase,
   TWorkEntityFullRow,
@@ -244,15 +233,14 @@ export class WorkEntityRepository {
 
   async findIdsMatchingNameFuzzy(
     search: string,
-    simThreshold: number,
-    wordThreshold: number,
     rootId?: number,
     tx?: Transaction,
   ): Promise<number[]> {
-    const trimmed = search.trim();
-    if (!trimmed) return [];
+    const nameColumn = rootId == null ? 'name' : 'w.name';
+    const fuzzyWhere = buildWorkEntityNameFuzzyWhere(nameColumn, search);
+    if (!fuzzyWhere) return [];
 
-    const nameMatchSql = workEntityNameFuzzyMatchSql('name');
+    const { sql: nameMatchSql, replacements: fuzzyReplacements } = fuzzyWhere;
 
     if (rootId == null) {
       const [rows] = await this.sequelize.query(
@@ -262,11 +250,7 @@ export class WorkEntityRepository {
         WHERE ${nameMatchSql}
       `,
         {
-          replacements: {
-            search: trimmed,
-            simThreshold,
-            wordThreshold,
-          },
+          replacements: fuzzyReplacements,
           transaction: tx,
         },
       );
@@ -279,13 +263,11 @@ export class WorkEntityRepository {
         FROM work_entity w
         JOIN work_entity r ON r.id = :rootId
         WHERE w.path <@ r.path
-          AND ${workEntityNameFuzzyMatchSql('w.name')}
+          AND ${nameMatchSql}
       `,
       {
         replacements: {
-          search: trimmed,
-          simThreshold,
-          wordThreshold,
+          ...fuzzyReplacements,
           rootId,
         },
         transaction: tx,
@@ -486,19 +468,13 @@ export class WorkEntityRepository {
     }
 
     if (dto?.search) {
-      const s = dto.search.trim().toLowerCase();
-      if (s) {
-        const esc = this.sequelize.escape(s);
-        const { similarity, wordSimilarity } =
-          getWorkEntityNameSearchThresholds(s);
-        const split = workEntityNameSplitLowerSql('name');
-        and.push(
-          literal(`(
-            similarity(lower(name::text), lower(${esc}::text)) > ${similarity}
-            OR word_similarity(lower(${esc}::text), lower(name::text)) > ${wordSimilarity}
-            OR word_similarity(lower(${esc}::text), ${split}) > ${wordSimilarity}
-          )`),
-        );
+      const fuzzyLiteral = buildWorkEntityNameFuzzyLiteral(
+        'name',
+        dto.search,
+        (v) => this.sequelize.escape(v),
+      );
+      if (fuzzyLiteral) {
+        and.push(literal(fuzzyLiteral));
       }
     }
 

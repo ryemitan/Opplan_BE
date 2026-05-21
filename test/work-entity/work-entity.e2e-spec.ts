@@ -202,6 +202,35 @@ describe('WorkEntity (e2e)', () => {
         const rows = res.body.rows as WorkEntityTreeNode[];
         expect(treeContainsName(rows, (n) => n.includes(suffix))).toBe(true);
       });
+
+      it('finds initiative when multi-word query matches all tokens', async () => {
+        const suffix1 = randomSuffix();
+        const suffix2 = randomSuffix();
+        await createInitiativeRoot({ name: `Alpha Beta e2e ${suffix1}` });
+        await createInitiativeRoot({ name: `Other Beta e2e ${suffix2}` });
+
+        const res = await request(httpServer)
+          .get('/v1/work-entity')
+          .query({ page: 1, limit: 50, search: 'Alpha Beta' })
+          .expect(200);
+
+        const rows = res.body.rows as WorkEntityTreeNode[];
+        expect(treeContainsName(rows, (n) => n.includes(suffix1))).toBe(true);
+        expect(treeContainsName(rows, (n) => n.includes(suffix2))).toBe(false);
+      });
+
+      it('finds initiative when multi-word query has typo on first token', async () => {
+        const suffix = randomSuffix();
+        await createInitiativeRoot({ name: `Alpha Beta e2e ${suffix}` });
+
+        const res = await request(httpServer)
+          .get('/v1/work-entity')
+          .query({ page: 1, limit: 50, search: 'Alfa Beta' })
+          .expect(200);
+
+        const rows = res.body.rows as WorkEntityTreeNode[];
+        expect(treeContainsName(rows, (n) => n.includes(suffix))).toBe(true);
+      });
     });
 
     describe('GET /v1/work-entity/by-type/:typeId fuzzy search', () => {
@@ -240,6 +269,43 @@ describe('WorkEntity (e2e)', () => {
         const res = await request(httpServer)
           .get(`/v1/work-entity/by-type/${EWorkEntityTypeId.INITIATIVE}`)
           .query({ page: 1, limit: 50, search: 'nwe' })
+          .expect(200);
+
+        const rows = res.body.rows as Array<{
+          id: number;
+          typeId: number;
+          name: string;
+        }>;
+        expect(rows.some((r) => r.name.includes(suffix))).toBe(true);
+      });
+
+      it('returns only initiatives matching all tokens in multi-word search', async () => {
+        const suffix1 = randomSuffix();
+        const suffix2 = randomSuffix();
+        await createInitiativeRoot({ name: `Alpha Beta e2e ${suffix1}` });
+        await createInitiativeRoot({ name: `Other Beta e2e ${suffix2}` });
+
+        const res = await request(httpServer)
+          .get(`/v1/work-entity/by-type/${EWorkEntityTypeId.INITIATIVE}`)
+          .query({ page: 1, limit: 50, search: 'Alpha Beta' })
+          .expect(200);
+
+        const rows = res.body.rows as Array<{
+          id: number;
+          typeId: number;
+          name: string;
+        }>;
+        expect(rows.some((r) => r.name.includes(suffix1))).toBe(true);
+        expect(rows.some((r) => r.name.includes(suffix2))).toBe(false);
+      });
+
+      it('finds initiative when multi-word by-type search has typo on first token', async () => {
+        const suffix = randomSuffix();
+        await createInitiativeRoot({ name: `Alpha Beta e2e ${suffix}` });
+
+        const res = await request(httpServer)
+          .get(`/v1/work-entity/by-type/${EWorkEntityTypeId.INITIATIVE}`)
+          .query({ page: 1, limit: 50, search: 'Alfa Beta' })
           .expect(200);
 
         const rows = res.body.rows as Array<{

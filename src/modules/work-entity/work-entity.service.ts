@@ -67,7 +67,6 @@ import {
   validateWorkEntityRowHierarchy,
 } from './utils/import-validation';
 import { ClusterRepository } from '@modules/cluster/repositories/cluster.repository';
-import { getWorkEntityNameSearchThresholds } from './constants/constants';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
@@ -513,11 +512,8 @@ export class WorkEntityService {
     const hasSearch = Boolean(searchTerm);
     let permittedMatchIds: Set<number> | null = null;
     if (hasSearch && searchTerm) {
-      const th = getWorkEntityNameSearchThresholds(searchTerm);
       const fuzzyIds = await this.workEntityRepository.findIdsMatchingNameFuzzy(
         searchTerm,
-        th.similarity,
-        th.wordSimilarity,
         rootId,
       );
       permittedMatchIds = new Set(fuzzyIds.filter((id) => byId.has(id)));
