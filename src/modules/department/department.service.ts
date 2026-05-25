@@ -46,6 +46,11 @@ import {
   departmentPersonnelFromRoleBuckets,
   joinNamesForUserIds,
 } from '@modules/audit-log/helpers/audit-personnel-snapshot.helper';
+import {
+  DEPARTMENT_PERSONNEL_DIFF_FIELDS,
+  diffLabeledSnapshots,
+  mergeAuditChanges,
+} from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
 
 @Injectable()
 export class DepartmentService {
@@ -497,6 +502,14 @@ export class DepartmentService {
       divisionId: department.divisionId,
       canHasAnOpPlan: department.canHasAnOpPlan,
     };
+    const assigneesBefore = await this.userRepository.getUsersByAssignment(
+      id,
+      EUserAssignment.DEPARTMENT,
+    );
+    const personnelBefore = this.departmentPersonnelSnapshotFromUsers(
+      assigneesBefore,
+      id,
+    );
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -606,7 +619,7 @@ export class DepartmentService {
           canHasAnOpPlan:
             changeDepartmentReq.canHasAnOpPlan ?? before.canHasAnOpPlan,
         };
-        const changes = this.auditLogService.diffChanges(before, after, [
+        const scalarChanges = this.auditLogService.diffChanges(before, after, [
           'shortName',
           'fullName',
           'type',
@@ -660,6 +673,13 @@ export class DepartmentService {
             map,
           );
         }
+        const personnelAfter = { ...personnel, ...dtoPersonnel };
+        const personnelChanges = diffLabeledSnapshots(
+          personnelBefore,
+          personnelAfter,
+          DEPARTMENT_PERSONNEL_DIFF_FIELDS,
+        );
+        const changes = mergeAuditChanges(scalarChanges, personnelChanges);
         this.auditLogService.logUpdate({
           entityType: EAuditEntity.DEPARTMENT,
           entityId: id,
@@ -675,8 +695,7 @@ export class DepartmentService {
           snapshot: {
             ...(clusterShortName !== undefined ? { clusterShortName } : {}),
             ...(divisionShortName !== undefined ? { divisionShortName } : {}),
-            ...personnel,
-            ...dtoPersonnel,
+            ...personnelAfter,
           },
         });
       }

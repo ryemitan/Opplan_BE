@@ -99,6 +99,10 @@ import { ObjectId, Types } from 'mongoose';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import {
+  collectChangedOpPlanSectionLabels,
+  normalizeOpPlanSections,
+} from '@modules/audit-log/helpers/op-plan-audit-sections.helper';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
@@ -3618,6 +3622,25 @@ export class OperationPlanService {
           (mainOpPlan as OperationPlan)?._id?.toString?.() ??
           String(opCopy.mainOpPlanId ?? '');
 
+        let auditExtra: Record<string, unknown> | undefined;
+        if (data.sections) {
+          const sectionKeys = Object.keys(
+            normalizeOpPlanSections(data.sections),
+          );
+          if (sectionKeys.length) {
+            const finalCopy =
+              await this.operationPlanCopyRepository.findOne(id);
+            const updatedSectionsLabel = collectChangedOpPlanSectionLabels(
+              opCopy.sections,
+              finalCopy?.sections,
+              sectionKeys,
+            );
+            if (updatedSectionsLabel) {
+              auditExtra = { updatedSections: updatedSectionsLabel };
+            }
+          }
+        }
+
         this.auditLogService.logUpdate({
           entityType: EAuditEntity.OP_PLAN,
           entityId: id,
@@ -3632,6 +3655,7 @@ export class OperationPlanService {
             _id: id,
           }),
           changes,
+          ...(auditExtra ? { extra: auditExtra } : {}),
           snapshot: {
             opPlanTitle: merged.title ?? opCopy.title,
             year: merged.year ?? opCopy.year,

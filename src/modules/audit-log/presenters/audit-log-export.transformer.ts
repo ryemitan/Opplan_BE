@@ -222,6 +222,12 @@ export class AuditLogExportTransformer {
         value: this.formatDetailValue(details.feedback),
       });
     }
+    if (details.updatedSections !== undefined) {
+      rows.push({
+        label: 'Updated sections',
+        value: this.formatDetailValue(details.updatedSections),
+      });
+    }
 
     return rows;
   }

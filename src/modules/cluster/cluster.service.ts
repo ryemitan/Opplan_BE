@@ -40,6 +40,11 @@ import {
   collectNamesByAssignmentRole,
   joinNamesForUserIds,
 } from '@modules/audit-log/helpers/audit-personnel-snapshot.helper';
+import {
+  CLUSTER_PERSONNEL_DIFF_FIELDS,
+  diffLabeledSnapshots,
+  mergeAuditChanges,
+} from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
 
 @Injectable()
 export class ClusterService {
@@ -374,6 +379,14 @@ export class ClusterService {
       shortName: cluster.shortName,
       fullName: cluster.fullName,
     };
+    const assigneesBefore = await this.userRepository.getUsersByAssignment(
+      id,
+      EUserAssignment.CLUSTER,
+    );
+    const personnelBefore = this.clusterPersonnelSnapshotFromUsers(
+      assigneesBefore,
+      id,
+    );
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -429,7 +442,7 @@ export class ClusterService {
           shortName: shortName ?? before.shortName,
           fullName: fullName ?? before.fullName,
         };
-        const changes = this.auditLogService.diffChanges(before, after, [
+        const scalarChanges = this.auditLogService.diffChanges(before, after, [
           'shortName',
           'fullName',
         ]);
@@ -443,6 +456,13 @@ export class ClusterService {
         );
         const personnelFromDto =
           await this.buildClusterPersonnelFromUpdateDto(changeClusterReq);
+        const personnelAfter = { ...personnel, ...personnelFromDto };
+        const personnelChanges = diffLabeledSnapshots(
+          personnelBefore,
+          personnelAfter,
+          CLUSTER_PERSONNEL_DIFF_FIELDS,
+        );
+        const changes = mergeAuditChanges(scalarChanges, personnelChanges);
         this.auditLogService.logUpdate({
           entityType: EAuditEntity.CLUSTER,
           entityId: id,
@@ -451,7 +471,7 @@ export class ClusterService {
           actorRoles: actorCtx.actorRoles,
           metadata: { clusterId: id },
           changes,
-          snapshot: { ...personnel, ...personnelFromDto },
+          snapshot: personnelAfter,
         });
       }
     } catch (error) {

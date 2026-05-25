@@ -35,6 +35,10 @@ import {
 } from '@modules/audit-log/dto/audit-log.dto';
 import { GetAuditLogsDto } from '@modules/audit-log/dto/get-audit-logs.dto';
 import {
+  projectAuditLogChangesForResponse,
+  projectAuditLogDetails,
+} from '@modules/audit-log/helpers/audit-log-detail-projection.helper';
+import {
   appendSearchAndDateFilters,
   applyAuditLogSearchIndexToProps,
   AuditLogSeqFilterOptions,
@@ -94,7 +98,8 @@ export class AuditLogService {
    * Emit an UPDATE audit event with a `changes[]` diff.
    */
   logUpdate(payload: IAuditLogUpdatePayload): void {
-    this.emit(EAuditAction.UPDATE, payload, { changes: payload.changes });
+    const { changes, extra, ...base } = payload;
+    this.emit(EAuditAction.UPDATE, base, { changes, ...extra });
   }
 
   /**
@@ -237,11 +242,12 @@ export class AuditLogService {
     await this.attachActorInfo([baseItem]);
 
     const details = this.buildDetails(props, baseItem.actor);
+    const changes = projectAuditLogChangesForResponse(props);
 
     return {
       ...baseItem,
       details,
-      changes: props.changes ?? undefined,
+      changes,
       metadata: props.metadata,
     };
   }
@@ -965,75 +971,13 @@ export class AuditLogService {
   }
 
   /**
-   * Builds the action-type-specific `details` payload for the details endpoint,
-   * following the structures documented in the PDF
-   * (Audit Log Entities and Action Types).
+   * Builds the PDF-aligned `details` payload for the details endpoint.
    */
   private buildDetails(
     props: ISeqAuditLogProperties,
     actor: AuditLogActorDto,
   ): Record<string, unknown> {
-    const base: Record<string, unknown> = {
-      actionType: props.actionType,
-      actionPerformedBy: {
-        fullName: actor.fullName,
-        email: actor.email,
-        role: actor.role,
-      },
-      dateTime: props.timestamp,
-      entityType: props.entityType,
-      entityId: props.entityId,
-      entityName: props.entityName,
-    };
-
-    if (props.snapshot) {
-      base.snapshot = props.snapshot;
-    }
-
-    if (props.changes?.length) {
-      base.changes = props.changes;
-    }
-
-    if (props.previousStatus !== undefined) {
-      base.previousStatus = props.previousStatus;
-    }
-    if (props.newStatus !== undefined) {
-      base.newStatus = props.newStatus;
-    }
-    if (props.feedback !== undefined) {
-      base.feedback = props.feedback;
-    }
-
-    // Carry any other custom properties the writer attached (e.g. tier name,
-    // OP plan title, file name, parent initiative, etc.).
-    const reserved = new Set([
-      'auditLogType',
-      'actionType',
-      'entityType',
-      'entityId',
-      'entityName',
-      'actorId',
-      'actorFullName',
-      'actorEmail',
-      'actorRoles',
-      'metadata',
-      'snapshot',
-      'changes',
-      'previousStatus',
-      'newStatus',
-      'feedback',
-      'timestamp',
-      'summarySearchTerms',
-      'summarySearchText',
-      'actorRoleDisplay',
-    ]);
-    for (const [key, value] of Object.entries(props)) {
-      if (!reserved.has(key)) {
-        base[key] = value;
-      }
-    }
-
-    return base;
+    return projectAuditLogDetails({ props, actor });
   }
 
   private getSeqHeaders(): Record<string, string> {

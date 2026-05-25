@@ -122,6 +122,21 @@ describe('AuditLogService', () => {
       expect(payload.summarySearchText).toBe('Engineer II Engineer');
     });
 
+    it('merges extra props on UPDATE events', () => {
+      service.logUpdate({
+        entityType: EAuditEntity.OP_PLAN,
+        entityId: 'op-1',
+        entityName: 'FY26 Plan',
+        actor,
+        changes: [],
+        extra: { updatedSections: 'Section 1, Section 4' },
+      });
+
+      const [, payload] = logger.log.mock.calls[0];
+      expect(payload.actionType).toBe(EAuditAction.UPDATE);
+      expect(payload.updatedSections).toBe('Section 1, Section 4');
+    });
+
     it('emits actorRoleDisplay when actorRoles are present', () => {
       service.logCreate({
         entityType: EAuditEntity.USER,
@@ -685,12 +700,53 @@ describe('AuditLogService', () => {
       expect(result.actionType).toBe(EAuditAction.UPDATE);
       expect(result.affectedArea).toBe(EAuditEntity.OBJECTIVE);
       expect(result.changes).toEqual([
-        { field: 'name', oldValue: 'A', newValue: 'B' },
+        { field: 'Name', oldValue: 'A', newValue: 'B' },
       ]);
       expect(result.details).toMatchObject({
-        actionType: EAuditAction.UPDATE,
-        entityType: EAuditEntity.OBJECTIVE,
-        entityName: 'Increase Trade',
+        actionPerformedBy: {
+          fullName: 'Jane Doe',
+        },
+        snapshot: { name: 'Increase Trade' },
+        changes: [{ field: 'Name', oldValue: 'A', newValue: 'B' }],
+      });
+      expect(result.details).not.toHaveProperty('entityType');
+    });
+
+    it('surfaces updatedSections for OP plan UPDATE in details', async () => {
+      const event = {
+        Id: 'event-op',
+        Timestamp: '2026-05-25T00:00:00Z',
+        Properties: [
+          { Name: 'auditLogType', Value: ELogType.AUDIT_LOG },
+          { Name: 'actorId', Value: 5 },
+          { Name: 'actorFullName', Value: 'Jane Doe' },
+          { Name: 'actionType', Value: EAuditAction.UPDATE },
+          { Name: 'entityType', Value: EAuditEntity.OP_PLAN },
+          { Name: 'entityName', Value: 'FY26 Operational Plan' },
+          { Name: 'snapshot', Value: { opPlanTitle: 'FY26 Operational Plan' } },
+          {
+            Name: 'updatedSections',
+            Value: 'Division Goal, Work Programme',
+          },
+        ],
+      };
+
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        statusText: 'OK',
+        json: async () => event,
+      });
+
+      const result = await service.getAuditLogDetails(
+        'event-op',
+        platformAdmin,
+      );
+
+      expect(result.details.updatedSections).toBe(
+        'Division Goal, Work Programme',
+      );
+      expect(result.details.snapshot).toMatchObject({
+        title: 'FY26 Operational Plan',
       });
     });
 

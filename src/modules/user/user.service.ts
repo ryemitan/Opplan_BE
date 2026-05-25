@@ -57,10 +57,17 @@ import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 import {
   buildUserAssignmentMetadata as buildUserAssignmentMetadataFromUser,
   buildUserAuditSnapshotPayload,
+  diffUserRolesDisplay,
+  formatUserAssignmentDisplay,
   getDistinctActorRolesFromUser,
   getMainRoleAssignment,
+  getManagedRolesForMainAssignment,
 } from '@modules/audit-log/helpers/user-audit-context.helper';
-import { IAuditLogMetadata } from '@modules/audit-log/interfaces/seq.interface';
+import { mergeAuditChanges } from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
+import {
+  IAuditLogChange,
+  IAuditLogMetadata,
+} from '@modules/audit-log/interfaces/seq.interface';
 
 @Injectable()
 export class UserService {
@@ -92,6 +99,43 @@ export class UserService {
       lastName: user.lastName,
       email: user.email,
     };
+  }
+
+  private async resolveAssignmentShortName(
+    assignment: EUserAssignment | undefined,
+    assignmentId: number | undefined,
+  ): Promise<string | undefined> {
+    if (!assignment || assignmentId == null) {
+      return undefined;
+    }
+    switch (assignment) {
+      case EUserAssignment.CLUSTER: {
+        const row = await this.clusterModel.findByPk(assignmentId, {
+          attributes: ['shortName'],
+        });
+        return row?.shortName;
+      }
+      case EUserAssignment.DIVISION: {
+        const row = await this.divisionModel.findByPk(assignmentId, {
+          attributes: ['shortName'],
+        });
+        return row?.shortName;
+      }
+      case EUserAssignment.DEPARTMENT: {
+        const row = await this.departmentModel.findByPk(assignmentId, {
+          attributes: ['shortName'],
+        });
+        return row?.shortName;
+      }
+      case EUserAssignment.SUBSIDIARY: {
+        const row = await this.subsidiaryModel.findByPk(assignmentId, {
+          attributes: ['shortName'],
+        });
+        return row?.shortName;
+      }
+      default:
+        return undefined;
+    }
   }
 
   private buildUserAuditMetadata(
@@ -556,6 +600,9 @@ export class UserService {
     }
 
     const user = await this.userRepository.findOne(id);
+    const usersWithRoles =
+      await this.userRepository.getUserWithAssignedRoles(id);
+    const userForAudit = (usersWithRoles[0] as User | undefined) ?? user;
 
     if (data.email && data.email !== user.email) {
       const emailExists = await this.userRepository.findOneByEmail({
@@ -580,6 +627,16 @@ export class UserService {
     }
 
     await this.checkAssignmentExisting(data.assignment, data.assignmentId);
+
+    const mainBefore = getMainRoleAssignment(userForAudit);
+    const assignmentShortNameBefore = await this.resolveAssignmentShortName(
+      mainBefore?.entityType as EUserAssignment | undefined,
+      mainBefore?.entityId,
+    );
+    const rolesBefore = getManagedRolesForMainAssignment(
+      userForAudit,
+      mainBefore,
+    );
 
     if (data.jobTitleId) {
       const jobTitle = await this.jobTitleModel.findByPk(data.jobTitleId);
@@ -628,13 +685,42 @@ export class UserService {
         employeeId: updatedUser.employeeId ?? before.employeeId,
         jobTitleId: updatedUser.jobTitleId ?? before.jobTitleId,
       };
-      const changes = this.auditLogService.diffChanges(before, after, [
+      const scalarChanges = this.auditLogService.diffChanges(before, after, [
         'firstName',
         'lastName',
         'email',
         'employeeId',
         'jobTitleId',
       ]);
+
+      const assignmentShortNameAfter = await this.resolveAssignmentShortName(
+        assignment,
+        assignmentId,
+      );
+      const assignmentBeforeDisplay = formatUserAssignmentDisplay(
+        mainBefore?.entityType,
+        assignmentShortNameBefore,
+      );
+      const assignmentAfterDisplay = formatUserAssignmentDisplay(
+        assignment,
+        assignmentShortNameAfter,
+      );
+      const extraChanges: IAuditLogChange[] = [];
+      const assignmentChanged =
+        mainBefore?.entityType !== assignment ||
+        mainBefore?.entityId !== assignmentId;
+      if (assignmentChanged) {
+        extraChanges.push({
+          field: 'Assignment',
+          oldValue: assignmentBeforeDisplay || null,
+          newValue: assignmentAfterDisplay || null,
+        });
+      }
+      const rolesChange = diffUserRolesDisplay(rolesBefore, rolesToAdd);
+      if (rolesChange) {
+        extraChanges.push(rolesChange);
+      }
+      const changes = mergeAuditChanges(scalarChanges, extraChanges);
 
       const metadata =
         assignment === EUserAssignment.DIVISION

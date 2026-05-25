@@ -26,6 +26,12 @@ import { User } from '@common/database/models/user.model';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import {
+  diffLabeledSnapshots,
+  mergeAuditChanges,
+  UNIT_AUDIT_DIFF_FIELDS,
+  unitAuditDiffSnapshot,
+} from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
 
 @Injectable()
 export class UnitService {
@@ -237,6 +243,11 @@ export class UnitService {
         divisionId: dbDto.divisionId ?? before.divisionId,
         departmentId: dbDto.departmentId ?? before.departmentId,
       };
+      const extrasBefore = await this.buildUnitAuditSnapshotExtras({
+        divisionId: before.divisionId ?? null,
+        departmentId: before.departmentId ?? null,
+        headOfUnitId: before.headOfUnitId ?? null,
+      });
       const snapshotExtras = await this.buildUnitAuditSnapshotExtras({
         divisionId: after.divisionId ?? null,
         departmentId: after.departmentId ?? null,
@@ -244,13 +255,16 @@ export class UnitService {
       });
       const actorCtx = await this.auditActorContext.forUser(sessionUser);
       if (actorCtx) {
-        const changes = this.auditLogService.diffChanges(before, after, [
+        const scalarChanges = this.auditLogService.diffChanges(before, after, [
           'shortName',
           'fullName',
-          'headOfUnitId',
-          'divisionId',
-          'departmentId',
         ]);
+        const unitChanges = diffLabeledSnapshots(
+          unitAuditDiffSnapshot(extrasBefore),
+          unitAuditDiffSnapshot(snapshotExtras),
+          UNIT_AUDIT_DIFF_FIELDS,
+        );
+        const changes = mergeAuditChanges(scalarChanges, unitChanges);
         this.auditLogService.logUpdate({
           entityType: EAuditEntity.UNIT,
           entityId: id,

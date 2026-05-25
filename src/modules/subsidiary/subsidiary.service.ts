@@ -31,10 +31,18 @@ import { TCreatedResponse } from '@common/types/common.types';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { UserRepository } from '@modules/user/user.repository';
 import {
   buildIdToFullNameMap,
+  collectNamesByAssignmentRole,
   joinNamesForUserIds,
+  subsidiaryPersonnelFromRoleBuckets,
 } from '@modules/audit-log/helpers/audit-personnel-snapshot.helper';
+import {
+  diffLabeledSnapshots,
+  mergeAuditChanges,
+  SUBSIDIARY_PERSONNEL_DIFF_FIELDS,
+} from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
 
 @Injectable()
 export class SubsidiaryService {
@@ -50,7 +58,21 @@ export class SubsidiaryService {
     @Inject(forwardRef(() => AuditLogService))
     private readonly auditLogService: AuditLogService,
     private readonly auditActorContext: AuditActorContextService,
+    private readonly userRepository: UserRepository,
   ) {}
+
+  private subsidiaryPersonnelSnapshotFromUsers(
+    users: User[],
+    subsidiaryId: number,
+  ): Record<string, unknown> {
+    const buckets = collectNamesByAssignmentRole(
+      users,
+      subsidiaryId,
+      EUserAssignment.SUBSIDIARY,
+      [ERole.SUBSIDIARY_CEO, ERole.PERSONAL_ASSISTANT, ERole.OFFICE_MANAGER],
+    );
+    return subsidiaryPersonnelFromRoleBuckets(buckets);
+  }
 
   private async buildSubsidiaryPersonnelSnapshot(
     req: Pick<
@@ -291,6 +313,14 @@ export class SubsidiaryService {
       clusterId: subsidiary.clusterId,
       canHasAnOpPlan: subsidiary.canHasAnOpPlan,
     };
+    const assigneesBefore = await this.userRepository.getUsersByAssignment(
+      id,
+      EUserAssignment.SUBSIDIARY,
+    );
+    const personnelBefore = this.subsidiaryPersonnelSnapshotFromUsers(
+      assigneesBefore,
+      id,
+    );
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -366,19 +396,25 @@ export class SubsidiaryService {
         canHasAnOpPlan: canHasAnOpPlan ?? before.canHasAnOpPlan,
       };
       const cluster = await this.clusterService.findById(after.clusterId, true);
-      const personnel = await this.buildSubsidiaryPersonnelSnapshot({
+      const personnelAfter = await this.buildSubsidiaryPersonnelSnapshot({
         subsidiaryCeoId,
         personalAssistant,
         officeManager,
       });
       const actorCtx = await this.auditActorContext.forUser(sessionUser);
       if (actorCtx) {
-        const changes = this.auditLogService.diffChanges(before, after, [
+        const scalarChanges = this.auditLogService.diffChanges(before, after, [
           'shortName',
           'fullName',
           'clusterId',
           'canHasAnOpPlan',
         ]);
+        const personnelChanges = diffLabeledSnapshots(
+          personnelBefore,
+          personnelAfter,
+          SUBSIDIARY_PERSONNEL_DIFF_FIELDS,
+        );
+        const changes = mergeAuditChanges(scalarChanges, personnelChanges);
         this.auditLogService.logUpdate({
           entityType: EAuditEntity.SUBSIDIARY,
           entityId: id,
@@ -395,7 +431,7 @@ export class SubsidiaryService {
             clusterId: after.clusterId,
             clusterShortName: cluster.shortName,
             canHasAnOpPlan: after.canHasAnOpPlan,
-            ...personnel,
+            ...personnelAfter,
           },
         });
       }

@@ -79,6 +79,8 @@ export interface IAuditLogBasePayload {
 
 export interface IAuditLogUpdatePayload extends IAuditLogBasePayload {
   changes: IAuditLogChange[];
+  /** Merged into Seq properties at write time (e.g. updatedSections for OP plan). */
+  extra?: Record<string, unknown>;
 }
 
 export interface IAuditLogActionPayload extends IAuditLogBasePayload {

@@ -1,0 +1,860 @@
+import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { humanizeEnum } from '@modules/audit-log/helpers/audit-log-search.helper';
+import {
+  IAuditLogActor,
+  IAuditLogChange,
+  ISeqAuditLogProperties,
+} from '@modules/audit-log/interfaces/seq.interface';
+
+export type TAuditLogDetailFieldSpec = {
+  /** Output key in `details.snapshot` (camelCase; FE humanizes labels). */
+  key: string;
+  /** Source keys tried in order on snapshot + extras. */
+  sources?: string[];
+  transform?: (value: unknown, ctx: TProjectionContext) => unknown | undefined;
+};
+
+export type TAuditLogDetailSchema = {
+  /** When true, omit `snapshot` entirely (e.g. login/logout). */
+  omitSnapshot?: boolean;
+  snapshotFields?: TAuditLogDetailFieldSpec[];
+  /** Top-level detail keys (outside snapshot), sourced from props/extras. */
+  extraDetailFields?: string[];
+  /** Map internal change `field` to PDF-friendly label. */
+  changeFieldLabels?: Record<string, string>;
+  /** Drop these change fields from the API response. */
+  dropChangeFields?: Set<string>;
+};
+
+export type TProjectionContext = {
+  snapshot: Record<string, unknown>;
+  props: ISeqAuditLogProperties;
+  extras: Record<string, unknown>;
+  entityName?: string;
+  actionType: EAuditAction;
+  entityType: EAuditEntity;
+};
+
+const TIER_ID_TO_NAME: Record<number, string> = {
+  [EAssessmentLevelIdObjective.TIER_1]: 'Tier 1',
+  [EAssessmentLevelIdObjective.TIER_2]: 'Tier 2',
+  [EAssessmentLevelIdObjective.TIER_2_5]: 'Tier 2.5',
+};
+
+const INTERNAL_CHANGE_FIELDS = new Set([
+  'assignmentId',
+  'assignment',
+  'tierId',
+  'parentIds',
+  'typeId',
+  'parentId',
+  'clusterId',
+  'divisionId',
+  'departmentId',
+  'subsidiaryId',
+  'unitId',
+  'headOfUnitId',
+  'isConflictsResolved',
+  'isOperationPlanCopy',
+  'mainOpPlanId',
+  'entityType',
+  'entityId',
+  'opPlanId',
+  'responsibleKind',
+  'parentWorkEntityType',
+  'glSubheadId',
+  'uploadBatchId',
+  'mimeType',
+  'fileType',
+  'settingKey',
+]);
+
+const RESERVED_PROP_KEYS = new Set([
+  'auditLogType',
+  'actionType',
+  'entityType',
+  'entityId',
+  'entityName',
+  'actorId',
+  'actorFullName',
+  'actorEmail',
+  'actorRoles',
+  'metadata',
+  'snapshot',
+  'changes',
+  'previousStatus',
+  'newStatus',
+  'feedback',
+  'timestamp',
+  'summarySearchTerms',
+  'summarySearchText',
+  'actorRoleDisplay',
+]);
+
+const FALLBACK_SNAPSHOT_KEYS = new Set([
+  'shortName',
+  'fullName',
+  'name',
+  'title',
+  'opPlanTitle',
+  'measureName',
+  'measureId',
+]);
+
+function field(
+  key: string,
+  sources?: string[],
+  transform?: TAuditLogDetailFieldSpec['transform'],
+): TAuditLogDetailFieldSpec {
+  return { key, sources: sources ?? [key], transform };
+}
+
+function pickFirst(
+  sources: string[],
+  ctx: TProjectionContext,
+): unknown | undefined {
+  for (const source of sources) {
+    const fromSnapshot = ctx.snapshot[source];
+    if (
+      fromSnapshot !== undefined &&
+      fromSnapshot !== null &&
+      fromSnapshot !== ''
+    ) {
+      return fromSnapshot;
+    }
+    const fromExtras = ctx.extras[source];
+    if (fromExtras !== undefined && fromExtras !== null && fromExtras !== '') {
+      return fromExtras;
+    }
+  }
+  return undefined;
+}
+
+function humanizeRolesValue(value: unknown): string | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (Array.isArray(value)) {
+    const parts = value
+      .filter((r) => r !== undefined && r !== null && String(r).trim() !== '')
+      .map((r) => humanizeEnum(String(r)));
+    return parts.length ? parts.join(', ') : undefined;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return undefined;
+    }
+    if (trimmed.includes(',')) {
+      return trimmed
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .map((p) => (p.includes('_') ? humanizeEnum(p) : p))
+        .join(', ');
+    }
+    return trimmed.includes('_') ? humanizeEnum(trimmed) : trimmed;
+  }
+  return String(value);
+}
+
+function tierDisplay(value: unknown): string | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  const num = Number(value);
+  if (!Number.isNaN(num) && TIER_ID_TO_NAME[num]) {
+    return TIER_ID_TO_NAME[num];
+  }
+  if (typeof value === 'string' && value.trim()) {
+    return value;
+  }
+  return undefined;
+}
+
+function responsibleDisplay(
+  _value: unknown,
+  ctx: TProjectionContext,
+): string | undefined {
+  const division =
+    ctx.snapshot.divisionShortName ?? ctx.extras.divisionShortName;
+  const department =
+    ctx.snapshot.departmentShortName ?? ctx.extras.departmentShortName;
+  if (typeof division === 'string' && division.trim()) {
+    return division;
+  }
+  if (typeof department === 'string' && department.trim()) {
+    return department;
+  }
+  return undefined;
+}
+
+function associationDisplay(
+  _value: unknown,
+  ctx: TProjectionContext,
+): string | undefined {
+  return responsibleDisplay(undefined, ctx);
+}
+
+function linkedParentDisplay(
+  _value: unknown,
+  ctx: TProjectionContext,
+): string | undefined {
+  const linked = ctx.snapshot.linkedParentLabel ?? ctx.extras.linkedParentLabel;
+  if (typeof linked === 'string' && linked.trim()) {
+    return linked;
+  }
+  const parentType = ctx.snapshot.parentWorkEntityType;
+  const parentName = ctx.snapshot.parentWorkEntityName;
+  if (parentType && parentName) {
+    return `${parentType}: ${parentName}`;
+  }
+  return undefined;
+}
+
+function targetTypeDisplay(
+  value: unknown,
+  ctx: TProjectionContext,
+): string | undefined {
+  const name = ctx.snapshot.targetTypeName ?? ctx.extras.targetTypeName;
+  if (typeof name === 'string' && name.trim()) {
+    return name;
+  }
+  if (value !== undefined && value !== null) {
+    return String(value);
+  }
+  return undefined;
+}
+
+function timeSpentDisplay(
+  _value: unknown,
+  ctx: TProjectionContext,
+): string | undefined {
+  const spent = ctx.extras.timeSpent ?? ctx.snapshot.timeSpent;
+  const unit = ctx.extras.timeSpentUnit ?? ctx.snapshot.timeSpentUnit;
+  if (spent === undefined || spent === null) {
+    return undefined;
+  }
+  const unitStr =
+    typeof unit === 'string' && unit.trim()
+      ? humanizeEnum(unit)
+      : unit != null
+        ? String(unit)
+        : '';
+  return unitStr ? `${spent} ${unitStr}` : String(spent);
+}
+
+function activityNameDisplay(
+  _value: unknown,
+  ctx: TProjectionContext,
+): string | undefined {
+  return ctx.entityName ?? ctx.props.entityName;
+}
+
+function departmentOrDivisionDisplay(
+  _value: unknown,
+  ctx: TProjectionContext,
+): string | undefined {
+  const division = ctx.snapshot.divisionShortName;
+  const department = ctx.snapshot.departmentShortName;
+  if (typeof department === 'string' && department.trim()) {
+    return department;
+  }
+  if (typeof division === 'string' && division.trim()) {
+    return division;
+  }
+  return undefined;
+}
+
+const USER_PERSON_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  field('employeeId'),
+  field('fullName'),
+  field('email'),
+  field('designation', ['designation', 'jobTitleShortName']),
+  field('role', ['roleDisplay', 'roles'], humanizeRolesValue),
+];
+
+const SHORT_FULL_PAIR: TAuditLogDetailFieldSpec[] = [
+  field('shortName'),
+  field('fullName'),
+];
+
+const SHORT_FULL_UPDATE: TAuditLogDetailFieldSpec[] = [
+  field('shortName'),
+  field('fullName'),
+];
+
+const CLUSTER_PERSONNEL: TAuditLogDetailFieldSpec[] = [
+  ...SHORT_FULL_PAIR,
+  field('executive', ['executiveFullName']),
+  field('personalAssistant', ['personalAssistantFullNames']),
+  field('specialAssistant', ['specialAssistantFullNames']),
+  field('delegatedAuthority', ['delegatedAuthorityFullNames']),
+  field('officeManager', ['officeManagerFullNames']),
+];
+
+const DIVISION_PERSONNEL: TAuditLogDetailFieldSpec[] = [
+  ...SHORT_FULL_PAIR,
+  field('cluster', ['clusterShortName']),
+  field('managingDirector', ['managingDirectorFullName']),
+  field('personalAssistant', ['personalAssistantFullNames']),
+  field('officeManager', ['officeManagerFullNames']),
+];
+
+const DEPARTMENT_PERSONNEL: TAuditLogDetailFieldSpec[] = [
+  ...SHORT_FULL_PAIR,
+  field('cluster', ['clusterShortName']),
+  field('division', ['divisionShortName']),
+  field('headOfDepartment', ['headOfDepartmentFullName']),
+  field('personalAssistant', ['personalAssistantFullNames']),
+  field('officeManager', ['officeManagerFullNames']),
+];
+
+const SUBSIDIARY_PERSONNEL: TAuditLogDetailFieldSpec[] = [
+  ...SHORT_FULL_PAIR,
+  field('cluster', ['clusterShortName']),
+  field('ceo', ['subsidiaryCeoFullName']),
+  field('personalAssistant', ['personalAssistantFullNames']),
+  field('officeManager', ['officeManagerFullNames']),
+];
+
+const UNIT_CREATE: TAuditLogDetailFieldSpec[] = [
+  ...SHORT_FULL_PAIR,
+  field(
+    'association',
+    ['divisionShortName', 'departmentShortName'],
+    associationDisplay,
+  ),
+  field('headOfUnit', ['headOfUnitFullName']),
+];
+
+const UNIT_DELETE: TAuditLogDetailFieldSpec[] = [
+  ...SHORT_FULL_PAIR,
+  field(
+    'association',
+    ['divisionShortName', 'departmentShortName'],
+    associationDisplay,
+  ),
+];
+
+const OBJECTIVE_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  field('name'),
+  field('tier', ['tier', 'tierName', 'tierId'], tierDisplay),
+  field(
+    'responsible',
+    ['responsible', 'divisionShortName', 'departmentShortName'],
+    responsibleDisplay,
+  ),
+];
+
+const WORK_ENTITY_CREATE: TAuditLogDetailFieldSpec[] = [
+  field('name'),
+  field(
+    'linkedTo',
+    ['linkedParentLabel', 'parentWorkEntityName'],
+    linkedParentDisplay,
+  ),
+];
+
+const WORK_ENTITY_KEY_ACTIVITY: TAuditLogDetailFieldSpec[] = [
+  field('name'),
+  field('responsible', ['responsibleEntityShortName'], (v) =>
+    typeof v === 'string' ? v : undefined,
+  ),
+];
+
+const MEASURE_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  field('id', ['measureId']),
+  field('name', ['measureName', 'name']),
+  field('targetType', ['targetTypeName', 'targetType'], targetTypeDisplay),
+  field('description'),
+];
+
+const OP_PLAN_TITLE_ONLY: TAuditLogDetailFieldSpec[] = [
+  field('title', ['opPlanTitle', 'title']),
+];
+
+const OP_PLAN_WORKFLOW_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  field('opPlanTitle', ['opPlanTitle', 'title']),
+];
+
+const OP_PLAN_ARCHIVE_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  field('opPlanTitle', ['opPlanTitle', 'title']),
+  field('status'),
+];
+
+const CRR_VERSION_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  field('domain', ['domainName']),
+  field('subCategory', ['subCategoryName']),
+  field('glSubhead', ['glSubheadName']),
+  field('version', ['versionNumber', 'versionName']),
+];
+
+const PROGRESS_COMPLETE: TAuditLogDetailFieldSpec[] = [
+  field('name', ['activityName'], activityNameDisplay),
+  field(
+    'departmentOrDivision',
+    ['divisionShortName', 'departmentShortName'],
+    departmentOrDivisionDisplay,
+  ),
+  field('manpower', ['manpower']),
+  field('timeSpent', ['timeSpent'], timeSpentDisplay),
+];
+
+const USER_CHANGE_LABELS: Record<string, string> = {
+  firstName: 'First name',
+  lastName: 'Last name',
+  email: 'Email',
+  employeeId: 'Employee ID',
+  jobTitleId: 'Designation',
+  Assignment: 'Assignment',
+  Roles: 'Roles',
+  shortName: 'Short name',
+  fullName: 'Full name',
+  name: 'Name',
+  title: 'Title',
+  description: 'Description',
+  targetTypeId: 'Target type',
+  status: 'Status',
+  year: 'Year',
+  previousValue: 'Previous value',
+  newValue: 'New value',
+};
+
+function schemaKey(entityType: EAuditEntity, actionType: EAuditAction): string {
+  return `${entityType}:${actionType}`;
+}
+
+const SCHEMA_REGISTRY = new Map<string, TAuditLogDetailSchema>();
+
+function register(
+  entityType: EAuditEntity,
+  actionType: EAuditAction,
+  schema: TAuditLogDetailSchema,
+): void {
+  SCHEMA_REGISTRY.set(schemaKey(entityType, actionType), schema);
+}
+
+function registerCrud(
+  entityType: EAuditEntity,
+  createFields: TAuditLogDetailFieldSpec[],
+  updateFields: TAuditLogDetailFieldSpec[] = SHORT_FULL_UPDATE,
+  deleteFields: TAuditLogDetailFieldSpec[] = createFields,
+): void {
+  register(entityType, EAuditAction.CREATE, { snapshotFields: createFields });
+  register(entityType, EAuditAction.UPDATE, {
+    snapshotFields: updateFields,
+    changeFieldLabels: USER_CHANGE_LABELS,
+    dropChangeFields: INTERNAL_CHANGE_FIELDS,
+  });
+  register(entityType, EAuditAction.DELETE, { snapshotFields: deleteFields });
+}
+
+// User
+register(EAuditEntity.USER, EAuditAction.CREATE, {
+  snapshotFields: USER_PERSON_SNAPSHOT,
+});
+register(EAuditEntity.USER, EAuditAction.UPDATE, {
+  snapshotFields: [
+    field('employeeId', ['employeeId'], (v, ctx) => {
+      if (v !== undefined && v !== null && v !== '') {
+        return v;
+      }
+      const change = ctx.props.changes?.find((c) => c.field === 'employeeId');
+      return change?.newValue ?? change?.oldValue;
+    }),
+    field('fullName', ['fullName'], (_v, ctx) => {
+      if (typeof _v === 'string' && _v.trim()) {
+        return _v;
+      }
+      return ctx.entityName;
+    }),
+  ],
+  changeFieldLabels: USER_CHANGE_LABELS,
+  dropChangeFields: INTERNAL_CHANGE_FIELDS,
+});
+register(EAuditEntity.USER, EAuditAction.DEACTIVATE, {
+  snapshotFields: USER_PERSON_SNAPSHOT,
+});
+register(EAuditEntity.USER, EAuditAction.REACTIVATE, {
+  snapshotFields: USER_PERSON_SNAPSHOT,
+});
+
+// Authentication
+register(EAuditEntity.AUTHENTICATION, EAuditAction.LOGIN, {
+  omitSnapshot: true,
+});
+register(EAuditEntity.AUTHENTICATION, EAuditAction.LOGOUT, {
+  omitSnapshot: true,
+});
+register(EAuditEntity.AUTHENTICATION, EAuditAction.FAILED_LOGIN, {
+  omitSnapshot: true,
+  extraDetailFields: ['serverError'],
+});
+
+// Org structure
+register(EAuditEntity.CLUSTER, EAuditAction.CREATE, {
+  snapshotFields: CLUSTER_PERSONNEL,
+});
+register(EAuditEntity.CLUSTER, EAuditAction.UPDATE, {
+  snapshotFields: SHORT_FULL_UPDATE,
+  changeFieldLabels: USER_CHANGE_LABELS,
+  dropChangeFields: INTERNAL_CHANGE_FIELDS,
+});
+register(EAuditEntity.CLUSTER, EAuditAction.DELETE, {
+  snapshotFields: SHORT_FULL_PAIR,
+});
+
+registerCrud(EAuditEntity.DIVISION, DIVISION_PERSONNEL);
+registerCrud(EAuditEntity.DEPARTMENT, DEPARTMENT_PERSONNEL);
+registerCrud(EAuditEntity.SUBSIDIARY, SUBSIDIARY_PERSONNEL);
+register(EAuditEntity.UNIT, EAuditAction.CREATE, {
+  snapshotFields: UNIT_CREATE,
+});
+register(EAuditEntity.UNIT, EAuditAction.UPDATE, {
+  snapshotFields: SHORT_FULL_UPDATE,
+  changeFieldLabels: USER_CHANGE_LABELS,
+  dropChangeFields: INTERNAL_CHANGE_FIELDS,
+});
+register(EAuditEntity.UNIT, EAuditAction.DELETE, {
+  snapshotFields: UNIT_DELETE,
+});
+registerCrud(EAuditEntity.JOB_TITLE, SHORT_FULL_PAIR);
+
+// Objectives
+register(EAuditEntity.OBJECTIVE, EAuditAction.CREATE, {
+  snapshotFields: OBJECTIVE_SNAPSHOT,
+});
+register(EAuditEntity.OBJECTIVE, EAuditAction.UPDATE, {
+  snapshotFields: [
+    field('name', ['name'], (_v, ctx) => {
+      if (typeof _v === 'string' && _v.trim()) {
+        return _v;
+      }
+      return ctx.entityName;
+    }),
+    field('tier', ['tier', 'tierName', 'tierId'], tierDisplay),
+  ],
+  changeFieldLabels: USER_CHANGE_LABELS,
+  dropChangeFields: INTERNAL_CHANGE_FIELDS,
+});
+register(EAuditEntity.OBJECTIVE, EAuditAction.DELETE, {
+  snapshotFields: OBJECTIVE_SNAPSHOT,
+});
+
+// Work entities
+const NAME_ONLY_UPDATE: TAuditLogDetailFieldSpec[] = [
+  field('name', ['name'], (_v, ctx) => {
+    if (typeof _v === 'string' && _v.trim()) {
+      return _v;
+    }
+    return ctx.entityName;
+  }),
+];
+
+function registerWorkEntity(
+  entityType: EAuditEntity,
+  createFields: TAuditLogDetailFieldSpec[],
+): void {
+  register(entityType, EAuditAction.CREATE, { snapshotFields: createFields });
+  register(entityType, EAuditAction.UPDATE, {
+    snapshotFields: NAME_ONLY_UPDATE,
+    changeFieldLabels: USER_CHANGE_LABELS,
+    dropChangeFields: INTERNAL_CHANGE_FIELDS,
+  });
+  register(entityType, EAuditAction.DELETE, {
+    snapshotFields: createFields.filter((f) => f.key !== 'linkedTo'),
+  });
+}
+
+registerWorkEntity(EAuditEntity.INITIATIVE, WORK_ENTITY_CREATE);
+registerWorkEntity(EAuditEntity.PROGRAMME, WORK_ENTITY_CREATE);
+registerWorkEntity(EAuditEntity.PROJECT, [
+  field('name'),
+  field('responsible', ['responsibleEntityShortName'], (v) =>
+    typeof v === 'string' ? v : undefined,
+  ),
+  field('linkedTo', ['linkedParentLabel'], linkedParentDisplay),
+]);
+registerWorkEntity(EAuditEntity.KEY_ACTIVITY, WORK_ENTITY_KEY_ACTIVITY);
+registerCrud(EAuditEntity.MEASURE, MEASURE_SNAPSHOT, [
+  field('id', ['measureId']),
+  field('name', ['measureName', 'name']),
+]);
+
+// OP Plan
+register(EAuditEntity.OP_PLAN, EAuditAction.CREATE, {
+  snapshotFields: OP_PLAN_TITLE_ONLY,
+});
+register(EAuditEntity.OP_PLAN, EAuditAction.UPDATE, {
+  snapshotFields: OP_PLAN_TITLE_ONLY,
+  extraDetailFields: ['updatedSections'],
+  changeFieldLabels: USER_CHANGE_LABELS,
+  dropChangeFields: INTERNAL_CHANGE_FIELDS,
+});
+const opWorkflowActions = [
+  EAuditAction.SEND_FOR_REVIEW,
+  EAuditAction.RECALL,
+  EAuditAction.APPROVE,
+  EAuditAction.REJECT,
+  EAuditAction.SEND_FOR_PLATFORM_ADMIN_REVIEW,
+  EAuditAction.CLEAR,
+  EAuditAction.SEND_FOR_EXECUTIVE_REVIEW,
+  EAuditAction.REOPEN,
+];
+for (const action of opWorkflowActions) {
+  register(EAuditEntity.OP_PLAN, action, {
+    snapshotFields: OP_PLAN_WORKFLOW_SNAPSHOT,
+    extraDetailFields: ['previousStatus', 'newStatus', 'feedback'],
+  });
+}
+register(EAuditEntity.OP_PLAN, EAuditAction.ARCHIVE, {
+  snapshotFields: OP_PLAN_ARCHIVE_SNAPSHOT,
+});
+register(EAuditEntity.OP_PLAN, EAuditAction.UNARCHIVE, {
+  snapshotFields: OP_PLAN_ARCHIVE_SNAPSHOT,
+});
+register(EAuditEntity.OP_PLAN, EAuditAction.DELETE, {
+  snapshotFields: OP_PLAN_TITLE_ONLY,
+});
+
+// Files
+for (const fileAction of [
+  EAuditAction.UPLOAD,
+  EAuditAction.DOWNLOAD,
+  EAuditAction.DELETE,
+]) {
+  register(EAuditEntity.FILE, fileAction, {
+    omitSnapshot: true,
+    extraDetailFields: ['opPlanTitle', 'fileName'],
+  });
+}
+
+// CRR
+for (const crrAction of [
+  EAuditAction.UPLOAD_VERSION,
+  EAuditAction.DELETE_VERSION,
+  EAuditAction.SET_NEW_ACTUAL_VERSION,
+  EAuditAction.DOWNLOAD_VERSION,
+]) {
+  register(EAuditEntity.CRR, crrAction, {
+    snapshotFields: CRR_VERSION_SNAPSHOT,
+  });
+}
+
+// Progress reporting
+register(EAuditEntity.PROGRESS_REPORTING, EAuditAction.COMPLETE_ACTIVITY, {
+  snapshotFields: PROGRESS_COMPLETE,
+  extraDetailFields: ['description'],
+});
+
+// Archiving settings
+register(
+  EAuditEntity.ARCHIVING_SETTINGS,
+  EAuditAction.UPDATE_ARCHIVING_SETTINGS,
+  {
+    omitSnapshot: true,
+    changeFieldLabels: {
+      previousValue: 'Previous value',
+      newValue: 'New value',
+    },
+  },
+);
+
+export function getExtrasFromProps(
+  props: ISeqAuditLogProperties,
+): Record<string, unknown> {
+  const extras: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(props)) {
+    if (!RESERVED_PROP_KEYS.has(key)) {
+      extras[key] = value;
+    }
+  }
+  return extras;
+}
+
+export function projectSnapshot(
+  schema: TAuditLogDetailSchema | undefined,
+  ctx: TProjectionContext,
+): Record<string, unknown> | undefined {
+  if (schema?.omitSnapshot) {
+    return undefined;
+  }
+
+  const fields = schema?.snapshotFields;
+  if (!fields?.length) {
+    return projectFallbackSnapshot(ctx.snapshot);
+  }
+
+  const out: Record<string, unknown> = {};
+  for (const spec of fields) {
+    const raw = pickFirst(spec.sources ?? [spec.key], ctx);
+    const value = spec.transform ? spec.transform(raw, ctx) : raw;
+    if (value !== undefined && value !== null && value !== '') {
+      out[spec.key] = value;
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+function projectFallbackSnapshot(
+  snapshot: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(snapshot)) {
+    if (FALLBACK_SNAPSHOT_KEYS.has(key)) {
+      out[key] = value;
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+export function projectChanges(
+  schema: TAuditLogDetailSchema | undefined,
+  changes: IAuditLogChange[] | undefined,
+): IAuditLogChange[] | undefined {
+  if (!changes?.length) {
+    return undefined;
+  }
+
+  const drop = schema?.dropChangeFields ?? INTERNAL_CHANGE_FIELDS;
+  const labels = schema?.changeFieldLabels ?? USER_CHANGE_LABELS;
+
+  const projected = changes
+    .filter((c) => !drop.has(c.field))
+    .map((c) => ({
+      field: labels[c.field] ?? humanizeEnum(c.field),
+      oldValue: c.oldValue,
+      newValue: c.newValue,
+    }));
+
+  return projected.length ? projected : undefined;
+}
+
+export function resolveDetailSchema(
+  entityType: EAuditEntity,
+  actionType: EAuditAction,
+): TAuditLogDetailSchema | undefined {
+  return (
+    SCHEMA_REGISTRY.get(schemaKey(entityType, actionType)) ??
+    SCHEMA_REGISTRY.get(`${entityType}:*`)
+  );
+}
+
+export interface IProjectedAuditLogDetailsInput {
+  props: ISeqAuditLogProperties;
+  actor: IAuditLogActor;
+}
+
+/**
+ * Builds the PDF-aligned `details` object for GET /audit-logs/:id.
+ */
+export function projectAuditLogDetails(
+  input: IProjectedAuditLogDetailsInput,
+): Record<string, unknown> {
+  const { props, actor } = input;
+  const entityType = props.entityType ?? EAuditEntity.USER;
+  const actionType = props.actionType ?? EAuditAction.CREATE;
+  const snapshot = (props.snapshot ?? {}) as Record<string, unknown>;
+  const extras = getExtrasFromProps(props);
+
+  if (
+    entityType === EAuditEntity.AUTHENTICATION &&
+    actionType === EAuditAction.FAILED_LOGIN
+  ) {
+    const reason = extras.reason ?? extras.serverError;
+    if (reason !== undefined) {
+      extras.serverError = reason;
+    }
+  }
+
+  if (entityType === EAuditEntity.FILE) {
+    if (!extras.fileName && props.entityName) {
+      extras.fileName = props.entityName;
+    }
+  }
+
+  const ctx: TProjectionContext = {
+    snapshot,
+    props,
+    extras,
+    entityName: props.entityName,
+    actionType,
+    entityType,
+  };
+
+  const schema = resolveDetailSchema(entityType, actionType);
+
+  const details: Record<string, unknown> = {
+    actionPerformedBy: {
+      fullName: actor.fullName,
+      email: actor.email,
+      role: actor.role,
+    },
+    dateTime: props.timestamp,
+  };
+
+  const projectedSnapshot = projectSnapshot(schema, ctx);
+  if (projectedSnapshot) {
+    details.snapshot = projectedSnapshot;
+  }
+
+  const projectedChanges = projectChanges(schema, props.changes);
+  if (projectedChanges) {
+    details.changes = projectedChanges;
+  }
+
+  if (props.previousStatus !== undefined) {
+    details.previousStatus = props.previousStatus;
+  }
+  if (props.newStatus !== undefined) {
+    details.newStatus = props.newStatus;
+  }
+  if (props.feedback !== undefined) {
+    details.feedback = props.feedback;
+  }
+
+  const allowedExtras = new Set(schema?.extraDetailFields ?? []);
+  for (const key of allowedExtras) {
+    const value = extras[key];
+    if (value !== undefined) {
+      details[key] = value;
+    }
+  }
+
+  // Archiving settings: surface previous/new from snapshot when no changes[]
+  if (
+    entityType === EAuditEntity.ARCHIVING_SETTINGS &&
+    actionType === EAuditAction.UPDATE_ARCHIVING_SETTINGS &&
+    !details.changes
+  ) {
+    const archivingChanges: IAuditLogChange[] = [];
+    if ('previousValue' in snapshot || 'newValue' in snapshot) {
+      archivingChanges.push({
+        field: 'Archiving period',
+        oldValue: snapshot.previousValue ?? extras.previousValue,
+        newValue: snapshot.newValue ?? extras.newValue,
+      });
+    }
+    const projected = projectChanges(schema, archivingChanges);
+    if (projected) {
+      details.changes = projected;
+    }
+  }
+
+  return details;
+}
+
+/**
+ * Projects changes for the top-level `changes` field on AuditLogDetailsDto.
+ */
+export function projectAuditLogChangesForResponse(
+  props: ISeqAuditLogProperties,
+): IAuditLogChange[] | undefined {
+  const entityType = props.entityType ?? EAuditEntity.USER;
+  const actionType = props.actionType ?? EAuditAction.CREATE;
+  const schema = resolveDetailSchema(entityType, actionType);
+  return projectChanges(schema, props.changes);
+}

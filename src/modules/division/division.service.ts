@@ -45,6 +45,11 @@ import {
   divisionPersonnelFromRoleBuckets,
   joinNamesForUserIds,
 } from '@modules/audit-log/helpers/audit-personnel-snapshot.helper';
+import {
+  diffLabeledSnapshots,
+  DIVISION_PERSONNEL_DIFF_FIELDS,
+  mergeAuditChanges,
+} from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
 
 @Injectable()
 export class DivisionService {
@@ -406,6 +411,14 @@ export class DivisionService {
       clusterId: division.clusterId,
       canHasAnOpPlan: division.canHasAnOpPlan,
     };
+    const assigneesBefore = await this.userRepository.getUsersByAssignment(
+      id,
+      EUserAssignment.DIVISION,
+    );
+    const personnelBefore = this.divisionPersonnelSnapshotFromUsers(
+      assigneesBefore,
+      id,
+    );
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -495,7 +508,7 @@ export class DivisionService {
           clusterId: clusterId ?? before.clusterId,
           canHasAnOpPlan: canHasAnOpPlan ?? before.canHasAnOpPlan,
         };
-        const changes = this.auditLogService.diffChanges(before, after, [
+        const scalarChanges = this.auditLogService.diffChanges(before, after, [
           'shortName',
           'fullName',
           'clusterId',
@@ -538,6 +551,13 @@ export class DivisionService {
             map,
           );
         }
+        const personnelAfter = { ...personnel, ...dtoPersonnel };
+        const personnelChanges = diffLabeledSnapshots(
+          personnelBefore,
+          personnelAfter,
+          DIVISION_PERSONNEL_DIFF_FIELDS,
+        );
+        const changes = mergeAuditChanges(scalarChanges, personnelChanges);
         this.auditLogService.logUpdate({
           entityType: EAuditEntity.DIVISION,
           entityId: id,
@@ -548,8 +568,7 @@ export class DivisionService {
           changes,
           snapshot: {
             clusterShortName: clusterMeta.shortName,
-            ...personnel,
-            ...dtoPersonnel,
+            ...personnelAfter,
           },
         });
       }

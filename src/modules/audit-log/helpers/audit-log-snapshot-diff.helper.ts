@@ -1,0 +1,143 @@
+import { IAuditLogChange } from '@modules/audit-log/interfaces/seq.interface';
+
+export type TLabeledSnapshotField = {
+  key: string;
+  label: string;
+};
+
+export const CLUSTER_PERSONNEL_DIFF_FIELDS: TLabeledSnapshotField[] = [
+  { key: 'executiveFullName', label: 'Executive' },
+  { key: 'personalAssistantFullNames', label: 'Personal assistant' },
+  { key: 'specialAssistantFullNames', label: 'Special assistant' },
+  { key: 'delegatedAuthorityFullNames', label: 'Delegated authority' },
+  { key: 'officeManagerFullNames', label: 'Office manager' },
+];
+
+export const DIVISION_PERSONNEL_DIFF_FIELDS: TLabeledSnapshotField[] = [
+  { key: 'managingDirectorFullName', label: 'Managing director' },
+  { key: 'personalAssistantFullNames', label: 'Personal assistant' },
+  { key: 'officeManagerFullNames', label: 'Office manager' },
+];
+
+export const DEPARTMENT_PERSONNEL_DIFF_FIELDS: TLabeledSnapshotField[] = [
+  { key: 'headOfDepartmentFullName', label: 'Head of department' },
+  { key: 'personalAssistantFullNames', label: 'Personal assistant' },
+  { key: 'officeManagerFullNames', label: 'Office manager' },
+];
+
+export const SUBSIDIARY_PERSONNEL_DIFF_FIELDS: TLabeledSnapshotField[] = [
+  { key: 'subsidiaryCeoFullName', label: 'CEO' },
+  { key: 'personalAssistantFullNames', label: 'Personal assistant' },
+  { key: 'officeManagerFullNames', label: 'Office manager' },
+];
+
+export const UNIT_AUDIT_DIFF_FIELDS: TLabeledSnapshotField[] = [
+  { key: 'headOfUnitFullName', label: 'Head of unit' },
+  { key: 'association', label: 'Association' },
+];
+
+/** Flatten unit audit extras for personnel/association diff. */
+export function unitAuditDiffSnapshot(
+  extras: Record<string, unknown>,
+): Record<string, unknown> {
+  const division = extras.divisionShortName;
+  const department = extras.departmentShortName;
+  const association =
+    typeof department === 'string' && department.trim()
+      ? department
+      : typeof division === 'string'
+        ? division
+        : '';
+  return {
+    headOfUnitFullName: extras.headOfUnitFullName ?? '',
+    association,
+  };
+}
+
+/** Comma-separated personnel name lists (order must not affect equality). */
+const MULTI_VALUE_NAME_LIST_KEYS = new Set([
+  'personalAssistantFullNames',
+  'specialAssistantFullNames',
+  'delegatedAuthorityFullNames',
+  'officeManagerFullNames',
+]);
+
+function normalizeSnapshotValue(value: unknown): string {
+  if (value === null || value === undefined) {
+    return '';
+  }
+  return String(value).trim();
+}
+
+/** Sorts comma-separated names so reordering does not count as a change. */
+export function normalizeMultiValueNameList(value: string): string {
+  if (!value.trim()) {
+    return '';
+  }
+  return value
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b))
+    .join(', ');
+}
+
+function valuesEqualForDiff(
+  key: string,
+  oldRaw: string,
+  newRaw: string,
+): boolean {
+  if (MULTI_VALUE_NAME_LIST_KEYS.has(key)) {
+    return (
+      normalizeMultiValueNameList(oldRaw) ===
+      normalizeMultiValueNameList(newRaw)
+    );
+  }
+  return oldRaw === newRaw;
+}
+
+/**
+ * Compares labeled snapshot keys and returns PDF-style change rows.
+ */
+export function diffLabeledSnapshots(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  fields: TLabeledSnapshotField[],
+): IAuditLogChange[] {
+  const changes: IAuditLogChange[] = [];
+  const seenLabels = new Set<string>();
+
+  for (const { key, label } of fields) {
+    if (seenLabels.has(label)) {
+      continue;
+    }
+    const oldValue = normalizeSnapshotValue(before[key]);
+    const newValue = normalizeSnapshotValue(after[key]);
+    if (valuesEqualForDiff(key, oldValue, newValue)) {
+      continue;
+    }
+    seenLabels.add(label);
+    changes.push({
+      field: label,
+      oldValue: oldValue || null,
+      newValue: newValue || null,
+    });
+  }
+
+  return changes;
+}
+
+/**
+ * Merges scalar diffChanges with personnel snapshot diffs (dedupes by field label).
+ */
+export function mergeAuditChanges(
+  ...groups: IAuditLogChange[][]
+): IAuditLogChange[] {
+  const byField = new Map<string, IAuditLogChange>();
+  for (const group of groups) {
+    for (const change of group) {
+      byField.set(change.field, change);
+    }
+  }
+  return Array.from(byField.values());
+}

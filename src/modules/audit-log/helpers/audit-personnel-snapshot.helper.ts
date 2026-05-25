@@ -3,15 +3,20 @@ import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { formatUserFullName } from '@modules/audit-log/helpers/user-audit-context.helper';
 
+function sortedJoinNames(names: string[]): string {
+  return [...names]
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b))
+    .join(', ');
+}
+
 /** Join display names for user ids using a preloaded id → name map. */
 export function joinNamesForUserIds(
   ids: number[],
   idToName: Map<number, string>,
 ): string {
-  return ids
-    .map((id) => idToName.get(id) ?? `#${id}`)
-    .filter(Boolean)
-    .join(', ');
+  const names = ids.map((id) => idToName.get(id) ?? `#${id}`);
+  return sortedJoinNames(names);
 }
 
 export async function buildIdToFullNameMap(
@@ -60,16 +65,18 @@ export function clusterPersonnelFromRoleBuckets(
 ): Record<string, unknown> {
   return {
     executiveFullName: (buckets[ERole.EXECUTIVE] ?? [])[0] ?? '',
-    personalAssistantFullNames: (buckets[ERole.PERSONAL_ASSISTANT] ?? []).join(
-      ', ',
+    personalAssistantFullNames: sortedJoinNames(
+      buckets[ERole.PERSONAL_ASSISTANT] ?? [],
     ),
-    specialAssistantFullNames: (buckets[ERole.SPECIAL_ASSISTANT] ?? []).join(
-      ', ',
+    specialAssistantFullNames: sortedJoinNames(
+      buckets[ERole.SPECIAL_ASSISTANT] ?? [],
     ),
-    delegatedAuthorityFullNames: (
-      buckets[ERole.DELEGATED_AUTHORITY] ?? []
-    ).join(', '),
-    officeManagerFullNames: (buckets[ERole.OFFICE_MANAGER] ?? []).join(', '),
+    delegatedAuthorityFullNames: sortedJoinNames(
+      buckets[ERole.DELEGATED_AUTHORITY] ?? [],
+    ),
+    officeManagerFullNames: sortedJoinNames(
+      buckets[ERole.OFFICE_MANAGER] ?? [],
+    ),
   };
 }
 
@@ -78,10 +85,12 @@ export function divisionPersonnelFromRoleBuckets(
 ): Record<string, unknown> {
   return {
     managingDirectorFullName: (buckets[ERole.MANAGING_DIRECTOR] ?? [])[0] ?? '',
-    personalAssistantFullNames: (buckets[ERole.PERSONAL_ASSISTANT] ?? []).join(
-      ', ',
+    personalAssistantFullNames: sortedJoinNames(
+      buckets[ERole.PERSONAL_ASSISTANT] ?? [],
     ),
-    officeManagerFullNames: (buckets[ERole.OFFICE_MANAGER] ?? []).join(', '),
+    officeManagerFullNames: sortedJoinNames(
+      buckets[ERole.OFFICE_MANAGER] ?? [],
+    ),
   };
 }
 
@@ -91,9 +100,25 @@ export function departmentPersonnelFromRoleBuckets(
   return {
     headOfDepartmentFullName:
       (buckets[ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT] ?? [])[0] ?? '',
-    personalAssistantFullNames: (buckets[ERole.PERSONAL_ASSISTANT] ?? []).join(
-      ', ',
+    personalAssistantFullNames: sortedJoinNames(
+      buckets[ERole.PERSONAL_ASSISTANT] ?? [],
     ),
-    officeManagerFullNames: (buckets[ERole.OFFICE_MANAGER] ?? []).join(', '),
+    officeManagerFullNames: sortedJoinNames(
+      buckets[ERole.OFFICE_MANAGER] ?? [],
+    ),
+  };
+}
+
+export function subsidiaryPersonnelFromRoleBuckets(
+  buckets: Record<ERole, string[]>,
+): Record<string, unknown> {
+  return {
+    subsidiaryCeoFullName: (buckets[ERole.SUBSIDIARY_CEO] ?? [])[0] ?? '',
+    personalAssistantFullNames: sortedJoinNames(
+      buckets[ERole.PERSONAL_ASSISTANT] ?? [],
+    ),
+    officeManagerFullNames: sortedJoinNames(
+      buckets[ERole.OFFICE_MANAGER] ?? [],
+    ),
   };
 }
