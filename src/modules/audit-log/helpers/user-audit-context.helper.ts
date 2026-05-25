@@ -117,6 +117,53 @@ export function formatUserFullName(user: {
   return `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim();
 }
 
+/** Matches users-table designation: `{jobTitleShortName}-{entityShortName}`. */
+export function buildUserDesignationDisplay(
+  jobTitleShortName: string | null | undefined,
+  assignmentEntityShortName: string | null | undefined,
+  separator = '-',
+): string | undefined {
+  const title = jobTitleShortName?.trim();
+  if (!title) {
+    return undefined;
+  }
+  const entity = assignmentEntityShortName?.trim();
+  return entity ? `${title}${separator}${entity}` : title;
+}
+
+function assignmentEntityShortNameFromMain(
+  main: RoleAssignment | undefined,
+): string | undefined {
+  if (!main) {
+    return undefined;
+  }
+  switch (main.entityType) {
+    case EUserAssignment.CLUSTER:
+      return main.cluster?.shortName;
+    case EUserAssignment.DIVISION:
+      return main.division?.shortName;
+    case EUserAssignment.DEPARTMENT:
+      return main.department?.shortName;
+    case EUserAssignment.SUBSIDIARY:
+      return main.subsidiary?.shortName;
+    default:
+      return undefined;
+  }
+}
+
+/** Designation from loaded role graph (same shape as users list). */
+export function getUserDesignationFromRoleGraph(
+  user: Pick<User, 'roles' | 'jobTitle'>,
+  separator = '-',
+): string | undefined {
+  const main = getMainRoleAssignment(user);
+  return buildUserDesignationDisplay(
+    user.jobTitle?.shortName,
+    assignmentEntityShortNameFromMain(main),
+    separator,
+  );
+}
+
 /**
  * User audit snapshot stored in Seq. Keeps fields needed for PDF projection;
  * legacy events with extra keys are still filtered at read time.
@@ -129,6 +176,7 @@ export function buildUserAuditSnapshotPayload(input: {
   jobTitleId: number;
   jobTitleShortName?: string | null;
   jobTitleFullName?: string | null;
+  assignmentEntityShortName?: string | null;
   roles: string[];
   assignment?: string;
   assignmentId?: number;
@@ -142,8 +190,12 @@ export function buildUserAuditSnapshotPayload(input: {
     roles: uniqueRoles,
     roleDisplay: uniqueRoles.join(', '),
   };
-  if (input.jobTitleShortName != null && input.jobTitleShortName !== '') {
-    out.designation = input.jobTitleShortName;
+  const designation = buildUserDesignationDisplay(
+    input.jobTitleShortName,
+    input.assignmentEntityShortName,
+  );
+  if (designation) {
+    out.designation = designation;
   }
   return out;
 }

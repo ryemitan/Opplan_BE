@@ -35,8 +35,10 @@ import {
 } from '@modules/audit-log/dto/audit-log.dto';
 import { GetAuditLogsDto } from '@modules/audit-log/dto/get-audit-logs.dto';
 import {
+  formatAffectedAreaLabelForExport,
   projectAuditLogChangesForResponse,
   projectAuditLogDetails,
+  resolveAuditAffectedArea,
 } from '@modules/audit-log/helpers/audit-log-detail-projection.helper';
 import {
   appendSearchAndDateFilters,
@@ -610,7 +612,7 @@ export class AuditLogService {
         .font('Helvetica')
         .fontSize(15)
         .text(
-          `${humanizeEnum(auditLogDetails.actionType)} ${humanizeEnum(auditLogDetails.affectedArea)}\n\n`,
+          `${humanizeEnum(auditLogDetails.actionType)} ${formatAffectedAreaLabelForExport(auditLogDetails.affectedArea)}\n\n`,
         );
 
       doc.font('Helvetica').fontSize(10);
@@ -932,7 +934,7 @@ export class AuditLogService {
       },
       actionType: props.actionType ?? EAuditAction.CREATE,
       dateTime: event.Timestamp,
-      affectedArea: props.entityType ?? EAuditEntity.USER,
+      affectedArea: resolveAuditAffectedArea(props),
       summary: props.entityName ?? '',
     };
   }

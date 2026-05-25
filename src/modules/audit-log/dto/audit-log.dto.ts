@@ -37,8 +37,12 @@ export class AuditLogListItemDto {
   @ApiProperty({ example: '2026-05-11T12:00:00.000Z' })
   dateTime: string;
 
-  @ApiProperty({ enum: EAuditEntity, example: EAuditEntity.DIVISION })
-  affectedArea: EAuditEntity;
+  @ApiProperty({
+    example: 'objective tier 1',
+    description:
+      'Affected area slug (enum value, or objective tier slug when applicable)',
+  })
+  affectedArea: string;
 
   @ApiProperty({
     example: 'Operations',

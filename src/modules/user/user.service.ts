@@ -162,6 +162,10 @@ export class UserService {
         : null);
     const main = getMainRoleAssignment(user);
     const roleNames = getDistinctActorRolesFromUser(user);
+    const assignmentEntityShortName = await this.resolveAssignmentShortName(
+      main?.entityType as EUserAssignment | undefined,
+      main?.entityId,
+    );
     return buildUserAuditSnapshotPayload({
       employeeId: user.employeeId,
       firstName: user.firstName,
@@ -170,6 +174,7 @@ export class UserService {
       jobTitleId: user.jobTitleId,
       jobTitleShortName: jobTitle?.shortName,
       jobTitleFullName: jobTitle?.fullName,
+      assignmentEntityShortName,
       roles: roleNames,
       assignment: main?.entityType,
       assignmentId: main?.entityId,
@@ -251,6 +256,10 @@ export class UserService {
           userObject.jobTitleId,
           { attributes: ['shortName', 'fullName'] },
         );
+        const assignmentEntityShortName = await this.resolveAssignmentShortName(
+          createUserDto.assignment,
+          createUserDto.assignmentId,
+        );
 
         this.auditLogService.logCreate({
           entityType: EAuditEntity.USER,
@@ -267,6 +276,7 @@ export class UserService {
             jobTitleId: userObject.jobTitleId,
             jobTitleShortName: jobTitleRow?.shortName,
             jobTitleFullName: jobTitleRow?.fullName,
+            assignmentEntityShortName,
             roles,
             assignment: createUserDto.assignment,
             assignmentId: createUserDto.assignmentId,

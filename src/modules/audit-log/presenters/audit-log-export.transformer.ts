@@ -5,6 +5,7 @@ import {
   AuditLogListItemDto,
 } from '@modules/audit-log/dto/audit-log.dto';
 import { IAuditLogChange } from '@modules/audit-log/interfaces/seq.interface';
+import { formatAffectedAreaLabelForExport } from '@modules/audit-log/helpers/audit-log-detail-projection.helper';
 import {
   formatActorRoleDisplay,
   humanizeEnum,
@@ -38,9 +39,8 @@ export class AuditLogExportTransformer {
         item.dateTime,
         tz ?? 'UTC',
       ),
-      [AuditLogListExportColumns.AFFECTED_AREA]: humanizeEnum(
-        item.affectedArea,
-      ),
+      [AuditLogListExportColumns.AFFECTED_AREA]:
+        formatAffectedAreaLabelForExport(item.affectedArea) || EMPTY_CELL,
       [AuditLogListExportColumns.SUMMARY]: item.summary || EMPTY_CELL,
     };
   }
@@ -62,9 +62,8 @@ export class AuditLogExportTransformer {
         details.dateTime,
         tz ?? 'UTC',
       ),
-      [AuditLogDetailExportFields.AFFECTED_AREA]: humanizeEnum(
-        details.affectedArea,
-      ),
+      [AuditLogDetailExportFields.AFFECTED_AREA]:
+        formatAffectedAreaLabelForExport(details.affectedArea) || EMPTY_CELL,
       [AuditLogDetailExportFields.SUMMARY]: details.summary || EMPTY_CELL,
     };
   }
@@ -141,7 +140,7 @@ export class AuditLogExportTransformer {
       },
       {
         label: AuditLogDetailExportFields.AFFECTED_AREA,
-        value: humanizeEnum(dto.affectedArea),
+        value: formatAffectedAreaLabelForExport(dto.affectedArea) || EMPTY_CELL,
       },
       {
         label: AuditLogDetailExportFields.SUMMARY,

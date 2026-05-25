@@ -552,8 +552,38 @@ describe('AuditLogService', () => {
       expect(result.rows[0].id).toBe('event-1');
       expect(result.rows[0].actor.fullName).toBe('Jane Doe');
       expect(result.rows[0].actionType).toBe(EAuditAction.CREATE);
-      expect(result.rows[0].affectedArea).toBe(EAuditEntity.OBJECTIVE);
+      expect(result.rows[0].affectedArea).toBe('objective');
       expect(result.rows[0].summary).toBe('Increase Trade');
+    });
+
+    it('returns lowercase cluster slug for affected area', async () => {
+      const fakeEvent = {
+        Id: 'event-cluster',
+        Timestamp: '2026-01-01T00:00:00Z',
+        Properties: [
+          { Name: 'actorId', Value: 42 },
+          { Name: 'actionType', Value: EAuditAction.CREATE },
+          { Name: 'entityType', Value: EAuditEntity.CLUSTER },
+          { Name: 'entityName', Value: 'Test Cluster' },
+        ],
+      };
+
+      fetchMock
+        .mockResolvedValueOnce({
+          ok: true,
+          statusText: 'OK',
+          json: async () => ({ Events: [fakeEvent] }),
+          text: async () => '',
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          statusText: 'OK',
+          json: async () => ({ Rows: [[1]] }),
+        });
+
+      const result = await service.getAuditLogs({ page: 1, limit: 10 }, user);
+
+      expect(result.rows[0].affectedArea).toBe('cluster');
     });
 
     it('passes search and date filters to Seq signal and count', async () => {
@@ -698,7 +728,7 @@ describe('AuditLogService', () => {
 
       expect(result.id).toBe('event-99');
       expect(result.actionType).toBe(EAuditAction.UPDATE);
-      expect(result.affectedArea).toBe(EAuditEntity.OBJECTIVE);
+      expect(result.affectedArea).toBe('objective');
       expect(result.changes).toEqual([
         { field: 'Name', oldValue: 'A', newValue: 'B' },
       ]);
@@ -710,6 +740,35 @@ describe('AuditLogService', () => {
         changes: [{ field: 'Name', oldValue: 'A', newValue: 'B' }],
       });
       expect(result.details).not.toHaveProperty('entityType');
+    });
+
+    it('returns Objective Tier 1 affected area when snapshot includes tierId', async () => {
+      const event = {
+        Id: 'event-tier',
+        Timestamp: '2026-05-25T00:00:00Z',
+        Properties: [
+          { Name: 'auditLogType', Value: ELogType.AUDIT_LOG },
+          { Name: 'actorId', Value: 5 },
+          { Name: 'actorFullName', Value: 'Jane Doe' },
+          { Name: 'actionType', Value: EAuditAction.CREATE },
+          { Name: 'entityType', Value: EAuditEntity.OBJECTIVE },
+          { Name: 'entityName', Value: 'Strategic Goal' },
+          { Name: 'snapshot', Value: { tierId: 5, name: 'Strategic Goal' } },
+        ],
+      };
+
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        statusText: 'OK',
+        json: async () => event,
+      });
+
+      const result = await service.getAuditLogDetails(
+        'event-tier',
+        platformAdmin,
+      );
+
+      expect(result.affectedArea).toBe('objective tier 1');
     });
 
     it('surfaces updatedSections for OP plan UPDATE in details', async () => {

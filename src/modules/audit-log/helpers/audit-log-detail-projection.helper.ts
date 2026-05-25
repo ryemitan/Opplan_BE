@@ -858,3 +858,44 @@ export function projectAuditLogChangesForResponse(
   const schema = resolveDetailSchema(entityType, actionType);
   return projectChanges(schema, props.changes);
 }
+
+/**
+ * API affected area slug: raw enum value, or `objective tier 1` when tier is known.
+ */
+export function resolveAuditAffectedArea(
+  props: ISeqAuditLogProperties,
+): string {
+  const entityType = props.entityType ?? EAuditEntity.USER;
+  if (entityType === EAuditEntity.OBJECTIVE) {
+    const snapshot = (props.snapshot ?? {}) as Record<string, unknown>;
+    const tier = tierDisplay(
+      snapshot.tierId ?? snapshot.tier ?? snapshot.tierName,
+    );
+    if (tier) {
+      return `${EAuditEntity.OBJECTIVE} ${tier.toLowerCase()}`;
+    }
+  }
+  return entityType;
+}
+
+/** Title-case affected area slug for PDF/XLSX export columns. */
+export function formatAffectedAreaLabelForExport(slug: string): string {
+  if (!slug) {
+    return '';
+  }
+  if (!slug.includes(' ')) {
+    return humanizeEnum(slug);
+  }
+  return slug
+    .split(' ')
+    .map((part) => {
+      if (/^[\d.]/.test(part)) {
+        return part;
+      }
+      if (part.includes('_')) {
+        return humanizeEnum(part);
+      }
+      return part.charAt(0).toUpperCase() + part.slice(1);
+    })
+    .join(' ');
+}
