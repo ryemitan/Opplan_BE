@@ -2107,6 +2107,14 @@ export class OperationalPlanReviewService {
         }
         break;
       case EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW:
+        // Previous-year plans use the simplified review flow (Draft -> PA directly,
+        // skipping all org-level review stages). Recall from PA must therefore
+        // return to Draft, not to a stage the plan never visited. Mirrors the
+        // simplified-review branch in `getPreviousDocumentStatus`.
+        const currentYear = new Date().getFullYear();
+        if (document?.year < currentYear) {
+          return EOperationPlanStatus.DRAFT;
+        }
         if (divisionId) {
           return EOperationPlanStatus.DIVISION_REVIEW;
         } else if (departmentId) {

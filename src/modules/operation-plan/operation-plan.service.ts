@@ -394,6 +394,13 @@ export class OperationPlanService {
     opCopyData.approvalDates = undefined;
     opCopyData.approvedByUser = undefined;
     opCopyData.createdByUser = user.id;
+    opCopyData.isArchived = false;
+    opCopyData.archivedAt = null;
+    opCopyData.archivedByUserId = null;
+    opCopyData.archiveReason = null;
+    opCopyData.exemptFromAutoArchive = false;
+    opCopyData.copies = [];
+    opCopyData.publishedAt = undefined;
 
     if (entityType !== EOperationPlanEntityType.SUBSIDIARY) {
       const section4 = {
