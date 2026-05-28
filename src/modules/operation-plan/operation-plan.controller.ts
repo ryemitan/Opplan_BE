@@ -246,7 +246,7 @@ export class OperationPlanController {
   @Post('comment/:commentId/reply')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
-    EPermissionAction.UPDATE_OP_PLAN,
+    EPermissionAction.VIEW_OP_PLAN,
     OperationPlanPermissionEntity,
   )
   @ApiBearerAuth()
@@ -268,7 +268,7 @@ export class OperationPlanController {
   @Put('comment/:commentId/reply/:replyId')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
-    EPermissionAction.UPDATE_OP_PLAN,
+    EPermissionAction.VIEW_OP_PLAN,
     OperationPlanPermissionEntity,
   )
   @ApiBearerAuth()

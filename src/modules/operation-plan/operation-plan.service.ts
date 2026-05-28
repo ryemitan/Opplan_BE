@@ -2511,7 +2511,7 @@ export class OperationPlanService {
       user,
       mainOp.entityId,
       mainOp.entityType,
-      EPermissionAction.UPDATE_OP_PLAN,
+      EPermissionAction.VIEW_OP_PLAN,
       mainOp.year,
     );
     const replyId = await this.operationPlanCommentService.addReply({
@@ -2564,7 +2564,7 @@ export class OperationPlanService {
       user,
       mainOp.entityId,
       mainOp.entityType,
-      EPermissionAction.UPDATE_OP_PLAN,
+      EPermissionAction.VIEW_OP_PLAN,
       mainOp.year,
     );
     await this.operationPlanCommentService.updateReply({
