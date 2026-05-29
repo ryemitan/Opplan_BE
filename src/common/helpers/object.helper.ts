@@ -47,6 +47,7 @@ export const compareObjects = (
         'id',
         '_id',
         'uid',
+        'rowId',
         'createdAt',
         'updatedAt',
         'mainOpPlanId',
@@ -66,6 +67,11 @@ export const compareObjects = (
         'approvalDates',
         'direction',
         'objectviesActivitiesHierarchy',
+        'isArchived',
+        'archivedAt',
+        'archivedByUserId',
+        'archiveReason',
+        'exemptFromAutoArchive',
       ].includes(key)
     ) {
       continue;
