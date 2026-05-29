@@ -46,6 +46,7 @@ export const compareObjects = (
       [
         'id',
         '_id',
+        'uid',
         'createdAt',
         'updatedAt',
         'mainOpPlanId',
