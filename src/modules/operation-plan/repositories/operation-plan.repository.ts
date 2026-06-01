@@ -15,6 +15,10 @@ import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.
 import { User } from '@common/database/models/user.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import {
+  dashboardAllExpendituresExpression,
+  dashboardAllValuesExpression,
+} from '@modules/operation-plan/utils/dashboard-expenditure-aggregation.util';
 
 @Injectable()
 export class OperationPlanRepository extends MongoAbstractRepository<OperationPlan> {
@@ -430,9 +434,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
-          allExpenditures: {
-            $objectToArray: '$sections.section7.budgetData.expenditure',
-          },
+          allExpenditures: dashboardAllExpendituresExpression,
         },
       },
       {
@@ -442,30 +444,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       },
       {
         $addFields: {
-          allValues: {
-            $reduce: {
-              input: '$allExpenditures',
-              initialValue: [],
-              in: {
-                $concatArrays: [
-                  '$$value',
-                  {
-                    $cond: [
-                      { $isArray: { $objectToArray: '$$this.v' } },
-                      {
-                        $map: {
-                          input: { $objectToArray: '$$this.v' },
-                          as: 'item',
-                          in: '$$item.v',
-                        },
-                      },
-                      [],
-                    ],
-                  },
-                ],
-              },
-            },
-          },
+          allValues: dashboardAllValuesExpression,
         },
       },
       {
@@ -546,9 +525,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
-          allExpenditures: {
-            $objectToArray: '$sections.section7.budgetData.expenditure',
-          },
+          allExpenditures: dashboardAllExpendituresExpression,
         },
       },
       {
@@ -564,30 +541,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       },
       {
         $addFields: {
-          allValues: {
-            $reduce: {
-              input: '$allExpenditures',
-              initialValue: [],
-              in: {
-                $concatArrays: [
-                  '$$value',
-                  {
-                    $cond: [
-                      { $isArray: { $objectToArray: '$$this.v' } },
-                      {
-                        $map: {
-                          input: { $objectToArray: '$$this.v' },
-                          as: 'item',
-                          in: '$$item.v',
-                        },
-                      },
-                      [],
-                    ],
-                  },
-                ],
-              },
-            },
-          },
+          allValues: dashboardAllValuesExpression,
         },
       },
       {
@@ -683,9 +637,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
-          allExpenditures: {
-            $objectToArray: '$sections.section7.budgetData.expenditure',
-          },
+          allExpenditures: dashboardAllExpendituresExpression,
         },
       },
       {
@@ -707,30 +659,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       },
       {
         $addFields: {
-          allValues: {
-            $reduce: {
-              input: '$allExpenditures',
-              initialValue: [],
-              in: {
-                $concatArrays: [
-                  '$$value',
-                  {
-                    $cond: [
-                      { $isArray: { $objectToArray: '$$this.v' } },
-                      {
-                        $map: {
-                          input: { $objectToArray: '$$this.v' },
-                          as: 'item',
-                          in: '$$item.v',
-                        },
-                      },
-                      [],
-                    ],
-                  },
-                ],
-              },
-            },
-          },
+          allValues: dashboardAllValuesExpression,
         },
       },
       {
@@ -829,9 +758,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               else: null,
             },
           },
-          allExpenditures: {
-            $objectToArray: '$sections.section7.budgetData.expenditure',
-          },
+          allExpenditures: dashboardAllExpendituresExpression,
         },
       },
       {
@@ -860,30 +787,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       },
       {
         $addFields: {
-          allValues: {
-            $reduce: {
-              input: '$allExpenditures',
-              initialValue: [],
-              in: {
-                $concatArrays: [
-                  '$$value',
-                  {
-                    $cond: [
-                      { $isArray: { $objectToArray: '$$this.v' } },
-                      {
-                        $map: {
-                          input: { $objectToArray: '$$this.v' },
-                          as: 'item',
-                          in: '$$item.v',
-                        },
-                      },
-                      [],
-                    ],
-                  },
-                ],
-              },
-            },
-          },
+          allValues: dashboardAllValuesExpression,
         },
       },
       {

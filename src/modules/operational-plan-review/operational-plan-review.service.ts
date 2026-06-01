@@ -423,7 +423,20 @@ export class OperationalPlanReviewService {
         );
       }
 
-      if (review.previousReviewId) {
+      const documentStatus = await this.getPreviousDocumentStatus(document);
+      const currentYear = new Date().getFullYear();
+      const simplifiedReview = document?.year < currentYear;
+
+      if (simplifiedReview && documentStatus === EOperationPlanStatus.DRAFT) {
+        // Previous-year (simplified) reject lands in DRAFT in one step
+        // regardless of current stage. The chain is `PA -> EXEC` at most, so
+        // the existing EXEC walk-back of two review rows would crash on a null
+        // `linkedReview.previousReviewId`. Just clear approvedByUser; the
+        // document status update below sets DRAFT.
+        await this.operationPlanRepository.update(document._id, {
+          approvedByUser: null,
+        } as unknown as OperationPlan);
+      } else if (review.previousReviewId) {
         const linkedReview =
           await this.operationalPlanReviewRepository.findReview({
             where: { id: review.previousReviewId },
@@ -462,17 +475,17 @@ export class OperationalPlanReviewService {
         } as unknown as OperationPlan);
       }
 
-      const documentStatus = await this.getPreviousDocumentStatus(document);
       await this.operationPlanRepository.update(document._id, {
         status: documentStatus,
       } as unknown as OperationPlan);
 
+      // Suppress reject notification when a previous-year plan exits the
+      // simplified review flow back to DRAFT. The HODs/MDs/CEOs/PA roles that
+      // sendRejectNotification targets are not in the simplified review chain,
+      // so emailing them would be misleading. Mirrors the original PA->DRAFT
+      // skip; expanded here to cover EXEC/DIV/DEPT/SUB->DRAFT for prior years.
       const skipNotification =
-        documentStatus === EOperationPlanStatus.DRAFT &&
-        review.reviewStage ===
-          EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW
-          ? true
-          : false;
+        documentStatus === EOperationPlanStatus.DRAFT && simplifiedReview;
 
       if (!skipNotification) {
         try {
@@ -1112,6 +1125,26 @@ export class OperationalPlanReviewService {
     const { divisionId, departmentId, subsidiaryId } =
       await this.getOrgStructure(document);
 
+    // Previous-year plans use the simplified review flow (Draft -> PA -> Cleared
+    // -> Executive review). Reject from any review stage must land in Draft in a
+    // single step, regardless of org structure. Walking back through stages the
+    // plan never visited is also what caused the EXECUTIVE_REVIEW reject 500
+    // (null `reviewBeforeLinkedReview`).
+    const currentYear = new Date().getFullYear();
+    const simplifiedReview = document?.year < currentYear;
+    if (
+      simplifiedReview &&
+      [
+        EOperationPlanStatus.EXECUTIVE_REVIEW,
+        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
+        EOperationPlanStatus.DIVISION_REVIEW,
+        EOperationPlanStatus.DEPARTMENT_REVIEW,
+        EOperationPlanStatus.SUBSIDIARY_REVIEW,
+      ].includes(document.status)
+    ) {
+      return EOperationPlanStatus.DRAFT;
+    }
+
     switch (document.status) {
       case EOperationPlanStatus.EXECUTIVE_REVIEW:
         if (divisionId) {
@@ -1123,11 +1156,6 @@ export class OperationalPlanReviewService {
         }
         break;
       case EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW:
-        const currentYear = new Date().getFullYear();
-        const simplifiedReview = document?.year < currentYear ? true : false;
-        if (simplifiedReview) {
-          return EOperationPlanStatus.DRAFT;
-        }
         if (divisionId) {
           return EOperationPlanStatus.DIVISION_REVIEW;
         } else if (departmentId) {
@@ -1987,9 +2015,29 @@ export class OperationalPlanReviewService {
         await this.operationPlanRepository.findOne(documentId);
 
       if (existedReview.length === 0) {
-        throw new BadRequestException(
-          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILABLE,
-        );
+        // Self-heal: previous-year plans pushed into DIV/DEPT/SUB by the
+        // pre-Bug-1 recall flow have no open review row (the old
+        // `updateByDocumentId(stage, {status: PENDING})` matched zero rows for
+        // simplified-flow plans, because no such row was ever created). Allow
+        // recall to reset their status to DRAFT through the standard path:
+        // `getPreviousStatusForRecall` returns DRAFT for simplified flows, and
+        // the org-level re-open block below is skipped because DRAFT is not in
+        // its include list. `deleteByDocumentId` for the current stage below
+        // is a harmless no-op when no rows exist.
+        const currentYear = new Date().getFullYear();
+        const stuckLegacyPlan =
+          unreachableStatus?.year < currentYear &&
+          [
+            EOperationPlanStatus.DIVISION_REVIEW,
+            EOperationPlanStatus.DEPARTMENT_REVIEW,
+            EOperationPlanStatus.SUBSIDIARY_REVIEW,
+          ].includes(unreachableStatus?.status);
+
+        if (!stuckLegacyPlan) {
+          throw new BadRequestException(
+            OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILABLE,
+          );
+        }
       }
       if (
         unreachableStatus.status === EOperationPlanStatus.CLEARED ||
@@ -2094,6 +2142,26 @@ export class OperationalPlanReviewService {
 
     if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
       subsidiaryId = document.entityId;
+    }
+
+    // Previous-year plans use the simplified review flow (Draft -> PA -> Cleared
+    // -> Executive review). Recall from any review stage must land in Draft in a
+    // single step. Mirrors the simplified-review branch in
+    // `getPreviousDocumentStatus`. Also unsticks legacy plans that were pushed
+    // into DIV/DEPT/SUB by the pre-fix recall logic (Bug 1 cascade).
+    const currentYear = new Date().getFullYear();
+    const simplifiedReview = document?.year < currentYear;
+    if (
+      simplifiedReview &&
+      [
+        EOperationPlanStatus.EXECUTIVE_REVIEW,
+        EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW,
+        EOperationPlanStatus.DIVISION_REVIEW,
+        EOperationPlanStatus.DEPARTMENT_REVIEW,
+        EOperationPlanStatus.SUBSIDIARY_REVIEW,
+      ].includes(document.status)
+    ) {
+      return EOperationPlanStatus.DRAFT;
     }
 
     switch (document.status) {
