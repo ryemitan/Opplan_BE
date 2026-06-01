@@ -15,6 +15,7 @@ export interface AppConfig {
   env: string;
   logging: boolean;
   apiUrl: string;
+  clientUrl?: string;
 }
 
 export interface SeqLoggerConfig {

@@ -18,7 +18,7 @@ export function buildOperationalPlanReviewUrl(
   planId: string,
   ctx: TOperationalPlanReviewQueryContext,
 ): string {
-  const base = clientUrl.replace(/\/$/, '');
+  const base = (clientUrl ?? '').replace(/\/$/, '');
   const q = new URLSearchParams();
   q.set('entityType', ctx.entityType);
   setIsCopyParam(q, ctx);
@@ -35,7 +35,7 @@ export function buildCommentDiscussionUrl(
   replyId: string | null | undefined,
   ctx: TOperationalPlanReviewQueryContext,
 ): string {
-  const base = clientUrl.replace(/\/$/, '');
+  const base = (clientUrl ?? '').replace(/\/$/, '');
   const q = new URLSearchParams();
   q.set('commentId', commentId);
   if (replyId) {

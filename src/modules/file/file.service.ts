@@ -2,6 +2,7 @@ import {
   BadRequestException,
   HttpException,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { parse } from 'csv-parse/sync';
@@ -725,11 +726,12 @@ export class FileService {
 
   async uploadAttachments(data: { path: string; file: Express.Multer.File }[]) {
     if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const bucket = this.getAttachmentsBucketOrThrow();
       await Promise.all(
         data.map(async (value) => {
           const { file, path } = value;
           const uploadParams = {
-            Bucket: this.appConfigService.awsS3AttachmentsBucketName,
+            Bucket: bucket,
             Key: path,
             Body: file.buffer,
             ContentEncoding: 'base64',
@@ -745,8 +747,9 @@ export class FileService {
 
   async downloadAttachmentFromS3(path: string) {
     if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const bucket = this.getAttachmentsBucketOrThrow();
       const downloadParams = {
-        Bucket: this.appConfigService.awsS3AttachmentsBucketName,
+        Bucket: bucket,
         Key: path,
       };
 
@@ -761,14 +764,35 @@ export class FileService {
 
   async deleteAttachmentFromS3(path: string) {
     if (this.appConfigService.appEnv !== ENodeEnv.LOCAL) {
+      const bucket = this.getAttachmentsBucketOrThrow();
       const deleteParams = {
-        Bucket: this.appConfigService.awsS3AttachmentsBucketName,
+        Bucket: bucket,
         Key: path,
       };
 
       const downloadCommand = new DeleteObjectCommand(deleteParams);
       await this.s3.send(downloadCommand);
     }
+  }
+
+  /**
+   * Resolves the S3 attachments bucket name from config and throws a readable
+   * error if it is missing. Replaces the cryptic AWS SDK message
+   * `"No value provided for input HTTP label: Bucket."` that occurs when the
+   * `aws.s3.attachmentsBucketName` secret is not set for the environment.
+   */
+  private getAttachmentsBucketOrThrow(): string {
+    const bucket = this.appConfigService.awsS3AttachmentsBucketName;
+    if (!bucket) {
+      this.logger.error(
+        'ATTACHMENTS_BUCKET_NOT_CONFIGURED',
+        'aws.s3.attachmentsBucketName is not configured for this environment',
+      );
+      throw new InternalServerErrorException(
+        'Attachments storage is not configured. attachmentsBucketName key must be presented in Secret Manager.',
+      );
+    }
+    return bucket;
   }
 
   private async uploadFileStreamToS3(

@@ -430,6 +430,13 @@ export class OperationPlanService {
     opCopyData.approvalDates = undefined;
     opCopyData.approvedByUser = undefined;
     opCopyData.createdByUser = user.id;
+    opCopyData.isArchived = false;
+    opCopyData.archivedAt = null;
+    opCopyData.archivedByUserId = null;
+    opCopyData.archiveReason = null;
+    opCopyData.exemptFromAutoArchive = false;
+    opCopyData.copies = [];
+    opCopyData.publishedAt = undefined;
 
     if (entityType !== EOperationPlanEntityType.SUBSIDIARY) {
       const section4 = {
@@ -2540,7 +2547,7 @@ export class OperationPlanService {
       user,
       mainOp.entityId,
       mainOp.entityType,
-      EPermissionAction.UPDATE_OP_PLAN,
+      EPermissionAction.VIEW_OP_PLAN,
       mainOp.year,
     );
     const replyId = await this.operationPlanCommentService.addReply({
@@ -2593,7 +2600,7 @@ export class OperationPlanService {
       user,
       mainOp.entityId,
       mainOp.entityType,
-      EPermissionAction.UPDATE_OP_PLAN,
+      EPermissionAction.VIEW_OP_PLAN,
       mainOp.year,
     );
     await this.operationPlanCommentService.updateReply({
@@ -4374,6 +4381,16 @@ export class OperationPlanService {
 
       const changesInMainOp = compareObjects(mainOp, copy);
       if (!changesInMainOp?.length) {
+        // No section content changed. A comment-only publish still needs its
+        // draft comments promoted; otherwise discard the unchanged copy. We do
+        // NOT bump `publishedAt` here so other editors are not forced into the
+        // "New Version Published" / conflict flow for a comment-only change.
+        const draftCommentDocs =
+          await this.operationPlanCommentRepository.findDraftCommentsForCopy(
+            mainOperationPlanId,
+            id,
+          );
+
         await this.operationPlanEventService.removeUserFromEditList(
           mainOperationPlanId,
           user.id,
@@ -4385,9 +4402,33 @@ export class OperationPlanService {
         await this.workEntityStepRepository.delete({
           where: { documentId: id },
         });
-        await this.operationPlanCommentService.discardDraftsForCopy(id);
+
+        if (draftCommentDocs.length) {
+          await this.operationPlanCommentService.promoteDraftsForCopy(
+            id,
+            mainOperationPlanId,
+          );
+        } else {
+          await this.operationPlanCommentService.discardDraftsForCopy(id);
+        }
+
         await this.operationPlanCopyRepository.delete(id);
         await transaction.rollback();
+
+        if (draftCommentDocs.length) {
+          try {
+            await this.operationPlanCommentNotificationService.handleCommentsFirstPublished(
+              mainOperationPlanId,
+              draftCommentDocs as Record<string, unknown>[],
+            );
+          } catch (err) {
+            this.logger.error('COMMENT_NOTIFY_FIRST_PUBLISH_FAILED', {
+              planId: mainOperationPlanId,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+
         return { ...mainOp, generatePDF: false } as OperationPlan & {
           generatePDF: boolean;
         };
