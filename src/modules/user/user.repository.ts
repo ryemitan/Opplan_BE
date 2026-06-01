@@ -83,6 +83,24 @@ export class UserRepository extends PostgresAbstractRepository<User> {
     });
   }
 
+  /** Lightweight load for audit `actorRoles` when session user has no roles graph. */
+  async findByIdWithRoleEnums(
+    id: number,
+    transaction?: Transaction,
+  ): Promise<User | null> {
+    return this.userModel.findByPk(id, {
+      transaction,
+      include: [
+        {
+          model: UserRole,
+          as: 'roles',
+          attributes: ['role'],
+          required: false,
+        },
+      ],
+    });
+  }
+
   async existsByEmail(email: string): Promise<boolean> {
     const rows = await this.sequelize.query<{ one: number }>(
       `SELECT 1 AS one FROM "user" WHERE email ILIKE :email LIMIT 1`,

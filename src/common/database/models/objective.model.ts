@@ -27,6 +27,9 @@ export class Objective extends Model<
   @Column
   name: string;
 
+  @Column({ allowNull: false, defaultValue: false })
+  isRetired: boolean;
+
   @BelongsTo(() => AssessmentLevel)
   tier?: AssessmentLevel;
 

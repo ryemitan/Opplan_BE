@@ -1,11 +1,18 @@
 import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
 import { IDbObjective } from '@modules/objective/interfaces/db-objective.interface';
 import { PickType } from '@nestjs/swagger';
+import {
+  EMPTY_OBJECTIVE_OP_USAGE_FLAGS,
+  TObjectiveOpUsageFlags,
+} from '@modules/objective/helpers/objective-op-usage.helper';
+import { ObjectiveOpUsageEntity } from '@modules/objective/entities/objective-op-usage.entity';
 
 export class ObjectiveEntity {
   id: number;
   name: string;
+  isRetired: boolean;
   hasAnOpPlan: boolean;
+  opUsage: ObjectiveOpUsageEntity;
   tier: ObjectiveTierEntity;
   departments: ObjectiveDepartmentEntity[];
   divisions: ObjectiveDivisionEntity[];
@@ -17,8 +24,10 @@ export class ObjectiveEntity {
   constructor(data: {
     id: number;
     name: string;
+    isRetired: boolean;
     tier: ObjectiveTierEntity;
     hasAnOpPlan: boolean;
+    opUsage: TObjectiveOpUsageFlags;
     departments: ObjectiveDepartmentEntity[];
     divisions: ObjectiveDivisionEntity[];
     parents: ObjectiveBriefDto[];
@@ -28,8 +37,10 @@ export class ObjectiveEntity {
   }) {
     this.id = data.id;
     this.name = data.name;
+    this.isRetired = data.isRetired;
     this.tier = data.tier;
     this.hasAnOpPlan = data.hasAnOpPlan;
+    this.opUsage = new ObjectiveOpUsageEntity(data.opUsage);
     this.departments = data.departments;
     this.divisions = data.divisions;
     this.parents = data.parents;
@@ -38,10 +49,14 @@ export class ObjectiveEntity {
     this.updatedAt = data.updatedAt;
   }
 
-  static fromDbObjective(dbObjective: IDbObjective): ObjectiveEntity {
+  static fromDbObjective(
+    dbObjective: IDbObjective,
+    opUsage: TObjectiveOpUsageFlags = EMPTY_OBJECTIVE_OP_USAGE_FLAGS,
+  ): ObjectiveEntity {
     const {
       id,
       name,
+      isRetired,
       createdAt,
       updatedAt,
       tier,
@@ -70,9 +85,11 @@ export class ObjectiveEntity {
     return new ObjectiveEntity({
       id,
       name,
+      isRetired: isRetired ?? false,
       createdAt,
       updatedAt,
       hasAnOpPlan,
+      opUsage,
       tier: new ObjectiveTierEntity(tier),
       departments: objectiveDepartments,
       divisions: objectiveDivisions,

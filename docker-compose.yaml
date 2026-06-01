@@ -30,6 +30,20 @@ services:
     ports:
       - '6379:6379'
 
+  # Seq: ingestion http://localhost:${SEQ_INGEST_PORT:-5341}, UI/API http://localhost:${SEQ_UI_PORT:-5342}
+  seq:
+    image: datalust/seq:latest
+    container_name: operation_plan_be_seq
+    ports:
+      - '${SEQ_INGEST_PORT:-5341}:80'
+      - '${SEQ_UI_PORT:-5342}:5341'
+    environment:
+      - ACCEPT_EULA=Y
+      - SEQ_FIRSTRUN_ADMINPASSWORD=${SEQ_ADMIN_PASSWORD:-admin123}
+    volumes:
+      - seq-data:/data
+    restart: unless-stopped
+
   api:
     container_name: "operation_plan_api"
     build:
@@ -46,6 +60,7 @@ services:
       - mongo_db
       - postgres_db
       - redis
+      - seq
     environment:
       MONGO_URI: mongodb://mongo_db:27017/operation_plan_db
       REDIS_HOST: redis
@@ -55,3 +70,4 @@ volumes:
   mongo-data:
   pgdata:
   redis-data:
+  seq-data:

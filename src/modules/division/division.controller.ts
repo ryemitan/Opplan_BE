@@ -53,8 +53,9 @@ export class DivisionController {
   )
   create(
     @Body() createDivisionDto: CreateDivisionDto,
+    @GetUser() user: User,
   ): Promise<TCreatedResponse> {
-    return this.divisionService.create(createDivisionDto);
+    return this.divisionService.create(createDivisionDto, user);
   }
 
   @Get('/')
@@ -86,8 +87,9 @@ export class DivisionController {
   update(
     @Param() idDto: IdDtoPG,
     @Body() changeDivisionReq: UpdateDivisionDto,
+    @GetUser() user: User,
   ): Promise<void> {
-    return this.divisionService.updateById(idDto.id, changeDivisionReq);
+    return this.divisionService.updateById(idDto.id, changeDivisionReq, user);
   }
 
   @Delete(':id')
@@ -98,7 +100,7 @@ export class DivisionController {
     EPermissionAction.MANIPULATE_DIVISION,
     DivisionPermissionEntity,
   )
-  deleteById(@Param() idDto: IdDtoPG): Promise<number> {
-    return this.divisionService.deleteById(idDto.id);
+  deleteById(@Param() idDto: IdDtoPG, @GetUser() user: User): Promise<number> {
+    return this.divisionService.deleteById(idDto.id, user);
   }
 }
