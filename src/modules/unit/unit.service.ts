@@ -27,10 +27,8 @@ import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 import {
-  diffLabeledSnapshots,
+  buildUnitAuditChanges,
   mergeAuditChanges,
-  UNIT_AUDIT_DIFF_FIELDS,
-  unitAuditDiffSnapshot,
 } from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
 
 @Injectable()
@@ -239,11 +237,12 @@ export class UnitService {
       const after = {
         shortName: dbDto.shortName ?? before.shortName,
         fullName: dbDto.fullName ?? before.fullName,
-        // dbDto.headOfUnitId already encodes the intended state (id or null when
-        // removed); a `?? before` fallback would hide head-of-unit removals.
+        // dbDto fields already encode the intended state (id or null when
+        // removed); a `?? before` fallback would hide removals and switches
+        // (e.g. Department -> Division) from the audit diff.
         headOfUnitId: dbDto.headOfUnitId,
-        divisionId: dbDto.divisionId ?? before.divisionId,
-        departmentId: dbDto.departmentId ?? before.departmentId,
+        divisionId: dbDto.divisionId,
+        departmentId: dbDto.departmentId,
       };
       const extrasBefore = await this.buildUnitAuditSnapshotExtras({
         divisionId: before.divisionId ?? null,
@@ -261,11 +260,18 @@ export class UnitService {
           'shortName',
           'fullName',
         ]);
-        const unitChanges = diffLabeledSnapshots(
-          unitAuditDiffSnapshot(extrasBefore),
-          unitAuditDiffSnapshot(snapshotExtras),
-          UNIT_AUDIT_DIFF_FIELDS,
-        );
+        const unitChanges = buildUnitAuditChanges({
+          before: {
+            divisionId: before.divisionId ?? null,
+            departmentId: before.departmentId ?? null,
+          },
+          after: {
+            divisionId: after.divisionId ?? null,
+            departmentId: after.departmentId ?? null,
+          },
+          extrasBefore,
+          extrasAfter: snapshotExtras,
+        });
         const changes = mergeAuditChanges(scalarChanges, unitChanges);
         this.auditLogService.logUpdate({
           entityType: EAuditEntity.UNIT,

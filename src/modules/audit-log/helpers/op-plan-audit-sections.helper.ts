@@ -55,3 +55,43 @@ export function collectChangedOpPlanSectionLabels(
   }
   return [...labels].sort((a, b) => a.localeCompare(b)).join(', ');
 }
+
+/**
+ * Derives changed section labels from structural diff paths (as produced by
+ * `compareObjects`, which already ignores volatile keys like `_id`/`uid`).
+ * Paths look like `sections.section4.entities.0.name`; only the top-level
+ * section key is extracted and mapped to its display title.
+ */
+export function collectChangedSectionLabelsFromDiffs(
+  diffs: { path?: string }[] | undefined,
+  beforeSections: unknown,
+  afterSections: unknown,
+): string | undefined {
+  if (!diffs?.length) {
+    return undefined;
+  }
+  const before = normalizeOpPlanSections(beforeSections);
+  const after = normalizeOpPlanSections(afterSections);
+
+  const changedKeys = new Set<string>();
+  for (const diff of diffs) {
+    const path = diff?.path;
+    if (typeof path !== 'string') {
+      continue;
+    }
+    const match = /^sections\.([^.]+)/.exec(path);
+    if (match?.[1]) {
+      changedKeys.add(match[1]);
+    }
+  }
+
+  if (!changedKeys.size) {
+    return undefined;
+  }
+
+  const labels = [...changedKeys].map((key) =>
+    sectionDisplayLabel(key, after[key] ?? before[key]),
+  );
+
+  return labels.sort((a, b) => a.localeCompare(b)).join(', ');
+}

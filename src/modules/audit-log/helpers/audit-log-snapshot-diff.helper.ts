@@ -31,27 +31,90 @@ export const SUBSIDIARY_PERSONNEL_DIFF_FIELDS: TLabeledSnapshotField[] = [
   { key: 'officeManagerFullNames', label: 'Office manager' },
 ];
 
-export const UNIT_AUDIT_DIFF_FIELDS: TLabeledSnapshotField[] = [
-  { key: 'headOfUnitFullName', label: 'Head of unit' },
-  { key: 'association', label: 'Association' },
-];
+type TUnitAuditChangeInput = {
+  before: { divisionId: number | null; departmentId: number | null };
+  after: { divisionId: number | null; departmentId: number | null };
+  extrasBefore: Record<string, unknown>;
+  extrasAfter: Record<string, unknown>;
+};
 
-/** Flatten unit audit extras for personnel/association diff. */
-export function unitAuditDiffSnapshot(
-  extras: Record<string, unknown>,
-): Record<string, unknown> {
+function unitAssociationType(state: {
+  divisionId: number | null;
+  departmentId: number | null;
+}): string | null {
+  if (state.divisionId) {
+    return 'Division';
+  }
+  if (state.departmentId) {
+    return 'Department';
+  }
+  return null;
+}
+
+function unitOrgShortName(extras: Record<string, unknown>): string | null {
   const division = extras.divisionShortName;
   const department = extras.departmentShortName;
-  const association =
-    typeof department === 'string' && department.trim()
-      ? department
-      : typeof division === 'string'
-        ? division
-        : '';
-  return {
-    headOfUnitFullName: extras.headOfUnitFullName ?? '',
-    association,
-  };
+  if (typeof division === 'string' && division.trim()) {
+    return division.trim();
+  }
+  if (typeof department === 'string' && department.trim()) {
+    return department.trim();
+  }
+  return null;
+}
+
+/**
+ * Builds the unit-specific audit change rows: the association type
+ * (Division/Department), the specific Division/Department short name (label
+ * follows the resulting type), and the head of unit. Each row is emitted only
+ * when its value actually changed.
+ */
+export function buildUnitAuditChanges(
+  params: TUnitAuditChangeInput,
+): IAuditLogChange[] {
+  const { before, after, extrasBefore, extrasAfter } = params;
+  const changes: IAuditLogChange[] = [];
+
+  const beforeType = unitAssociationType(before);
+  const afterType = unitAssociationType(after);
+  if (beforeType !== afterType) {
+    changes.push({
+      field: 'Association',
+      oldValue: beforeType,
+      newValue: afterType,
+    });
+  }
+
+  const beforeOrg = unitOrgShortName(extrasBefore);
+  const afterOrg = unitOrgShortName(extrasAfter);
+  if (beforeOrg !== afterOrg) {
+    const orgLabel = afterType ?? beforeType ?? 'Division/Department';
+    changes.push({
+      field: orgLabel,
+      oldValue: beforeOrg,
+      newValue: afterOrg,
+    });
+  }
+
+  const beforeHead =
+    typeof extrasBefore.headOfUnitFullName === 'string' &&
+    extrasBefore.headOfUnitFullName.trim()
+      ? extrasBefore.headOfUnitFullName.trim()
+      : null;
+  const afterHead =
+    typeof extrasAfter.headOfUnitFullName === 'string' &&
+    extrasAfter.headOfUnitFullName.trim()
+      ? extrasAfter.headOfUnitFullName.trim()
+      : null;
+  if (beforeHead !== afterHead) {
+    changes.push({
+      field: 'Head of unit',
+      oldValue: beforeHead,
+      newValue: afterHead,
+    });
+  }
+
+  return changes;
 }
 
 /** Comma-separated personnel name lists (order must not affect equality). */

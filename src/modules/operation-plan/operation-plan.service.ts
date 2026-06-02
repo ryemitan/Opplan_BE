@@ -99,10 +99,7 @@ import { ObjectId, Types } from 'mongoose';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
-import {
-  collectChangedOpPlanSectionLabels,
-  normalizeOpPlanSections,
-} from '@modules/audit-log/helpers/op-plan-audit-sections.helper';
+import { collectChangedSectionLabelsFromDiffs } from '@modules/audit-log/helpers/op-plan-audit-sections.helper';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 import { DashboardItemsDataRepository } from '@modules/operation-plan/repositories/dashboard-items-data.repository';
@@ -3629,49 +3626,35 @@ export class OperationPlanService {
           (mainOpPlan as OperationPlan)?._id?.toString?.() ??
           String(opCopy.mainOpPlanId ?? '');
 
-        let auditExtra: Record<string, unknown> | undefined;
-        if (data.sections) {
-          const sectionKeys = Object.keys(
-            normalizeOpPlanSections(data.sections),
-          );
-          if (sectionKeys.length) {
-            const finalCopy =
-              await this.operationPlanCopyRepository.findOne(id);
-            const updatedSectionsLabel = collectChangedOpPlanSectionLabels(
-              opCopy.sections,
-              finalCopy?.sections,
-              sectionKeys,
-            );
-            if (updatedSectionsLabel) {
-              auditExtra = { updatedSections: updatedSectionsLabel };
-            }
-          }
+        // Section changes are tracked at publish time (publishEditResult), where
+        // the copy is diffed against the published plan. Per-save (autosave)
+        // section deltas are unreliable, so we only log here when a real
+        // field-level change occurred.
+        if (changes.length) {
+          this.auditLogService.logUpdate({
+            entityType: EAuditEntity.OP_PLAN,
+            entityId: id,
+            entityName: merged.title ?? opCopy.title ?? id,
+            actor: actorCtx.actor,
+            ...(actorCtx.actorRoles?.length
+              ? { actorRoles: actorCtx.actorRoles }
+              : {}),
+            metadata: this.opAuditMetadata({
+              entityType,
+              entityId,
+              _id: id,
+            }),
+            changes,
+            snapshot: {
+              opPlanTitle: merged.title ?? opCopy.title,
+              year: merged.year ?? opCopy.year,
+              status: merged.status ?? opCopy.status,
+              isOperationPlanCopy: true,
+              mainOpPlanId: mainOpPlanIdStr,
+              isConflictsResolved,
+            },
+          });
         }
-
-        this.auditLogService.logUpdate({
-          entityType: EAuditEntity.OP_PLAN,
-          entityId: id,
-          entityName: merged.title ?? opCopy.title ?? id,
-          actor: actorCtx.actor,
-          ...(actorCtx.actorRoles?.length
-            ? { actorRoles: actorCtx.actorRoles }
-            : {}),
-          metadata: this.opAuditMetadata({
-            entityType,
-            entityId,
-            _id: id,
-          }),
-          changes,
-          ...(auditExtra ? { extra: auditExtra } : {}),
-          snapshot: {
-            opPlanTitle: merged.title ?? opCopy.title,
-            year: merged.year ?? opCopy.year,
-            status: merged.status ?? opCopy.status,
-            isOperationPlanCopy: true,
-            mainOpPlanId: mainOpPlanIdStr,
-            isConflictsResolved,
-          },
-        });
       }
 
       return {
@@ -4579,6 +4562,55 @@ export class OperationPlanService {
       updatedOpPlan = operationPlanWithImages.updatedOpPlan;
 
       await transaction.commit();
+
+      const actorCtx = await this.auditActorContext.forUser(user);
+      if (actorCtx) {
+        // Section changes are computed once, at publish, from the stable
+        // main-vs-copy structural diff (volatile _id/uid already ignored).
+        const updatedSections = collectChangedSectionLabelsFromDiffs(
+          changesInMainOp,
+          (mainOp as OperationPlan)?.sections,
+          (copy as OperationPlanCopy)?.sections,
+        );
+        const before = {
+          title: previousOpPlan.title,
+          status: previousOpPlan.status,
+          year: previousOpPlan.year,
+        };
+        const after = {
+          title: copy.title ?? previousOpPlan.title,
+          status: copy.status ?? previousOpPlan.status,
+          year: copy.year ?? previousOpPlan.year,
+        };
+        const changes = this.auditLogService.diffChanges(before, after, [
+          'title',
+          'status',
+          'year',
+        ]);
+        this.auditLogService.logUpdate({
+          entityType: EAuditEntity.OP_PLAN,
+          entityId: mainOperationPlanId,
+          entityName: copy.title ?? previousOpPlan.title ?? mainOperationPlanId,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
+          metadata: this.opAuditMetadata({
+            entityType,
+            entityId,
+            _id: mainOperationPlanId,
+          }),
+          changes,
+          ...(updatedSections ? { extra: { updatedSections } } : {}),
+          snapshot: {
+            opPlanTitle: copy.title ?? previousOpPlan.title,
+            year: copy.year ?? previousOpPlan.year,
+            status: copy.status ?? previousOpPlan.status,
+            isOperationPlanCopy: false,
+            mainOpPlanId: mainOperationPlanId,
+          },
+        });
+      }
 
       const draftCommentDocs =
         await this.operationPlanCommentRepository.findDraftCommentsForCopy(
