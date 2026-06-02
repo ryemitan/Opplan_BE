@@ -332,7 +332,6 @@ export class ProgressReportingService {
             ...(stepContext.parentActivityName
               ? { parentActivityName: stepContext.parentActivityName }
               : {}),
-            ...(stepContext.stepName ? { stepName: stepContext.stepName } : {}),
             ...(divisionShortName ? { divisionShortName } : {}),
             ...(departmentShortName ? { departmentShortName } : {}),
           },
