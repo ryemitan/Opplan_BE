@@ -239,7 +239,9 @@ export class UnitService {
       const after = {
         shortName: dbDto.shortName ?? before.shortName,
         fullName: dbDto.fullName ?? before.fullName,
-        headOfUnitId: dbDto.headOfUnitId ?? before.headOfUnitId,
+        // dbDto.headOfUnitId already encodes the intended state (id or null when
+        // removed); a `?? before` fallback would hide head-of-unit removals.
+        headOfUnitId: dbDto.headOfUnitId,
         divisionId: dbDto.divisionId ?? before.divisionId,
         departmentId: dbDto.departmentId ?? before.departmentId,
       };

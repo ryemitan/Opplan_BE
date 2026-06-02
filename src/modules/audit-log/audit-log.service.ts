@@ -16,7 +16,7 @@ import { AUDIT_LOG_ERROR_VOCABULARY } from '@common/error-vocabularies/audit-log
 import { AuditLogExportTransformer } from '@modules/audit-log/presenters/audit-log-export.transformer';
 import { AuditLogListExportColumns } from '@modules/audit-log/presenters/audit-log-export.presenter';
 import { TDetailPdfSection } from '@modules/audit-log/presenters/audit-log-detail-pdf.types';
-import { humanizeEnum } from '@modules/audit-log/helpers/audit-log-search.helper';
+import { formatAuditActionLabel } from '@modules/audit-log/helpers/audit-log-search.helper';
 import { MAX_AUDIT_LOG_PDF_ROWS } from '@modules/audit-log/audit-log-export.constants';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { AppConfigService } from '@modules/app-config/app-config.service';
@@ -242,6 +242,7 @@ export class AuditLogService {
 
     const baseItem = this.mapSeqEventToListItem(event, props);
     await this.attachActorInfo([baseItem]);
+    await this.enrichActorDesignation(baseItem.actor);
 
     const details = this.buildDetails(props, baseItem.actor);
     const changes = projectAuditLogChangesForResponse(props);
@@ -612,7 +613,7 @@ export class AuditLogService {
         .font('Helvetica')
         .fontSize(15)
         .text(
-          `${humanizeEnum(auditLogDetails.actionType)} ${formatAffectedAreaLabelForExport(auditLogDetails.affectedArea)}\n\n`,
+          `${formatAuditActionLabel(auditLogDetails.actionType)} ${formatAffectedAreaLabelForExport(auditLogDetails.affectedArea)}\n\n`,
         );
 
       doc.font('Helvetica').fontSize(10);
@@ -944,6 +945,17 @@ export class AuditLogService {
    * actorFullName), batch-resolve the user from Postgres so the table can show
    * the current full name.
    */
+  private async enrichActorDesignation(actor: AuditLogActorDto): Promise<void> {
+    if (!actor.id || actor.id <= 0) {
+      return;
+    }
+    const users = await this.userService.getUserWithNestedAssignments(actor.id);
+    const user = users?.[0] as { designation?: string } | undefined;
+    if (user?.designation) {
+      actor.designation = user.designation;
+    }
+  }
+
   private async attachActorInfo(rows: AuditLogListItemDto[]): Promise<void> {
     const missingIds = Array.from(
       new Set(

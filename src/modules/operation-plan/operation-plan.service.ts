@@ -4908,7 +4908,7 @@ export class OperationPlanService {
         this.auditLogService.logAction({
           entityType: EAuditEntity.FILE,
           entityId: f.path,
-          entityName: f.filename,
+          entityName: document.title,
           actor: actorCtx.actor,
           ...(actorCtx.actorRoles?.length
             ? { actorRoles: actorCtx.actorRoles }
@@ -4922,6 +4922,7 @@ export class OperationPlanService {
           extra: {
             mimeType: f.mimeType,
             opPlanTitle: document.title,
+            fileName: f.filename,
           },
         });
       }
@@ -4987,7 +4988,7 @@ export class OperationPlanService {
       this.auditLogService.logAction({
         entityType: EAuditEntity.FILE,
         entityId: String(attachmentId),
-        entityName: attachment.filename,
+        entityName: document.title,
         actor: actorCtx.actor,
         ...(actorCtx.actorRoles?.length
           ? { actorRoles: actorCtx.actorRoles }
@@ -5001,6 +5002,7 @@ export class OperationPlanService {
         extra: {
           mimeType: attachment.mimeType,
           opPlanTitle: document.title,
+          fileName: attachment.filename,
         },
       });
     }
@@ -5079,10 +5081,10 @@ export class OperationPlanService {
 
     const actorCtx = await this.auditActorContext.forUser(user);
     if (actorCtx) {
-      this.auditLogService.logDelete({
+      this.auditLogService.logAction({
         entityType: EAuditEntity.FILE,
         entityId: String(attachmentId),
-        entityName: attachment.filename,
+        entityName: document.title,
         actor: actorCtx.actor,
         ...(actorCtx.actorRoles?.length
           ? { actorRoles: actorCtx.actorRoles }
@@ -5092,9 +5094,11 @@ export class OperationPlanService {
           entityId: document.entityId,
           _id: attachment.documentId,
         }),
-        snapshot: {
+        actionType: EAuditAction.DELETE,
+        extra: {
           mimeType: attachment.mimeType,
           opPlanTitle: document.title,
+          fileName: attachment.filename,
         },
       });
     }

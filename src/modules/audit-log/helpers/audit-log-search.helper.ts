@@ -28,6 +28,20 @@ export function humanizeEnum(value: string): string {
     .join(' ');
 }
 
+/** Display-name overrides for audit actions whose humanized enum is not the wording the product uses. */
+const AUDIT_ACTION_LABEL_OVERRIDES: Partial<Record<EAuditAction, string>> = {
+  [EAuditAction.SEND_FOR_PLATFORM_ADMIN_REVIEW]:
+    'Send for Administrator Review',
+};
+
+/** Human-readable label for an audit action (applies product wording overrides). */
+export function formatAuditActionLabel(actionType: string): string {
+  return (
+    AUDIT_ACTION_LABEL_OVERRIDES[actionType as EAuditAction] ??
+    humanizeEnum(actionType)
+  );
+}
+
 /**
  * Human-readable actor role(s) for API and PDF. Prefers indexed display from
  * write path; falls back to humanizing enum values (no manual role map).

@@ -48,8 +48,11 @@ import {
 import {
   diffLabeledSnapshots,
   DIVISION_PERSONNEL_DIFF_FIELDS,
+  formatWorkProgramNames,
   mergeAuditChanges,
+  normalizeMultiValueNameList,
 } from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
+import { IAuditLogChange } from '@modules/audit-log/interfaces/seq.interface';
 
 @Injectable()
 export class DivisionService {
@@ -557,7 +560,29 @@ export class DivisionService {
           personnelAfter,
           DIVISION_PERSONNEL_DIFF_FIELDS,
         );
-        const changes = mergeAuditChanges(scalarChanges, personnelChanges);
+        const workProgramChanges: IAuditLogChange[] = [];
+        const beforeWorkPrograms = formatWorkProgramNames(
+          division.workPrograms,
+        );
+        const refreshedDivision = await this.findById(id);
+        const afterWorkPrograms = formatWorkProgramNames(
+          refreshedDivision.workPrograms,
+        );
+        if (
+          normalizeMultiValueNameList(beforeWorkPrograms) !==
+          normalizeMultiValueNameList(afterWorkPrograms)
+        ) {
+          workProgramChanges.push({
+            field: 'workProgramContribution',
+            oldValue: beforeWorkPrograms || null,
+            newValue: afterWorkPrograms || null,
+          });
+        }
+        const changes = mergeAuditChanges(
+          scalarChanges,
+          personnelChanges,
+          workProgramChanges,
+        );
         this.auditLogService.logUpdate({
           entityType: EAuditEntity.DIVISION,
           entityId: id,
@@ -567,6 +592,8 @@ export class DivisionService {
           metadata: { divisionId: id, clusterId: after.clusterId },
           changes,
           snapshot: {
+            shortName: after.shortName,
+            fullName: after.fullName,
             clusterShortName: clusterMeta.shortName,
             ...personnelAfter,
           },

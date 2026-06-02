@@ -69,6 +69,17 @@ function normalizeSnapshotValue(value: unknown): string {
   return String(value).trim();
 }
 
+/** Comma-separated work programme names from a resolved `workPrograms` relation. */
+export function formatWorkProgramNames(workPrograms: unknown): string {
+  if (!Array.isArray(workPrograms)) {
+    return '';
+  }
+  return workPrograms
+    .map((wp) => (wp as { name?: string } | null)?.name)
+    .filter((name): name is string => typeof name === 'string' && !!name.trim())
+    .join(', ');
+}
+
 /** Sorts comma-separated names so reordering does not count as a change. */
 export function normalizeMultiValueNameList(value: string): string {
   if (!value.trim()) {

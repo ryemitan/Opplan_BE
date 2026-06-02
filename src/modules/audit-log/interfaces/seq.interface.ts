@@ -37,6 +37,7 @@ export interface IAuditLogActor {
   fullName: string;
   email?: string;
   role?: string;
+  designation?: string;
 }
 
 export interface ISeqAuditLogProperties {

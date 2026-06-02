@@ -97,6 +97,28 @@ export class OperationalPlanReviewService {
     return metadata;
   }
 
+  /**
+   * Picks the audit action for an approval based on the resulting document
+   * status so the log matches what the transition actually does:
+   * -> Platform Administrator Review = "Send for Administrator Review"
+   * -> Cleared (platform admin approval) = "Clear"
+   * -> Approved (final executive approval) = "Approve"
+   */
+  private resolveApproveAuditAction(
+    documentStatus: EOperationPlanStatus,
+  ): EAuditAction {
+    switch (documentStatus) {
+      case EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW:
+        return EAuditAction.SEND_FOR_PLATFORM_ADMIN_REVIEW;
+      case EOperationPlanStatus.CLEARED:
+        return EAuditAction.CLEAR;
+      case EOperationPlanStatus.APPROVED:
+        return EAuditAction.APPROVE;
+      default:
+        return EAuditAction.APPROVE;
+    }
+  }
+
   private async logOpPlanAction(
     actionType: EAuditAction,
     document: OperationPlan,
@@ -304,6 +326,7 @@ export class OperationalPlanReviewService {
         : EAuditAction.SEND_FOR_REVIEW;
     await this.logOpPlanAction(auditAction, document, user, {
       reviewStage,
+      previousStatus: document.status,
       newStatus: status,
     });
 
@@ -424,10 +447,7 @@ export class OperationalPlanReviewService {
       await this.sendApproveNotification(review, document, user, transaction);
       await transaction.commit();
 
-      const auditAction =
-        review?.reviewStage === EOperationalPlanReviewStage.EXECUTIVE_REVIEW
-          ? EAuditAction.CLEAR
-          : EAuditAction.APPROVE;
+      const auditAction = this.resolveApproveAuditAction(documentStatus);
       await this.logOpPlanAction(auditAction, document, user, {
         reviewStage: review.reviewStage,
         previousStatus: document.status,

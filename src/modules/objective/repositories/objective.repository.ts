@@ -65,6 +65,27 @@ export class ObjectiveRepository {
     });
   }
 
+  async getParentObjectives(
+    childId: number,
+    transaction?: Transaction,
+  ): Promise<{ id: number; name: string }[]> {
+    const edges = await this.objectiveEdgeModel.findAll({
+      where: { childId },
+      attributes: ['parentId'],
+      transaction,
+    });
+    const parentIds = edges.map((edge) => edge.parentId);
+    if (!parentIds.length) {
+      return [];
+    }
+    const parents = await this.objectiveModel.findAll({
+      where: { id: { [Op.in]: parentIds } },
+      attributes: ['id', 'name'],
+      transaction,
+    });
+    return parents.map((parent) => ({ id: parent.id, name: parent.name }));
+  }
+
   async create(dto: CreateObjectiveDto): Promise<TCreatedResponse> {
     const transaction = await this.sequelize.transaction({
       isolationLevel: ISOLATION_LEVELS.READ_COMMITTED,

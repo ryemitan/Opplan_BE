@@ -8,6 +8,7 @@ import { IAuditLogChange } from '@modules/audit-log/interfaces/seq.interface';
 import { formatAffectedAreaLabelForExport } from '@modules/audit-log/helpers/audit-log-detail-projection.helper';
 import {
   formatActorRoleDisplay,
+  formatAuditActionLabel,
   humanizeEnum,
 } from '@modules/audit-log/helpers/audit-log-search.helper';
 import {
@@ -34,7 +35,9 @@ export class AuditLogExportTransformer {
     return {
       [AuditLogListExportColumns.ACTOR_NAME]: item.actor.fullName || EMPTY_CELL,
       [AuditLogListExportColumns.ACTOR_EMAIL]: item.actor.email ?? EMPTY_CELL,
-      [AuditLogListExportColumns.ACTION_TYPE]: humanizeEnum(item.actionType),
+      [AuditLogListExportColumns.ACTION_TYPE]: formatAuditActionLabel(
+        item.actionType,
+      ),
       [AuditLogListExportColumns.DATE_AND_TIME]: toReadableDate(
         item.dateTime,
         tz ?? 'UTC',
@@ -55,7 +58,7 @@ export class AuditLogExportTransformer {
       [AuditLogDetailExportFields.ACTOR_EMAIL]:
         details.actor.email ?? EMPTY_CELL,
       [AuditLogDetailExportFields.ACTOR_ROLE]: details.actor.role ?? EMPTY_CELL,
-      [AuditLogDetailExportFields.ACTION_TYPE]: humanizeEnum(
+      [AuditLogDetailExportFields.ACTION_TYPE]: formatAuditActionLabel(
         details.actionType,
       ),
       [AuditLogDetailExportFields.DATE_AND_TIME]: toReadableDate(
@@ -132,7 +135,7 @@ export class AuditLogExportTransformer {
       },
       {
         label: AuditLogDetailExportFields.ACTION_TYPE,
-        value: humanizeEnum(dto.actionType),
+        value: formatAuditActionLabel(dto.actionType),
       },
       {
         label: AuditLogDetailExportFields.DATE_AND_TIME,

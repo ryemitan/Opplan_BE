@@ -9,6 +9,7 @@ import {
   buildTextSearchOrClause,
   escapeSeqLiteral,
   formatActorRoleDisplay,
+  formatAuditActionLabel,
   humanizeEnum,
 } from './audit-log-search.helper';
 import { EAuditAction } from '../enums/audit-action.enum';
@@ -29,6 +30,22 @@ describe('audit-log-search.helper', () => {
       expect(humanizeEnum('job_title')).toBe('Job Title');
       expect(humanizeEnum('platform_administrator')).toBe(
         'Platform Administrator',
+      );
+    });
+  });
+
+  describe('formatAuditActionLabel', () => {
+    it('overrides send_for_platform_admin_review wording', () => {
+      expect(
+        formatAuditActionLabel(EAuditAction.SEND_FOR_PLATFORM_ADMIN_REVIEW),
+      ).toBe('Send for Administrator Review');
+    });
+
+    it('falls back to humanizeEnum for other actions', () => {
+      expect(formatAuditActionLabel(EAuditAction.APPROVE)).toBe('Approve');
+      expect(formatAuditActionLabel(EAuditAction.CLEAR)).toBe('Clear');
+      expect(formatAuditActionLabel(EAuditAction.SEND_FOR_REVIEW)).toBe(
+        'Send For Review',
       );
     });
   });

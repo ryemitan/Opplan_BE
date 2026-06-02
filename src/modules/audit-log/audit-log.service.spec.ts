@@ -22,7 +22,10 @@ import { MAX_AUDIT_LOG_PDF_ROWS } from './audit-log-export.constants';
 describe('AuditLogService', () => {
   let service: AuditLogService;
   let logger: { log: jest.Mock; warn: jest.Mock; error: jest.Mock };
-  let userService: { findAllByIds: jest.Mock };
+  let userService: {
+    findAllByIds: jest.Mock;
+    getUserWithNestedAssignments: jest.Mock;
+  };
   let departmentService: { getDepartmentIdsByDivisionIdsArr: jest.Mock };
   let config: { seqApiKey: string; seqApiUrl: string };
 
@@ -31,7 +34,10 @@ describe('AuditLogService', () => {
 
   beforeEach(async () => {
     logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
-    userService = { findAllByIds: jest.fn().mockResolvedValue([]) };
+    userService = {
+      findAllByIds: jest.fn().mockResolvedValue([]),
+      getUserWithNestedAssignments: jest.fn().mockResolvedValue([]),
+    };
     departmentService = {
       getDepartmentIdsByDivisionIdsArr: jest.fn().mockResolvedValue([]),
     };
@@ -720,6 +726,9 @@ describe('AuditLogService', () => {
         statusText: 'OK',
         json: async () => event,
       });
+      userService.getUserWithNestedAssignments.mockResolvedValueOnce([
+        { designation: 'BA - Dep1' },
+      ]);
 
       const result = await service.getAuditLogDetails(
         'event-99',
@@ -727,6 +736,7 @@ describe('AuditLogService', () => {
       );
 
       expect(result.id).toBe('event-99');
+      expect(result.actor.designation).toBe('BA - Dep1');
       expect(result.actionType).toBe(EAuditAction.UPDATE);
       expect(result.affectedArea).toBe('objective');
       expect(result.changes).toEqual([
@@ -735,6 +745,7 @@ describe('AuditLogService', () => {
       expect(result.details).toMatchObject({
         actionPerformedBy: {
           fullName: 'Jane Doe',
+          designation: 'BA - Dep1',
         },
         snapshot: { name: 'Increase Trade' },
         changes: [{ field: 'Name', oldValue: 'A', newValue: 'B' }],

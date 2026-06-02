@@ -751,6 +751,10 @@ export class UserService {
         actorRoles: getDistinctActorRolesFromUser(sessionUser),
         metadata,
         changes,
+        snapshot: {
+          employeeId: after.employeeId,
+          fullName: `${after.firstName} ${after.lastName}`.trim(),
+        },
       });
 
       return { ...updatedUser, roles: createdRoles };

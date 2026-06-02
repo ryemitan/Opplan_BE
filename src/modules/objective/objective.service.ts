@@ -66,6 +66,8 @@ import { Department } from '@common/database/models/department.model';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { normalizeMultiValueNameList } from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
+import { IAuditLogChange } from '@modules/audit-log/interfaces/seq.interface';
 import { User } from '@common/database/models/user.model';
 
 @Injectable()
@@ -115,6 +117,19 @@ export class ObjectiveService {
 
   private isTier1Params({ tierId }: ICreateObjectiveParams): boolean {
     return tierId === EAssessmentLevelIdObjective.TIER_1;
+  }
+
+  private formatTierName(value: unknown): string | null {
+    const tierNames: Record<number, string> = {
+      [EAssessmentLevelIdObjective.TIER_1]: 'Tier 1',
+      [EAssessmentLevelIdObjective.TIER_2]: 'Tier 2',
+      [EAssessmentLevelIdObjective.TIER_2_5]: 'Tier 2.5',
+    };
+    if (value === null || value === undefined) {
+      return null;
+    }
+    const num = Number(value);
+    return tierNames[num] ?? String(value);
   }
 
   private isTier2DivisionParams({
@@ -523,6 +538,12 @@ export class ObjectiveService {
       departmentId: objective.departments?.[0]?.id,
     };
 
+    // Tier 1 has no linkage; only capture parent objectives for linked tiers.
+    const beforeParentObjectives =
+      tierId === EAssessmentLevelIdObjective.TIER_1
+        ? []
+        : await this.objectiveRepository.getParentObjectives(objectiveId);
+
     switch (tierId) {
       case EAssessmentLevelIdObjective.TIER_1:
         await this.updateTier1Objective(objectiveId, { name }, objective);
@@ -565,6 +586,36 @@ export class ObjectiveService {
         'divisionId',
         'departmentId',
       ]);
+      const tierChange = changes.find((change) => change.field === 'tierId');
+      if (tierChange) {
+        tierChange.field = 'tier';
+        tierChange.oldValue = this.formatTierName(tierChange.oldValue);
+        tierChange.newValue = this.formatTierName(tierChange.newValue);
+      }
+
+      if (tierId !== EAssessmentLevelIdObjective.TIER_1) {
+        const beforeLinked = beforeParentObjectives
+          .map((parent) => parent.name)
+          .join(', ');
+        const afterParentObjectives = parentIds?.length
+          ? await this.objectiveRepository.findAllByIds(parentIds)
+          : [];
+        const afterLinked = afterParentObjectives
+          .map((parent) => parent.name)
+          .join(', ');
+        if (
+          normalizeMultiValueNameList(beforeLinked) !==
+          normalizeMultiValueNameList(afterLinked)
+        ) {
+          const linkedChange: IAuditLogChange = {
+            field: 'linkedTo',
+            oldValue: beforeLinked || null,
+            newValue: afterLinked || null,
+          };
+          changes.push(linkedChange);
+        }
+      }
+
       const snapIds = {
         divisionId: divisionId ?? before.divisionId,
         departmentId: departmentId ?? before.departmentId,

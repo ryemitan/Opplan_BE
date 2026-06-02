@@ -51,6 +51,13 @@ export class MeasureService {
     return tt?.title;
   }
 
+  private capitalizeFirst(value?: string | null): string | null {
+    if (!value) {
+      return null;
+    }
+    return value.charAt(0).toUpperCase() + value.slice(1);
+  }
+
   async findByName(measureName: string, throwError = false): Promise<Measure> {
     const measure = await this.measureRepository.findOneByName(measureName);
 
@@ -213,6 +220,18 @@ export class MeasureService {
         targetTypeId,
         updatedRow?.targetType,
       );
+      const targetTypeChange = changes.find(
+        (change) => change.field === 'targetTypeId',
+      );
+      if (targetTypeChange) {
+        const oldTargetTypeName = await this.resolveTargetTypeName(
+          measureFromDb.targetTypeId,
+          measureFromDb.targetType,
+        );
+        targetTypeChange.field = 'targetType';
+        targetTypeChange.oldValue = this.capitalizeFirst(oldTargetTypeName);
+        targetTypeChange.newValue = this.capitalizeFirst(targetTypeName);
+      }
       this.auditLogService.logUpdate({
         entityType: EAuditEntity.MEASURE,
         entityId: id,

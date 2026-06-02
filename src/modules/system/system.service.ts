@@ -72,22 +72,24 @@ export class SystemService {
     if (key === EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS) {
       const actorCtx = await this.auditActorContext.forUser(sessionUser);
       if (actorCtx) {
-        this.auditLogService.logAction({
+        this.auditLogService.logUpdate({
           entityType: EAuditEntity.ARCHIVING_SETTINGS,
           entityId: key,
-          entityName: key,
+          entityName: 'Archiving Period',
           actor: actorCtx.actor,
           ...(actorCtx.actorRoles?.length
             ? { actorRoles: actorCtx.actorRoles }
             : {}),
           metadata: {},
-          actionType: EAuditAction.UPDATE_ARCHIVING_SETTINGS,
+          changes: [
+            {
+              field: 'archivingPeriod',
+              oldValue: previous?.value ?? null,
+              newValue: value,
+            },
+          ],
           snapshot: {
             settingKey: key,
-            previousValue: previous?.value ?? null,
-            newValue: value,
-          },
-          extra: {
             previousValue: previous?.value ?? null,
             newValue: value,
           },

@@ -70,6 +70,7 @@ import { ClusterRepository } from '@modules/cluster/repositories/cluster.reposit
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { normalizeMultiValueNameList } from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
 
 @Injectable()
 export class WorkEntityService {
@@ -105,6 +106,19 @@ export class WorkEntityService {
     }
   }
 
+  private async resolveLinkedParentLabel(
+    parentId?: number | null,
+  ): Promise<string | null> {
+    if (!parentId) {
+      return null;
+    }
+    const parent = await this.workEntityRepository.getMeta(parentId);
+    if (!parent) {
+      return null;
+    }
+    return `${this.workEntityTypeLabel(parent.typeId)}: ${parent.name}`;
+  }
+
   private async buildWorkEntityAuditSnapshotExtras(
     node: IWorkEntityRowBase & { parentId?: number | null },
   ): Promise<Record<string, unknown>> {
@@ -119,7 +133,10 @@ export class WorkEntityService {
         out.linkedParentLabel = `${parentType}: ${parent.name}`;
       }
     }
-    if (node.typeId === EWorkEntityTypeId.KEY_ACTIVITY) {
+    if (
+      node.typeId === EWorkEntityTypeId.KEY_ACTIVITY ||
+      node.typeId === EWorkEntityTypeId.PROJECT
+    ) {
       if (node.responsibleDivisionId) {
         const div = await this.divisionRepository.findOne(
           node.responsibleDivisionId,
@@ -724,8 +741,8 @@ export class WorkEntityService {
     dto: UpdateWorkEntityDto,
     user: User,
   ): Promise<TWorkEntityNode> {
-    const { node, opIdsForRename, before } = await this.sequelize.transaction(
-      async (tx) => {
+    const { node, opIdsForRename, before, beforeChildrenNames } =
+      await this.sequelize.transaction(async (tx) => {
         const current = await this.workEntityRepository.getRowWithParent(
           id,
           tx,
@@ -736,6 +753,11 @@ export class WorkEntityService {
           );
         }
         await this.workEntityRepository.lockNode(id, tx);
+        // Capture direct children before any mutation so add/remove linkage is
+        // reflected in the audit changes (attach/detach does not change the
+        // edited node's own scalar fields).
+        const beforeChildren =
+          await this.workEntityRepository.getDirectChildren(id, tx);
         /// validate user permissions
         const permissions = await this.getPermissions(user, false, tx);
         this.validatePermissions(permissions, current);
@@ -1011,9 +1033,11 @@ export class WorkEntityService {
             responsibleDepartmentId: current.responsibleDepartmentId,
             parentId: current.parentId,
           },
+          beforeChildrenNames: beforeChildren
+            .map((child) => child.name)
+            .join(', '),
         };
-      },
-    );
+      });
 
     if (opIdsForRename.length) {
       try {
@@ -1043,6 +1067,32 @@ export class WorkEntityService {
         'responsibleDepartmentId',
         'parentId',
       ]);
+      const parentChange = changes.find(
+        (change) => change.field === 'parentId',
+      );
+      if (parentChange) {
+        parentChange.field = 'linkedTo';
+        parentChange.oldValue = await this.resolveLinkedParentLabel(
+          before.parentId,
+        );
+        parentChange.newValue = await this.resolveLinkedParentLabel(
+          after.parentId,
+        );
+      }
+
+      const afterChildrenNames = (node.children ?? [])
+        .map((child) => child.name)
+        .join(', ');
+      if (
+        normalizeMultiValueNameList(beforeChildrenNames) !==
+        normalizeMultiValueNameList(afterChildrenNames)
+      ) {
+        changes.push({
+          field: 'linkedItems',
+          oldValue: beforeChildrenNames || null,
+          newValue: afterChildrenNames || null,
+        });
+      }
       const snapshotExtras =
         await this.buildWorkEntityAuditSnapshotExtras(node);
       this.auditLogService.logUpdate({

@@ -471,7 +471,11 @@ export class ClusterService {
           actorRoles: actorCtx.actorRoles,
           metadata: { clusterId: id },
           changes,
-          snapshot: personnelAfter,
+          snapshot: {
+            shortName: after.shortName,
+            fullName: after.fullName,
+            ...personnelAfter,
+          },
         });
       }
     } catch (error) {

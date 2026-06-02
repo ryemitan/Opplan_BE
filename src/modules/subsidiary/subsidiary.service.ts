@@ -40,9 +40,12 @@ import {
 } from '@modules/audit-log/helpers/audit-personnel-snapshot.helper';
 import {
   diffLabeledSnapshots,
+  formatWorkProgramNames,
   mergeAuditChanges,
+  normalizeMultiValueNameList,
   SUBSIDIARY_PERSONNEL_DIFF_FIELDS,
 } from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
+import { IAuditLogChange } from '@modules/audit-log/interfaces/seq.interface';
 
 @Injectable()
 export class SubsidiaryService {
@@ -414,7 +417,29 @@ export class SubsidiaryService {
           personnelAfter,
           SUBSIDIARY_PERSONNEL_DIFF_FIELDS,
         );
-        const changes = mergeAuditChanges(scalarChanges, personnelChanges);
+        const workProgramChanges: IAuditLogChange[] = [];
+        const beforeWorkPrograms = formatWorkProgramNames(
+          subsidiary.workPrograms,
+        );
+        const refreshedSubsidiary = await this.findById(id);
+        const afterWorkPrograms = formatWorkProgramNames(
+          refreshedSubsidiary.workPrograms,
+        );
+        if (
+          normalizeMultiValueNameList(beforeWorkPrograms) !==
+          normalizeMultiValueNameList(afterWorkPrograms)
+        ) {
+          workProgramChanges.push({
+            field: 'workProgramContribution',
+            oldValue: beforeWorkPrograms || null,
+            newValue: afterWorkPrograms || null,
+          });
+        }
+        const changes = mergeAuditChanges(
+          scalarChanges,
+          personnelChanges,
+          workProgramChanges,
+        );
         this.auditLogService.logUpdate({
           entityType: EAuditEntity.SUBSIDIARY,
           entityId: id,

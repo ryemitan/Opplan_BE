@@ -22,6 +22,14 @@ export class AuditLogActorDto {
     description: 'Comma-separated role labels',
   })
   role?: string;
+
+  @ApiProperty({
+    example: 'BA - Dep1',
+    required: false,
+    description:
+      'Job title and main assignment short name (same format as GET /user/me)',
+  })
+  designation?: string;
 }
 
 export class AuditLogListItemDto {

@@ -1,4 +1,5 @@
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { EDepartmentType } from '@common/enums/department';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 import { humanizeEnum } from '@modules/audit-log/helpers/audit-log-search.helper';
@@ -246,11 +247,15 @@ function timeSpentDisplay(
   return unitStr ? `${spent} ${unitStr}` : String(spent);
 }
 
-function activityNameDisplay(
+function progressActivityNameDisplay(
   _value: unknown,
   ctx: TProjectionContext,
 ): string | undefined {
-  return ctx.entityName ?? ctx.props.entityName;
+  const fromSnapshot = ctx.snapshot.activityName;
+  if (typeof fromSnapshot === 'string' && fromSnapshot.trim()) {
+    return fromSnapshot;
+  }
+  return undefined;
 }
 
 function departmentOrDivisionDisplay(
@@ -392,8 +397,14 @@ const CRR_VERSION_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
   field('version', ['versionNumber', 'versionName']),
 ];
 
+const FILE_DETAILS: TAuditLogDetailFieldSpec[] = [
+  field('opPlan', ['opPlanTitle']),
+  field('file', ['fileName']),
+];
+
 const PROGRESS_COMPLETE: TAuditLogDetailFieldSpec[] = [
-  field('name', ['activityName'], activityNameDisplay),
+  field('name', ['activityName'], progressActivityNameDisplay),
+  field('parentActivity', ['parentActivityName']),
   field(
     'departmentOrDivision',
     ['divisionShortName', 'departmentShortName'],
@@ -417,10 +428,39 @@ const USER_CHANGE_LABELS: Record<string, string> = {
   title: 'Title',
   description: 'Description',
   targetTypeId: 'Target type',
+  targetType: 'Target type',
+  tier: 'Tier',
+  linkedTo: 'Linked to',
   status: 'Status',
   year: 'Year',
   previousValue: 'Previous value',
   newValue: 'New value',
+};
+
+const DIVISION_CHANGE_LABELS: Record<string, string> = {
+  ...USER_CHANGE_LABELS,
+  canHasAnOpPlan: 'Does this division have an OP Plan?',
+  workProgramContribution:
+    'Does this division contribute to the Work Programme Initiatives and Activities?',
+};
+
+const DEPARTMENT_CHANGE_LABELS: Record<string, string> = {
+  ...USER_CHANGE_LABELS,
+  canHasAnOpPlan: 'Does this department have an OP Plan?',
+  workProgramContribution:
+    'Does this department contribute to the Work Programme Initiatives and Activities?',
+};
+
+const SUBSIDIARY_CHANGE_LABELS: Record<string, string> = {
+  ...USER_CHANGE_LABELS,
+  canHasAnOpPlan: 'Does this subsidiary have an OP Plan?',
+  workProgramContribution:
+    'Does this subsidiary contribute to the Work Programme Initiatives and Activities?',
+};
+
+const WORK_ENTITY_CHANGE_LABELS: Record<string, string> = {
+  ...USER_CHANGE_LABELS,
+  linkedItems: 'Linked items',
 };
 
 function schemaKey(entityType: EAuditEntity, actionType: EAuditAction): string {
@@ -442,11 +482,12 @@ function registerCrud(
   createFields: TAuditLogDetailFieldSpec[],
   updateFields: TAuditLogDetailFieldSpec[] = SHORT_FULL_UPDATE,
   deleteFields: TAuditLogDetailFieldSpec[] = createFields,
+  changeFieldLabels: Record<string, string> = USER_CHANGE_LABELS,
 ): void {
   register(entityType, EAuditAction.CREATE, { snapshotFields: createFields });
   register(entityType, EAuditAction.UPDATE, {
     snapshotFields: updateFields,
-    changeFieldLabels: USER_CHANGE_LABELS,
+    changeFieldLabels,
     dropChangeFields: INTERNAL_CHANGE_FIELDS,
   });
   register(entityType, EAuditAction.DELETE, { snapshotFields: deleteFields });
@@ -507,9 +548,27 @@ register(EAuditEntity.CLUSTER, EAuditAction.DELETE, {
   snapshotFields: SHORT_FULL_PAIR,
 });
 
-registerCrud(EAuditEntity.DIVISION, DIVISION_PERSONNEL);
-registerCrud(EAuditEntity.DEPARTMENT, DEPARTMENT_PERSONNEL);
-registerCrud(EAuditEntity.SUBSIDIARY, SUBSIDIARY_PERSONNEL);
+registerCrud(
+  EAuditEntity.DIVISION,
+  DIVISION_PERSONNEL,
+  SHORT_FULL_UPDATE,
+  DIVISION_PERSONNEL,
+  DIVISION_CHANGE_LABELS,
+);
+registerCrud(
+  EAuditEntity.DEPARTMENT,
+  DEPARTMENT_PERSONNEL,
+  SHORT_FULL_UPDATE,
+  DEPARTMENT_PERSONNEL,
+  DEPARTMENT_CHANGE_LABELS,
+);
+registerCrud(
+  EAuditEntity.SUBSIDIARY,
+  SUBSIDIARY_PERSONNEL,
+  SHORT_FULL_UPDATE,
+  SUBSIDIARY_PERSONNEL,
+  SUBSIDIARY_CHANGE_LABELS,
+);
 register(EAuditEntity.UNIT, EAuditAction.CREATE, {
   snapshotFields: UNIT_CREATE,
 });
@@ -561,23 +620,58 @@ function registerWorkEntity(
   register(entityType, EAuditAction.CREATE, { snapshotFields: createFields });
   register(entityType, EAuditAction.UPDATE, {
     snapshotFields: NAME_ONLY_UPDATE,
-    changeFieldLabels: USER_CHANGE_LABELS,
+    changeFieldLabels: WORK_ENTITY_CHANGE_LABELS,
     dropChangeFields: INTERNAL_CHANGE_FIELDS,
   });
   register(entityType, EAuditAction.DELETE, {
-    snapshotFields: createFields.filter((f) => f.key !== 'linkedTo'),
+    snapshotFields: createFields,
   });
 }
 
+const PROJECT_RESPONSIBLE_FIELD = field(
+  'responsible',
+  ['responsibleEntityShortName'],
+  (v) => (typeof v === 'string' ? v : undefined),
+);
+
+const PROJECT_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  field('name'),
+  PROJECT_RESPONSIBLE_FIELD,
+  field(
+    'linkedTo',
+    ['linkedParentLabel', 'parentWorkEntityName'],
+    linkedParentDisplay,
+  ),
+];
+
+const PROJECT_UPDATE_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  field('name', ['name'], (_v, ctx) => {
+    if (typeof _v === 'string' && _v.trim()) {
+      return _v;
+    }
+    return ctx.entityName;
+  }),
+  PROJECT_RESPONSIBLE_FIELD,
+  field(
+    'linkedTo',
+    ['linkedParentLabel', 'parentWorkEntityName'],
+    linkedParentDisplay,
+  ),
+];
+
 registerWorkEntity(EAuditEntity.INITIATIVE, WORK_ENTITY_CREATE);
 registerWorkEntity(EAuditEntity.PROGRAMME, WORK_ENTITY_CREATE);
-registerWorkEntity(EAuditEntity.PROJECT, [
-  field('name'),
-  field('responsible', ['responsibleEntityShortName'], (v) =>
-    typeof v === 'string' ? v : undefined,
-  ),
-  field('linkedTo', ['linkedParentLabel'], linkedParentDisplay),
-]);
+register(EAuditEntity.PROJECT, EAuditAction.CREATE, {
+  snapshotFields: PROJECT_SNAPSHOT,
+});
+register(EAuditEntity.PROJECT, EAuditAction.UPDATE, {
+  snapshotFields: PROJECT_UPDATE_SNAPSHOT,
+  changeFieldLabels: WORK_ENTITY_CHANGE_LABELS,
+  dropChangeFields: INTERNAL_CHANGE_FIELDS,
+});
+register(EAuditEntity.PROJECT, EAuditAction.DELETE, {
+  snapshotFields: PROJECT_SNAPSHOT,
+});
 registerWorkEntity(EAuditEntity.KEY_ACTIVITY, WORK_ENTITY_KEY_ACTIVITY);
 registerCrud(EAuditEntity.MEASURE, MEASURE_SNAPSHOT, [
   field('id', ['measureId']),
@@ -627,8 +721,7 @@ for (const fileAction of [
   EAuditAction.DELETE,
 ]) {
   register(EAuditEntity.FILE, fileAction, {
-    omitSnapshot: true,
-    extraDetailFields: ['opPlanTitle', 'fileName'],
+    snapshotFields: FILE_DETAILS,
   });
 }
 
@@ -651,16 +744,23 @@ register(EAuditEntity.PROGRESS_REPORTING, EAuditAction.COMPLETE_ACTIVITY, {
 });
 
 // Archiving settings
+const ARCHIVING_SETTINGS_SCHEMA: TAuditLogDetailSchema = {
+  omitSnapshot: true,
+  changeFieldLabels: {
+    archivingPeriod: 'Archiving period',
+    previousValue: 'Previous value',
+    newValue: 'New value',
+  },
+};
+register(
+  EAuditEntity.ARCHIVING_SETTINGS,
+  EAuditAction.UPDATE,
+  ARCHIVING_SETTINGS_SCHEMA,
+);
 register(
   EAuditEntity.ARCHIVING_SETTINGS,
   EAuditAction.UPDATE_ARCHIVING_SETTINGS,
-  {
-    omitSnapshot: true,
-    changeFieldLabels: {
-      previousValue: 'Previous value',
-      newValue: 'New value',
-    },
-  },
+  ARCHIVING_SETTINGS_SCHEMA,
 );
 
 export function getExtrasFromProps(
@@ -722,12 +822,15 @@ export function projectChanges(
   const drop = schema?.dropChangeFields ?? INTERNAL_CHANGE_FIELDS;
   const labels = schema?.changeFieldLabels ?? USER_CHANGE_LABELS;
 
+  const formatChangeValue = (value: unknown): unknown =>
+    typeof value === 'boolean' ? (value ? 'Yes' : 'No') : value;
+
   const projected = changes
     .filter((c) => !drop.has(c.field))
     .map((c) => ({
       field: labels[c.field] ?? humanizeEnum(c.field),
-      oldValue: c.oldValue,
-      newValue: c.newValue,
+      oldValue: formatChangeValue(c.oldValue),
+      newValue: formatChangeValue(c.newValue),
     }));
 
   return projected.length ? projected : undefined;
@@ -771,7 +874,8 @@ export function projectAuditLogDetails(
   }
 
   if (entityType === EAuditEntity.FILE) {
-    if (!extras.fileName && props.entityName) {
+    // Legacy events used entityName for the filename before OP-plan summary fix.
+    if (!extras.fileName && props.entityName && !extras.opPlanTitle) {
       extras.fileName = props.entityName;
     }
   }
@@ -787,12 +891,17 @@ export function projectAuditLogDetails(
 
   const schema = resolveDetailSchema(entityType, actionType);
 
+  const actionPerformedBy: Record<string, unknown> = {
+    fullName: actor.fullName,
+    email: actor.email,
+    role: actor.role,
+  };
+  if (actor.designation) {
+    actionPerformedBy.designation = actor.designation;
+  }
+
   const details: Record<string, unknown> = {
-    actionPerformedBy: {
-      fullName: actor.fullName,
-      email: actor.email,
-      role: actor.role,
-    },
+    actionPerformedBy,
     dateTime: props.timestamp,
   };
 
@@ -827,13 +936,14 @@ export function projectAuditLogDetails(
   // Archiving settings: surface previous/new from snapshot when no changes[]
   if (
     entityType === EAuditEntity.ARCHIVING_SETTINGS &&
-    actionType === EAuditAction.UPDATE_ARCHIVING_SETTINGS &&
+    (actionType === EAuditAction.UPDATE ||
+      actionType === EAuditAction.UPDATE_ARCHIVING_SETTINGS) &&
     !details.changes
   ) {
     const archivingChanges: IAuditLogChange[] = [];
     if ('previousValue' in snapshot || 'newValue' in snapshot) {
       archivingChanges.push({
-        field: 'Archiving period',
+        field: 'archivingPeriod',
         oldValue: snapshot.previousValue ?? extras.previousValue,
         newValue: snapshot.newValue ?? extras.newValue,
       });
@@ -873,6 +983,12 @@ export function resolveAuditAffectedArea(
     );
     if (tier) {
       return `${EAuditEntity.OBJECTIVE} ${tier.toLowerCase()}`;
+    }
+  }
+  if (entityType === EAuditEntity.DEPARTMENT) {
+    const snapshot = (props.snapshot ?? {}) as Record<string, unknown>;
+    if (snapshot.type === EDepartmentType.MANAGEMENT_UNIT) {
+      return 'management unit';
     }
   }
   return entityType;

@@ -47,6 +47,7 @@ import { MdItemsDataRepository } from '@modules/operation-plan/repositories/md-i
 import { MdTableInfoRepository } from '@modules/operation-plan/repositories/md-table-info.repository';
 import { MdTopInfoRepository } from '@modules/operation-plan/repositories/md-top-info.repository';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
+import { resolveStepActivityContext } from '@modules/progress-reporting/helpers/progress-reporting-audit.helper';
 import { ExItemsDataRepository } from '@modules/operation-plan/repositories/ex-items-data.repository';
 import { ExGeneralMetricsRepository } from '@modules/operation-plan/repositories/ex-general-metrics.repository';
 import { ExTopInfoRepository } from '@modules/operation-plan/repositories/ex-top-info.repository';
@@ -310,11 +311,12 @@ export class ProgressReportingService {
           departmentShortName = dep?.shortName;
         }
 
+        const stepContext = resolveStepActivityContext(document, stepId);
+
         this.auditLogService.logAction({
           entityType: EAuditEntity.PROGRESS_REPORTING,
           entityId: stepId,
-          entityName:
-            (step?.item as { name?: string })?.name ?? `Step ${stepId}`,
+          entityName: stepContext.activityName,
           actor: actorCtx.actor,
           ...(actorCtx.actorRoles?.length
             ? { actorRoles: actorCtx.actorRoles }
@@ -326,6 +328,11 @@ export class ProgressReportingService {
             opPlanTitle: document.title,
             entityType: opEntityType,
             entityId: opEntityId,
+            activityName: stepContext.activityName,
+            ...(stepContext.parentActivityName
+              ? { parentActivityName: stepContext.parentActivityName }
+              : {}),
+            ...(stepContext.stepName ? { stepName: stepContext.stepName } : {}),
             ...(divisionShortName ? { divisionShortName } : {}),
             ...(departmentShortName ? { departmentShortName } : {}),
           },
