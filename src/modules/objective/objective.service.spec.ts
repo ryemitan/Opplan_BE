@@ -29,6 +29,9 @@ describe('ObjectiveService', () => {
     updateRetirementStatus: jest.fn(),
     findAllByIds: jest.fn(),
     bulkCreate: jest.fn(),
+    getChildRetirementSummaryByParentIds: jest
+      .fn()
+      .mockResolvedValue(new Map()),
   };
 
   const mockDivisionService = {
@@ -182,14 +185,43 @@ describe('ObjectiveService', () => {
       expect(result.count).toBe(1);
       expect(result.activeCount).toBe(3);
       expect(result.retiredCount).toBe(1);
-      expect(result.rows[0].opUsage.canRetire).toBe(true);
+      expect(result.rows[0].opUsage.canRetire).toBe(false);
       expect(result.rows[0].isRetired).toBe(false);
+    });
+
+    it('does not show retire info icon on the retired tab', async () => {
+      mockObjectiveRepository.findMany.mockResolvedValue({
+        count: 1,
+        rows: [{ ...baseDbObjective, isRetired: true }],
+      });
+      mockObjectiveRepository.countMany
+        .mockResolvedValueOnce(3)
+        .mockResolvedValueOnce(1);
+      mockObjectivesToOperationPlansRepository.findAllByObjectiveIds.mockResolvedValue(
+        [{ objectiveId: 1, operationPlanId: 'op-1' }],
+      );
+      mockOperationPlanComponentService.getOpPlanUsageSnapshotsByIds.mockResolvedValue(
+        [{ _id: 'op-1', year: 2024 }],
+      );
+
+      const result = await service.findAllWithoutRestrictions({
+        page: 1,
+        limit: 10,
+        retirementStatus: EObjectiveRetirementStatus.RETIRED,
+      });
+
+      expect(result.rows[0].opUsage.showRetireInfoIcon).toBe(false);
     });
   });
 
   describe('retire', () => {
+    const tier25Objective = {
+      ...baseDbObjective,
+      tier: { id: 7, title: 'Tier 2.5', type: 'objective' },
+    };
+
     it('retires an objective when used only in past OP plans', async () => {
-      jest.spyOn(service, 'findOne').mockResolvedValue(baseDbObjective as any);
+      jest.spyOn(service, 'findOne').mockResolvedValue(tier25Objective as any);
       mockObjectivesToOperationPlansRepository.findAllByObjectiveIds.mockResolvedValue(
         [{ objectiveId: 1, operationPlanId: 'op-1' }],
       );
@@ -222,7 +254,7 @@ describe('ObjectiveService', () => {
     });
 
     it('throws when objective is used in active OP plan', async () => {
-      jest.spyOn(service, 'findOne').mockResolvedValue(baseDbObjective as any);
+      jest.spyOn(service, 'findOne').mockResolvedValue(tier25Objective as any);
       mockObjectivesToOperationPlansRepository.findAllByObjectiveIds.mockResolvedValue(
         [{ objectiveId: 1, operationPlanId: 'op-1' }],
       );
