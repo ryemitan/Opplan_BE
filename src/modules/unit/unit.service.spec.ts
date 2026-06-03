@@ -11,6 +11,8 @@ import { CreateUnitDto } from './dto/create-unit.dto';
 import { UpdateUnitDto } from './dto/update-unit.dto';
 import { Association } from './enums/association.enum';
 import { UnitEntity } from './entities/unit.entity';
+import { AuditLogService } from '../audit-log/audit-log.service';
+import { AuditActorContextService } from '../audit-log/audit-actor-context.service';
 
 describe('UnitService', () => {
   let service: UnitService;
@@ -20,6 +22,8 @@ describe('UnitService', () => {
   let departmentService: DepartmentService;
   let managementUnitService: ManagementUnitService;
   let sequelize: Sequelize;
+  let auditLogService: AuditLogService;
+  let auditActorContext: AuditActorContextService;
 
   const mockTransaction = {
     commit: jest.fn(),
@@ -37,6 +41,7 @@ describe('UnitService', () => {
 
   const mockUserService = {
     findById: jest.fn(),
+    findAllByIds: jest.fn().mockResolvedValue([]),
   };
 
   const mockDivisionService = {
@@ -97,6 +102,22 @@ describe('UnitService', () => {
           provide: Sequelize,
           useValue: mockSequelize,
         },
+        {
+          provide: AuditLogService,
+          useValue: {
+            logCreate: jest.fn(),
+            logUpdate: jest.fn(),
+            logDelete: jest.fn(),
+            logAction: jest.fn(),
+            diffChanges: jest.fn().mockReturnValue([]),
+          },
+        },
+        {
+          provide: AuditActorContextService,
+          useValue: {
+            forUser: jest.fn().mockResolvedValue(null),
+          },
+        },
       ],
     }).compile();
 
@@ -109,6 +130,10 @@ describe('UnitService', () => {
       ManagementUnitService,
     );
     sequelize = module.get<Sequelize>(Sequelize);
+    auditLogService = module.get<AuditLogService>(AuditLogService);
+    auditActorContext = module.get<AuditActorContextService>(
+      AuditActorContextService,
+    );
 
     // Reset all mocks before each test
     jest.clearAllMocks();
@@ -412,6 +437,55 @@ describe('UnitService', () => {
       );
       expect(mockTransaction.rollback).toHaveBeenCalled();
       expect(mockTransaction.commit).not.toHaveBeenCalled();
+    });
+
+    it('logs Association and Division/Department rows when switching association type', async () => {
+      const logUpdate = auditLogService.logUpdate as jest.Mock;
+      (auditLogService.diffChanges as jest.Mock).mockReturnValue([]);
+      (auditActorContext.forUser as jest.Mock).mockResolvedValue({
+        actor: { id: 7, fullName: 'Tester' },
+        actorRoles: [],
+      });
+
+      const existingUnit = {
+        id: 1,
+        shortName: 'UU',
+        fullName: 'Updated Unit',
+        division: { id: 1, shortName: 'oldDiv' },
+        department: null,
+        headOfUnit: null,
+      };
+      mockUnitRepository.findOne.mockResolvedValue(existingUnit);
+      mockUserService.findById.mockResolvedValue({ id: 2 });
+      mockDepartmentService.findById.mockResolvedValue({
+        id: 2,
+        shortName: 'newDept',
+      });
+      mockDivisionService.findById.mockResolvedValue({
+        id: 1,
+        shortName: 'oldDiv',
+      });
+      mockUnitRepository.update.mockResolvedValue(undefined);
+
+      await service.update(1, {
+        fullName: 'Updated Unit',
+        shortName: 'UU',
+        association: Association.Department,
+        associationId: 2,
+      } as UpdateUnitDto);
+
+      expect(logUpdate).toHaveBeenCalledTimes(1);
+      const { changes } = logUpdate.mock.calls[0][0];
+      expect(changes).toEqual(
+        expect.arrayContaining([
+          {
+            field: 'Association',
+            oldValue: 'Division',
+            newValue: 'Department',
+          },
+          { field: 'Department', oldValue: 'oldDiv', newValue: 'newDept' },
+        ]),
+      );
     });
   });
 

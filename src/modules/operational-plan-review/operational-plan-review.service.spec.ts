@@ -427,6 +427,12 @@ describe('OperationalPlanReviewService — previous-year reject/recall routing',
       (service as any).subsidiaryRepository = {
         findOne: jest.fn().mockResolvedValue({ clusterId: 100 }),
       };
+      (service as any).auditActorContext = {
+        forUser: jest.fn().mockResolvedValue(null),
+      };
+      (service as any).auditLogService = {
+        logAction: jest.fn(),
+      };
 
       jest
         .spyOn(service as any, 'checkIfUserCanApproveRejectOp')

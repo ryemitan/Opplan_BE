@@ -1,7 +1,9 @@
 import { Sequelize } from 'sequelize-typescript';
 import {
   BadRequestException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -26,6 +28,24 @@ import { subsidiaryMapper } from '@common/mappers/subsidiary.mapper';
 import { GetAllSubsidiariesDto } from './dto/subsidiary.dto';
 import { TSubsidiaryResponse } from '@common/types/subsidiary.types';
 import { TCreatedResponse } from '@common/types/common.types';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { UserRepository } from '@modules/user/user.repository';
+import {
+  buildIdToFullNameMap,
+  collectNamesByAssignmentRole,
+  joinNamesForUserIds,
+  subsidiaryPersonnelFromRoleBuckets,
+} from '@modules/audit-log/helpers/audit-personnel-snapshot.helper';
+import {
+  diffLabeledSnapshots,
+  formatWorkProgramNames,
+  mergeAuditChanges,
+  normalizeMultiValueNameList,
+  SUBSIDIARY_PERSONNEL_DIFF_FIELDS,
+} from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
+import { IAuditLogChange } from '@modules/audit-log/interfaces/seq.interface';
 
 @Injectable()
 export class SubsidiaryService {
@@ -38,10 +58,52 @@ export class SubsidiaryService {
     private readonly managementUnitService: ManagementUnitService,
     private readonly userRoleService: UserRoleService,
     private readonly assessmentLevelService: AssessmentLevelService,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
+    private readonly userRepository: UserRepository,
   ) {}
+
+  private subsidiaryPersonnelSnapshotFromUsers(
+    users: User[],
+    subsidiaryId: number,
+  ): Record<string, unknown> {
+    const buckets = collectNamesByAssignmentRole(
+      users,
+      subsidiaryId,
+      EUserAssignment.SUBSIDIARY,
+      [ERole.SUBSIDIARY_CEO, ERole.PERSONAL_ASSISTANT, ERole.OFFICE_MANAGER],
+    );
+    return subsidiaryPersonnelFromRoleBuckets(buckets);
+  }
+
+  private async buildSubsidiaryPersonnelSnapshot(
+    req: Pick<
+      IManipulateSubsidiaryRequest,
+      'subsidiaryCeoId' | 'personalAssistant' | 'officeManager'
+    >,
+  ): Promise<Record<string, unknown>> {
+    const ids = [
+      ...(req.subsidiaryCeoId ? [req.subsidiaryCeoId] : []),
+      ...(req.personalAssistant ?? []),
+      ...(req.officeManager ?? []),
+    ];
+    const map = await buildIdToFullNameMap(this.userService, ids);
+    return {
+      subsidiaryCeoFullName: req.subsidiaryCeoId
+        ? joinNamesForUserIds([req.subsidiaryCeoId], map)
+        : '',
+      personalAssistantFullNames: joinNamesForUserIds(
+        req.personalAssistant ?? [],
+        map,
+      ),
+      officeManagerFullNames: joinNamesForUserIds(req.officeManager ?? [], map),
+    };
+  }
 
   async create(
     createSubsidiaryReq: IManipulateSubsidiaryRequest,
+    sessionUser?: User,
   ): Promise<TCreatedResponse> {
     const {
       clusterId,
@@ -105,6 +167,34 @@ export class SubsidiaryService {
 
       await transaction.commit();
 
+      const cluster = await this.clusterService.findById(clusterId, true);
+      const personnel = await this.buildSubsidiaryPersonnelSnapshot({
+        subsidiaryCeoId,
+        personalAssistant,
+        officeManager,
+      });
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        this.auditLogService.logCreate({
+          entityType: EAuditEntity.SUBSIDIARY,
+          entityId: subsidiary.id,
+          entityName: fullName,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
+          metadata: { subsidiaryId: subsidiary.id, clusterId },
+          snapshot: {
+            shortName,
+            fullName,
+            clusterId,
+            clusterShortName: cluster.shortName,
+            canHasAnOpPlan,
+            ...personnel,
+          },
+        });
+      }
+
       return { id: subsidiary.id };
     } catch (error) {
       await transaction.rollback();
@@ -145,7 +235,7 @@ export class SubsidiaryService {
     return mappedSubsidiary;
   }
 
-  async deleteById(id: number): Promise<number> {
+  async deleteById(id: number, sessionUser?: User): Promise<number> {
     const subsidiary = await this.findById(id, true);
     if (subsidiary?.hasAnOpPlan) {
       throw new BadRequestException(
@@ -173,6 +263,27 @@ export class SubsidiaryService {
 
       await transaction.commit();
 
+      const cluster = await this.clusterService.findById(subsidiary.clusterId);
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        this.auditLogService.logDelete({
+          entityType: EAuditEntity.SUBSIDIARY,
+          entityId: id,
+          entityName: subsidiary.fullName,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
+          metadata: { subsidiaryId: id, clusterId: subsidiary.clusterId },
+          snapshot: {
+            shortName: subsidiary.shortName,
+            fullName: subsidiary.fullName,
+            clusterId: subsidiary.clusterId,
+            clusterShortName: cluster.shortName,
+          },
+        });
+      }
+
       return result;
     } catch (error) {
       await transaction.rollback();
@@ -186,6 +297,7 @@ export class SubsidiaryService {
   async updateById(
     id: number,
     updateSubsidiaryReq: IManipulateSubsidiaryRequest,
+    sessionUser?: User,
   ) {
     const {
       shortName,
@@ -198,6 +310,20 @@ export class SubsidiaryService {
       officeManager,
     } = updateSubsidiaryReq;
     const subsidiary = await this.findById(id, true);
+    const before = {
+      shortName: subsidiary.shortName,
+      fullName: subsidiary.fullName,
+      clusterId: subsidiary.clusterId,
+      canHasAnOpPlan: subsidiary.canHasAnOpPlan,
+    };
+    const assigneesBefore = await this.userRepository.getUsersByAssignment(
+      id,
+      EUserAssignment.SUBSIDIARY,
+    );
+    const personnelBefore = this.subsidiaryPersonnelSnapshotFromUsers(
+      assigneesBefore,
+      id,
+    );
     const transaction = await this.sequelize.transaction();
 
     try {
@@ -265,6 +391,75 @@ export class SubsidiaryService {
       });
 
       await transaction.commit();
+
+      const after = {
+        shortName: shortName ?? before.shortName,
+        fullName: fullName ?? before.fullName,
+        clusterId: clusterId ?? before.clusterId,
+        canHasAnOpPlan: canHasAnOpPlan ?? before.canHasAnOpPlan,
+      };
+      const cluster = await this.clusterService.findById(after.clusterId, true);
+      const personnelAfter = await this.buildSubsidiaryPersonnelSnapshot({
+        subsidiaryCeoId,
+        personalAssistant,
+        officeManager,
+      });
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        const scalarChanges = this.auditLogService.diffChanges(before, after, [
+          'shortName',
+          'fullName',
+          'clusterId',
+          'canHasAnOpPlan',
+        ]);
+        const personnelChanges = diffLabeledSnapshots(
+          personnelBefore,
+          personnelAfter,
+          SUBSIDIARY_PERSONNEL_DIFF_FIELDS,
+        );
+        const workProgramChanges: IAuditLogChange[] = [];
+        const beforeWorkPrograms = formatWorkProgramNames(
+          subsidiary.workPrograms,
+        );
+        const refreshedSubsidiary = await this.findById(id);
+        const afterWorkPrograms = formatWorkProgramNames(
+          refreshedSubsidiary.workPrograms,
+        );
+        if (
+          normalizeMultiValueNameList(beforeWorkPrograms) !==
+          normalizeMultiValueNameList(afterWorkPrograms)
+        ) {
+          workProgramChanges.push({
+            field: 'workProgramContribution',
+            oldValue: beforeWorkPrograms || null,
+            newValue: afterWorkPrograms || null,
+          });
+        }
+        const changes = mergeAuditChanges(
+          scalarChanges,
+          personnelChanges,
+          workProgramChanges,
+        );
+        this.auditLogService.logUpdate({
+          entityType: EAuditEntity.SUBSIDIARY,
+          entityId: id,
+          entityName: after.fullName,
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
+          metadata: { subsidiaryId: id, clusterId: after.clusterId },
+          changes,
+          snapshot: {
+            shortName: after.shortName,
+            fullName: after.fullName,
+            clusterId: after.clusterId,
+            clusterShortName: cluster.shortName,
+            canHasAnOpPlan: after.canHasAnOpPlan,
+            ...personnelAfter,
+          },
+        });
+      }
     } catch (error) {
       await transaction.rollback();
       throw new HttpException(

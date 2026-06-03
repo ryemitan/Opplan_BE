@@ -31,6 +31,8 @@ import { getUnitByEntityTypeResponse } from '@common/response-samples/unit.respo
 import { GetUnitListDto } from '@modules/unit/dto/get-unit-list.dto';
 import { UnitPermissionEntity } from '@common/permissions/entities';
 import { IDbUnit } from '@modules/unit/interfaces/db-unit.interface';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
 
 @ApiTags('Unit')
 @Controller('unit')
@@ -49,8 +51,11 @@ export class UnitController {
     COMMON_ERROR_VOCABULARY.DUPLICATE_SHORT_NAME.message,
   )
   @CheckPermission(EPermissionAction.MANIPULATE_UNIT, UnitPermissionEntity)
-  public async create(@Body() body: CreateUnitDto): Promise<void> {
-    await this.unitService.create(body);
+  public async create(
+    @Body() body: CreateUnitDto,
+    @GetUser() user: User,
+  ): Promise<void> {
+    await this.unitService.create(body, user);
   }
 
   @Get(':id')
@@ -79,8 +84,9 @@ export class UnitController {
   public async update(
     @Param() idDto: IdDtoPG,
     @Body() body: UpdateUnitDto,
+    @GetUser() user: User,
   ): Promise<void> {
-    await this.unitService.update(idDto.id, body);
+    await this.unitService.update(idDto.id, body, user);
   }
 
   @Get()
@@ -108,7 +114,10 @@ export class UnitController {
     UNIT_ERROR_VOCABULARY.UNIT_NOT_FOUND.message,
   )
   @CheckPermission(EPermissionAction.MANIPULATE_UNIT, UnitPermissionEntity)
-  public async delete(@Param() idDto: IdDtoPG): Promise<void> {
-    return await this.unitService.delete(idDto.id);
+  public async delete(
+    @Param() idDto: IdDtoPG,
+    @GetUser() user: User,
+  ): Promise<void> {
+    return await this.unitService.delete(idDto.id, user);
   }
 }

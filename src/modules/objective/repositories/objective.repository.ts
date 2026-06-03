@@ -35,6 +35,7 @@ import {
   IUpdateObjectiveParams,
 } from '@modules/objective/interfaces/manipulate-objective.interface';
 import { EObjectiveAssignmentEntityType } from '@common/enums/objective-enum';
+import { EObjectiveRetirementStatus } from '@modules/objective/enums/objective-retirement-status.enum';
 import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
 
 @Injectable()
@@ -59,9 +60,30 @@ export class ObjectiveRepository {
           [Op.in]: ids,
         },
       },
-      attributes: ['id', 'name', 'tierId'],
+      attributes: ['id', 'name', 'tierId', 'isRetired'],
       transaction,
     });
+  }
+
+  async getParentObjectives(
+    childId: number,
+    transaction?: Transaction,
+  ): Promise<{ id: number; name: string }[]> {
+    const edges = await this.objectiveEdgeModel.findAll({
+      where: { childId },
+      attributes: ['parentId'],
+      transaction,
+    });
+    const parentIds = edges.map((edge) => edge.parentId);
+    if (!parentIds.length) {
+      return [];
+    }
+    const parents = await this.objectiveModel.findAll({
+      where: { id: { [Op.in]: parentIds } },
+      attributes: ['id', 'name'],
+      transaction,
+    });
+    return parents.map((parent) => ({ id: parent.id, name: parent.name }));
   }
 
   async create(dto: CreateObjectiveDto): Promise<TCreatedResponse> {
@@ -294,22 +316,36 @@ export class ObjectiveRepository {
     });
   }
 
-  async findMany(
+  private resolveIsRetiredFilter(
     filter: ObjectivesFilterDto,
-    assessmentLevelId?: number,
-  ): Promise<IPaginationOutput<IDbObjective>> {
+  ): boolean | undefined {
+    if (filter.onlyActiveRetirementStatus === true) {
+      return false;
+    }
+
+    return (
+      (filter.retirementStatus ?? EObjectiveRetirementStatus.ACTIVE) ===
+      EObjectiveRetirementStatus.RETIRED
+    );
+  }
+
+  private async buildListWhereConditions(filter: ObjectivesFilterDto): Promise<{
+    whereCondition: Record<string, any> & { [Op.or]?: object[] };
+    whereConditionAssessmentLevel: Record<string, any>;
+  }> {
     const {
       divisionIds,
       departmentIds,
       childDepartmentIds,
-      page,
-      limit,
       search,
       tierId,
       isPersonalAssistant,
+      assessmentLevelId,
     } = filter;
 
-    let whereCondition: Record<string, any> & { [Op.or]?: object[] } = {};
+    let whereCondition: Record<string, any> & { [Op.or]?: object[] } = {
+      isRetired: this.resolveIsRetiredFilter(filter),
+    };
 
     if (search) {
       const searchLower = search.toLowerCase();
@@ -317,6 +353,7 @@ export class ObjectiveRepository {
       const escapedPattern = this.sequelize.escape(searchPattern);
 
       whereCondition = {
+        isRetired: this.resolveIsRetiredFilter(filter),
         [Op.and]: [
           {
             [Op.or]: [
@@ -392,6 +429,46 @@ export class ObjectiveRepository {
       };
     }
 
+    return { whereCondition, whereConditionAssessmentLevel };
+  }
+
+  async countMany(
+    filter: ObjectivesFilterDto,
+    assessmentLevelId?: number,
+  ): Promise<number> {
+    const filterWithAssessment: ObjectivesFilterDto = {
+      ...filter,
+      assessmentLevelId: filter.assessmentLevelId ?? assessmentLevelId,
+    };
+    const { whereCondition, whereConditionAssessmentLevel } =
+      await this.buildListWhereConditions(filterWithAssessment);
+
+    return Objective.count({
+      where: whereCondition,
+      include: [
+        {
+          model: AssessmentLevel,
+          as: 'tier',
+          required: true,
+          where: whereConditionAssessmentLevel,
+        },
+      ],
+      distinct: true,
+    });
+  }
+
+  async findMany(
+    filter: ObjectivesFilterDto,
+    assessmentLevelId?: number,
+  ): Promise<IPaginationOutput<IDbObjective>> {
+    const { page, limit } = filter;
+    const filterWithAssessment: ObjectivesFilterDto = {
+      ...filter,
+      assessmentLevelId: filter.assessmentLevelId ?? assessmentLevelId,
+    };
+    const { whereCondition, whereConditionAssessmentLevel } =
+      await this.buildListWhereConditions(filterWithAssessment);
+
     const objectivesPage = await Objective.findAll({
       attributes: ['id'],
       include: [
@@ -434,6 +511,7 @@ export class ObjectiveRepository {
       },
       attributes: {
         include: [
+          'isRetired',
           [
             this.sequelize.literal(`
               EXISTS (
@@ -488,11 +566,23 @@ export class ObjectiveRepository {
     return { count, rows } as IPaginationOutput<IDbObjective>;
   }
 
+  async updateRetirementStatus(
+    id: number,
+    isRetired: boolean,
+    transaction?: Transaction,
+  ): Promise<void> {
+    await this.objectiveModel.update(
+      { isRetired },
+      { where: { id }, transaction },
+    );
+  }
+
   async findOne(id: number): Promise<IDbObjective> {
     const objective = await this.objectiveModel.findOne({
       attributes: [
         'id',
         'name',
+        'isRetired',
         'createdAt',
         'updatedAt',
       ] satisfies (keyof Objective)[],
@@ -753,6 +843,7 @@ export class ObjectiveRepository {
       const whereClause: WhereOptions = {
         id: { [Op.in]: allObjectiveIds },
         tierId,
+        isRetired: false,
         ...nameSearch,
       };
 
@@ -797,6 +888,7 @@ export class ObjectiveRepository {
       : {};
     const whereClause: WhereOptions = {
       tierId,
+      isRetired: false,
       ...nameSearch,
     };
 

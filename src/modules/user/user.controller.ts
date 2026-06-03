@@ -47,8 +47,11 @@ export class UserController {
   @ApiResponse(userEmailExists)
   @ApiResponse(userEmployeeIdExists)
   @CheckPermission(EPermissionAction.MANIPULATE_USER, UserPermissionEntity)
-  async create(@Body() createUserDto: CreateUserDto) {
-    return this.usersService.create(createUserDto);
+  async create(
+    @Body() createUserDto: CreateUserDto,
+    @GetUser() sessionUser: User,
+  ) {
+    return this.usersService.create(createUserDto, sessionUser);
   }
 
   @Get('/me')
@@ -124,6 +127,6 @@ export class UserController {
   @ApiResponse({ status: 200, description: 'Logout successful' })
   @ApiResponse(unauthorizedExceptionResponse)
   async logout(@GetUser() sessionUser: User): Promise<void> {
-    await this.usersService.clearAuthSession(sessionUser.id);
+    await this.usersService.logoutAndAudit(sessionUser);
   }
 }

@@ -1,6 +1,8 @@
 import { Transaction } from 'sequelize';
 import {
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -8,6 +10,7 @@ import { PaginationDto } from '@common/validation/common.dto';
 import { MeasureRepository } from '@modules/measure/repositories/measure.repository';
 import { MEASURE_ERROR_VOCABULARY } from '@common/error-vocabularies/measure.error.vocabulary';
 import { Measure } from '@common/database/models/measure.model';
+import { TargetType } from '@common/database/models/target-type.model';
 import { ManipulateMeasureDto } from '@modules/measure/dto/manipulate-measure.dto';
 import { TargetTypeService } from '@modules/target-type/target-type.service';
 import { OperationPlanToMeasureService } from '@modules/operation-plan-to-measure/operation-plan-to-measure.service';
@@ -19,6 +22,10 @@ import {
 import { TCreatedResponse } from '@common/types/common.types';
 import { OperationPlanComponentService } from '@modules/operation-plan-components/operation-plan-component.service';
 import { MeasureToOperationPlan } from '@common/database/models/measure-to-operation-plan.model';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class MeasureService {
@@ -28,7 +35,28 @@ export class MeasureService {
     private readonly operationPlanToMeasureService: OperationPlanToMeasureService,
     private readonly operationPlanService: OperationPlanService,
     private readonly operationPlanComponentService: OperationPlanComponentService,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
+
+  private async resolveTargetTypeName(
+    targetTypeId: number,
+    nested?: Pick<TargetType, 'title'> | null,
+  ): Promise<string | undefined> {
+    if (nested?.title) {
+      return nested.title;
+    }
+    const tt = await this.targetTypeService.findById(targetTypeId, true);
+    return tt?.title;
+  }
+
+  private capitalizeFirst(value?: string | null): string | null {
+    if (!value) {
+      return null;
+    }
+    return value.charAt(0).toUpperCase() + value.slice(1);
+  }
 
   async findByName(measureName: string, throwError = false): Promise<Measure> {
     const measure = await this.measureRepository.findOneByName(measureName);
@@ -42,13 +70,39 @@ export class MeasureService {
 
   async create(
     createMeasureDto: ManipulateMeasureDto,
+    sessionUser?: User,
   ): Promise<TCreatedResponse> {
     const { targetTypeId, measureName } = createMeasureDto;
 
-    await this.targetTypeService.findById(targetTypeId);
+    const targetType = await this.targetTypeService.findById(targetTypeId);
     await this.findByName(measureName, true);
 
-    return this.measureRepository.createMeasure(createMeasureDto);
+    const created =
+      await this.measureRepository.createMeasure(createMeasureDto);
+
+    const row = await this.measureRepository.findOne(created.id);
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx && row) {
+      this.auditLogService.logCreate({
+        entityType: EAuditEntity.MEASURE,
+        entityId: row.id,
+        entityName: measureName,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: {},
+        snapshot: {
+          measureId: row.measureId,
+          measureName: row.measureName,
+          description: row.description ?? null,
+          targetTypeId,
+          targetTypeName: targetType.title,
+        },
+      });
+    }
+
+    return created;
   }
 
   async findAll(
@@ -103,6 +157,7 @@ export class MeasureService {
   async updateById(
     id: number,
     manipulateMeasureDto: ManipulateMeasureDto,
+    sessionUser?: User,
   ): Promise<void> {
     const measureFromDb = await this.findById(id, true);
     const { measureName, targetTypeId } = manipulateMeasureDto;
@@ -138,10 +193,68 @@ export class MeasureService {
     await this.targetTypeService.findById(targetTypeId);
 
     await this.measureRepository.updateMeasure(id, manipulateMeasureDto);
+
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
+      const afterDescription =
+        manipulateMeasureDto.description !== undefined
+          ? manipulateMeasureDto.description
+          : measureFromDb.description ?? null;
+      const before = {
+        measureName: measureFromDb.measureName,
+        targetTypeId: measureFromDb.targetTypeId,
+        description: measureFromDb.description ?? null,
+      };
+      const after = {
+        measureName,
+        targetTypeId,
+        description: afterDescription,
+      };
+      const changes = this.auditLogService.diffChanges(before, after, [
+        'measureName',
+        'targetTypeId',
+        'description',
+      ]);
+      const updatedRow = await this.measureRepository.findOne(id);
+      const targetTypeName = await this.resolveTargetTypeName(
+        targetTypeId,
+        updatedRow?.targetType,
+      );
+      const targetTypeChange = changes.find(
+        (change) => change.field === 'targetTypeId',
+      );
+      if (targetTypeChange) {
+        const oldTargetTypeName = await this.resolveTargetTypeName(
+          measureFromDb.targetTypeId,
+          measureFromDb.targetType,
+        );
+        targetTypeChange.field = 'targetType';
+        targetTypeChange.oldValue = this.capitalizeFirst(oldTargetTypeName);
+        targetTypeChange.newValue = this.capitalizeFirst(targetTypeName);
+      }
+      this.auditLogService.logUpdate({
+        entityType: EAuditEntity.MEASURE,
+        entityId: id,
+        entityName: measureName ?? measureFromDb.measureName,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: {},
+        changes,
+        snapshot: {
+          measureId: updatedRow?.measureId,
+          measureName: measureName ?? measureFromDb.measureName,
+          description: updatedRow?.description ?? null,
+          targetTypeId,
+          targetTypeName,
+        },
+      });
+    }
   }
 
-  async deleteById(id: number): Promise<number> {
-    await this.findById(id, true);
+  async deleteById(id: number, sessionUser?: User): Promise<number> {
+    const existing = await this.findById(id, true);
     const measureToOPArr =
       await this.operationPlanToMeasureService.getAllById(id);
 
@@ -156,6 +269,33 @@ export class MeasureService {
       });
     }
 
-    return this.measureRepository.deleteById(id);
+    const result = await this.measureRepository.deleteById(id);
+
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
+      const targetTypeName = await this.resolveTargetTypeName(
+        existing.targetTypeId,
+        existing.targetType,
+      );
+      this.auditLogService.logDelete({
+        entityType: EAuditEntity.MEASURE,
+        entityId: id,
+        entityName: existing.measureName,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: {},
+        snapshot: {
+          measureId: existing.measureId,
+          measureName: existing.measureName,
+          description: existing.description ?? null,
+          targetTypeId: existing.targetTypeId,
+          targetTypeName,
+        },
+      });
+    }
+
+    return result;
   }
 }

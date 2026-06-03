@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { SystemSettingRepository } from '@modules/system/system-setting.repository';
 import { SystemSetting } from '@common/database/models/system-setting.model';
@@ -12,12 +17,20 @@ import {
   ISystemSettingUpdatedPayload,
   SYSTEM_SETTING_UPDATED_EVENT,
 } from '@modules/system/events/system.events';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class SystemService {
   constructor(
     private readonly systemSettingRepository: SystemSettingRepository,
     private readonly eventEmitter: EventEmitter2,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
 
   async getSetting(
@@ -38,15 +51,51 @@ export class SystemService {
     return result;
   }
 
-  async storeSetting(key: string, value: string): Promise<void> {
+  async storeSetting(
+    key: string,
+    value: string,
+    sessionUser?: User,
+  ): Promise<void> {
     if (key === EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS) {
       this.assertValidOpPlanArchiveRetentionYears(value);
     }
+
+    const previous = await this.systemSettingRepository.getSetting(
+      key as EAllowedSystemSettingKeys,
+    );
 
     await this.systemSettingRepository.storeSetting(key, value);
 
     const payload: ISystemSettingUpdatedPayload = { key, value };
     this.eventEmitter.emit(SYSTEM_SETTING_UPDATED_EVENT, payload);
+
+    if (key === EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS) {
+      const actorCtx = await this.auditActorContext.forUser(sessionUser);
+      if (actorCtx) {
+        this.auditLogService.logUpdate({
+          entityType: EAuditEntity.ARCHIVING_SETTINGS,
+          entityId: key,
+          entityName: 'Archiving Period',
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
+          metadata: {},
+          changes: [
+            {
+              field: 'archivingPeriod',
+              oldValue: previous?.value ?? null,
+              newValue: value,
+            },
+          ],
+          snapshot: {
+            settingKey: key,
+            previousValue: previous?.value ?? null,
+            newValue: value,
+          },
+        });
+      }
+    }
   }
 
   private assertValidOpPlanArchiveRetentionYears(value: string): void {

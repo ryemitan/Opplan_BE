@@ -4,6 +4,8 @@ import { DepartmentRepository } from '@modules/department/department.repository'
 import {
   BadRequestException,
   ForbiddenException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -21,6 +23,15 @@ import {
   ObjectiveBriefDto,
   ObjectiveEntity,
 } from '@modules/objective/entities/objective.entity';
+import { ObjectiveListOutputEntity } from '@modules/objective/entities/objective-list-output.entity';
+import { EObjectiveRetirementStatus } from '@modules/objective/enums/objective-retirement-status.enum';
+import {
+  buildObjectiveOpUsageFlagsMap,
+  EMPTY_OBJECTIVE_OP_USAGE_FLAGS,
+  TObjectiveOpUsageFlags,
+  TOpPlanUsageSnapshot,
+} from '@modules/objective/helpers/objective-op-usage.helper';
+import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { ObjectivesFilterDto } from '@modules/objective/dto/objectives-filter.dto';
 import { DepartmentService } from '@modules/department/department.service';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
@@ -52,6 +63,12 @@ import {
 } from '@modules/objective/interfaces/manipulate-objective.interface';
 import { Division } from '@common/database/models/division.model';
 import { Department } from '@common/database/models/department.model';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { normalizeMultiValueNameList } from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
+import { IAuditLogChange } from '@modules/audit-log/interfaces/seq.interface';
+import { User } from '@common/database/models/user.model';
 
 @Injectable()
 export class ObjectiveService {
@@ -63,10 +80,56 @@ export class ObjectiveService {
     private readonly divisionRepository: DivisionRepository,
     private readonly objectivesToOperationPlansRepository: ObjectivesToOperationPlansRepository,
     private readonly operationPlanComponentService: OperationPlanComponentService,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
+
+  private buildObjectiveMetadata(params: {
+    divisionId?: number;
+    departmentId?: number;
+  }) {
+    return {
+      ...(params.divisionId ? { divisionId: params.divisionId } : {}),
+      ...(params.departmentId ? { departmentId: params.departmentId } : {}),
+    };
+  }
+
+  private async buildObjectiveAuditSnapshotExtras(params: {
+    divisionId?: number;
+    departmentId?: number;
+  }): Promise<Record<string, unknown>> {
+    const out: Record<string, unknown> = {};
+    if (params.divisionId) {
+      const d = await this.divisionRepository.findOne(params.divisionId);
+      if (d?.shortName) {
+        out.divisionShortName = d.shortName;
+      }
+    }
+    if (params.departmentId) {
+      const dep = await this.departmentRepository.findOne(params.departmentId);
+      if (dep?.shortName) {
+        out.departmentShortName = dep.shortName;
+      }
+    }
+    return out;
+  }
 
   private isTier1Params({ tierId }: ICreateObjectiveParams): boolean {
     return tierId === EAssessmentLevelIdObjective.TIER_1;
+  }
+
+  private formatTierName(value: unknown): string | null {
+    const tierNames: Record<number, string> = {
+      [EAssessmentLevelIdObjective.TIER_1]: 'Tier 1',
+      [EAssessmentLevelIdObjective.TIER_2]: 'Tier 2',
+      [EAssessmentLevelIdObjective.TIER_2_5]: 'Tier 2.5',
+    };
+    if (value === null || value === undefined) {
+      return null;
+    }
+    const num = Number(value);
+    return tierNames[num] ?? String(value);
   }
 
   private isTier2DivisionParams({
@@ -99,45 +162,69 @@ export class ObjectiveService {
 
   async createObjective(
     createObjectiveParams: ICreateObjectiveParams,
+    sessionUser?: User,
   ): Promise<TCreatedResponse> {
     const params: ICreateObjectiveParams = createObjectiveParams;
+    let result: TCreatedResponse;
 
     if (this.isTier1Params(params)) {
-      return this.createTier1({
+      result = await this.createTier1({
         name: params.name,
       });
-    }
-
-    if (this.isTier2DivisionParams(params)) {
-      // Division → Cluster
-      return this.createTier2DivisionObjective({
+    } else if (this.isTier2DivisionParams(params)) {
+      result = await this.createTier2DivisionObjective({
         name: params.name,
         divisionId: params.divisionId!,
         parentIds: params.parentIds!,
       });
-    }
-
-    if (this.isTier2DepartmentParams(params)) {
-      // Department → Cluster
-      return this.createTier2DepartmentObjective({
+    } else if (this.isTier2DepartmentParams(params)) {
+      result = await this.createTier2DepartmentObjective({
         name: params.name,
         departmentId: params.departmentId!,
         parentIds: params.parentIds!,
       });
-    }
-
-    if (this.isTier25Params(params)) {
-      // Department → Division → Cluster
-      return this.createTier25DepartmentObjective({
+    } else if (this.isTier25Params(params)) {
+      result = await this.createTier25DepartmentObjective({
         name: params.name,
         departmentId: params.departmentId!,
         parentIds: params.parentIds!,
       });
+    } else {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+      );
     }
 
-    throw new BadRequestException(
-      OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
-    );
+    const snapshotExtras = await this.buildObjectiveAuditSnapshotExtras({
+      divisionId: params.divisionId,
+      departmentId: params.departmentId,
+    });
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
+      this.auditLogService.logCreate({
+        entityType: EAuditEntity.OBJECTIVE,
+        entityId: (result as { id?: number })?.id ?? 0,
+        entityName: params.name,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: this.buildObjectiveMetadata({
+          divisionId: params.divisionId,
+          departmentId: params.departmentId,
+        }),
+        snapshot: {
+          tierId: params.tierId,
+          name: params.name,
+          divisionId: params.divisionId,
+          departmentId: params.departmentId,
+          parentIds: params.parentIds,
+          ...snapshotExtras,
+        },
+      });
+    }
+
+    return result;
   }
 
   async findManyByIds(ids: number[]) {
@@ -307,6 +394,20 @@ export class ObjectiveService {
     operationPlanId: string,
     transaction?: Transaction,
   ) {
+    if (objectiveIds.length) {
+      const objectives = await this.objectiveRepository.findAllByIds(
+        objectiveIds,
+        transaction,
+      );
+      const hasRetired = objectives.some((objective) => objective.isRetired);
+
+      if (hasRetired) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CANNOT_ASSIGN_RETIRED.message,
+        );
+      }
+    }
+
     const data = objectiveIds.map((objectiveId) => {
       return {
         objectiveId,
@@ -375,6 +476,7 @@ export class ObjectiveService {
       divisionId,
       tierId,
     }: IUpdateObjectiveParams,
+    sessionUser?: User,
   ) {
     const objective = await this.objectiveRepository.findById(objectiveId);
 
@@ -429,34 +531,115 @@ export class ObjectiveService {
       }
     }
 
+    const before = {
+      name: objective.name,
+      tierId: objective.tierId,
+      divisionId: objective.divisions?.[0]?.id,
+      departmentId: objective.departments?.[0]?.id,
+    };
+
+    // Tier 1 has no linkage; only capture parent objectives for linked tiers.
+    const beforeParentObjectives =
+      tierId === EAssessmentLevelIdObjective.TIER_1
+        ? []
+        : await this.objectiveRepository.getParentObjectives(objectiveId);
+
     switch (tierId) {
       case EAssessmentLevelIdObjective.TIER_1:
-        return this.updateTier1Objective(objectiveId, { name }, objective);
+        await this.updateTier1Objective(objectiveId, { name }, objective);
+        break;
       case EAssessmentLevelIdObjective.TIER_2:
         if (divisionId && !departmentId) {
           // Division → Cluster
-          return this.updateTier2DivisionObjective(
+          await this.updateTier2DivisionObjective(
             objectiveId,
             { name, divisionId, parentIds: parentIds! },
             objective,
           );
         } else {
-          return this.updateTier2DepartmentObjective(
+          await this.updateTier2DepartmentObjective(
             objectiveId,
             { name, departmentId, parentIds: parentIds! },
             objective,
           );
         }
+        break;
       case EAssessmentLevelIdObjective.TIER_2_5:
-        return this.updateTier25DepartmentObjective(
+        await this.updateTier25DepartmentObjective(
           objectiveId,
           { name, departmentId: departmentId!, parentIds: parentIds! },
           objective,
         );
+        break;
       default:
         throw new BadRequestException(
           OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
         );
+    }
+
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
+      const after = { name, tierId, divisionId, departmentId };
+      const changes = this.auditLogService.diffChanges(before, after, [
+        'name',
+        'tierId',
+        'divisionId',
+        'departmentId',
+      ]);
+      const tierChange = changes.find((change) => change.field === 'tierId');
+      if (tierChange) {
+        tierChange.field = 'tier';
+        tierChange.oldValue = this.formatTierName(tierChange.oldValue);
+        tierChange.newValue = this.formatTierName(tierChange.newValue);
+      }
+
+      if (tierId !== EAssessmentLevelIdObjective.TIER_1) {
+        const beforeLinked = beforeParentObjectives
+          .map((parent) => parent.name)
+          .join(', ');
+        const afterParentObjectives = parentIds?.length
+          ? await this.objectiveRepository.findAllByIds(parentIds)
+          : [];
+        const afterLinked = afterParentObjectives
+          .map((parent) => parent.name)
+          .join(', ');
+        if (
+          normalizeMultiValueNameList(beforeLinked) !==
+          normalizeMultiValueNameList(afterLinked)
+        ) {
+          const linkedChange: IAuditLogChange = {
+            field: 'linkedTo',
+            oldValue: beforeLinked || null,
+            newValue: afterLinked || null,
+          };
+          changes.push(linkedChange);
+        }
+      }
+
+      const snapIds = {
+        divisionId: divisionId ?? before.divisionId,
+        departmentId: departmentId ?? before.departmentId,
+      };
+      const snapshotExtras =
+        await this.buildObjectiveAuditSnapshotExtras(snapIds);
+      this.auditLogService.logUpdate({
+        entityType: EAuditEntity.OBJECTIVE,
+        entityId: objectiveId,
+        entityName: name ?? before.name,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: this.buildObjectiveMetadata({ divisionId, departmentId }),
+        changes,
+        snapshot: {
+          tierId,
+          name: name ?? before.name,
+          divisionId: snapIds.divisionId,
+          departmentId: snapIds.departmentId,
+          ...snapshotExtras,
+        },
+      });
     }
   }
 
@@ -570,19 +753,118 @@ export class ObjectiveService {
   async findAllWithoutRestrictions(
     entityFilter: ObjectivesFilterDto,
     assessmentLevelId?: number,
-  ) {
-    return this.objectiveRepository
-      .findMany(entityFilter, assessmentLevelId)
-      .then(({ count, rows }) => ({
-        count,
-        rows: rows.map((row) => ObjectiveEntity.fromDbObjective(row)),
-      }));
+  ): Promise<ObjectiveListOutputEntity> {
+    return this.buildObjectiveListOutput(entityFilter, assessmentLevelId);
+  }
+
+  private async buildObjectiveListOutput(
+    entityFilter: ObjectivesFilterDto,
+    assessmentLevelId?: number,
+  ): Promise<ObjectiveListOutputEntity> {
+    const retirementStatus =
+      entityFilter.retirementStatus ?? EObjectiveRetirementStatus.ACTIVE;
+
+    const [listResult, activeCount, retiredCount] = await Promise.all([
+      this.objectiveRepository.findMany(
+        { ...entityFilter, retirementStatus },
+        assessmentLevelId,
+      ),
+      this.objectiveRepository.countMany(
+        {
+          ...entityFilter,
+          retirementStatus: EObjectiveRetirementStatus.ACTIVE,
+        },
+        assessmentLevelId,
+      ),
+      this.objectiveRepository.countMany(
+        {
+          ...entityFilter,
+          retirementStatus: EObjectiveRetirementStatus.RETIRED,
+        },
+        assessmentLevelId,
+      ),
+    ]);
+
+    const opUsageByObjectiveId = await this.resolveOpUsageFlagsForObjectives(
+      listResult.rows.map((row) => row.id),
+    );
+
+    return {
+      count: listResult.count,
+      activeCount,
+      retiredCount,
+      rows: listResult.rows.map((row) =>
+        ObjectiveEntity.fromDbObjective(
+          row,
+          opUsageByObjectiveId.get(row.id) ?? EMPTY_OBJECTIVE_OP_USAGE_FLAGS,
+        ),
+      ),
+    };
+  }
+
+  private async resolveOpUsageFlagsForObjectives(
+    objectiveIds: number[],
+  ): Promise<Map<number, TObjectiveOpUsageFlags>> {
+    if (!objectiveIds.length) {
+      return new Map();
+    }
+
+    const junctionRows =
+      await this.objectivesToOperationPlansRepository.findAllByObjectiveIds(
+        objectiveIds,
+      );
+
+    const objectiveToOpPlanIds = new Map<number, string[]>();
+
+    for (const row of junctionRows) {
+      const existing = objectiveToOpPlanIds.get(row.objectiveId) ?? [];
+      existing.push(row.operationPlanId);
+      objectiveToOpPlanIds.set(row.objectiveId, existing);
+    }
+
+    const uniqueOpIds = [
+      ...new Set(junctionRows.map((row) => row.operationPlanId)),
+    ];
+
+    const opSnapshots =
+      await this.operationPlanComponentService.getOpPlanUsageSnapshotsByIds(
+        uniqueOpIds,
+      );
+
+    const opPlansById = new Map<string, TOpPlanUsageSnapshot>();
+
+    for (const op of opSnapshots) {
+      opPlansById.set(String(op._id), {
+        year: op.year,
+        isArchived: op.isArchived,
+      });
+    }
+
+    const usageMap = buildObjectiveOpUsageFlagsMap(
+      objectiveToOpPlanIds,
+      opPlansById,
+    );
+
+    for (const objectiveId of objectiveIds) {
+      if (!usageMap.has(objectiveId)) {
+        usageMap.set(objectiveId, EMPTY_OBJECTIVE_OP_USAGE_FLAGS);
+      }
+    }
+
+    return usageMap;
+  }
+
+  private async resolveOpUsageFlagsForObjective(
+    objectiveId: number,
+  ): Promise<TObjectiveOpUsageFlags> {
+    const map = await this.resolveOpUsageFlagsForObjectives([objectiveId]);
+    return map.get(objectiveId) ?? EMPTY_OBJECTIVE_OP_USAGE_FLAGS;
   }
 
   async findMany(
     filter: GetObjectiveListDto,
     userRoles: UserRole[],
-  ): Promise<PaginationOutputEntity<ObjectiveEntity>> {
+  ): Promise<ObjectiveListOutputEntity> {
     const isExecutiveOrPlatformAdmin =
       this.checkIfExecutiveOrPlatformAdministrator(userRoles);
 
@@ -602,7 +884,7 @@ export class ObjectiveService {
     }
 
     if (isExecutiveOrPlatformAdmin) {
-      return this.findAllWithoutRestrictions(entityFilter);
+      return this.buildObjectiveListOutput(entityFilter);
     }
     let repositoryFilter: ObjectivesFilterDto;
     const personalAssistant = await this.isJustPersonalAssistant(userRoles);
@@ -638,6 +920,8 @@ export class ObjectiveService {
             return {
               rows: [],
               count: 0,
+              activeCount: 0,
+              retiredCount: 0,
             };
           }
           repositoryFilter.divisionIds = [filter.entityId];
@@ -651,6 +935,8 @@ export class ObjectiveService {
             return {
               rows: [],
               count: 0,
+              activeCount: 0,
+              retiredCount: 0,
             };
           }
           repositoryFilter.departmentIds = [filter.entityId];
@@ -660,12 +946,101 @@ export class ObjectiveService {
       }
     }
 
-    return await this.objectiveRepository
-      .findMany(repositoryFilter)
-      .then(({ count, rows }) => ({
-        count,
-        rows: rows.map((row) => ObjectiveEntity.fromDbObjective(row)),
-      }));
+    return this.buildObjectiveListOutput(repositoryFilter);
+  }
+
+  async retire(
+    id: number,
+    userRoles: UserRole[],
+    sessionUser?: User,
+  ): Promise<void> {
+    const existing = await this.findOne(id, userRoles);
+
+    if (existing.isRetired) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_ALREADY_RETIRED.message,
+      );
+    }
+
+    const opUsage = await this.resolveOpUsageFlagsForObjective(id);
+
+    if (!opUsage.canRetire) {
+      if (opUsage.retireDisabledReason === 'active') {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CANNOT_RETIRE_USED_IN_ACTIVE_OP.message,
+        );
+      }
+
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CANNOT_RETIRE_NEVER_USED_IN_OP.message,
+      );
+    }
+
+    await this.objectiveRepository.updateRetirementStatus(id, true);
+
+    const divisionId = existing.divisions?.[0]?.id;
+    const departmentId = existing.departments?.[0]?.id;
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+
+    if (actorCtx) {
+      this.auditLogService.logAction({
+        actionType: EAuditAction.RETIRE,
+        entityType: EAuditEntity.OBJECTIVE,
+        entityId: id,
+        entityName: existing.name,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: this.buildObjectiveMetadata({
+          divisionId,
+          departmentId,
+        }),
+        snapshot: {
+          isRetired: true,
+        },
+      });
+    }
+  }
+
+  async reactivate(
+    id: number,
+    userRoles: UserRole[],
+    sessionUser?: User,
+  ): Promise<void> {
+    const existing = await this.findOne(id, userRoles);
+
+    if (!existing.isRetired) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_NOT_RETIRED.message,
+      );
+    }
+
+    await this.objectiveRepository.updateRetirementStatus(id, false);
+
+    const divisionId = existing.divisions?.[0]?.id;
+    const departmentId = existing.departments?.[0]?.id;
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+
+    if (actorCtx) {
+      this.auditLogService.logAction({
+        actionType: EAuditAction.REACTIVATE,
+        entityType: EAuditEntity.OBJECTIVE,
+        entityId: id,
+        entityName: existing.name,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: this.buildObjectiveMetadata({
+          divisionId,
+          departmentId,
+        }),
+        snapshot: {
+          isRetired: false,
+        },
+      });
+    }
   }
 
   async findOne(id: number, userRoles: UserRole[]): Promise<IDbObjective> {
@@ -822,8 +1197,12 @@ export class ObjectiveService {
     );
   }
 
-  async delete(id: number, userRoles: UserRole[]): Promise<void> {
-    await this.findOne(id, userRoles);
+  async delete(
+    id: number,
+    userRoles: UserRole[],
+    sessionUser?: User,
+  ): Promise<void> {
+    const existing = await this.findOne(id, userRoles);
 
     const isAssigned = await this.checkIsObjectiveAssignedToOP(id);
     if (isAssigned) {
@@ -842,6 +1221,36 @@ export class ObjectiveService {
     }
 
     await this.objectiveRepository.delete(id);
+
+    const divisionId = existing.divisions?.[0]?.id;
+    const departmentId = existing.departments?.[0]?.id;
+    const snapshotExtras = await this.buildObjectiveAuditSnapshotExtras({
+      divisionId,
+      departmentId,
+    });
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (actorCtx) {
+      this.auditLogService.logDelete({
+        entityType: EAuditEntity.OBJECTIVE,
+        entityId: id,
+        entityName: existing.name,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: this.buildObjectiveMetadata({
+          divisionId,
+          departmentId,
+        }),
+        snapshot: {
+          tierId: existing.tier?.id,
+          name: existing.name,
+          divisionId,
+          departmentId,
+          ...snapshotExtras,
+        },
+      });
+    }
   }
 
   private async checkAccessToObjective(

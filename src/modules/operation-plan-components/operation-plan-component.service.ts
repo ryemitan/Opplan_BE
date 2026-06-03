@@ -98,6 +98,12 @@ export class OperationPlanComponentService {
     return this.operationPlanService.getOPTitlesArr(ids);
   }
 
+  async getOpPlanUsageSnapshotsByIds(
+    opIds: string[],
+  ): Promise<{ _id: string; year: number; isArchived?: boolean }[]> {
+    return this.operationPlanService.getOpPlanUsageSnapshotsByIds(opIds);
+  }
+
   async updateOPWorkEntities(
     operationPlansIds: string[],
     updatedWorkEntity: TWorkEntityNode,

@@ -168,15 +168,19 @@ export class CrrController {
   async downloadVersionFile(
     @Param() idDto: IdDtoPG,
     @Query() dto: DownloadCrrGlSubheadVersionDto,
+    @GetUser() user: User,
   ): Promise<StreamableFile> {
-    return await this.crrService.downloadVersion(idDto.id, dto);
+    return await this.crrService.downloadVersion(idDto.id, dto, user);
   }
 
   @Delete('versions/:id')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(EPermissionAction.DELETE, CrrPermissionEntity)
-  async deleteCrrGlSubheadVersion(@Param() idDto: IdDtoPG): Promise<void> {
-    return this.crrService.deleteCrrGlSubheadVersion(idDto.id);
+  async deleteCrrGlSubheadVersion(
+    @Param() idDto: IdDtoPG,
+    @GetUser() user: User,
+  ): Promise<void> {
+    return this.crrService.deleteCrrGlSubheadVersion(idDto.id, user);
   }
 
   @Post('versions/actual/:id')
@@ -190,8 +194,9 @@ export class CrrController {
   })
   async promoteCrrGlSubheadVersionAsActual(
     @Param() idDto: IdDtoPG,
+    @GetUser() user: User,
   ): Promise<TCrrGlSubheadVersionViewMinimal> {
-    return this.crrService.promoteCrrGlSubheadVersionAsActual(idDto.id);
+    return this.crrService.promoteCrrGlSubheadVersionAsActual(idDto.id, user);
   }
 
   // temp: endpoint to download error report for invalidated version

@@ -32,6 +32,8 @@ import {
 } from '@common/types/measure.types';
 import { TCreatedResponse } from '@common/types/common.types';
 import { MeasurePermissionEntity } from '@common/permissions/entities';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
 
 @ApiTags('Measure')
 @Controller('measure')
@@ -50,8 +52,9 @@ export class MeasureController {
   )
   create(
     @Body() createMeasureDto: ManipulateMeasureDto,
+    @GetUser() user: User,
   ): Promise<TCreatedResponse> {
-    return this.measureService.create(createMeasureDto);
+    return this.measureService.create(createMeasureDto, user);
   }
 
   @Get('/')
@@ -90,8 +93,9 @@ export class MeasureController {
   update(
     @Param() idDto: IdDtoPG,
     @Body() manipulateMeasureDto: ManipulateMeasureDto,
+    @GetUser() user: User,
   ): Promise<void> {
-    return this.measureService.updateById(idDto.id, manipulateMeasureDto);
+    return this.measureService.updateById(idDto.id, manipulateMeasureDto, user);
   }
 
   @Delete(':id')
@@ -102,7 +106,7 @@ export class MeasureController {
     EPermissionAction.MANIPULATE_MEASURE,
     MeasurePermissionEntity,
   )
-  delete(@Param() idDto: IdDtoPG): Promise<number> {
-    return this.measureService.deleteById(idDto.id);
+  delete(@Param() idDto: IdDtoPG, @GetUser() user: User): Promise<number> {
+    return this.measureService.deleteById(idDto.id, user);
   }
 }

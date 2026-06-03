@@ -13,6 +13,8 @@ import { AppLogger } from '../app-logger/app-logger.service';
 import { EArchiveReason } from '../operation-plan/enums/archive-reason.enum';
 import { OP_PLAN_ARCHIVE_ERROR_VOCABULARY } from '../../common/error-vocabularies/op-plan-archive.error.vocabulary';
 import { EAllowedSystemSettingKeys } from '../system/enums/allowed-system-settings-keys.enum';
+import { AuditLogService } from '../audit-log/audit-log.service';
+import { AuditActorContextService } from '../audit-log/audit-actor-context.service';
 
 const mockOperationPlanRepository = () => ({
   findOne: jest.fn(),
@@ -66,6 +68,36 @@ describe('OperationPlanArchiveService', () => {
         },
         { provide: SystemService, useFactory: mockSystemService },
         { provide: AppLogger, useFactory: mockLogger },
+        {
+          provide: AuditLogService,
+          useValue: {
+            logCreate: jest.fn(),
+            logUpdate: jest.fn(),
+            logDelete: jest.fn(),
+            logAction: jest.fn(),
+            diffChanges: jest.fn().mockReturnValue([]),
+          },
+        },
+        {
+          provide: AuditActorContextService,
+          useValue: {
+            forUser: jest
+              .fn()
+              .mockImplementation(async (u?: { id?: number }) =>
+                u?.id
+                  ? {
+                      actor: {
+                        id: u.id,
+                        firstName: 'T',
+                        lastName: 'U',
+                        email: 't@example.com',
+                      },
+                      actorRoles: ['PLATFORM_ADMINISTRATOR'],
+                    }
+                  : null,
+              ),
+          },
+        },
       ],
     }).compile();
 
