@@ -18,7 +18,7 @@ export class ObjectiveOpUsageEntity implements TObjectiveOpUsageFlags {
   canRetire: boolean;
 
   @ApiProperty({
-    enum: ['active', 'never_used'],
+    enum: ['active', 'active_children', 'never_used'],
     nullable: true,
   })
   retireDisabledReason: TRetireDisabledReason;

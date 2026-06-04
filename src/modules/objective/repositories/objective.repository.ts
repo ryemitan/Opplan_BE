@@ -316,6 +316,21 @@ export class ObjectiveRepository {
     });
   }
 
+  private resolveByTierIsRetiredFilter(
+    excludeRetired: boolean | undefined,
+    defaultExcludeRetired: boolean,
+  ): WhereOptions {
+    if (excludeRetired === true) {
+      return { isRetired: false };
+    }
+
+    if (excludeRetired === false) {
+      return {};
+    }
+
+    return defaultExcludeRetired ? { isRetired: false } : {};
+  }
+
   private resolveIsRetiredFilter(
     filter: ObjectivesFilterDto,
   ): boolean | undefined {
@@ -740,7 +755,21 @@ export class ObjectiveRepository {
   public async findObjectivesByDepartmentId(
     params: IGetObjectiveByTier,
   ): Promise<IPaginationOutput<IDbObjective>> {
-    const { entityId: departmentId, page, limit, search } = params;
+    const {
+      entityId: departmentId,
+      page,
+      limit,
+      search,
+      excludeRetired,
+    } = params;
+    const objectiveWhere: WhereOptions = {
+      ...(search
+        ? {
+            name: { [Op.iLike]: `%${search}%` },
+          }
+        : {}),
+      ...this.resolveByTierIsRetiredFilter(excludeRetired, false),
+    };
     const objectives = await this.objectiveToDepartmentModel.findAll({
       attributes: ['objectiveId'],
       where: {
@@ -751,11 +780,7 @@ export class ObjectiveRepository {
           model: Objective,
           as: 'objective',
           required: true,
-          where: search
-            ? {
-                name: { [Op.iLike]: `%${search}%` },
-              }
-            : {},
+          where: objectiveWhere,
         },
       ],
       offset: (page - 1) * limit,
@@ -771,7 +796,21 @@ export class ObjectiveRepository {
   public async findObjectivesByDivisionId(
     params: IGetObjectiveByTier,
   ): Promise<IPaginationOutput<IDbObjective>> {
-    const { entityId: divisionId, page, limit, search } = params;
+    const {
+      entityId: divisionId,
+      page,
+      limit,
+      search,
+      excludeRetired,
+    } = params;
+    const objectiveWhere: WhereOptions = {
+      ...(search
+        ? {
+            name: { [Op.iLike]: `%${search}%` },
+          }
+        : {}),
+      ...this.resolveByTierIsRetiredFilter(excludeRetired, false),
+    };
 
     const objectives = await this.objectiveToDivisionModel.findAll({
       attributes: ['objectiveId'],
@@ -783,11 +822,7 @@ export class ObjectiveRepository {
           model: Objective,
           as: 'objective',
           required: true,
-          where: search
-            ? {
-                name: { [Op.iLike]: `%${search}%` },
-              }
-            : {},
+          where: objectiveWhere,
         },
       ],
       offset: (page - 1) * limit,
@@ -805,7 +840,11 @@ export class ObjectiveRepository {
     dto: IGetObjectiveByTier,
     filter?: { [x: string]: number[] },
   ): Promise<IPaginationOutput<IDbObjective>> {
-    const { page, limit, search } = dto;
+    const { page, limit, search, excludeRetired } = dto;
+    const retiredFilter = this.resolveByTierIsRetiredFilter(
+      excludeRetired,
+      true,
+    );
 
     const hasDepartmentFilter = filter?.departmentIds?.length > 0;
     const hasDivisionFilter = filter?.divisionIds?.length > 0;
@@ -843,7 +882,7 @@ export class ObjectiveRepository {
       const whereClause: WhereOptions = {
         id: { [Op.in]: allObjectiveIds },
         tierId,
-        isRetired: false,
+        ...retiredFilter,
         ...nameSearch,
       };
 
@@ -888,7 +927,7 @@ export class ObjectiveRepository {
       : {};
     const whereClause: WhereOptions = {
       tierId,
-      isRetired: false,
+      ...retiredFilter,
       ...nameSearch,
     };
 
@@ -989,6 +1028,55 @@ export class ObjectiveRepository {
         'Failed to get objectives hierarchy',
       );
     }
+  }
+
+  async getChildRetirementSummaryByParentIds(
+    parentIds: number[],
+    childTierId: EAssessmentLevelIdObjective,
+  ): Promise<
+    Map<number, { hasChildren: boolean; hasActiveChildren: boolean }>
+  > {
+    const result = new Map<
+      number,
+      { hasChildren: boolean; hasActiveChildren: boolean }
+    >();
+
+    for (const parentId of parentIds) {
+      result.set(parentId, { hasChildren: false, hasActiveChildren: false });
+    }
+
+    if (!parentIds.length) {
+      return result;
+    }
+
+    const rows = await this.sequelize.query<{
+      parentId: number;
+      hasActiveChildren: boolean;
+    }>(
+      `
+        SELECT
+          e."parentId" AS "parentId",
+          BOOL_OR(NOT c."isRetired") AS "hasActiveChildren"
+        FROM objectives_edges e
+        INNER JOIN objective c ON c.id = e."childId"
+        WHERE e."parentId" IN (:parentIds)
+          AND c."tierId" = :childTierId
+        GROUP BY e."parentId"
+      `,
+      {
+        replacements: { parentIds, childTierId },
+        type: QueryTypes.SELECT,
+      },
+    );
+
+    for (const row of rows) {
+      result.set(row.parentId, {
+        hasChildren: true,
+        hasActiveChildren: row.hasActiveChildren,
+      });
+    }
+
+    return result;
   }
 
   async hasChildren(objectiveId: number): Promise<boolean> {

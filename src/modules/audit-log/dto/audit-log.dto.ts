@@ -46,9 +46,8 @@ export class AuditLogListItemDto {
   dateTime: string;
 
   @ApiProperty({
-    example: 'objective tier 1',
-    description:
-      'Affected area slug (enum value, or objective tier slug when applicable)',
+    example: 'objective',
+    description: 'Affected area slug (entity type or specialized slug)',
   })
   affectedArea: string;
 

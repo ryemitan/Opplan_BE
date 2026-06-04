@@ -27,6 +27,8 @@ import { ObjectiveListOutputEntity } from '@modules/objective/entities/objective
 import { EObjectiveRetirementStatus } from '@modules/objective/enums/objective-retirement-status.enum';
 import {
   buildObjectiveOpUsageFlagsMap,
+  DEFAULT_CHILD_RETIREMENT_SUMMARY,
+  deriveObjectiveRetireEligibility,
   EMPTY_OBJECTIVE_OP_USAGE_FLAGS,
   TObjectiveOpUsageFlags,
   TOpPlanUsageSnapshot,
@@ -785,20 +787,31 @@ export class ObjectiveService {
       ),
     ]);
 
-    const opUsageByObjectiveId = await this.resolveOpUsageFlagsForObjectives(
-      listResult.rows.map((row) => row.id),
-    );
+    const retireEligibilityByObjectiveId =
+      await this.resolveRetireEligibilityForObjectives(
+        listResult.rows.map((row) => ({
+          id: row.id,
+          tierId: row.tier.id,
+        })),
+      );
+
+    const isRetiredTab =
+      retirementStatus === EObjectiveRetirementStatus.RETIRED;
 
     return {
       count: listResult.count,
       activeCount,
       retiredCount,
-      rows: listResult.rows.map((row) =>
-        ObjectiveEntity.fromDbObjective(
+      rows: listResult.rows.map((row) => {
+        const opUsage =
+          retireEligibilityByObjectiveId.get(row.id) ??
+          EMPTY_OBJECTIVE_OP_USAGE_FLAGS;
+
+        return ObjectiveEntity.fromDbObjective(
           row,
-          opUsageByObjectiveId.get(row.id) ?? EMPTY_OBJECTIVE_OP_USAGE_FLAGS,
-        ),
-      ),
+          isRetiredTab ? { ...opUsage, showRetireInfoIcon: false } : opUsage,
+        );
+      }),
     };
   }
 
@@ -854,10 +867,90 @@ export class ObjectiveService {
     return usageMap;
   }
 
-  private async resolveOpUsageFlagsForObjective(
+  private async resolveRetireEligibilityForObjectives(
+    objectives: Array<{ id: number; tierId: number }>,
+  ): Promise<Map<number, TObjectiveOpUsageFlags>> {
+    if (!objectives.length) {
+      return new Map();
+    }
+
+    const opUsageMap = await this.resolveOpUsageFlagsForObjectives(
+      objectives.map((objective) => objective.id),
+    );
+
+    const tier1ParentIds = objectives
+      .filter(
+        (objective) => objective.tierId === EAssessmentLevelIdObjective.TIER_1,
+      )
+      .map((objective) => objective.id);
+    const tier2ParentIds = objectives
+      .filter(
+        (objective) => objective.tierId === EAssessmentLevelIdObjective.TIER_2,
+      )
+      .map((objective) => objective.id);
+
+    const [tier1ChildSummary, tier2ChildSummary] = await Promise.all([
+      tier1ParentIds.length
+        ? this.objectiveRepository.getChildRetirementSummaryByParentIds(
+            tier1ParentIds,
+            EAssessmentLevelIdObjective.TIER_2,
+          )
+        : Promise.resolve(
+            new Map<
+              number,
+              { hasChildren: boolean; hasActiveChildren: boolean }
+            >(),
+          ),
+      tier2ParentIds.length
+        ? this.objectiveRepository.getChildRetirementSummaryByParentIds(
+            tier2ParentIds,
+            EAssessmentLevelIdObjective.TIER_2_5,
+          )
+        : Promise.resolve(
+            new Map<
+              number,
+              { hasChildren: boolean; hasActiveChildren: boolean }
+            >(),
+          ),
+    ]);
+
+    const result = new Map<number, TObjectiveOpUsageFlags>();
+
+    for (const objective of objectives) {
+      const opFlags =
+        opUsageMap.get(objective.id) ?? EMPTY_OBJECTIVE_OP_USAGE_FLAGS;
+
+      let childSummary = DEFAULT_CHILD_RETIREMENT_SUMMARY;
+      if (objective.tierId === EAssessmentLevelIdObjective.TIER_1) {
+        childSummary =
+          tier1ChildSummary.get(objective.id) ??
+          DEFAULT_CHILD_RETIREMENT_SUMMARY;
+      } else if (objective.tierId === EAssessmentLevelIdObjective.TIER_2) {
+        childSummary =
+          tier2ChildSummary.get(objective.id) ??
+          DEFAULT_CHILD_RETIREMENT_SUMMARY;
+      }
+
+      result.set(
+        objective.id,
+        deriveObjectiveRetireEligibility({
+          tierId: objective.tierId as EAssessmentLevelIdObjective,
+          opFlags,
+          childSummary,
+        }),
+      );
+    }
+
+    return result;
+  }
+
+  private async resolveRetireEligibilityForObjective(
     objectiveId: number,
+    tierId: number,
   ): Promise<TObjectiveOpUsageFlags> {
-    const map = await this.resolveOpUsageFlagsForObjectives([objectiveId]);
+    const map = await this.resolveRetireEligibilityForObjectives([
+      { id: objectiveId, tierId },
+    ]);
     return map.get(objectiveId) ?? EMPTY_OBJECTIVE_OP_USAGE_FLAGS;
   }
 
@@ -962,12 +1055,28 @@ export class ObjectiveService {
       );
     }
 
-    const opUsage = await this.resolveOpUsageFlagsForObjective(id);
+    const tierId = existing.tier?.id;
+    if (!tierId) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+      );
+    }
 
-    if (!opUsage.canRetire) {
-      if (opUsage.retireDisabledReason === 'active') {
+    const eligibility = await this.resolveRetireEligibilityForObjective(
+      id,
+      tierId,
+    );
+
+    if (!eligibility.canRetire) {
+      if (eligibility.retireDisabledReason === 'active') {
         throw new BadRequestException(
           OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CANNOT_RETIRE_USED_IN_ACTIVE_OP.message,
+        );
+      }
+
+      if (eligibility.retireDisabledReason === 'active_children') {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CANNOT_RETIRE_ACTIVE_CHILDREN.message,
         );
       }
 
@@ -997,7 +1106,10 @@ export class ObjectiveService {
           departmentId,
         }),
         snapshot: {
-          isRetired: true,
+          name: existing.name,
+          tierId: existing.tier?.id,
+          divisionShortName: existing.divisions?.[0]?.shortName,
+          departmentShortName: existing.departments?.[0]?.shortName,
         },
       });
     }
@@ -1037,7 +1149,10 @@ export class ObjectiveService {
           departmentId,
         }),
         snapshot: {
-          isRetired: false,
+          name: existing.name,
+          tierId: existing.tier?.id,
+          divisionShortName: existing.divisions?.[0]?.shortName,
+          departmentShortName: existing.departments?.[0]?.shortName,
         },
       });
     }
@@ -1585,6 +1700,12 @@ export class ObjectiveService {
 
     // Validate tiers hierarchy
     newParentObjectives.forEach((parentObjective) => {
+      if (parentObjective.isRetired) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_ARE_NOT_VALID.message,
+        );
+      }
+
       if (parentObjective.tierId >= objectiveTier) {
         throw new BadRequestException(
           OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_ARE_NOT_VALID.message,

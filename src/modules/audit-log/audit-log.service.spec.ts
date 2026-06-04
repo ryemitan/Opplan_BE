@@ -753,7 +753,7 @@ describe('AuditLogService', () => {
       expect(result.details).not.toHaveProperty('entityType');
     });
 
-    it('returns Objective Tier 1 affected area when snapshot includes tierId', async () => {
+    it('returns objective affected area when snapshot includes tierId', async () => {
       const event = {
         Id: 'event-tier',
         Timestamp: '2026-05-25T00:00:00Z',
@@ -779,7 +779,7 @@ describe('AuditLogService', () => {
         platformAdmin,
       );
 
-      expect(result.affectedArea).toBe('objective tier 1');
+      expect(result.affectedArea).toBe('objective');
     });
 
     it('surfaces updatedSections for OP plan UPDATE in details', async () => {

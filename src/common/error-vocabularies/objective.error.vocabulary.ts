@@ -121,6 +121,10 @@ export const OBJECTIVE_ERROR_VOCABULARY = {
     message:
       'You can only retire objectives used in past OP Plans. Consider deleting this objective',
   },
+  OBJECTIVE_CANNOT_RETIRE_ACTIVE_CHILDREN: {
+    error_code: 185,
+    message: 'Retire all child objectives before retiring this one.',
+  },
   OBJECTIVE_CANNOT_ASSIGN_RETIRED: {
     error_code: 184,
     message: 'Retired objectives cannot be assigned to an operation plan',

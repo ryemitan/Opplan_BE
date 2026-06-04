@@ -1,4 +1,10 @@
-export type TRetireDisabledReason = 'active' | 'never_used' | null;
+import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+
+export type TRetireDisabledReason =
+  | 'active'
+  | 'active_children'
+  | 'never_used'
+  | null;
 
 export type TObjectiveOpUsageFlags = {
   isUsedInActiveOp: boolean;
@@ -6,6 +12,16 @@ export type TObjectiveOpUsageFlags = {
   showRetireInfoIcon: boolean;
   canRetire: boolean;
   retireDisabledReason: TRetireDisabledReason;
+};
+
+export type TChildRetirementSummary = {
+  hasChildren: boolean;
+  hasActiveChildren: boolean;
+};
+
+export const DEFAULT_CHILD_RETIREMENT_SUMMARY: TChildRetirementSummary = {
+  hasChildren: false,
+  hasActiveChildren: false,
 };
 
 export type TOpPlanUsageSnapshot = {
@@ -67,6 +83,67 @@ export function deriveObjectiveOpUsageFlags(
         ? null
         : 'never_used',
   };
+}
+
+export function deriveObjectiveRetireEligibility(params: {
+  tierId: EAssessmentLevelIdObjective;
+  opFlags: TObjectiveOpUsageFlags;
+  childSummary?: TChildRetirementSummary;
+}): TObjectiveOpUsageFlags {
+  const {
+    tierId,
+    opFlags,
+    childSummary = DEFAULT_CHILD_RETIREMENT_SUMMARY,
+  } = params;
+
+  if (tierId === EAssessmentLevelIdObjective.TIER_1) {
+    const canRetire =
+      childSummary.hasChildren && !childSummary.hasActiveChildren;
+    const retireDisabledReason: TRetireDisabledReason =
+      childSummary.hasActiveChildren
+        ? 'active_children'
+        : !childSummary.hasChildren
+          ? 'never_used'
+          : null;
+
+    return {
+      isUsedInActiveOp: opFlags.isUsedInActiveOp,
+      isUsedInPastOp: opFlags.isUsedInPastOp,
+      showRetireInfoIcon: canRetire,
+      canRetire,
+      retireDisabledReason,
+    };
+  }
+
+  if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+    if (opFlags.isUsedInActiveOp) {
+      return {
+        ...opFlags,
+        showRetireInfoIcon: false,
+        canRetire: false,
+        retireDisabledReason: 'active',
+      };
+    }
+
+    if (childSummary.hasActiveChildren) {
+      return {
+        ...opFlags,
+        showRetireInfoIcon: false,
+        canRetire: false,
+        retireDisabledReason: 'active_children',
+      };
+    }
+
+    const canRetire = opFlags.isUsedInPastOp;
+    return {
+      ...opFlags,
+      showRetireInfoIcon: canRetire,
+      canRetire,
+      retireDisabledReason: canRetire ? null : 'never_used',
+    };
+  }
+
+  return opFlags;
 }
 
 export function buildObjectiveOpUsageFlagsMap(

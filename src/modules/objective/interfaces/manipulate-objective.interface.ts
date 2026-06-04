@@ -14,6 +14,7 @@ export interface IGetObjectiveByTier extends IPagination {
   search?: string;
   page?: number;
   limit?: number;
+  excludeRetired?: boolean;
 }
 
 export interface ICreateObjectiveParams
