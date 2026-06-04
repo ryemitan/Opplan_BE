@@ -1106,7 +1106,10 @@ export class ObjectiveService {
           departmentId,
         }),
         snapshot: {
-          isRetired: true,
+          name: existing.name,
+          tierId: existing.tier?.id,
+          divisionShortName: existing.divisions?.[0]?.shortName,
+          departmentShortName: existing.departments?.[0]?.shortName,
         },
       });
     }
@@ -1146,7 +1149,10 @@ export class ObjectiveService {
           departmentId,
         }),
         snapshot: {
-          isRetired: false,
+          name: existing.name,
+          tierId: existing.tier?.id,
+          divisionShortName: existing.divisions?.[0]?.shortName,
+          departmentShortName: existing.departments?.[0]?.shortName,
         },
       });
     }

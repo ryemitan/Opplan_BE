@@ -22,7 +22,7 @@ describe('AuditLogExportTransformer', () => {
     },
     actionType: EAuditAction.UPDATE,
     dateTime: '2026-05-11T12:00:00.000Z',
-    affectedArea: 'objective tier 1',
+    affectedArea: 'objective',
     summary: 'Increase Trade',
   };
 
@@ -32,9 +32,7 @@ describe('AuditLogExportTransformer', () => {
     expect(row[AuditLogListExportColumns.ACTOR_NAME]).toBe('Jane Doe');
     expect(row[AuditLogListExportColumns.ACTOR_EMAIL]).toBe('jane@example.com');
     expect(row[AuditLogListExportColumns.ACTION_TYPE]).toBe('Update');
-    expect(row[AuditLogListExportColumns.AFFECTED_AREA]).toBe(
-      'Objective Tier 1',
-    );
+    expect(row[AuditLogListExportColumns.AFFECTED_AREA]).toBe('Objective');
     expect(row[AuditLogListExportColumns.SUMMARY]).toBe('Increase Trade');
     expect(row[AuditLogListExportColumns.DATE_AND_TIME]).toContain('2026');
   });

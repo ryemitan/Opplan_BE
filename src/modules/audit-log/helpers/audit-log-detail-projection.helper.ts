@@ -394,6 +394,7 @@ const CRR_VERSION_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
   field('domain', ['domainName']),
   field('subCategory', ['subCategoryName']),
   field('glSubhead', ['glSubheadName']),
+  field('batchId', ['uploadBatchId']),
   field('version', ['versionNumber', 'versionName']),
 ];
 
@@ -600,6 +601,12 @@ register(EAuditEntity.OBJECTIVE, EAuditAction.UPDATE, {
   dropChangeFields: INTERNAL_CHANGE_FIELDS,
 });
 register(EAuditEntity.OBJECTIVE, EAuditAction.DELETE, {
+  snapshotFields: OBJECTIVE_SNAPSHOT,
+});
+register(EAuditEntity.OBJECTIVE, EAuditAction.RETIRE, {
+  snapshotFields: OBJECTIVE_SNAPSHOT,
+});
+register(EAuditEntity.OBJECTIVE, EAuditAction.REACTIVATE, {
   snapshotFields: OBJECTIVE_SNAPSHOT,
 });
 
@@ -970,21 +977,12 @@ export function projectAuditLogChangesForResponse(
 }
 
 /**
- * API affected area slug: raw enum value, or `objective tier 1` when tier is known.
+ * API affected area slug: raw enum value, or specialized slugs (e.g. management unit).
  */
 export function resolveAuditAffectedArea(
   props: ISeqAuditLogProperties,
 ): string {
   const entityType = props.entityType ?? EAuditEntity.USER;
-  if (entityType === EAuditEntity.OBJECTIVE) {
-    const snapshot = (props.snapshot ?? {}) as Record<string, unknown>;
-    const tier = tierDisplay(
-      snapshot.tierId ?? snapshot.tier ?? snapshot.tierName,
-    );
-    if (tier) {
-      return `${EAuditEntity.OBJECTIVE} ${tier.toLowerCase()}`;
-    }
-  }
   if (entityType === EAuditEntity.DEPARTMENT) {
     const snapshot = (props.snapshot ?? {}) as Record<string, unknown>;
     if (snapshot.type === EDepartmentType.MANAGEMENT_UNIT) {
