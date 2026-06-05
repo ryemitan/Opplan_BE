@@ -46,6 +46,7 @@ import {
   joinNamesForUserIds,
 } from '@modules/audit-log/helpers/audit-personnel-snapshot.helper';
 import {
+  buildDivisionOrgAuditChanges,
   diffLabeledSnapshots,
   DIVISION_PERSONNEL_DIFF_FIELDS,
   formatWorkProgramNames,
@@ -508,7 +509,8 @@ export class DivisionService {
         const after = {
           shortName: shortName ?? before.shortName,
           fullName: fullName ?? before.fullName,
-          clusterId: clusterId ?? before.clusterId,
+          clusterId:
+            clusterId !== undefined ? clusterId ?? null : before.clusterId,
           canHasAnOpPlan: canHasAnOpPlan ?? before.canHasAnOpPlan,
         };
         const scalarChanges = this.auditLogService.diffChanges(before, after, [
@@ -525,7 +527,24 @@ export class DivisionService {
           assigneesAfter,
           id,
         );
-        const clusterMeta = await this.clusterService.findById(after.clusterId);
+        let beforeClusterShortName: string | null = null;
+        if (before.clusterId) {
+          const beforeCluster = await this.clusterService.findById(
+            before.clusterId,
+          );
+          beforeClusterShortName = beforeCluster.shortName;
+        }
+        let afterClusterShortName: string | null = null;
+        if (after.clusterId) {
+          const clusterMeta = await this.clusterService.findById(
+            after.clusterId,
+          );
+          afterClusterShortName = clusterMeta.shortName;
+        }
+        const orgChanges = buildDivisionOrgAuditChanges({
+          extrasBefore: { clusterShortName: beforeClusterShortName },
+          extrasAfter: { clusterShortName: afterClusterShortName },
+        });
         const dtoPersonnel: Record<string, unknown> = {};
         if (managingDirectorId != null) {
           const map = await buildIdToFullNameMap(this.userService, [
@@ -580,6 +599,7 @@ export class DivisionService {
         }
         const changes = mergeAuditChanges(
           scalarChanges,
+          orgChanges,
           personnelChanges,
           workProgramChanges,
         );
@@ -594,7 +614,7 @@ export class DivisionService {
           snapshot: {
             shortName: after.shortName,
             fullName: after.fullName,
-            clusterShortName: clusterMeta.shortName,
+            clusterShortName: afterClusterShortName,
             ...personnelAfter,
           },
         });

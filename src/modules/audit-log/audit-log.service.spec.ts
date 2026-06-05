@@ -504,6 +504,64 @@ describe('AuditLogService', () => {
         }),
       ).toBe(false);
     });
+
+    it('allows Division Admin to see Complete Activity logs scoped by divisionId', () => {
+      const scope = {
+        ...baseScope,
+        isDivisionAdmin: true,
+        divisionIds: [3],
+        childDepartmentIds: [11],
+      };
+      expect(
+        service.canUserAccessLog(scope, {
+          entityType: EAuditEntity.PROGRESS_REPORTING,
+          metadata: { divisionId: 3, opPlanId: 'op-1' },
+        }),
+      ).toBe(true);
+    });
+
+    it('allows Division Admin to see Complete Activity logs for child departments', () => {
+      const scope = {
+        ...baseScope,
+        isDivisionAdmin: true,
+        divisionIds: [3],
+        childDepartmentIds: [11],
+      };
+      expect(
+        service.canUserAccessLog(scope, {
+          entityType: EAuditEntity.PROGRESS_REPORTING,
+          metadata: { departmentId: 11, divisionId: 3, opPlanId: 'op-2' },
+        }),
+      ).toBe(true);
+    });
+
+    it('allows Subsidiary Admin to see Complete Activity logs scoped by subsidiaryId', () => {
+      const scope = {
+        ...baseScope,
+        isSubsidiaryAdmin: true,
+        subsidiaryIds: [7],
+      };
+      expect(
+        service.canUserAccessLog(scope, {
+          entityType: EAuditEntity.PROGRESS_REPORTING,
+          metadata: { subsidiaryId: 7, opPlanId: 'op-3' },
+        }),
+      ).toBe(true);
+    });
+
+    it('allows Department Admin to see Complete Activity logs scoped by departmentId', () => {
+      const scope = {
+        ...baseScope,
+        isDepartmentAdmin: true,
+        departmentIds: [5],
+      };
+      expect(
+        service.canUserAccessLog(scope, {
+          entityType: EAuditEntity.PROGRESS_REPORTING,
+          metadata: { departmentId: 5, divisionId: 3, opPlanId: 'op-4' },
+        }),
+      ).toBe(true);
+    });
   });
 
   describe('convertPropertiesToObject', () => {

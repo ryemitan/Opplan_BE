@@ -55,6 +55,7 @@ import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { buildOpAuditMetadata } from '@modules/audit-log/helpers/op-audit-metadata.helper';
 import { WorkEntityStepInfoRepository } from './work-entity-step-info.repository';
 // stub
 @Injectable()
@@ -294,12 +295,11 @@ export class ProgressReportingService {
       if (actorCtx) {
         const opEntityType = document.entityType;
         const opEntityId = document.entityId;
-        const metadata =
-          opEntityType === EOperationPlanEntityType.DIVISION
-            ? { divisionId: opEntityId, opPlanId: documentId }
-            : opEntityType === EOperationPlanEntityType.DEPARTMENT
-              ? { departmentId: opEntityId, opPlanId: documentId }
-              : { opPlanId: documentId };
+        const metadata = buildOpAuditMetadata({
+          entityType: opEntityType,
+          entityId: opEntityId,
+          _id: documentId,
+        });
 
         let divisionShortName: string | undefined;
         let departmentShortName: string | undefined;
@@ -309,6 +309,9 @@ export class ProgressReportingService {
         } else if (opEntityType === EOperationPlanEntityType.DEPARTMENT) {
           const dep = await this.departmentService.findById(opEntityId, false);
           departmentShortName = dep?.shortName;
+          if (dep?.divisionId) {
+            metadata.divisionId = dep.divisionId;
+          }
         }
 
         const stepContext = resolveStepActivityContext(document, stepId);

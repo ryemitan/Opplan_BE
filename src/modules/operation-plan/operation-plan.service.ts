@@ -99,6 +99,7 @@ import { ObjectId, Types } from 'mongoose';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { buildOpAuditMetadata } from '@modules/audit-log/helpers/op-audit-metadata.helper';
 import { collectChangedSectionLabelsFromDiffs } from '@modules/audit-log/helpers/op-plan-audit-sections.helper';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
@@ -231,23 +232,7 @@ export class OperationPlanService {
     _id?: unknown;
     id?: unknown;
   }) {
-    const metadata: Record<string, unknown> = {
-      opPlanId: (plan?._id ?? plan?.id ?? '').toString(),
-    };
-    switch (plan?.entityType) {
-      case EOperationPlanEntityType.DIVISION:
-        metadata.divisionId = plan.entityId;
-        break;
-      case EOperationPlanEntityType.DEPARTMENT:
-        metadata.departmentId = plan.entityId;
-        break;
-      case EOperationPlanEntityType.SUBSIDIARY:
-        metadata.subsidiaryId = plan.entityId;
-        break;
-      default:
-        break;
-    }
-    return metadata;
+    return buildOpAuditMetadata(plan);
   }
 
   @OnEvent(ENTITY_NAME_UPDATED_EVENT)

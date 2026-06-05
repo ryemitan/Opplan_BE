@@ -26,8 +26,17 @@ describe('SystemService', () => {
   let service: SystemService;
   let repo: any;
   let emitter: any;
+  let auditLogService: { logUpdate: jest.Mock };
+  let auditActorContext: { forUser: jest.Mock };
 
   beforeEach(async () => {
+    auditLogService = {
+      logUpdate: jest.fn(),
+    };
+    auditActorContext = {
+      forUser: jest.fn().mockResolvedValue(null),
+    };
+
     const moduleRef: TestingModule = await Test.createTestingModule({
       providers: [
         SystemService,
@@ -37,7 +46,7 @@ describe('SystemService', () => {
           provide: AuditLogService,
           useValue: {
             logCreate: jest.fn(),
-            logUpdate: jest.fn(),
+            logUpdate: auditLogService.logUpdate,
             logDelete: jest.fn(),
             logAction: jest.fn(),
             diffChanges: jest.fn().mockReturnValue([]),
@@ -45,9 +54,7 @@ describe('SystemService', () => {
         },
         {
           provide: AuditActorContextService,
-          useValue: {
-            forUser: jest.fn().mockResolvedValue(null),
-          },
+          useValue: auditActorContext,
         },
       ],
     }).compile();
@@ -126,6 +133,38 @@ describe('SystemService', () => {
       ).rejects.toThrow(BadRequestException);
 
       expect(repo.storeSetting).not.toHaveBeenCalled();
+    });
+
+    it('uses default archiving period as audit oldValue when unset in DB', async () => {
+      repo.getSetting.mockResolvedValue({
+        key: EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS,
+        value: null,
+      });
+      auditActorContext.forUser.mockResolvedValue({
+        actor: { id: 1, fullName: 'Admin User' },
+        actorRoles: ['Platform Administrator'],
+      });
+
+      await service.storeSetting(
+        EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS,
+        '7',
+      );
+
+      expect(auditLogService.logUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          changes: [
+            {
+              field: 'archivingPeriod',
+              oldValue: String(OP_PLAN_ARCHIVE_RETENTION_YEARS_DEFAULT),
+              newValue: '7',
+            },
+          ],
+          snapshot: expect.objectContaining({
+            previousValue: String(OP_PLAN_ARCHIVE_RETENTION_YEARS_DEFAULT),
+            newValue: '7',
+          }),
+        }),
+      );
     });
   });
 
