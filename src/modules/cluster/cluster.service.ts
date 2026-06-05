@@ -15,6 +15,8 @@ import {
   GetAllClustersDto,
   UpdateClusterDto,
 } from '@modules/cluster/dto/cluster.dto';
+import { GetReportingToOptionsDto } from '@modules/cluster/dto/get-reporting-to-options.dto';
+import { ValidateReportingToDto } from '@modules/cluster/dto/validate-reporting-to.dto';
 import { CLUSTER_ERROR_VOCABULARY } from '@common/error-vocabularies/cluster.error.vocabulary';
 import { CLUSTER_RELATIONS } from '@modules/cluster/constants/constants';
 import { ERole } from '@modules/user-role/enums/role.enum';
@@ -24,7 +26,11 @@ import {
   IClusterByShortName,
   IManipulateClusterRequest,
 } from '@common/interfaces/cluster.interface';
-import { TClusterResponse } from '@common/types/cluster.types';
+import {
+  TClusterReportingToOption,
+  TClusterResponse,
+  TReportingToValidationResult,
+} from '@common/types/cluster.types';
 import { TCreatedResponse } from '@common/types/common.types';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
@@ -45,6 +51,12 @@ import {
   diffLabeledSnapshots,
   mergeAuditChanges,
 } from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
+import {
+  buildParentMap,
+  collectDescendantClusterIds,
+  evaluateReportingToSelection,
+  resolveReportingToClusterId,
+} from '@modules/cluster/helpers/cluster-hierarchy.helper';
 
 @Injectable()
 export class ClusterService {
@@ -159,6 +171,114 @@ export class ClusterService {
     return clusterPersonnelFromRoleBuckets(buckets);
   }
 
+  private resolveEffectiveReportingToClusterId(
+    dto: {
+      reportsToAnotherCluster?: boolean;
+      reportingToClusterId?: number | null;
+    },
+    current: number | null,
+  ): number | null | undefined {
+    if (dto.reportsToAnotherCluster === false) {
+      return null;
+    }
+    if (dto.reportsToAnotherCluster === true) {
+      if (dto.reportingToClusterId == null) {
+        throw new BadRequestException(
+          CLUSTER_ERROR_VOCABULARY.INVALID_REPORTING_TO_CONFIGURATION,
+        );
+      }
+      return dto.reportingToClusterId;
+    }
+    if (dto.reportingToClusterId !== undefined) {
+      return dto.reportingToClusterId;
+    }
+    return current;
+  }
+
+  private async evaluateReportingTo(
+    clusterId: number | undefined,
+    reportingToClusterId: number | null,
+    transaction?: Transaction,
+  ): Promise<TReportingToValidationResult> {
+    if (reportingToClusterId == null) {
+      return { isValid: true };
+    }
+
+    const links = await this.clusterRepository.findAllParentLinks(transaction);
+    const parentByChildId = buildParentMap(links);
+
+    return evaluateReportingToSelection({
+      clusterId,
+      reportingToClusterId,
+      parentByChildId,
+      parentExists: parentByChildId.has(reportingToClusterId),
+    });
+  }
+
+  private async validateReportingToClusterId(
+    clusterId: number | undefined,
+    reportingToClusterId: number | null,
+    transaction?: Transaction,
+  ): Promise<void> {
+    const result = await this.evaluateReportingTo(
+      clusterId,
+      reportingToClusterId,
+      transaction,
+    );
+
+    if (result.isValid === false) {
+      throw new BadRequestException({
+        error_code: result.errorCode,
+        message: result.message,
+      });
+    }
+  }
+
+  async validateReportingTo(
+    dto: ValidateReportingToDto,
+  ): Promise<TReportingToValidationResult> {
+    return this.evaluateReportingTo(dto.clusterId, dto.reportingToClusterId);
+  }
+
+  private reportingToAuditSnapshot(
+    reportingToClusterId: number | null,
+    parent?: { shortName?: string; fullName?: string } | null,
+  ): Record<string, unknown> {
+    return {
+      reportingToClusterId,
+      reportingToShortName: parent?.shortName ?? '',
+      reportingToFullName: parent?.fullName ?? '',
+    };
+  }
+
+  private async loadReportingToParent(
+    reportingToClusterId: number | null,
+    transaction?: Transaction,
+  ) {
+    if (reportingToClusterId == null) {
+      return null;
+    }
+    return this.clusterRepository.findOne(reportingToClusterId, transaction);
+  }
+
+  private assertClusterCanBeDeleted(clusterWithRelations: {
+    childClusters?: unknown[];
+    subsidiaries?: unknown[];
+    departments?: unknown[];
+    divisions?: unknown[];
+  }): void {
+    if (
+      clusterWithRelations.childClusters?.length ||
+      clusterWithRelations.subsidiaries?.length ||
+      clusterWithRelations.departments?.length ||
+      clusterWithRelations.divisions?.length
+    ) {
+      throw new BadRequestException(
+        CLUSTER_ERROR_VOCABULARY.CLUSTER_CAN_NOT_BE_DELETED,
+      );
+    }
+  }
+
   async create(
     createClusterReq: IManipulateClusterRequest,
     sessionUser?: User,
@@ -171,16 +291,37 @@ export class ClusterService {
       shortName,
       fullName,
       officeManager,
+      reportsToAnotherCluster,
+      reportingToClusterId,
     } = createClusterReq;
+
+    const resolvedReportingTo = resolveReportingToClusterId({
+      reportsToAnotherCluster,
+      reportingToClusterId,
+    });
+
+    if (reportsToAnotherCluster === true && resolvedReportingTo == null) {
+      throw new BadRequestException(
+        CLUSTER_ERROR_VOCABULARY.INVALID_REPORTING_TO_CONFIGURATION,
+      );
+    }
+
     await this.managementUnitService.checkIfShortNameAlreadyUsed(shortName);
 
     const transaction = await this.sequelize.transaction();
 
     try {
+      await this.validateReportingToClusterId(
+        undefined,
+        resolvedReportingTo,
+        transaction,
+      );
+
       const cluster = await this.clusterRepository.create(
         {
           shortName,
           fullName,
+          reportingToClusterId: resolvedReportingTo,
         },
         transaction,
       );
@@ -233,6 +374,7 @@ export class ClusterService {
       if (actorCtx) {
         const personnel =
           await this.buildClusterPersonnelFromRequest(createClusterReq);
+        const parent = await this.loadReportingToParent(resolvedReportingTo);
         this.auditLogService.logCreate({
           entityType: EAuditEntity.CLUSTER,
           entityId: cluster.id,
@@ -240,7 +382,12 @@ export class ClusterService {
           actor: actorCtx.actor,
           actorRoles: actorCtx.actorRoles,
           metadata: { clusterId: cluster.id },
-          snapshot: { shortName, fullName, ...personnel },
+          snapshot: {
+            shortName,
+            fullName,
+            ...personnel,
+            ...this.reportingToAuditSnapshot(resolvedReportingTo, parent),
+          },
         });
       }
 
@@ -254,16 +401,43 @@ export class ClusterService {
     }
   }
 
-  async findAll(
-    paginationDto: GetAllClustersDto,
-  ): Promise<{ rows: TClusterResponse[] | []; count: number }> {
-    const result =
-      await this.clusterRepository.findAndCountAllClusters(paginationDto);
+  async findAll(paginationDto: GetAllClustersDto): Promise<{
+    rows: TClusterResponse[] | [];
+    count: number;
+    multipleRootClusters: boolean;
+  }> {
+    const [result, rootCount] = await Promise.all([
+      this.clusterRepository.findAndCountAllClusters(paginationDto),
+      this.clusterRepository.countRootClusters(),
+    ]);
 
     return {
       rows: clusterMapper(result.rows),
       count: result.count,
+      multipleRootClusters: rootCount > 1,
     };
+  }
+
+  async findReportingToOptions(
+    dto: GetReportingToOptionsDto,
+  ): Promise<{ rows: TClusterReportingToOption[]; count: number }> {
+    const links = await this.clusterRepository.findAllParentLinks();
+    const parentByChildId = buildParentMap(links);
+
+    const excludeIds: number[] = [];
+    if (dto.clusterId != null) {
+      excludeIds.push(dto.clusterId);
+      const descendants = collectDescendantClusterIds(
+        dto.clusterId,
+        parentByChildId,
+      );
+      excludeIds.push(...descendants);
+    }
+
+    return this.clusterRepository.findReportingToOptions({
+      dto,
+      excludeIds,
+    });
   }
 
   async findById(
@@ -293,20 +467,22 @@ export class ClusterService {
       throw new NotFoundException(CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND);
     }
 
-    await this.userRoleService.checkIsAnyRolesAssignedToEntity(
-      id,
-      EUserAssignment.CLUSTER,
-    );
+    const hasAssignedUsers =
+      await this.userRoleService.checkIsAnyRolesAssignedToEntity(
+        id,
+        EUserAssignment.CLUSTER,
+        undefined,
+        false,
+      );
 
-    if (
-      clusterWithRelations &&
-      (clusterWithRelations?.departments?.length ||
-        clusterWithRelations?.divisions?.length)
-    ) {
+    if (hasAssignedUsers) {
       throw new BadRequestException(
         CLUSTER_ERROR_VOCABULARY.CLUSTER_CAN_NOT_BE_DELETED,
       );
     }
+
+    this.assertClusterCanBeDeleted(clusterWithRelations);
+
     const assignees = await this.userRepository.getUsersByAssignment(
       id,
       EUserAssignment.CLUSTER,
@@ -346,6 +522,10 @@ export class ClusterService {
             shortName: clusterWithRelations.shortName,
             fullName: clusterWithRelations.fullName,
             ...personnelSnapshot,
+            ...this.reportingToAuditSnapshot(
+              clusterWithRelations.reportingToClusterId,
+              clusterWithRelations.reportingTo,
+            ),
           },
         });
       }
@@ -373,11 +553,16 @@ export class ClusterService {
       shortName,
       fullName,
       officeManager,
+      reportsToAnotherCluster,
+      reportingToClusterId,
     } = changeClusterReq;
     const cluster = await this.findById(id, true);
     const before = {
       shortName: cluster.shortName,
       fullName: cluster.fullName,
+      reportingToClusterId: cluster.reportingToClusterId,
+      reportingToShortName: cluster.reportingTo?.shortName ?? '',
+      reportingToFullName: cluster.reportingTo?.fullName ?? '',
     };
     const assigneesBefore = await this.userRepository.getUsersByAssignment(
       id,
@@ -390,7 +575,35 @@ export class ClusterService {
     const transaction = await this.sequelize.transaction();
 
     try {
-      if (shortName || fullName) {
+      const effectiveReportingTo = this.resolveEffectiveReportingToClusterId(
+        { reportsToAnotherCluster, reportingToClusterId },
+        cluster.reportingToClusterId,
+      );
+
+      const reportingChanged =
+        effectiveReportingTo !== undefined &&
+        effectiveReportingTo !== cluster.reportingToClusterId;
+
+      if (reportingChanged) {
+        await this.validateReportingToClusterId(
+          id,
+          effectiveReportingTo ?? null,
+          transaction,
+        );
+      }
+
+      const scalarUpdate: Record<string, unknown> = {};
+      if (shortName) {
+        scalarUpdate.shortName = shortName;
+      }
+      if (fullName) {
+        scalarUpdate.fullName = fullName;
+      }
+      if (reportingChanged) {
+        scalarUpdate.reportingToClusterId = effectiveReportingTo ?? null;
+      }
+
+      if (Object.keys(scalarUpdate).length) {
         if (shortName && shortName !== cluster.shortName) {
           await this.managementUnitService.checkIfShortNameAlreadyUsed(
             shortName,
@@ -405,15 +618,23 @@ export class ClusterService {
           ]);
         }
 
-        await this.clusterRepository.update(
-          removeEmptyValuesFromObject({ executive, shortName, fullName }),
-          {
-            where: {
-              id,
-            },
-            transaction,
-          },
-        );
+        const updatePayload = reportingChanged
+          ? {
+              ...removeEmptyValuesFromObject(
+                Object.fromEntries(
+                  Object.entries(scalarUpdate).filter(
+                    ([key]) => key !== 'reportingToClusterId',
+                  ),
+                ),
+              ),
+              reportingToClusterId: effectiveReportingTo ?? null,
+            }
+          : removeEmptyValuesFromObject(scalarUpdate);
+
+        await this.clusterRepository.update(updatePayload, {
+          where: { id },
+          transaction,
+        });
       }
 
       await this.userService.changeRolesAssignment({
@@ -438,13 +659,24 @@ export class ClusterService {
 
       const actorCtx = await this.auditActorContext.forUser(sessionUser);
       if (actorCtx) {
+        const afterReportingTo =
+          reportingChanged && effectiveReportingTo !== undefined
+            ? effectiveReportingTo
+            : cluster.reportingToClusterId;
+        const parent = await this.loadReportingToParent(afterReportingTo);
         const after = {
           shortName: shortName ?? before.shortName,
           fullName: fullName ?? before.fullName,
+          reportingToClusterId: afterReportingTo,
+          reportingToShortName: parent?.shortName ?? '',
+          reportingToFullName: parent?.fullName ?? '',
         };
         const scalarChanges = this.auditLogService.diffChanges(before, after, [
           'shortName',
           'fullName',
+          'reportingToClusterId',
+          'reportingToShortName',
+          'reportingToFullName',
         ]);
         const assigneesAfter = await this.userRepository.getUsersByAssignment(
           id,
@@ -475,6 +707,7 @@ export class ClusterService {
             shortName: after.shortName,
             fullName: after.fullName,
             ...personnelAfter,
+            ...this.reportingToAuditSnapshot(afterReportingTo, parent),
           },
         });
       }
