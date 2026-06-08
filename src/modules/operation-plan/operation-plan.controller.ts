@@ -183,7 +183,7 @@ export class OperationPlanController {
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
-    EPermissionAction.UPDATE_OP_PLAN,
+    EPermissionAction.COMMENT_OP_PLAN,
     OperationPlanPermissionEntity,
   )
   @ApiBearerAuth()
@@ -204,7 +204,7 @@ export class OperationPlanController {
   @Put('comment/:commentId')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
-    EPermissionAction.UPDATE_OP_PLAN,
+    EPermissionAction.COMMENT_OP_PLAN,
     OperationPlanPermissionEntity,
   )
   @ApiBearerAuth()
@@ -227,7 +227,7 @@ export class OperationPlanController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
-    EPermissionAction.UPDATE_OP_PLAN,
+    EPermissionAction.COMMENT_OP_PLAN,
     OperationPlanPermissionEntity,
   )
   @ApiBearerAuth()
@@ -292,7 +292,7 @@ export class OperationPlanController {
   @Post('comment/:commentId/resolve')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
-    EPermissionAction.UPDATE_OP_PLAN,
+    EPermissionAction.COMMENT_OP_PLAN,
     OperationPlanPermissionEntity,
   )
   @ApiBearerAuth()
@@ -311,7 +311,7 @@ export class OperationPlanController {
   @Post('comment/:commentId/unresolve')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
-    EPermissionAction.UPDATE_OP_PLAN,
+    EPermissionAction.COMMENT_OP_PLAN,
     OperationPlanPermissionEntity,
   )
   @ApiBearerAuth()

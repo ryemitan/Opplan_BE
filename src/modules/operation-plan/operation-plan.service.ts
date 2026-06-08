@@ -1003,6 +1003,57 @@ export class OperationPlanService {
     };
   }
 
+  async standardUserCommentOPLogic(role: UserRole) {
+    const departmentIds: number[] = [];
+    const divisionIds: number[] = [];
+    const subsidiaryIds: number[] = [];
+
+    for (const assignment of role.roleAssignments) {
+      switch (assignment.entityType) {
+        case EUserAssignment.DEPARTMENT: {
+          const { hasAnOpPlan, divisionId } =
+            await this.departmentService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+          if (hasAnOpPlan) {
+            departmentIds.push(assignment.entityId);
+          } else {
+            divisionIds.push(divisionId);
+          }
+          break;
+        }
+        case EUserAssignment.DIVISION: {
+          const { hasAnOpPlan } =
+            await this.divisionService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+          if (hasAnOpPlan) {
+            divisionIds.push(assignment.entityId);
+          }
+          break;
+        }
+        case EUserAssignment.SUBSIDIARY: {
+          const { hasAnOpPlan } =
+            await this.subsidiaryService.getHasAnOpPlanColumnValue(
+              assignment.entityId,
+            );
+          if (hasAnOpPlan) {
+            subsidiaryIds.push(assignment.entityId);
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    }
+
+    return {
+      canCommentDiv: divisionIds,
+      canCommentDep: departmentIds,
+      canCommentSubsidiary: subsidiaryIds,
+    };
+  }
+
   // PLATFORM ADMINISTRATOR REVIEW LOGIC (only entities PA is assigned to)
   private async getPAReviewEntityIds(role: UserRole): Promise<{
     departmentIds: number[];
@@ -1133,6 +1184,7 @@ export class OperationPlanService {
           departmentIds.push(...canManipulateDep);
         }
         break;
+      case EPermissionAction.COMMENT_OP_PLAN:
       case EPermissionAction.VIEW_OP_PLAN:
         for (const assignment of role.roleAssignments) {
           switch (assignment.entityType) {
@@ -1346,6 +1398,7 @@ export class OperationPlanService {
         }
 
         break;
+      case EPermissionAction.COMMENT_OP_PLAN:
       case EPermissionAction.VIEW_OP_PLAN:
         for (const assignment of role.roleAssignments) {
           switch (assignment.entityType) {
@@ -1435,6 +1488,25 @@ export class OperationPlanService {
         departmentIds.push(...paReviewIds.departmentIds);
         divisionIds.push(...paReviewIds.divisionIds);
         subsidiaryIds.push(...paReviewIds.subsidiaryIds);
+
+        break;
+      case EPermissionAction.COMMENT_OP_PLAN:
+        if (role.role !== ERole.PLATFORM_ADMINISTRATOR) {
+          break;
+        }
+
+        const { canCommentDep, canCommentDiv, canCommentSubsidiary } =
+          await this.standardUserCommentOPLogic(role);
+
+        if (canCommentDiv.length) {
+          divisionIds.push(...canCommentDiv);
+        }
+        if (canCommentDep.length) {
+          departmentIds.push(...canCommentDep);
+        }
+        if (canCommentSubsidiary.length) {
+          subsidiaryIds.push(...canCommentSubsidiary);
+        }
 
         break;
       case EPermissionAction.CREATE_OP_PLAN:
@@ -1631,6 +1703,12 @@ export class OperationPlanService {
           _hasOpFlacCheckNeeded,
         );
         subsidiaryIds.push(...canUpdateSubsidiary);
+        break;
+      }
+      case EPermissionAction.COMMENT_OP_PLAN: {
+        const { canCommentSubsidiary } =
+          await this.standardUserCommentOPLogic(role);
+        subsidiaryIds.push(...canCommentSubsidiary);
         break;
       }
       default:
@@ -2397,7 +2475,7 @@ export class OperationPlanService {
       user,
       mainOp.entityId,
       mainOp.entityType,
-      EPermissionAction.UPDATE_OP_PLAN,
+      EPermissionAction.COMMENT_OP_PLAN,
       mainOp.year,
     );
     return this.operationPlanCommentService.create(planId, dto, user.id);
@@ -2421,7 +2499,7 @@ export class OperationPlanService {
       user,
       mainOp.entityId,
       mainOp.entityType,
-      EPermissionAction.UPDATE_OP_PLAN,
+      EPermissionAction.COMMENT_OP_PLAN,
       mainOp.year,
     );
     await this.operationPlanCommentService.updateCommentText({
@@ -2479,7 +2557,7 @@ export class OperationPlanService {
       user,
       mainOp.entityId,
       mainOp.entityType,
-      EPermissionAction.UPDATE_OP_PLAN,
+      EPermissionAction.COMMENT_OP_PLAN,
       mainOp.year,
     );
     await this.operationPlanCommentService.deleteComment({
@@ -2625,7 +2703,7 @@ export class OperationPlanService {
       user,
       mainOp.entityId,
       mainOp.entityType,
-      EPermissionAction.UPDATE_OP_PLAN,
+      EPermissionAction.COMMENT_OP_PLAN,
       mainOp.year,
     );
 
@@ -2674,7 +2752,7 @@ export class OperationPlanService {
       user,
       mainOp.entityId,
       mainOp.entityType,
-      EPermissionAction.UPDATE_OP_PLAN,
+      EPermissionAction.COMMENT_OP_PLAN,
       mainOp.year,
     );
 
