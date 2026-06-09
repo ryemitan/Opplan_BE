@@ -286,13 +286,19 @@ const SHORT_FULL_PAIR: TAuditLogDetailFieldSpec[] = [
   field('fullName'),
 ];
 
+const CLUSTER_REPORTING_TO: TAuditLogDetailFieldSpec[] = [
+  field('reportingTo', ['reportingToFullName', 'reportingToShortName']),
+];
+
 const SHORT_FULL_UPDATE: TAuditLogDetailFieldSpec[] = [
   field('shortName'),
   field('fullName'),
+  ...CLUSTER_REPORTING_TO,
 ];
 
 const CLUSTER_PERSONNEL: TAuditLogDetailFieldSpec[] = [
   ...SHORT_FULL_PAIR,
+  ...CLUSTER_REPORTING_TO,
   field('executive', ['executiveFullName']),
   field('personalAssistant', ['personalAssistantFullNames']),
   field('specialAssistant', ['specialAssistantFullNames']),

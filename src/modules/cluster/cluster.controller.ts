@@ -20,6 +20,13 @@ import {
   GetAllClustersDto,
   UpdateClusterDto,
 } from '@modules/cluster/dto/cluster.dto';
+import { GetReportingToOptionsDto } from '@modules/cluster/dto/get-reporting-to-options.dto';
+import { ValidateReportingToDto } from '@modules/cluster/dto/validate-reporting-to.dto';
+import {
+  TClusterReportingToOption,
+  TReportingToValidationResult,
+} from '@common/types/cluster.types';
+import { validateReportingToResponse } from '@common/response-samples/cluster.response';
 import {
   Body,
   Controller,
@@ -64,10 +71,36 @@ export class ClusterController {
     EPermissionAction.MANIPULATE_CLUSTER,
     ClusterPermissionEntity,
   )
-  findAllClusters(
-    @Query() paginationDto: GetAllClustersDto,
-  ): Promise<{ rows: TClusterResponse[]; count: number }> {
+  findAllClusters(@Query() paginationDto: GetAllClustersDto): Promise<{
+    rows: TClusterResponse[];
+    count: number;
+    multipleRootClusters: boolean;
+  }> {
     return this.clusterService.findAll(paginationDto);
+  }
+
+  @Get('reporting-to-options')
+  @ApiResponse(getClustersListResponse)
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_CLUSTER,
+    ClusterPermissionEntity,
+  )
+  findReportingToOptions(
+    @Query() query: GetReportingToOptionsDto,
+  ): Promise<{ rows: TClusterReportingToOption[]; count: number }> {
+    return this.clusterService.findReportingToOptions(query);
+  }
+
+  @Get('validate-reporting-to')
+  @ApiResponse(validateReportingToResponse)
+  @CheckPermission(
+    EPermissionAction.MANIPULATE_CLUSTER,
+    ClusterPermissionEntity,
+  )
+  validateReportingTo(
+    @Query() query: ValidateReportingToDto,
+  ): Promise<TReportingToValidationResult> {
+    return this.clusterService.validateReportingTo(query);
   }
 
   @Get(':id')

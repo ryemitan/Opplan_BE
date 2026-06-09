@@ -21,6 +21,9 @@ const mockClusterRepository = () => ({
   update: jest.fn(),
   getClusterWithRelations: jest.fn(),
   findAllByShortNames: jest.fn(),
+  findAllParentLinks: jest.fn().mockResolvedValue([]),
+  countRootClusters: jest.fn().mockResolvedValue(0),
+  findReportingToOptions: jest.fn(),
 });
 
 const mockUserService = () => ({
@@ -160,6 +163,7 @@ describe('ClusterService', () => {
       clusterRepository.findAndCountAllClusters.mockResolvedValue(
         expectedResult,
       );
+      clusterRepository.countRootClusters.mockResolvedValue(2);
 
       const result = await clusterService.findAll(paginationDto);
 
@@ -167,6 +171,7 @@ describe('ClusterService', () => {
         paginationDto,
       );
       expect(result.count).toBe(2);
+      expect(result.multipleRootClusters).toBe(true);
       expect(Array.isArray(result.rows)).toBe(true);
     });
 
@@ -185,11 +190,13 @@ describe('ClusterService', () => {
       clusterRepository.findAndCountAllClusters.mockResolvedValue(
         expectedResult,
       );
+      clusterRepository.countRootClusters.mockResolvedValue(0);
 
       const result = await clusterService.findAll(paginationDto);
 
       expect(result.count).toBe(0);
       expect(result.rows).toEqual([]);
+      expect(result.multipleRootClusters).toBe(false);
     });
   });
 
@@ -291,9 +298,7 @@ describe('ClusterService', () => {
       clusterRepository.getClusterWithRelations.mockResolvedValue(
         clusterWithRelations,
       );
-      userRoleService.checkIsAnyRolesAssignedToEntity.mockResolvedValue(
-        undefined,
-      );
+      userRoleService.checkIsAnyRolesAssignedToEntity.mockResolvedValue(false);
 
       await expect(clusterService.deleteById(1)).rejects.toThrow(
         new BadRequestException(
@@ -313,15 +318,133 @@ describe('ClusterService', () => {
       clusterRepository.getClusterWithRelations.mockResolvedValue(
         clusterWithRelations,
       );
-      userRoleService.checkIsAnyRolesAssignedToEntity.mockResolvedValue(
-        undefined,
-      );
+      userRoleService.checkIsAnyRolesAssignedToEntity.mockResolvedValue(false);
 
       await expect(clusterService.deleteById(1)).rejects.toThrow(
         new BadRequestException(
           CLUSTER_ERROR_VOCABULARY.CLUSTER_CAN_NOT_BE_DELETED,
         ),
       );
+    });
+
+    it('should throw BadRequestException when cluster has child clusters', async () => {
+      const clusterWithRelations = {
+        id: 1,
+        shortName: 'TEST',
+        departments: [],
+        divisions: [],
+        childClusters: [{ id: 2 }],
+        subsidiaries: [],
+      };
+
+      clusterRepository.getClusterWithRelations.mockResolvedValue(
+        clusterWithRelations,
+      );
+      userRoleService.checkIsAnyRolesAssignedToEntity.mockResolvedValue(false);
+
+      await expect(clusterService.deleteById(1)).rejects.toThrow(
+        new BadRequestException(
+          CLUSTER_ERROR_VOCABULARY.CLUSTER_CAN_NOT_BE_DELETED,
+        ),
+      );
+    });
+
+    it('should throw BadRequestException when cluster has assigned users', async () => {
+      const clusterWithRelations = {
+        id: 1,
+        shortName: 'TEST',
+        departments: [],
+        divisions: [],
+        childClusters: [],
+        subsidiaries: [],
+      };
+
+      clusterRepository.getClusterWithRelations.mockResolvedValue(
+        clusterWithRelations,
+      );
+      userRoleService.checkIsAnyRolesAssignedToEntity.mockResolvedValue(true);
+
+      await expect(clusterService.deleteById(1)).rejects.toThrow(
+        new BadRequestException(
+          CLUSTER_ERROR_VOCABULARY.CLUSTER_CAN_NOT_BE_DELETED,
+        ),
+      );
+    });
+  });
+
+  describe('validateReportingTo()', () => {
+    it('returns isValid true for a valid parent selection', async () => {
+      clusterRepository.findAllParentLinks.mockResolvedValue([
+        { id: 1, reportingToClusterId: null },
+        { id: 2, reportingToClusterId: null },
+      ]);
+
+      const result = await clusterService.validateReportingTo({
+        reportingToClusterId: 1,
+      });
+
+      expect(result).toEqual({ isValid: true });
+    });
+
+    it('returns depth error when hierarchy would exceed 5 levels', async () => {
+      clusterRepository.findAllParentLinks.mockResolvedValue([
+        { id: 1, reportingToClusterId: null },
+        { id: 2, reportingToClusterId: 1 },
+        { id: 3, reportingToClusterId: 2 },
+        { id: 4, reportingToClusterId: 3 },
+        { id: 5, reportingToClusterId: 4 },
+      ]);
+
+      const result = await clusterService.validateReportingTo({
+        reportingToClusterId: 5,
+      });
+
+      expect(result).toEqual({
+        isValid: false,
+        errorCode:
+          CLUSTER_ERROR_VOCABULARY.REPORTING_TO_EXCEEDS_MAX_DEPTH.error_code,
+        message:
+          CLUSTER_ERROR_VOCABULARY.REPORTING_TO_EXCEEDS_MAX_DEPTH.message,
+      });
+    });
+
+    it('returns circular dependency error when parent is a descendant', async () => {
+      clusterRepository.findAllParentLinks.mockResolvedValue([
+        { id: 1, reportingToClusterId: null },
+        { id: 2, reportingToClusterId: 1 },
+        { id: 3, reportingToClusterId: 2 },
+      ]);
+
+      const result = await clusterService.validateReportingTo({
+        clusterId: 1,
+        reportingToClusterId: 3,
+      });
+
+      expect(result).toEqual({
+        isValid: false,
+        errorCode:
+          CLUSTER_ERROR_VOCABULARY.REPORTING_TO_CIRCULAR_DEPENDENCY.error_code,
+        message:
+          CLUSTER_ERROR_VOCABULARY.REPORTING_TO_CIRCULAR_DEPENDENCY.message,
+      });
+    });
+
+    it('returns not found error for unknown parent cluster', async () => {
+      clusterRepository.findAllParentLinks.mockResolvedValue([
+        { id: 1, reportingToClusterId: null },
+      ]);
+
+      const result = await clusterService.validateReportingTo({
+        reportingToClusterId: 999,
+      });
+
+      expect(result).toEqual({
+        isValid: false,
+        errorCode:
+          CLUSTER_ERROR_VOCABULARY.REPORTING_TO_CLUSTER_NOT_FOUND.error_code,
+        message:
+          CLUSTER_ERROR_VOCABULARY.REPORTING_TO_CLUSTER_NOT_FOUND.message,
+      });
     });
   });
 });

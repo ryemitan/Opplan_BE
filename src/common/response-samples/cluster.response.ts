@@ -27,6 +27,9 @@ export const clusterWithoutJoins: IClusterWithoutJoins = {
   shortName: 'test',
   fullName: 'test',
   executiveId: 1,
+  reportingToClusterId: null,
+  reportingTo: null,
+  isPresidentialCluster: true,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -46,6 +49,7 @@ export const getClustersListResponse: IBaseResponseSample & {
   schema: {
     example: {
       count: number;
+      multipleRootClusters: boolean;
       rows: IClusterBaseResponse[];
     };
   };
@@ -55,6 +59,7 @@ export const getClustersListResponse: IBaseResponseSample & {
   schema: {
     example: {
       count: 2,
+      multipleRootClusters: false,
       rows: [clusterBase],
     },
   },
@@ -87,4 +92,12 @@ export const clusterNotFoundResponse = {
 export const deleteClusterResponse: IBaseResponseSample = {
   status: 200,
   description: 'Delete cluster',
+};
+
+export const validateReportingToResponse: IBaseResponseSample = {
+  status: 200,
+  description: 'Validate Reporting To cluster selection',
+  schema: {
+    example: { isValid: true },
+  },
 };

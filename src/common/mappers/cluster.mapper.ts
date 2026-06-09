@@ -1,8 +1,23 @@
 import { Cluster } from '@common/database/models/cluster.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { User } from '@common/database/models/user.model';
-import { TClusterResponse } from '@common/types/cluster.types';
+import {
+  TClusterReportingToSummary,
+  TClusterResponse,
+} from '@common/types/cluster.types';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
+
+function mapReportingTo(cluster: Cluster): TClusterReportingToSummary {
+  const parent = cluster.reportingTo;
+  if (!parent) {
+    return null;
+  }
+  return {
+    id: parent.id,
+    shortName: parent.shortName,
+    fullName: parent.fullName,
+  };
+}
 
 export const clusterMapper = (clusters: Cluster[]): TClusterResponse[] => {
   if (!clusters.length) {
@@ -10,7 +25,18 @@ export const clusterMapper = (clusters: Cluster[]): TClusterResponse[] => {
   }
 
   return clusters.map((cluster) => {
-    const { roleAssignments, ...clusterRest } = cluster.get({ plain: true });
+    const plain = cluster.get({ plain: true }) as Cluster & {
+      roleAssignments?: RoleAssignment[];
+      reportingTo?: Cluster;
+    };
+    const {
+      roleAssignments = [],
+      reportingTo: _reportingTo,
+      ...clusterRest
+    } = plain;
+    const reportingTo = mapReportingTo(cluster);
+    const isPresidentialCluster = clusterRest.reportingToClusterId == null;
+
     const personalAssistant: User[] = [];
     const specialAssistant: User[] = [];
     const delegatedAuthority: User[] = [];
@@ -25,6 +51,8 @@ export const clusterMapper = (clusters: Cluster[]): TClusterResponse[] => {
         delegatedAuthority,
         officeManager,
         executive: null,
+        reportingTo,
+        isPresidentialCluster,
       };
     }
 
@@ -64,6 +92,8 @@ export const clusterMapper = (clusters: Cluster[]): TClusterResponse[] => {
       delegatedAuthority,
       officeManager,
       executive: Object.keys(executive).length ? executive : null,
+      reportingTo,
+      isPresidentialCluster,
     };
-  }) as TClusterResponse[];
+  }) as unknown as TClusterResponse[];
 };
