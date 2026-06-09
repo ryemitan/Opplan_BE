@@ -215,6 +215,30 @@ export class CrrService {
     // Return CSV with validation 1/2 errors
     const invalid = enrichedValidations.filter((v) => v.errors.length);
     if (invalid.length) {
+      const actorCtx = await this.auditActorContext.forUser(user);
+      if (actorCtx) {
+        this.auditLogService.logAction({
+          entityType: EAuditEntity.CRR,
+          entityId: glSubheadId,
+          entityName: `${expectedDomainName}, ${glSubhead.name}`,
+          metadata: { glSubheadId },
+          snapshot: {
+            domainName: expectedDomainName,
+            subCategoryName: expectedSubcategoryName,
+            glSubheadName: glSubhead.name,
+          },
+          actor: actorCtx.actor,
+          ...(actorCtx.actorRoles?.length
+            ? { actorRoles: actorCtx.actorRoles }
+            : {}),
+          actionType: EAuditAction.FAILED_UPLOAD_VERSION,
+          extra: {
+            failureStatus: 'Validation Error',
+            fileName: file.originalname,
+          },
+        });
+      }
+
       const filename = `crr-errors-${new Date().toISOString().slice(0, 10)}.${isXlsx ? 'xlsx' : 'csv'}`;
 
       if (isXlsx) {
@@ -362,6 +386,33 @@ export class CrrService {
     } catch (error) {
       await transaction.rollback();
       this.logger.error('CRR GL Subhead Version upload failed', error as Error);
+
+      if (error instanceof BadRequestException) {
+        const actorCtx = await this.auditActorContext.forUser(user);
+        if (actorCtx) {
+          this.auditLogService.logAction({
+            entityType: EAuditEntity.CRR,
+            entityId: glSubheadId,
+            entityName: `${expectedDomainName}, ${glSubhead.name}`,
+            metadata: { glSubheadId },
+            snapshot: {
+              domainName: expectedDomainName,
+              subCategoryName: expectedSubcategoryName,
+              glSubheadName: glSubhead.name,
+            },
+            actor: actorCtx.actor,
+            ...(actorCtx.actorRoles?.length
+              ? { actorRoles: actorCtx.actorRoles }
+              : {}),
+            actionType: EAuditAction.FAILED_UPLOAD_VERSION,
+            extra: {
+              failureStatus: 'Duplicate Content',
+              fileName: file.originalname,
+            },
+          });
+        }
+      }
+
       throw new HttpException(error?.response, error?.status || 500);
     }
   }
