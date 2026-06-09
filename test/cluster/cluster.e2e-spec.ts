@@ -152,7 +152,11 @@ describe('Cluster (e2e)', () => {
       it('returns an empty result set when no clusters exist', async () => {
         const res = await request(httpServer).get('/v1/cluster').expect(200);
 
-        expect(res.body).toMatchObject({ rows: [], count: 0 });
+        expect(res.body).toMatchObject({
+          rows: [],
+          count: 0,
+          multipleRootClusters: false,
+        });
       });
 
       it('returns created clusters', async () => {
@@ -163,6 +167,19 @@ describe('Cluster (e2e)', () => {
 
         expect(res.body.count).toBe(2);
         expect(res.body.rows).toHaveLength(2);
+        expect(res.body.multipleRootClusters).toBe(true);
+      });
+
+      it('exposes presidential cluster fields on list rows', async () => {
+        await createCluster();
+
+        const res = await request(httpServer).get('/v1/cluster').expect(200);
+
+        expect(res.body.rows[0]).toMatchObject({
+          reportingToClusterId: null,
+          reportingTo: null,
+          isPresidentialCluster: true,
+        });
       });
     });
 
@@ -221,6 +238,157 @@ describe('Cluster (e2e)', () => {
 
       it('returns 404 for a non-existent id', async () => {
         await request(httpServer).delete('/v1/cluster/99999').expect(404);
+      });
+
+      it('returns 400 when cluster has a reporting child cluster', async () => {
+        const parent = await createCluster();
+        await request(httpServer)
+          .post('/v1/cluster')
+          .send({
+            ...makeClusterPayload(),
+            reportsToAnotherCluster: true,
+            reportingToClusterId: parent.id,
+          })
+          .expect(201);
+
+        const res = await request(httpServer)
+          .delete(`/v1/cluster/${parent.id}`)
+          .expect(400);
+
+        expect(res.body.message).toBe(
+          'Cluster with linked clusters, subsidiaries, divisions, departments, or users cannot be deleted.',
+        );
+      });
+    });
+
+    describe('Cluster hierarchy', () => {
+      it('GET reporting-to-options excludes self and descendants', async () => {
+        const c = await createCluster();
+        const bRes = await request(httpServer)
+          .post('/v1/cluster')
+          .send({
+            ...makeClusterPayload(),
+            reportsToAnotherCluster: true,
+            reportingToClusterId: c.id,
+          })
+          .expect(201);
+        const aRes = await request(httpServer)
+          .post('/v1/cluster')
+          .send({
+            ...makeClusterPayload(),
+            reportsToAnotherCluster: true,
+            reportingToClusterId: bRes.body.id,
+          })
+          .expect(201);
+
+        const options = await request(httpServer)
+          .get('/v1/cluster/reporting-to-options')
+          .query({ clusterId: c.id })
+          .expect(200);
+
+        const optionIds = options.body.rows.map((r: { id: number }) => r.id);
+        expect(optionIds).not.toContain(c.id);
+        expect(optionIds).not.toContain(bRes.body.id);
+        expect(optionIds).not.toContain(aRes.body.id);
+      });
+
+      it('rejects hierarchy deeper than 5 levels', async () => {
+        let parentId = (await createCluster()).id;
+
+        for (let i = 0; i < 4; i++) {
+          const res = await request(httpServer)
+            .post('/v1/cluster')
+            .send({
+              ...makeClusterPayload(),
+              reportsToAnotherCluster: true,
+              reportingToClusterId: parentId,
+            })
+            .expect(201);
+          parentId = res.body.id;
+        }
+
+        const tooDeep = await request(httpServer)
+          .post('/v1/cluster')
+          .send({
+            ...makeClusterPayload(),
+            reportsToAnotherCluster: true,
+            reportingToClusterId: parentId,
+          })
+          .expect(400);
+
+        expect(tooDeep.body.message).toBe(
+          'This cluster cannot be selected — it would exceed the 5-level hierarchy limit.',
+        );
+      });
+
+      it('GET validate-reporting-to returns isValid true for valid parent', async () => {
+        const parent = await createCluster();
+
+        const res = await request(httpServer)
+          .get('/v1/cluster/validate-reporting-to')
+          .query({ reportingToClusterId: parent.id })
+          .expect(200);
+
+        expect(res.body).toEqual({ isValid: true });
+      });
+
+      it('GET validate-reporting-to returns depth error before save', async () => {
+        let parentId = (await createCluster()).id;
+
+        for (let i = 0; i < 4; i++) {
+          const res = await request(httpServer)
+            .post('/v1/cluster')
+            .send({
+              ...makeClusterPayload(),
+              reportsToAnotherCluster: true,
+              reportingToClusterId: parentId,
+            })
+            .expect(201);
+          parentId = res.body.id;
+        }
+
+        const validation = await request(httpServer)
+          .get('/v1/cluster/validate-reporting-to')
+          .query({ reportingToClusterId: parentId })
+          .expect(200);
+
+        expect(validation.body).toEqual({
+          isValid: false,
+          errorCode: 188,
+          message:
+            'This cluster cannot be selected — it would exceed the 5-level hierarchy limit.',
+        });
+      });
+
+      it('GET validate-reporting-to returns circular dependency when editing', async () => {
+        const c = await createCluster();
+        const bRes = await request(httpServer)
+          .post('/v1/cluster')
+          .send({
+            ...makeClusterPayload(),
+            reportsToAnotherCluster: true,
+            reportingToClusterId: c.id,
+          })
+          .expect(201);
+        const aRes = await request(httpServer)
+          .post('/v1/cluster')
+          .send({
+            ...makeClusterPayload(),
+            reportsToAnotherCluster: true,
+            reportingToClusterId: bRes.body.id,
+          })
+          .expect(201);
+
+        const validation = await request(httpServer)
+          .get('/v1/cluster/validate-reporting-to')
+          .query({
+            clusterId: c.id,
+            reportingToClusterId: aRes.body.id,
+          })
+          .expect(200);
+
+        expect(validation.body.isValid).toBe(false);
+        expect(validation.body.errorCode).toBe(187);
       });
     });
   });

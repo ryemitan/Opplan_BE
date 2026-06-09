@@ -10,6 +10,14 @@ export interface IManipulateClusterRequest {
   specialAssistant: number[];
   delegatedAuthority: number[];
   officeManager?: number[];
+  reportsToAnotherCluster?: boolean;
+  reportingToClusterId?: number | null;
+}
+
+export interface IClusterReportingToSummary {
+  id: number;
+  shortName: string;
+  fullName: string;
 }
 
 export interface IClusterWithoutJoins {
@@ -17,6 +25,9 @@ export interface IClusterWithoutJoins {
   executiveId: number;
   shortName?: string;
   fullName?: string;
+  reportingToClusterId?: number | null;
+  reportingTo?: IClusterReportingToSummary | null;
+  isPresidentialCluster?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

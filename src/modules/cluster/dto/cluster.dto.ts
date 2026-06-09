@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -88,6 +89,26 @@ export class CreateClusterDto {
   @IsInt({ each: true })
   @IsUniqueArray({ message: 'userIds must contain unique values' })
   officeManager: number[];
+
+  @ApiProperty({
+    example: true,
+    description: 'Whether this cluster reports to another cluster',
+    required: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  reportsToAnotherCluster?: boolean;
+
+  @ApiProperty({
+    example: 1,
+    description: 'Parent cluster id (Presidential when null)',
+    required: false,
+  })
+  @ValidateIf((o) => o.reportsToAnotherCluster === true)
+  @IsNotEmpty()
+  @Type(() => Number)
+  @IsInt()
+  reportingToClusterId?: number | null;
 }
 
 export class GetAllClustersDto extends PaginationDto {
@@ -182,4 +203,24 @@ export class UpdateClusterDto {
   @IsInt({ each: true })
   @IsUniqueArray({ message: 'userIds must contain unique values' })
   officeManager: number[];
+
+  @ApiProperty({
+    example: true,
+    description: 'Whether this cluster reports to another cluster',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsOptional()
+  @IsBoolean()
+  reportsToAnotherCluster?: boolean;
+
+  @ApiProperty({
+    example: 1,
+    description: 'Parent cluster id (Presidential when null)',
+    required: false,
+  })
+  @ValidateIf((_object, value) => value !== null)
+  @IsOptional()
+  @IsInt()
+  reportingToClusterId?: number | null;
 }

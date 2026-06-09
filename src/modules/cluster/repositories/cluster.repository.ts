@@ -8,7 +8,14 @@ import { Division } from '@common/database/models/division.model';
 import { Department } from '@common/database/models/department.model';
 import { Sequelize } from 'sequelize-typescript';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
-import { CLUSTER_RELATIONS } from '../constants/constants';
+import {
+  CLUSTER_DELETE_RELATIONS,
+  CLUSTER_RELATIONS,
+  CLUSTER_REPORTING_TO_INCLUDE,
+} from '../constants/constants';
+import { TClusterParentLink } from '@modules/cluster/helpers/cluster-hierarchy.helper';
+import { TClusterReportingToOption } from '@common/types/cluster.types';
+import { GetReportingToOptionsDto } from '@modules/cluster/dto/get-reporting-to-options.dto';
 import { buildRoleAssignmentIncludeForSearch } from '@common/helpers/search-role-per-entity';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
@@ -50,6 +57,12 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
           { shortName: { [Op.iLike]: `%${search}%` } },
           { fullName: { [Op.iLike]: `%${search}%` } },
           {
+            '$reportingTo.shortName$': { [Op.iLike]: `%${search}%` },
+          },
+          {
+            '$reportingTo.fullName$': { [Op.iLike]: `%${search}%` },
+          },
+          {
             '$roleAssignments.userRole.user.firstName$': {
               [Op.iLike]: `%${search}%`,
             },
@@ -69,8 +82,9 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
 
     const whereClause = and.length ? { [Op.and]: and } : {};
 
-    const filterIncludes = search
+    const filterIncludes: IncludeOptions[] = search
       ? [
+          CLUSTER_REPORTING_TO_INCLUDE,
           {
             model: RoleAssignment,
             as: 'roleAssignments',
@@ -153,20 +167,61 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
   async getClusterWithRelations(id: number, transaction?: Transaction) {
     return this.clusterModel.findOne({
       where: { id },
-      include: [
-        {
-          model: Division,
-          as: 'divisions',
-          required: false,
-        },
-        {
-          model: Department,
-          as: 'departments',
-          required: false,
-        },
-      ],
+      include: CLUSTER_DELETE_RELATIONS as IncludeOptions[],
       transaction,
     });
+  }
+
+  async findAllParentLinks(
+    transaction?: Transaction,
+  ): Promise<TClusterParentLink[]> {
+    return (await this.clusterModel.findAll({
+      attributes: ['id', 'reportingToClusterId'],
+      transaction,
+    })) as TClusterParentLink[];
+  }
+
+  async countRootClusters(transaction?: Transaction): Promise<number> {
+    return this.clusterModel.count({
+      where: { reportingToClusterId: null },
+      transaction,
+    });
+  }
+
+  async findReportingToOptions(params: {
+    dto: GetReportingToOptionsDto;
+    excludeIds: number[];
+    transaction?: Transaction;
+  }): Promise<{ rows: TClusterReportingToOption[]; count: number }> {
+    const { dto, excludeIds, transaction } = params;
+    const { page = 1, limit = 10, search } = dto;
+    const offset = (page - 1) * limit;
+
+    const and: WhereOptions[] = [];
+    if (excludeIds.length) {
+      and.push({ id: { [Op.notIn]: excludeIds } });
+    }
+    if (search) {
+      and.push({
+        [Op.or]: [
+          { shortName: { [Op.iLike]: `%${search}%` } },
+          { fullName: { [Op.iLike]: `%${search}%` } },
+        ],
+      });
+    }
+
+    const whereClause = and.length ? { [Op.and]: and } : {};
+
+    const { rows, count } = await this.clusterModel.findAndCountAll({
+      where: whereClause,
+      attributes: ['id', 'shortName', 'fullName'],
+      order: [['fullName', 'ASC']],
+      limit,
+      offset,
+      transaction,
+    });
+
+    return { rows: rows as TClusterReportingToOption[], count };
   }
 
   async findDivisionAndDepartmentIdsByClusterIds(
