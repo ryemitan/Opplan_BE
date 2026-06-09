@@ -36,7 +36,10 @@ export class SystemService {
   async getSetting(
     key: EAllowedSystemSettingKeys,
   ): Promise<Partial<SystemSetting>> {
-    const result = await this.systemSettingRepository.getSetting(key);
+    const result = (await this.systemSettingRepository.getSetting(key)) ?? {
+      key,
+      value: null,
+    };
 
     if (
       key === EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS &&
@@ -60,9 +63,13 @@ export class SystemService {
       this.assertValidOpPlanArchiveRetentionYears(value);
     }
 
-    const previous = await this.systemSettingRepository.getSetting(
-      key as EAllowedSystemSettingKeys,
-    );
+    let archivingPreviousValue: string | null = null;
+    if (key === EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS) {
+      const previousResolved = await this.getSetting(
+        EAllowedSystemSettingKeys.OP_PLAN_ARCHIVE_RETENTION_YEARS,
+      );
+      archivingPreviousValue = previousResolved.value ?? null;
+    }
 
     await this.systemSettingRepository.storeSetting(key, value);
 
@@ -84,13 +91,13 @@ export class SystemService {
           changes: [
             {
               field: 'archivingPeriod',
-              oldValue: previous?.value ?? null,
+              oldValue: archivingPreviousValue,
               newValue: value,
             },
           ],
           snapshot: {
             settingKey: key,
-            previousValue: previous?.value ?? null,
+            previousValue: archivingPreviousValue,
             newValue: value,
           },
         });

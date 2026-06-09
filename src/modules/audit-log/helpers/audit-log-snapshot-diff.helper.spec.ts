@@ -1,4 +1,8 @@
-import { buildUnitAuditChanges } from './audit-log-snapshot-diff.helper';
+import {
+  buildDepartmentOrgAuditChanges,
+  buildDivisionOrgAuditChanges,
+  buildUnitAuditChanges,
+} from './audit-log-snapshot-diff.helper';
 
 describe('buildUnitAuditChanges', () => {
   it('emits Association (type) and the org-name row when switching Department -> Division', () => {
@@ -55,5 +59,42 @@ describe('buildUnitAuditChanges', () => {
     });
 
     expect(changes).toEqual([]);
+  });
+});
+
+describe('buildDepartmentOrgAuditChanges', () => {
+  it('emits Division row when division short name changes', () => {
+    const changes = buildDepartmentOrgAuditChanges({
+      extrasBefore: { divisionShortName: 'divA' },
+      extrasAfter: { divisionShortName: 'divB' },
+    });
+
+    expect(changes).toEqual([
+      { field: 'Division', oldValue: 'divA', newValue: 'divB' },
+    ]);
+  });
+
+  it('emits Cluster row when cluster short name changes', () => {
+    const changes = buildDepartmentOrgAuditChanges({
+      extrasBefore: { clusterShortName: 'CL1' },
+      extrasAfter: { clusterShortName: 'CL2' },
+    });
+
+    expect(changes).toEqual([
+      { field: 'Cluster', oldValue: 'CL1', newValue: 'CL2' },
+    ]);
+  });
+});
+
+describe('buildDivisionOrgAuditChanges', () => {
+  it('emits Cluster row when cluster short name changes', () => {
+    const changes = buildDivisionOrgAuditChanges({
+      extrasBefore: { clusterShortName: 'CL1' },
+      extrasAfter: { clusterShortName: 'CL2' },
+    });
+
+    expect(changes).toEqual([
+      { field: 'Cluster', oldValue: 'CL1', newValue: 'CL2' },
+    ]);
   });
 });

@@ -47,6 +47,7 @@ import {
   joinNamesForUserIds,
 } from '@modules/audit-log/helpers/audit-personnel-snapshot.helper';
 import {
+  buildDepartmentOrgAuditChanges,
   DEPARTMENT_PERSONNEL_DIFF_FIELDS,
   diffLabeledSnapshots,
   formatWorkProgramNames,
@@ -617,8 +618,14 @@ export class DepartmentService {
           shortName: changeDepartmentReq.shortName ?? before.shortName,
           fullName: changeDepartmentReq.fullName ?? before.fullName,
           type: changeDepartmentReq.type ?? before.type,
-          clusterId: changeDepartmentReq.clusterId ?? before.clusterId,
-          divisionId: changeDepartmentReq.divisionId ?? before.divisionId,
+          clusterId:
+            'clusterId' in changeDepartmentReq
+              ? changeDepartmentReq.clusterId ?? null
+              : before.clusterId,
+          divisionId:
+            'divisionId' in changeDepartmentReq
+              ? changeDepartmentReq.divisionId ?? null
+              : before.divisionId,
           canHasAnOpPlan:
             changeDepartmentReq.canHasAnOpPlan ?? before.canHasAnOpPlan,
         };
@@ -638,16 +645,36 @@ export class DepartmentService {
           assigneesAfter,
           id,
         );
-        let clusterShortName: string | undefined;
-        let divisionShortName: string | undefined;
+        let beforeClusterShortName: string | null = null;
+        let beforeDivisionShortName: string | null = null;
+        if (before.clusterId) {
+          const c = await this.clusterService.findById(before.clusterId);
+          beforeClusterShortName = c.shortName;
+        }
+        if (before.divisionId) {
+          const d = await this.divisionService.findById(before.divisionId);
+          beforeDivisionShortName = d.shortName;
+        }
+        let afterClusterShortName: string | null = null;
+        let afterDivisionShortName: string | null = null;
         if (after.clusterId) {
           const c = await this.clusterService.findById(after.clusterId);
-          clusterShortName = c.shortName;
+          afterClusterShortName = c.shortName;
         }
         if (after.divisionId) {
           const d = await this.divisionService.findById(after.divisionId);
-          divisionShortName = d.shortName;
+          afterDivisionShortName = d.shortName;
         }
+        const orgChanges = buildDepartmentOrgAuditChanges({
+          extrasBefore: {
+            clusterShortName: beforeClusterShortName,
+            divisionShortName: beforeDivisionShortName,
+          },
+          extrasAfter: {
+            clusterShortName: afterClusterShortName,
+            divisionShortName: afterDivisionShortName,
+          },
+        });
         const dtoPersonnel: Record<string, unknown> = {};
         if (headOfDepartmentOrManagementUnitId != null) {
           const map = await buildIdToFullNameMap(this.userService, [
@@ -702,6 +729,7 @@ export class DepartmentService {
         }
         const changes = mergeAuditChanges(
           scalarChanges,
+          orgChanges,
           personnelChanges,
           workProgramChanges,
         );
@@ -721,8 +749,12 @@ export class DepartmentService {
             shortName: after.shortName,
             fullName: after.fullName,
             type: after.type,
-            ...(clusterShortName !== undefined ? { clusterShortName } : {}),
-            ...(divisionShortName !== undefined ? { divisionShortName } : {}),
+            ...(afterClusterShortName != null
+              ? { clusterShortName: afterClusterShortName }
+              : {}),
+            ...(afterDivisionShortName != null
+              ? { divisionShortName: afterDivisionShortName }
+              : {}),
             ...personnelAfter,
           },
         });

@@ -65,5 +65,6 @@ config.local*.json
 # local
 global-bundle.pem
 yarn.lock
+CLAUDE.md
 
 

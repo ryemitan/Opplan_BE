@@ -117,6 +117,72 @@ export function buildUnitAuditChanges(
   return changes;
 }
 
+function orgShortNameFromExtras(value: unknown): string | null {
+  if (typeof value === 'string' && value.trim()) {
+    return value.trim();
+  }
+  return null;
+}
+
+export function buildDepartmentOrgAuditChanges(params: {
+  extrasBefore: Record<string, unknown>;
+  extrasAfter: Record<string, unknown>;
+}): IAuditLogChange[] {
+  const changes: IAuditLogChange[] = [];
+  const beforeCluster = orgShortNameFromExtras(
+    params.extrasBefore.clusterShortName,
+  );
+  const afterCluster = orgShortNameFromExtras(
+    params.extrasAfter.clusterShortName,
+  );
+  if (beforeCluster !== afterCluster) {
+    changes.push({
+      field: 'Cluster',
+      oldValue: beforeCluster,
+      newValue: afterCluster,
+    });
+  }
+
+  const beforeDivision = orgShortNameFromExtras(
+    params.extrasBefore.divisionShortName,
+  );
+  const afterDivision = orgShortNameFromExtras(
+    params.extrasAfter.divisionShortName,
+  );
+  if (beforeDivision !== afterDivision) {
+    changes.push({
+      field: 'Division',
+      oldValue: beforeDivision,
+      newValue: afterDivision,
+    });
+  }
+
+  return changes;
+}
+
+export function buildDivisionOrgAuditChanges(params: {
+  extrasBefore: Record<string, unknown>;
+  extrasAfter: Record<string, unknown>;
+}): IAuditLogChange[] {
+  const beforeCluster = orgShortNameFromExtras(
+    params.extrasBefore.clusterShortName,
+  );
+  const afterCluster = orgShortNameFromExtras(
+    params.extrasAfter.clusterShortName,
+  );
+  if (beforeCluster === afterCluster) {
+    return [];
+  }
+
+  return [
+    {
+      field: 'Cluster',
+      oldValue: beforeCluster,
+      newValue: afterCluster,
+    },
+  ];
+}
+
 /** Comma-separated personnel name lists (order must not affect equality). */
 const MULTI_VALUE_NAME_LIST_KEYS = new Set([
   'personalAssistantFullNames',

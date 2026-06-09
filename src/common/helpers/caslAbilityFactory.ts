@@ -758,6 +758,7 @@ export class CaslAbilityFactory {
           )
         ) {
           can(EPermissionAction.UPDATE_OP_PLAN, OperationPlanPermissionEntity);
+          can(EPermissionAction.COMMENT_OP_PLAN, OperationPlanPermissionEntity);
         }
 
         if (
