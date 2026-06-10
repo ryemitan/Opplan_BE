@@ -560,9 +560,8 @@ export class ClusterService {
     const before = {
       shortName: cluster.shortName,
       fullName: cluster.fullName,
-      reportingToClusterId: cluster.reportingToClusterId,
-      reportingToShortName: cluster.reportingTo?.shortName ?? '',
-      reportingToFullName: cluster.reportingTo?.fullName ?? '',
+      'Reporting To Short Name': cluster.reportingTo?.shortName ?? '',
+      'Reporting To Full Name': cluster.reportingTo?.fullName ?? '',
     };
     const assigneesBefore = await this.userRepository.getUsersByAssignment(
       id,
@@ -667,16 +666,14 @@ export class ClusterService {
         const after = {
           shortName: shortName ?? before.shortName,
           fullName: fullName ?? before.fullName,
-          reportingToClusterId: afterReportingTo,
-          reportingToShortName: parent?.shortName ?? '',
-          reportingToFullName: parent?.fullName ?? '',
+          'Reporting To Short Name': parent?.shortName ?? '',
+          'Reporting To Full Name': parent?.fullName ?? '',
         };
         const scalarChanges = this.auditLogService.diffChanges(before, after, [
           'shortName',
           'fullName',
-          'reportingToClusterId',
-          'reportingToShortName',
-          'reportingToFullName',
+          'Reporting To Short Name',
+          'Reporting To Full Name',
         ]);
         const assigneesAfter = await this.userRepository.getUsersByAssignment(
           id,

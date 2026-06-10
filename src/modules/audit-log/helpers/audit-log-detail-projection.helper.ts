@@ -404,6 +404,13 @@ const CRR_VERSION_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
   field('version', ['versionNumber', 'versionName']),
 ];
 
+const CRR_FAILED_VERSION_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  field('domain', ['domainName']),
+  field('subCategory', ['subCategoryName']),
+  field('glSubhead', ['glSubheadName']),
+  field('failureStatus', ['failureStatus']),
+];
+
 const FILE_DETAILS: TAuditLogDetailFieldSpec[] = [
   field('opPlan', ['opPlanTitle']),
   field('file', ['fileName']),
@@ -749,6 +756,10 @@ for (const crrAction of [
     snapshotFields: CRR_VERSION_SNAPSHOT,
   });
 }
+
+register(EAuditEntity.CRR, EAuditAction.FAILED_UPLOAD_VERSION, {
+  snapshotFields: CRR_FAILED_VERSION_SNAPSHOT,
+});
 
 // Progress reporting
 register(EAuditEntity.PROGRESS_REPORTING, EAuditAction.COMPLETE_ACTIVITY, {
