@@ -14,6 +14,7 @@ import { AuditActorContextService } from '../audit-log/audit-actor-context.servi
 import { EObjectiveRetirementStatus } from './enums/objective-retirement-status.enum';
 import { OBJECTIVE_ERROR_VOCABULARY } from '../../common/error-vocabularies/objective.error.vocabulary';
 import { ERole } from '../user-role/enums/role.enum';
+import { ClusterRepository } from '../cluster/repositories/cluster.repository';
 
 describe('ObjectiveService', () => {
   let service: ObjectiveService;
@@ -123,6 +124,14 @@ describe('ObjectiveService', () => {
           provide: AuditActorContextService,
           useValue: {
             forUser: jest.fn().mockResolvedValue(null),
+          },
+        },
+        {
+          provide: ClusterRepository,
+          useValue: {
+            findDivisionAndDepartmentIdsByClusterIds: jest
+              .fn()
+              .mockResolvedValue({ divisionIds: [], departmentIds: [] }),
           },
         },
       ],

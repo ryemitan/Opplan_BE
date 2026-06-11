@@ -390,7 +390,11 @@ export class ObjectiveRepository {
       };
     }
 
-    if (
+    if (filter.specificObjectiveIds !== undefined) {
+      whereCondition.id = {
+        [Op.in]: filter.specificObjectiveIds,
+      };
+    } else if (
       divisionIds?.length ||
       (departmentIds?.length && !isPersonalAssistant)
     ) {
@@ -650,6 +654,14 @@ export class ObjectiveRepository {
 
   async delete(id: number): Promise<void> {
     await this.objectiveModel.destroy({ where: { id } });
+  }
+
+  async getAllTier1ObjectiveIds(): Promise<number[]> {
+    const objectives = await this.objectiveModel.findAll({
+      attributes: ['id'],
+      where: { tierId: EAssessmentLevelIdObjective.TIER_1 },
+    });
+    return objectives.map((o) => o.id);
   }
 
   async getObjectiveIdsByDivisionsAndDepartments(

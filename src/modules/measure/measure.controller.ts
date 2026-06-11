@@ -60,10 +60,7 @@ export class MeasureController {
   @Get('/')
   @UseGuards(OktaAuthGuard)
   @ApiResponse(getMeasuresListResponse)
-  @CheckPermission(
-    EPermissionAction.MANIPULATE_MEASURE,
-    MeasurePermissionEntity,
-  )
+  @CheckPermission(EPermissionAction.VIEW, MeasurePermissionEntity)
   findAll(
     @Query() paginationDto: PaginationDto,
   ): Promise<{ rows: TMeasureWithHasOPFlag[]; count: number }> {
@@ -74,10 +71,7 @@ export class MeasureController {
   @UseGuards(OktaAuthGuard)
   @ApiResponse(getMeasureResponse)
   @ApiResponse(measureNotFoundResponse)
-  @CheckPermission(
-    EPermissionAction.MANIPULATE_MEASURE,
-    MeasurePermissionEntity,
-  )
+  @CheckPermission(EPermissionAction.VIEW, MeasurePermissionEntity)
   findById(@Param() idDto: IdDtoPG): Promise<TMeasureWithOPTitles> {
     return this.measureService.findById(idDto.id);
   }

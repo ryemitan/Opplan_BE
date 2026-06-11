@@ -15,6 +15,8 @@ import { ObjectivesToOperationPlans } from '@common/database/models/objectives-t
 import { OperationPlanComponentModule } from '@modules/operation-plan-components/operation-plan-component.module';
 import { ObjectiveEdge } from '@common/database/models/objective-edge.model';
 import { ObjectiveDataModule } from './objective-data.module';
+import { Cluster } from '@common/database/models/cluster.model';
+import { ClusterRepository } from '@modules/cluster/repositories/cluster.repository';
 
 @Module({
   imports: [
@@ -25,6 +27,7 @@ import { ObjectiveDataModule } from './objective-data.module';
       Division,
       ObjectivesToOperationPlans,
       ObjectiveEdge,
+      Cluster,
     ]),
     UserModule,
     DepartmentModule,
@@ -37,6 +40,7 @@ import { ObjectiveDataModule } from './objective-data.module';
     ObjectiveService,
     ObjectiveRepository,
     ObjectivesToOperationPlansRepository,
+    ClusterRepository,
   ],
   exports: [ObjectiveService],
 })
