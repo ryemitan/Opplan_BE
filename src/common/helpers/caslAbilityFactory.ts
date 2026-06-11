@@ -222,8 +222,19 @@ export class CaslAbilityFactory {
           }
         }
 
-        if (usersRolesWithAccessToActivity.length) {
+        const nonExecutiveActivityRoles = usersRolesWithAccessToActivity.filter(
+          (role) =>
+            ![ERole.EXECUTIVE, ERole.DELEGATED_AUTHORITY].includes(role.role),
+        );
+        if (nonExecutiveActivityRoles.length) {
           this.assignAllActions(can, [ActivityPermissionEntity]);
+        }
+        if (
+          usersRolesWithAccessToActivity.some((role) =>
+            [ERole.EXECUTIVE, ERole.DELEGATED_AUTHORITY].includes(role.role),
+          )
+        ) {
+          can(EPermissionAction.VIEW, ActivityPermissionEntity);
         }
         const adminRoles = this.getUserRolesWithAccessToEntity(user, [
           ERole.EXECUTIVE,
@@ -364,13 +375,19 @@ export class CaslAbilityFactory {
               ERole.PERSONAL_ASSISTANT,
               ERole.MANAGING_DIRECTOR,
               ERole.DIVISION_ADMINISTRATOR,
-              ERole.EXECUTIVE,
-              ERole.DELEGATED_AUTHORITY,
               ERole.PLATFORM_ADMINISTRATOR,
             ].includes(el.role),
           )
         ) {
           can(EPermissionAction.MANIPULATE_MEASURE, MeasurePermissionEntity);
+          can(EPermissionAction.VIEW, MeasurePermissionEntity);
+        }
+        if (
+          user.roles.some((el) =>
+            [ERole.EXECUTIVE, ERole.DELEGATED_AUTHORITY].includes(el.role),
+          )
+        ) {
+          can(EPermissionAction.VIEW, MeasurePermissionEntity);
         }
         break;
       case ObjectivePermissionEntity:
@@ -414,8 +431,8 @@ export class CaslAbilityFactory {
           switch (action) {
             case EPermissionAction.CREATE:
               if (
-                this.findPlatformAdministratorOrExecutiveOrDelegatedAuthorityRole(
-                  usersRolesWithAccessToObjective,
+                usersRolesWithAccessToObjective.some(
+                  (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
                 )
               ) {
                 can(EPermissionAction.CREATE, entity);
@@ -474,8 +491,8 @@ export class CaslAbilityFactory {
               break;
             case EPermissionAction.UPDATE:
               if (
-                this.findPlatformAdministratorOrExecutiveOrDelegatedAuthorityRole(
-                  usersRolesWithAccessToObjective,
+                usersRolesWithAccessToObjective.some(
+                  (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
                 )
               ) {
                 can(EPermissionAction.UPDATE, entity);
@@ -596,8 +613,8 @@ export class CaslAbilityFactory {
               break;
             case EPermissionAction.DELETE:
               if (
-                this.findPlatformAdministratorOrExecutiveOrDelegatedAuthorityRole(
-                  usersRolesWithAccessToObjective,
+                usersRolesWithAccessToObjective.some(
+                  (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
                 )
               ) {
                 can(EPermissionAction.DELETE, entity);
@@ -1104,20 +1121,26 @@ export class CaslAbilityFactory {
 
         if (usersRolesWithAccessToWorkEntity.length) {
           can(EPermissionAction.VIEW, WorkEntityPermissionEntity);
-          can(EPermissionAction.CREATE, WorkEntityPermissionEntity);
-          can(EPermissionAction.UPDATE, WorkEntityPermissionEntity);
-          can(EPermissionAction.DELETE, WorkEntityPermissionEntity);
           can(
             EPermissionAction.CAN_GET_OPS_FOR_WORK_ENTITIES,
             WorkEntityPermissionEntity,
           );
+        }
+        const nonExecutiveWorkEntityRoles =
+          usersRolesWithAccessToWorkEntity.filter(
+            (role) =>
+              ![ERole.EXECUTIVE, ERole.DELEGATED_AUTHORITY].includes(role.role),
+          );
+        if (nonExecutiveWorkEntityRoles.length) {
+          can(EPermissionAction.CREATE, WorkEntityPermissionEntity);
+          can(EPermissionAction.UPDATE, WorkEntityPermissionEntity);
+          can(EPermissionAction.DELETE, WorkEntityPermissionEntity);
         }
 
         const hasStandardUser = user.roles.some(
           (r) => r.role === ERole.STANDARD_USER,
         );
         if (hasStandardUser) {
-          can(EPermissionAction.CREATE, WorkEntityPermissionEntity);
           can(EPermissionAction.VIEW, WorkEntityPermissionEntity);
         }
 
