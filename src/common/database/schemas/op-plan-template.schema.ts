@@ -1,0 +1,31 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { Document } from 'mongoose';
+import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
+import {
+  CreatedByUser,
+  CreatedByUserSchema,
+} from '@common/database/schemas/created-by-user.schema';
+
+@Schema({ collection: 'op_plan_template', timestamps: true })
+export class OpPlanTemplate extends Document {
+  @Prop({ required: true })
+  name: string;
+
+  @Prop({ required: true, default: EOpPlanTemplateStatus.UNPUBLISHED })
+  status: EOpPlanTemplateStatus;
+
+  @Prop({ required: false, default: null })
+  year: number | null;
+
+  @Prop({ required: false, type: CreatedByUserSchema, default: null })
+  changedByUser: CreatedByUser | null;
+
+  @Prop({ required: false, type: CreatedByUserSchema, default: null })
+  createdByUser: CreatedByUser | null;
+
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export const OpPlanTemplateSchema =
+  SchemaFactory.createForClass(OpPlanTemplate);

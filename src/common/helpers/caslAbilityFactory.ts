@@ -24,6 +24,7 @@ import {
   WorkEntityPermissionEntity,
   CrrPermissionEntity,
   SubsidiaryPermissionEntity,
+  OpPlanTemplatePermissionEntity,
 } from '@common/permissions/entities';
 import { AbilityBuilder, createMongoAbility } from '@casl/ability';
 import { User } from '@common/database/models/user.model';
@@ -1180,6 +1181,14 @@ export class CaslAbilityFactory {
           )
         ) {
           can(EPermissionAction.READ, AuditLogPermissionEntity);
+        }
+        break;
+      case OpPlanTemplatePermissionEntity:
+        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+          can(
+            EPermissionAction.VIEW_OP_PLAN_TEMPLATE,
+            OpPlanTemplatePermissionEntity,
+          );
         }
         break;
       default:
