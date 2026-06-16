@@ -86,6 +86,18 @@ export class OperationPlan extends Document {
   /** When true, plan is never selected by automatic yearly archiving (set when unarchiving after auto-archive). */
   @Prop({ required: true, default: false, index: true })
   exemptFromAutoArchive: boolean;
+
+  /**
+   * The template this plan was created from. Null for plans created before the
+   * template feature and for years that use the hardcoded structure (≤ 2026).
+   * Stored as a string (consistent with how cross-collection ids are kept here).
+   */
+  @Prop({ type: String, required: false, default: null })
+  templateId?: string | null;
 }
 
 export const OperationPlanSchema = SchemaFactory.createForClass(OperationPlan);
+
+// Supports "which plans were created from this template?" — required by every
+// template management operation (unpublish guard, year-lock, republish diff).
+OperationPlanSchema.index({ templateId: 1 });

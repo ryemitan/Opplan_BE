@@ -85,6 +85,29 @@ export class Section {
 
   @Prop({ type: String, required: false, default: null })
   subtitle?: string;
+
+  /**
+   * Stable identity of the section object itself (distinct from the child-level
+   * `uid`s that `assignSectionUids` stamps on content/tables/entities/etc.).
+   * Null for sections created before the template feature; backfilled by DCR.
+   */
+  @Prop({ type: String, required: false, default: null })
+  uid?: string | null;
+
+  /**
+   * Render position. Decouples a section's order from its map key, so mandatory
+   * sections can be reordered without moving their key. Null = legacy (order
+   * follows the legacy section1..section8 key order).
+   */
+  @Prop({ type: Number, required: false, default: null })
+  order?: number | null;
+
+  /**
+   * The `uid` of the template section this section was created from. Null for
+   * plans not created from a template (all plans before the template feature).
+   */
+  @Prop({ type: String, required: false, default: null })
+  templateSectionUid?: string | null;
 }
 
 export const SectionSchema = SchemaFactory.createForClass(Section);

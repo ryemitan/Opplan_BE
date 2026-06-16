@@ -4205,7 +4205,7 @@ export class OperationPlanService {
     }
 
     const operationPlan = await this.getOPById(id, true);
-    const { entityType, entityId, year, title, status, sections } =
+    const { entityType, entityId, year, title, status, sections, templateId } =
       operationPlan;
 
     await this.operationPlanCopyRepository.create({
@@ -4217,6 +4217,7 @@ export class OperationPlanService {
       sections,
       createdByUser: user.id,
       mainOpPlanId: new Types.ObjectId(id),
+      templateId,
     });
 
     await this.operationPlanEventService.addUserToEditList(id, user.id);

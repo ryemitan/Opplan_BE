@@ -47,6 +47,10 @@ export class OperationPlanCopy extends Document {
   @Prop({ required: false })
   lastTimeResolved?: Date;
 
+  /** Mirrors `OperationPlan.templateId` — copied from the source plan. */
+  @Prop({ type: String, required: false, default: null })
+  templateId?: string | null;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

@@ -48,6 +48,7 @@ export class OperationalPlanVersionService {
       sections,
       changedByUser,
       createdByUser,
+      templateId,
     } = document;
 
     await this.operationalPlanVersionRepository.create({
@@ -61,6 +62,7 @@ export class OperationalPlanVersionService {
       createdByUser,
       version,
       documentId,
+      templateId,
       versionCreatedBy: {
         id: user.id,
         firstName: user.firstName,
