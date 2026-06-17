@@ -203,3 +203,59 @@ export const assignSectionUids = (
 
   return { changed: fieldsUpdated > 0, fieldsUpdated };
 };
+
+/** Trailing integer of a legacy section key, e.g. `section3` -> `3`. */
+const SECTION_ORDER_FROM_KEY = /(\d+)$/;
+
+/**
+ * Assigns the **section-object-level** `uid` (UUID v4) and `order` to every
+ * section in the `sections` blob. Distinct from {@link assignSectionUids},
+ * which stamps the *child* structures (content, tables, entities, ...) and
+ * leaves the section object itself untouched. Mutates input in place.
+ *
+ * - `uid`: filled only when missing — **never regenerated**. Cross-section
+ *   references (e.g. an entity's `keyProcesses` pointing at a Key Processes
+ *   row uid) depend on uid stability, so regenerating would orphan them.
+ * - `order`: filled only when missing — **an existing `order` (incl. `0`) is
+ *   never overwritten**. So reordering (e.g. a `section2`-keyed section placed
+ *   at position 4) is fully respected: position is owned by `order`, not by the
+ *   map key.
+ *
+ * `order` is the render-position source of truth. For **dynamic/template**
+ * plans it is set explicitly by the template/creation flow — NOT inferred here.
+ * The numeric-key-suffix derivation below is purely a **legacy backfill
+ * heuristic**: every pre-template plan uses `section1..section8` keys whose
+ * suffix equals their current position, so the suffix reproduces today's order
+ * exactly. The non-numeric fallback (`index + 1`) is only a last-resort safety
+ * net for the anomalous case of a dynamic section reaching this helper without
+ * an `order`; it is never the intended way dynamic plans get their order.
+ *
+ * Idempotent.
+ */
+export const assignSectionIdentity = (
+  sections: unknown,
+): AssignSectionUidsResult => {
+  if (!isPlainObject(sections)) {
+    return { changed: false, fieldsUpdated: 0 };
+  }
+  let fieldsUpdated = 0;
+
+  Object.keys(sections).forEach((sectionKey, index) => {
+    const section = sections[sectionKey];
+    if (!isPlainObject(section)) {
+      return;
+    }
+
+    if (ensureUid(section)) {
+      fieldsUpdated += 1;
+    }
+
+    if (section.order === undefined || section.order === null) {
+      const match = SECTION_ORDER_FROM_KEY.exec(sectionKey);
+      section.order = match ? Number(match[1]) : index + 1;
+      fieldsUpdated += 1;
+    }
+  });
+
+  return { changed: fieldsUpdated > 0, fieldsUpdated };
+};

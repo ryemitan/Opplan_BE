@@ -130,7 +130,10 @@ import { ManpowerStaff } from '@common/database/schemas/manpower-staff.schema';
 import { JobTitleService } from '@modules/job-title/job-title.service';
 import { ObjectiveForObjectivesActivitiesHierarchy } from '@modules/objective/interfaces/db-objective.interface';
 import { randomUUID } from 'node:crypto';
-import { assignSectionUids } from '@modules/operation-plan/utils/section-uids.util';
+import {
+  assignSectionUids,
+  assignSectionIdentity,
+} from '@modules/operation-plan/utils/section-uids.util';
 import { ExItemsDataRepository } from './repositories/ex-items-data.repository';
 import { ExGeneralMetricsRepository } from './repositories/ex-general-metrics.repository';
 import { ExTopInfoRepository } from './repositories/ex-top-info.repository';
@@ -2426,6 +2429,7 @@ export class OperationPlanService {
     };
 
     assignSectionUids(prefilled.sections);
+    assignSectionIdentity(prefilled.sections);
 
     return prefilled;
   }
@@ -3589,6 +3593,7 @@ export class OperationPlanService {
     // Self-heal missing `uid`s from FE-supplied payloads (idempotent: leaves
     // existing uids untouched). Keeps every dynamic section structure stable.
     assignSectionUids(operationPlan.sections);
+    assignSectionIdentity(operationPlan.sections);
   }
 
   async updateOpPlan(
