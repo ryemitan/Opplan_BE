@@ -86,8 +86,17 @@ export class OpPlanTemplateRepository {
     return this.opPlanTemplateModel.create(data);
   }
 
-  async exists(filter: Partial<{ name: string }>): Promise<boolean> {
-    const count = await this.opPlanTemplateModel.countDocuments(filter);
+  /**
+   * Case-insensitive uniqueness check on the template name, e.g. "My Template"
+   * collides with "my template". Uses an anchored regex (DocumentDB has no
+   * collation support on `countDocuments`); the name is regex-escaped so
+   * special characters are matched literally.
+   */
+  async existsByName(name: string): Promise<boolean> {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const count = await this.opPlanTemplateModel.countDocuments({
+      name: { $regex: `^${escaped}$`, $options: 'i' },
+    });
     return count > 0;
   }
 }

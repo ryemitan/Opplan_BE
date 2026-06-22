@@ -1184,9 +1184,19 @@ export class CaslAbilityFactory {
         }
         break;
       case OpPlanTemplatePermissionEntity:
-        if (user.roles.some((el) => el.role === ERole.PLATFORM_ADMINISTRATOR)) {
+        if (
+          user.roles.some((el) =>
+            [ERole.PLATFORM_ADMINISTRATOR, ERole.CRR_ADMINISTRATOR].includes(
+              el.role,
+            ),
+          )
+        ) {
           can(
             EPermissionAction.VIEW_OP_PLAN_TEMPLATE,
+            OpPlanTemplatePermissionEntity,
+          );
+          can(
+            EPermissionAction.CREATE_OP_PLAN_TEMPLATE,
             OpPlanTemplatePermissionEntity,
           );
         }

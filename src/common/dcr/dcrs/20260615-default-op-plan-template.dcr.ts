@@ -16,9 +16,9 @@ export const DCR_20260615_DEFAULT_OP_PLAN_TEMPLATE = {
 
       const opPlanTemplateRepository = app.get(OpPlanTemplateRepository);
 
-      const alreadyExists = await opPlanTemplateRepository.exists({
-        name: STANDARD_TEMPLATE_NAME,
-      });
+      const alreadyExists = await opPlanTemplateRepository.existsByName(
+        STANDARD_TEMPLATE_NAME,
+      );
 
       if (alreadyExists) {
         logger.log(
