@@ -16,6 +16,7 @@ import {
 import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan-review.error.vocabulary';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { ActivityDuplicationGroupRepository } from '@modules/operational-plan-review/activity-duplication-group.repository';
+import { getEntitiesSection } from '@modules/operation-plan/utils/section-access.util';
 import { logger } from 'sequelize/lib/utils/logger';
 
 interface Step {
@@ -43,8 +44,7 @@ export class ActivityDuplicateDetectionService {
     if (
       !currentPlan ||
       !currentPlan.sections ||
-      !currentPlan.sections['section4'] ||
-      !currentPlan.sections['section4']?.entities
+      !getEntitiesSection(currentPlan.sections)?.section?.entities
     ) {
       return { rows: [], count: 0 };
     }
@@ -376,10 +376,9 @@ export class ActivityDuplicateDetectionService {
       }
     };
 
-    if (plan.sections['section4']?.entities) {
-      plan.sections['section4'].entities.forEach((entity) =>
-        processEntity(entity),
-      );
+    const entitiesSection = getEntitiesSection(plan.sections)?.section;
+    if (entitiesSection?.entities) {
+      entitiesSection.entities.forEach((entity) => processEntity(entity));
     }
 
     return steps;

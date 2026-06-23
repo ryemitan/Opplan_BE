@@ -1,5 +1,5 @@
-import { EActivityType } from '@common/enums/activity-type.enum';
-import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
+import { EActivityType } from '../../../common/enums/activity-type.enum';
+import { IActivityEntity } from '../../../modules/operation-plan/interfaces/activity-entity.interface';
 import { resolveStepActivityContext } from './progress-reporting-audit.helper';
 
 describe('resolveStepActivityContext', () => {
@@ -100,6 +100,35 @@ describe('resolveStepActivityContext', () => {
     );
     expect(fallbackResult.activityName).toBe('Step 8');
     expect(fallbackResult.parentActivityName).toBe('Owning Activity');
+  });
+
+  it('resolves the entities section by presence, under any (non-section4) key', () => {
+    const entities: IActivityEntity[] = [
+      {
+        type: EActivityType.ACTIVITY,
+        item: { id: 2, name: 'Owning Activity' },
+        children: [
+          {
+            type: 'STEP',
+            item: { id: 42 },
+            description: 'Dynamic-key step',
+            children: [],
+          } as unknown as IActivityEntity,
+        ],
+      },
+    ];
+
+    // A template-driven plan: entities live under an opaque key at an
+    // arbitrary position, alongside an unrelated section.
+    const sections = {
+      intro: { title: 'Intro', content: [] },
+      'a1b2c3-opaque': { title: 'OP Plan Elements', entities },
+    };
+
+    const result = resolveStepActivityContext({ sections } as any, 42);
+
+    expect(result.activityName).toBe('Dynamic-key step');
+    expect(result.parentActivityName).toBe('Owning Activity');
   });
 
   it('handles sections stored as a Map and returns a fallback for unknown steps', () => {
