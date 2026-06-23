@@ -13,7 +13,11 @@ import {
   CLUSTER_RELATIONS,
   CLUSTER_REPORTING_TO_INCLUDE,
 } from '../constants/constants';
-import { TClusterParentLink } from '@modules/cluster/helpers/cluster-hierarchy.helper';
+import {
+  buildParentMap,
+  collectDescendantClusterIds,
+  TClusterParentLink,
+} from '@modules/cluster/helpers/cluster-hierarchy.helper';
 import { TClusterReportingToOption } from '@common/types/cluster.types';
 import { GetReportingToOptionsDto } from '@modules/cluster/dto/get-reporting-to-options.dto';
 import { buildRoleAssignmentIncludeForSearch } from '@common/helpers/search-role-per-entity';
@@ -228,8 +232,29 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
     clusterIds: number[],
     transaction?: Transaction,
   ) {
+    if (!clusterIds.length) {
+      return { divisionIds: [], departmentIds: [] };
+    }
+
+    // Expand the requested clusters to include all of their descendant
+    // (child) clusters so that divisions/departments belonging to child
+    // clusters are also resolved. Without this, Executive / Delegated
+    // Authority users only see elements from their directly-assigned cluster.
+    const parentByChildId = buildParentMap(
+      await this.findAllParentLinks(transaction),
+    );
+    const expandedClusterIds = new Set<number>(clusterIds);
+    for (const clusterId of clusterIds) {
+      for (const descendantId of collectDescendantClusterIds(
+        clusterId,
+        parentByChildId,
+      )) {
+        expandedClusterIds.add(descendantId);
+      }
+    }
+
     const enrichedClusters = await this.clusterModel.findAll({
-      where: { id: { [Op.in]: clusterIds } },
+      where: { id: { [Op.in]: Array.from(expandedClusterIds) } },
       include: [
         {
           model: Division,
