@@ -1,0 +1,225 @@
+import { INestApplication } from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { createTestApp, cleanTestDatabase } from '../app-test.factory';
+import { OperationPlan } from '../../src/common/database/schemas/operation-plan.schema';
+import { OperationPlanRepository } from '../../src/modules/operation-plan/repositories/operation-plan.repository';
+import { EOperationPlanEntityType } from '../../src/common/enums/operation-plan.enum';
+import { EOperationPlanStatus } from '../../src/modules/operation-plan/enums/operation-plan-status.enum';
+
+/**
+ * P7 — verifies the aggregation rewrite (normalize-into-legacy-path) against a
+ * REAL MongoDB. Unit tests can only assert the stage shape; only a live Mongo
+ * executes the `$reduce`/`$objectToArray` normalization.
+ *
+ * Core proof: a plan whose entities live under an OPAQUE section key produces
+ * byte-identical dashboard output to an otherwise-identical plan with entities
+ * at the legacy `section4` key. If the normalize stages work, the section key
+ * is irrelevant; if they don't, the dynamic plan yields empty/no rows.
+ *
+ * Budget note: `total_expenses` still reads `section7` (the deferred PB seam),
+ * so both fixtures keep budget at `section7` — this isolates the entities
+ * normalization under test from the not-yet-dynamic budget path.
+ */
+describe('Dashboard aggregation — dynamic section keys (P7) (e2e)', () => {
+  let app: INestApplication;
+  let opModel: Model<OperationPlan>;
+  let repo: OperationPlanRepository;
+
+  const LEGACY_ENTITY_ID = 90501;
+  const DYNAMIC_ENTITY_ID = 90502;
+  const LEGACY_STEP_ID = 901000;
+  const DYNAMIC_STEP_ID = 902000;
+  const OPAQUE_KEY = 'op-elements-7c1f3a';
+
+  // Sum of expenditure leaves below → the expected total_expenses.
+  const BUDGET = {
+    revenue: { interest: 100, fees: 50, other: 0 },
+    expenditure: {
+      capital: { vehicle: 10, it: 5 },
+      operating: { salaries: 20 },
+    },
+  };
+  const EXPECTED_TOTAL_EXPENSES = 35;
+
+  const buildEntities = (stepId: number) => [
+    {
+      // Numeric type code 4 = ACTIVITY (legacy encoding). collectDashboardData
+      // keys off the child's 'STEP'; collectDashboardItemsData keys off this
+      // numeric object type — the fixture must satisfy both.
+      type: 4,
+      id: 10,
+      item: { id: 100, name: 'Key Activity 1' },
+      children: [
+        {
+          type: 'STEP',
+          item: { id: stepId, name: 'Step 1' },
+          description: 'Do the thing',
+          info: { status: 'complete' },
+          budget: 0,
+          manpower: [],
+          timeline: 1,
+          targetDate: '2026-03-01',
+          tierTrackingLevel: [],
+        },
+      ],
+    },
+  ];
+
+  // A 2-level objectives hierarchy (objective → child objective with activities,
+  // no grandchildren) → hits the `lvl2` branch of collectDashboardObjectivesData.
+  // Field name keeps the legacy `objectvies…` typo on purpose.
+  const buildObjectivesHierarchy = () => [
+    {
+      id: 'obj-1',
+      name: 'Objective 1',
+      tierId: 2,
+      children: [
+        {
+          id: 'child-1',
+          name: 'Child Objective 1',
+          tierId: 25,
+          activities: [
+            { type: 4, item: { id: 1 } },
+            { type: 1, item: { id: 2 } },
+          ],
+        },
+      ],
+    },
+  ];
+
+  const buildPlan = (
+    elementsSectionKey: string,
+    entityId: number,
+    stepId: number,
+  ) => ({
+    entityType: EOperationPlanEntityType.DEPARTMENT,
+    entityId,
+    year: 2026,
+    title: 'Dashboard Aggregation Test OP',
+    status: EOperationPlanStatus.DRAFT,
+    createdByUser: 1,
+    sections: {
+      // The "OP Plan Elements" section holds both the entities hierarchy and the
+      // objectives hierarchy (as in legacy section4). For the dynamic plan this
+      // sits under an opaque key so the normalize stages must resolve both.
+      [elementsSectionKey]: {
+        title: 'OP Plan Elements',
+        entities: buildEntities(stepId),
+        objectviesActivitiesHierarchy: buildObjectivesHierarchy(),
+      },
+      section7: { title: 'Budget', budgetData: BUDGET },
+    },
+  });
+
+  // Drop fields that legitimately differ between two distinct documents.
+  const normalizeRow = (row: Record<string, any>) => {
+    const { opplan_id, entity_id, created_at, ...rest } = row;
+    void opplan_id;
+    void entity_id;
+    void created_at;
+    return rest;
+  };
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    await app.init();
+    opModel = app.get<Model<OperationPlan>>(getModelToken(OperationPlan.name));
+    repo = app.get(OperationPlanRepository);
+    await cleanTestDatabase(app);
+  });
+
+  afterAll(async () => {
+    await cleanTestDatabase(app);
+    await app.close();
+  });
+
+  beforeEach(async () => {
+    // Legacy plan: entities at section4. Dynamic plan: entities at an opaque key.
+    await opModel.create(
+      buildPlan('section4', LEGACY_ENTITY_ID, LEGACY_STEP_ID),
+    );
+    await opModel.create(
+      buildPlan(OPAQUE_KEY, DYNAMIC_ENTITY_ID, DYNAMIC_STEP_ID),
+    );
+  });
+
+  afterEach(async () => {
+    await cleanTestDatabase(app);
+  });
+
+  it('collectDashboardData: opaque-key plan yields identical row to the legacy-key plan', async () => {
+    const rows = await repo.collectDashboardData();
+
+    const legacyRow = rows.find((r) => r.entity_id === LEGACY_ENTITY_ID);
+    const dynamicRow = rows.find((r) => r.entity_id === DYNAMIC_ENTITY_ID);
+
+    // If normalization failed, the dynamic plan would produce no entity row.
+    expect(legacyRow).toBeDefined();
+    expect(dynamicRow).toBeDefined();
+
+    // The entities resolved correctly under the opaque key → same projection.
+    expect(normalizeRow(dynamicRow)).toEqual(normalizeRow(legacyRow));
+
+    // Sanity: real values came through (not an empty/zero row).
+    expect(legacyRow.activity_id).toBe(100);
+    expect(legacyRow.step_name).toBe('Do the thing');
+    expect(legacyRow.step_status).toBe('complete');
+    expect(legacyRow.total_expenses).toBe(EXPECTED_TOTAL_EXPENSES);
+  });
+
+  it('collectDashboardItemsData: opaque-key plan yields identical row to the legacy-key plan', async () => {
+    const rows = await repo.collectDashboardItemsData();
+
+    const legacyRow = rows.find((r) => r.entity_id === LEGACY_ENTITY_ID);
+    const dynamicRow = rows.find((r) => r.entity_id === DYNAMIC_ENTITY_ID);
+
+    expect(legacyRow).toBeDefined();
+    expect(dynamicRow).toBeDefined();
+    expect(normalizeRow(dynamicRow)).toEqual(normalizeRow(legacyRow));
+  });
+
+  it('collectDashboardObjectivesData: opaque-key plan yields identical row to the legacy-key plan', async () => {
+    const rows = await repo.collectDashboardObjectivesData();
+
+    const legacyRow = rows.find((r) => r.entity_id === LEGACY_ENTITY_ID);
+    const dynamicRow = rows.find((r) => r.entity_id === DYNAMIC_ENTITY_ID);
+
+    // No row for the dynamic plan ⇒ the objectives hierarchy wasn't resolved
+    // from under its opaque key.
+    expect(legacyRow).toBeDefined();
+    expect(dynamicRow).toBeDefined();
+    expect(normalizeRow(dynamicRow)).toEqual(normalizeRow(legacyRow));
+
+    // Sanity: the hierarchy actually resolved (not an empty/null row).
+    expect(legacyRow.main_objective_id).toBe('obj-1');
+    expect(legacyRow.child_objective_id).toBe('child-1');
+    expect(legacyRow.child_objective_key_activities_count).toBe(1);
+    expect(legacyRow.child_objective_initiatives_count).toBe(1);
+  });
+
+  it('findDocumentIdByStepId: finds a step that lives under an opaque section key', async () => {
+    const dynamicPlan = await opModel
+      .findOne({ entityId: DYNAMIC_ENTITY_ID })
+      .lean()
+      .exec();
+    const legacyPlan = await opModel
+      .findOne({ entityId: LEGACY_ENTITY_ID })
+      .lean()
+      .exec();
+
+    const dynamicHits = (await repo.findDocumentIdByStepId(
+      DYNAMIC_STEP_ID,
+    )) as Array<{ _id: unknown }>;
+    const legacyHits = (await repo.findDocumentIdByStepId(
+      LEGACY_STEP_ID,
+    )) as Array<{ _id: unknown }>;
+
+    expect(dynamicHits.map((h) => String(h._id))).toContain(
+      String(dynamicPlan?._id),
+    );
+    expect(legacyHits.map((h) => String(h._id))).toContain(
+      String(legacyPlan?._id),
+    );
+  });
+});
