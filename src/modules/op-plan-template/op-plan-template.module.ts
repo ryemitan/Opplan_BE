@@ -1,0 +1,23 @@
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import {
+  OpPlanTemplate,
+  OpPlanTemplateSchema,
+} from '@common/database/schemas/op-plan-template.schema';
+import { OpPlanTemplateRepository } from '@modules/op-plan-template/repositories/op-plan-template.repository';
+import { OpPlanTemplateService } from '@modules/op-plan-template/op-plan-template.service';
+import { OpPlanTemplateController } from '@modules/op-plan-template/op-plan-template.controller';
+import { UserModule } from '@modules/user/user.module';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: OpPlanTemplate.name, schema: OpPlanTemplateSchema },
+    ]),
+    UserModule,
+  ],
+  providers: [OpPlanTemplateRepository, OpPlanTemplateService],
+  controllers: [OpPlanTemplateController],
+  exports: [OpPlanTemplateRepository],
+})
+export class OpPlanTemplateModule {}

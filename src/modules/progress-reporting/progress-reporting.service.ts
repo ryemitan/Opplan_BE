@@ -18,6 +18,7 @@ import { ProgressReportingListDto } from '@modules/progress-reporting/dto/progre
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { EProgressReportingType } from '@modules/progress-reporting/enums/progress-reporting-type.enum';
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
+import { getEntitiesSection } from '@modules/operation-plan/utils/section-access.util';
 import { MarkAsCompleteDto } from '@modules/progress-reporting/dto/mark-as-complete.dto';
 import { PROGRESS_REPORTING_ERROR_VOCABULARY } from '@common/error-vocabularies/progress-reporting.error';
 import { PROGRESS_REPORTING_ALLOWED_STATUSES } from '@modules/operation-plan/enums/operation-plan-status.enum';
@@ -149,24 +150,21 @@ export class ProgressReportingService {
 
     const sections = OPs.map((op) => {
       try {
-        if (
-          !op.sections ||
-          !op.sections['section4'] ||
-          !op.sections['section4'].entities
-        ) {
+        const entitiesSection: any = getEntitiesSection(op.sections)?.section;
+        if (!op.sections || !entitiesSection || !entitiesSection.entities) {
           this.logger.warn(
-            `OperationPlan ${op._id || op.id} is missing section4 or entities. Skipping.`,
+            `OperationPlan ${op._id || op.id} is missing its entities section. Skipping.`,
           );
           return null;
         }
         return {
-          sections: op.sections['section4'],
+          sections: entitiesSection,
           entityId: op.entityId,
           entityType: op.entityType,
         };
       } catch (err) {
         this.logger.error(
-          `Error accessing section4.entities for OP ${op._id || op.id}:`,
+          `Error accessing the entities section for OP ${op._id || op.id}:`,
           err,
         );
         return null;
@@ -260,24 +258,21 @@ export class ProgressReportingService {
         transaction,
       );
       const document = await this.operationPlanRepository.findOne(documentId);
-      if (
-        !document ||
-        !document.sections ||
-        !document.sections.section4 ||
-        !document.sections.section4.entities
-      ) {
+      const entitiesSection: any = getEntitiesSection(
+        document?.sections,
+      )?.section;
+      if (!document || !document.sections || !entitiesSection?.entities) {
         this.logger.error(
-          `Document ${documentId} is missing section4 or entities. Cannot mark as complete.`,
+          `Document ${documentId} is missing its entities section. Cannot mark as complete.`,
         );
         throw new InternalServerErrorException('Document structure is invalid');
       }
       const updatedEntities = this.addInfoToStep(
-        document.sections['section4'].entities,
+        entitiesSection.entities,
         stepId,
         data,
       );
-      document.sections['section4'].entities =
-        this.updateActivitiesStatuses(updatedEntities);
+      entitiesSection.entities = this.updateActivitiesStatuses(updatedEntities);
 
       await this.operationPlanRepository.update(documentId, {
         sections: document.sections,
@@ -804,12 +799,12 @@ export class ProgressReportingService {
 
   private filterActivitiesByUserId(OPs: OperationPlan[], userId: number) {
     const sections = OPs.map((op) => ({
-      sections: op.sections['section4'],
+      sections: getEntitiesSection(op.sections)?.section as any,
       entityId: op.entityId,
       entityType: op.entityType,
     }));
     const sectionEntities = sections.map((elem) => {
-      return elem.sections.entities.map((entity: object) => ({
+      return (elem.sections?.entities ?? []).map((entity: object) => ({
         ...entity,
         opEntityId: elem.entityId,
         opEntityType: elem.entityType,

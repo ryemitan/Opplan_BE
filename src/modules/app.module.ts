@@ -54,6 +54,7 @@ import { DataChangeRequestModule } from './data-change-request/data-change-reque
 import { CrrModule } from './crr/crr.module';
 import { SubsidiaryModule } from './subsidiary/subsidiary.module';
 import { AuditLogModule } from '@modules/audit-log/audit-log.module';
+import { OpPlanTemplateModule } from '@modules/op-plan-template/op-plan-template.module';
 
 @Module({
   imports: [
@@ -180,6 +181,7 @@ import { AuditLogModule } from '@modules/audit-log/audit-log.module';
     CrrModule,
     SubsidiaryModule,
     AuditLogModule,
+    OpPlanTemplateModule,
   ],
 })
 export class AppModule {}
