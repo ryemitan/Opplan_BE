@@ -6,4 +6,26 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     message:
       'A template with this name already exists. Please choose a different name.',
   },
+  TEMPLATE_NOT_FOUND: {
+    error_code: 213,
+    message: 'Template not found.',
+  },
+  TEMPLATE_LOCKED_BY_ANOTHER_USER: {
+    error_code: 214,
+    message: 'This template is currently being edited by another user.',
+  },
+  TEMPLATE_IS_PUBLISHED: {
+    error_code: 215,
+    message:
+      'Published templates cannot be edited. Please unpublish the template first.',
+  },
+  TEMPLATE_NOT_LOCKED_BY_USER: {
+    error_code: 216,
+    message: 'You do not hold the editing lock for this template.',
+  },
+  EDITING_SESSION_EXPIRED: {
+    error_code: 217,
+    message:
+      'Your editing session has expired and the template is now being edited by another user. Your unsaved changes could not be saved.',
+  },
 } as const satisfies IErrorVocabulary;

@@ -8,6 +8,7 @@ import { OpPlanTemplateRepository } from '@modules/op-plan-template/repositories
 import { OpPlanTemplateService } from '@modules/op-plan-template/op-plan-template.service';
 import { OpPlanTemplateController } from '@modules/op-plan-template/op-plan-template.controller';
 import { UserModule } from '@modules/user/user.module';
+import { OPRedisModule } from '@modules/redis/redis.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { UserModule } from '@modules/user/user.module';
       { name: OpPlanTemplate.name, schema: OpPlanTemplateSchema },
     ]),
     UserModule,
+    OPRedisModule,
   ],
   providers: [OpPlanTemplateRepository, OpPlanTemplateService],
   controllers: [OpPlanTemplateController],

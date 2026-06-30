@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
+import { TitleFormat } from '@modules/op-plan-template/types/title-format.type';
 
 export class OpPlanTemplateUserEntity {
   @ApiProperty()
@@ -36,4 +37,15 @@ export class OpPlanTemplateEntity {
 
   @ApiProperty({ nullable: true, type: OpPlanTemplateUserEntity })
   createdByUser: OpPlanTemplateUserEntity | null;
+
+  @ApiProperty({ nullable: true, type: OpPlanTemplateUserEntity })
+  editingUser: OpPlanTemplateUserEntity | null;
+
+  @ApiProperty({ nullable: true, type: [Object] })
+  opPlanTitleFormat: TitleFormat | null;
+}
+
+export class OpPlanTemplateDetailsEntity extends OpPlanTemplateEntity {
+  @ApiProperty({ type: [Object] })
+  sections: Record<string, unknown>[];
 }

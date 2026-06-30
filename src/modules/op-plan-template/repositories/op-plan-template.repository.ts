@@ -6,6 +6,7 @@ import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-t
 import { GetOpPlanTemplateListDto } from '@modules/op-plan-template/dto/get-op-plan-template-list.dto';
 import { OpPlanTemplateEntity } from '@modules/op-plan-template/entities/op-plan-template.entity';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
+import { CreatedByUser } from '@common/database/schemas/created-by-user.schema';
 
 @Injectable()
 export class OpPlanTemplateRepository {
@@ -69,6 +70,9 @@ export class OpPlanTemplateRepository {
       changedByUser: doc.changedByUser ?? null,
       createdAt: doc.createdAt ?? null,
       createdByUser: doc.createdByUser ?? null,
+      // Editing lock lives in Redis; the service enriches rows after this query.
+      editingUser: null,
+      opPlanTitleFormat: doc.opPlanTitleFormat ?? null,
     }));
 
     return {
@@ -77,13 +81,27 @@ export class OpPlanTemplateRepository {
     };
   }
 
-  async create(data: {
-    name: string;
-    status: EOpPlanTemplateStatus;
-    year?: number | null;
-    createdByUser?: { id: number; firstName: string; lastName: string } | null;
-  }): Promise<OpPlanTemplate> {
+  async findById(id: string): Promise<OpPlanTemplate | null> {
+    return this.opPlanTemplateModel.findById(id).exec();
+  }
+
+  async create(data: Partial<OpPlanTemplate>): Promise<OpPlanTemplate> {
     return this.opPlanTemplateModel.create(data);
+  }
+
+  async updateById(
+    id: string,
+    data: Partial<{
+      name: string;
+      status: EOpPlanTemplateStatus;
+      year: number | null;
+      changedByUser: CreatedByUser | null;
+      sections: Record<string, unknown>[];
+    }>,
+  ): Promise<OpPlanTemplate | null> {
+    return this.opPlanTemplateModel
+      .findByIdAndUpdate(id, { $set: data }, { new: true })
+      .exec();
   }
 
   /**
@@ -96,6 +114,22 @@ export class OpPlanTemplateRepository {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const count = await this.opPlanTemplateModel.countDocuments({
       name: { $regex: `^${escaped}$`, $options: 'i' },
+    });
+    return count > 0;
+  }
+
+  async deleteById(id: string): Promise<void> {
+    await this.opPlanTemplateModel.findByIdAndDelete(id).exec();
+  }
+
+  async existsByNameExcludingId(
+    name: string,
+    excludeId: string,
+  ): Promise<boolean> {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const count = await this.opPlanTemplateModel.countDocuments({
+      name: { $regex: `^${escaped}$`, $options: 'i' },
+      _id: { $ne: new Types.ObjectId(excludeId) },
     });
     return count > 0;
   }

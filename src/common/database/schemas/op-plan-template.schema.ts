@@ -23,6 +23,12 @@ export class OpPlanTemplate extends Document {
   @Prop({ required: false, type: CreatedByUserSchema, default: null })
   createdByUser: CreatedByUser | null;
 
+  @Prop({ required: false, type: [Object], default: null })
+  opPlanTitleFormat: Record<string, unknown>[] | null;
+
+  @Prop({ required: false, type: [Object], default: [] })
+  sections: Record<string, unknown>[];
+
   createdAt?: Date;
   updatedAt?: Date;
 }

@@ -1200,6 +1200,26 @@ export class CaslAbilityFactory {
             OpPlanTemplatePermissionEntity,
           );
         }
+        if (
+          user.roles.some((el) =>
+            [ERole.PLATFORM_ADMINISTRATOR, ERole.CRR_ADMINISTRATOR].includes(
+              el.role,
+            ),
+          )
+        ) {
+          can(
+            EPermissionAction.UPDATE_OP_PLAN_TEMPLATE,
+            OpPlanTemplatePermissionEntity,
+          );
+          can(
+            EPermissionAction.DUPLICATE_OP_PLAN_TEMPLATE,
+            OpPlanTemplatePermissionEntity,
+          );
+          can(
+            EPermissionAction.DELETE_OP_PLAN_TEMPLATE,
+            OpPlanTemplatePermissionEntity,
+          );
+        }
         break;
       default:
         // Documents
