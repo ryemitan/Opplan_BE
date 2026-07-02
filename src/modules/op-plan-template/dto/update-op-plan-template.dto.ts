@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiExtraModels, ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsString,
@@ -6,44 +6,46 @@ import {
   IsArray,
   ValidateNested,
   IsOptional,
-  IsEnum,
-  IsIn,
+  IsInt,
+  Min,
+  ArrayNotEmpty,
 } from 'class-validator';
-import { ETemplateTitleToken } from '@modules/op-plan-template/enums/template-title-token.enum';
+import {
+  TITLE_FORMAT_ITEMS_SCHEMA,
+  TITLE_FORMAT_TYPE_OPTIONS,
+  TitleSegmentTextDto,
+  TitleSegmentTokenDto,
+} from '@modules/op-plan-template/dto/title-format.dto';
 
+@ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)
 class OpPlanTemplateSectionDto {
   @ApiProperty()
   @IsString()
   @IsNotEmpty()
   uid: string;
 
-  @ApiProperty()
-  @IsString()
-  @IsNotEmpty()
-  title: string;
+  @ApiProperty({ type: 'array', items: TITLE_FORMAT_ITEMS_SCHEMA })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ValidateNested({ each: true })
+  @Type(() => Object, TITLE_FORMAT_TYPE_OPTIONS)
+  titleFormat: (TitleSegmentTextDto | TitleSegmentTokenDto)[];
 
+  @ApiProperty({ description: 'Render position (1-based).' })
+  @IsInt()
+  @Min(1)
+  order: number;
+
+  // TODO(templates): type as TemplateItem[] with @ValidateNested once the
+  // element tickets define item structure (Budget/Manpower/OP Plan Elements/
+  // Key Processes/Work Programmes + free fields). Currently accepted as-is with
+  // no per-item validation. See template-structure-proposal.md §3.2–3.3.
   @ApiProperty({ type: [Object] })
   @IsArray()
   items: Record<string, unknown>[];
 }
 
-class TitleSegmentTextDto {
-  @IsIn(['text'])
-  kind: 'text';
-
-  @IsString()
-  @IsNotEmpty()
-  value: string;
-}
-
-class TitleSegmentTokenDto {
-  @IsIn(['token'])
-  kind: 'token';
-
-  @IsEnum(ETemplateTitleToken)
-  token: ETemplateTitleToken;
-}
-
+@ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)
 export class UpdateOpPlanTemplateDto {
   @ApiProperty()
   @IsString()
@@ -51,20 +53,16 @@ export class UpdateOpPlanTemplateDto {
   @IsNotEmpty()
   name: string;
 
-  @ApiProperty({ type: [Object], nullable: true, required: false })
+  @ApiProperty({
+    type: 'array',
+    items: TITLE_FORMAT_ITEMS_SCHEMA,
+    nullable: true,
+    required: false,
+  })
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => Object, {
-    discriminator: {
-      property: 'kind',
-      subTypes: [
-        { value: TitleSegmentTextDto, name: 'text' },
-        { value: TitleSegmentTokenDto, name: 'token' },
-      ],
-    },
-    keepDiscriminatorProperty: true,
-  })
+  @Type(() => Object, TITLE_FORMAT_TYPE_OPTIONS)
   opPlanTitleFormat?: (TitleSegmentTextDto | TitleSegmentTokenDto)[] | null;
 
   @ApiProperty({ type: [OpPlanTemplateSectionDto] })

@@ -28,4 +28,17 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     message:
       'Your editing session has expired and the template is now being edited by another user. Your unsaved changes could not be saved.',
   },
+  SECTION_NOT_FOUND: {
+    error_code: 218,
+    message: 'Section not found.',
+  },
+  SECTION_NAME_ALREADY_EXISTS: {
+    error_code: 219,
+    message:
+      'A section with this name already exists in the template. Please choose a different name.',
+  },
+  AT_LEAST_ONE_SECTION_REQUIRED: {
+    error_code: 220,
+    message: 'At least one section is required.',
+  },
 } as const satisfies IErrorVocabulary;

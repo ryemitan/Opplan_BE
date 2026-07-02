@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -9,17 +10,26 @@ import { GetOpPlanTemplateListDto } from '@modules/op-plan-template/dto/get-op-p
 import { CreateOpPlanTemplateDto } from '@modules/op-plan-template/dto/create-op-plan-template.dto';
 import { UpdateOpPlanTemplateDto } from '@modules/op-plan-template/dto/update-op-plan-template.dto';
 import { DuplicateOpPlanTemplateDto } from '@modules/op-plan-template/dto/duplicate-op-plan-template.dto';
+import { CreateOpPlanTemplateSectionDto } from '@modules/op-plan-template/dto/create-op-plan-template-section.dto';
+import { UpdateOpPlanTemplateSectionDto } from '@modules/op-plan-template/dto/update-op-plan-template-section.dto';
 import {
   OpPlanTemplateEntity,
   OpPlanTemplateDetailsEntity,
+  TemplateSectionEntity,
 } from '@modules/op-plan-template/entities/op-plan-template.entity';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
+import { ESectionMoveDirection } from '@modules/op-plan-template/enums/section-move-direction.enum';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { OpPlanTemplate } from '@common/database/schemas/op-plan-template.schema';
 import { User } from '@common/database/models/user.model';
 import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-template.error.vocabulary';
-import { TitleFormat } from '@modules/op-plan-template/types/title-format.type';
+import {
+  TitleFormat,
+  TitleSegment,
+} from '@modules/op-plan-template/types/title-format.type';
 import { RedisService, TemplateEditLock } from '@modules/redis/redis.service';
+
+type StoredSection = Record<string, unknown>;
 
 @Injectable()
 export class OpPlanTemplateService {
@@ -73,30 +83,21 @@ export class OpPlanTemplateService {
     dto: UpdateOpPlanTemplateDto,
     user: User,
   ): Promise<OpPlanTemplateDetailsEntity> {
-    const doc = await this.getTemplateOrThrow(id);
-
-    if (doc.status === EOpPlanTemplateStatus.PUBLISHED) {
-      throw new BadRequestException(
-        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_IS_PUBLISHED,
-      );
-    }
-
-    const lock = await this.redisService.getTemplateEditLock(id);
-    if (lock && lock.id !== user.id) {
-      // The user's lock expired and the template was taken over by someone
-      // else while their builder was still open (auto-save edge case). The
-      // current holder is returned in the body so the UI can name them.
-      throw new ConflictException({
-        ...OP_PLAN_TEMPLATE_ERROR_VOCABULARY.EDITING_SESSION_EXPIRED,
-        editingUser: lock,
-      });
-    }
+    await this.assertEditableOrThrow(id, user);
 
     await this.validateUniqueName(dto.name, id);
 
+    const sections = dto.sections as unknown as StoredSection[];
+    if (sections.length === 0) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.AT_LEAST_ONE_SECTION_REQUIRED,
+      );
+    }
+    this.validateSectionsUnique(sections);
+
     const updateData: Record<string, unknown> = {
       name: dto.name,
-      sections: dto.sections as unknown as Record<string, unknown>[],
+      sections,
       changedByUser: {
         id: user.id,
         firstName: user.firstName,
@@ -113,13 +114,131 @@ export class OpPlanTemplateService {
       updateData,
     );
 
-    // Each save acts as a heartbeat: refresh the lock and restart its TTL.
-    const holder = this.toLockHolder(user);
-    await this.redisService.setTemplateEditLock(id, holder);
+    const holder = await this.refreshLock(id, user);
 
     const entity = this.toDetailsEntity(updated!);
     entity.editingUser = holder;
     return entity;
+  }
+
+  async createSection(
+    id: string,
+    dto: CreateOpPlanTemplateSectionDto,
+    user: User,
+  ): Promise<OpPlanTemplateDetailsEntity> {
+    const doc = await this.assertEditableOrThrow(id, user);
+    const sections = this.getSections(doc);
+
+    const maxOrder = sections.reduce(
+      (max, section) => Math.max(max, (section.order as number) ?? 0),
+      0,
+    );
+    const newSection: StoredSection = {
+      uid: randomUUID(),
+      titleFormat: dto.titleFormat as unknown as TitleFormat,
+      order: maxOrder + 1,
+      items: [],
+    };
+
+    const nextSections = [...sections, newSection];
+    this.validateSectionsUnique(nextSections);
+
+    return this.persistSections(id, nextSections, user);
+  }
+
+  async updateSection(
+    id: string,
+    sectionUid: string,
+    dto: UpdateOpPlanTemplateSectionDto,
+    user: User,
+  ): Promise<OpPlanTemplateDetailsEntity> {
+    const doc = await this.assertEditableOrThrow(id, user);
+    const sections = this.getSections(doc);
+
+    const index = sections.findIndex((section) => section.uid === sectionUid);
+    if (index === -1) {
+      throw new NotFoundException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.SECTION_NOT_FOUND,
+      );
+    }
+
+    const nextSections = sections.map((section, i) =>
+      i === index
+        ? { ...section, titleFormat: dto.titleFormat as unknown as TitleFormat }
+        : section,
+    );
+    this.validateSectionsUnique(nextSections);
+
+    return this.persistSections(id, nextSections, user);
+  }
+
+  async deleteSection(
+    id: string,
+    sectionUid: string,
+    user: User,
+  ): Promise<OpPlanTemplateDetailsEntity> {
+    const doc = await this.assertEditableOrThrow(id, user);
+    const sections = this.getSections(doc);
+
+    if (!sections.some((section) => section.uid === sectionUid)) {
+      throw new NotFoundException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.SECTION_NOT_FOUND,
+      );
+    }
+
+    if (sections.length <= 1) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.AT_LEAST_ONE_SECTION_REQUIRED,
+      );
+    }
+
+    // Re-compact `order` (1..n) after removal so positions stay contiguous.
+    const nextSections = this.sortByOrder(
+      sections.filter((section) => section.uid !== sectionUid),
+    ).map((section, i) => ({ ...section, order: i + 1 }));
+
+    return this.persistSections(id, nextSections, user);
+  }
+
+  async moveSection(
+    id: string,
+    sectionUid: string,
+    direction: ESectionMoveDirection,
+    user: User,
+  ): Promise<OpPlanTemplateDetailsEntity> {
+    const doc = await this.assertEditableOrThrow(id, user);
+    const sorted = this.sortByOrder(this.getSections(doc));
+
+    const index = sorted.findIndex((section) => section.uid === sectionUid);
+    if (index === -1) {
+      throw new NotFoundException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.SECTION_NOT_FOUND,
+      );
+    }
+
+    const neighbourIndex =
+      direction === ESectionMoveDirection.UP ? index - 1 : index + 1;
+
+    // No-op at the boundaries (first section up / last section down).
+    if (neighbourIndex < 0 || neighbourIndex >= sorted.length) {
+      const entity = this.toDetailsEntity(doc);
+      entity.editingUser = await this.redisService.getTemplateEditLock(id);
+      return entity;
+    }
+
+    const current = sorted[index];
+    const neighbour = sorted[neighbourIndex];
+    const swapped = sorted.map((section) => {
+      if (section.uid === current.uid) {
+        return { ...section, order: neighbour.order };
+      }
+      if (section.uid === neighbour.uid) {
+        return { ...section, order: current.order };
+      }
+      return section;
+    });
+
+    return this.persistSections(id, swapped, user);
   }
 
   async acquireLock(id: string, user: User): Promise<void> {
@@ -218,6 +337,110 @@ export class OpPlanTemplateService {
     return doc;
   }
 
+  /**
+   * Guards every editing operation (full update + per-section CUD): the
+   * template must exist, be Unpublished, and not be locked by another user.
+   * Returns the loaded document on success.
+   */
+  private async assertEditableOrThrow(
+    id: string,
+    user: User,
+  ): Promise<OpPlanTemplate> {
+    const doc = await this.getTemplateOrThrow(id);
+
+    if (doc.status === EOpPlanTemplateStatus.PUBLISHED) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_IS_PUBLISHED,
+      );
+    }
+
+    const lock = await this.redisService.getTemplateEditLock(id);
+    if (lock && lock.id !== user.id) {
+      // The user's lock expired and the template was taken over by someone
+      // else while their builder was still open. The current holder is
+      // returned in the body so the UI can name them.
+      throw new ConflictException({
+        ...OP_PLAN_TEMPLATE_ERROR_VOCABULARY.EDITING_SESSION_EXPIRED,
+        editingUser: lock,
+      });
+    }
+
+    return doc;
+  }
+
+  /** Refresh the holder's lock and restart its TTL after a successful write. */
+  private async refreshLock(id: string, user: User): Promise<TemplateEditLock> {
+    const holder = this.toLockHolder(user);
+    await this.redisService.setTemplateEditLock(id, holder);
+    return holder;
+  }
+
+  private getSections(doc: OpPlanTemplate): StoredSection[] {
+    return [...((doc.sections as StoredSection[]) ?? [])];
+  }
+
+  // Sort a copy of the sections by `order` ascending (missing order treated as
+  // 0). Copies first because Array.prototype.sort mutates in place.
+  private sortByOrder(sections: StoredSection[]): StoredSection[] {
+    return [...sections].sort(
+      (a, b) => ((a.order as number) ?? 0) - ((b.order as number) ?? 0),
+    );
+  }
+
+  private async persistSections(
+    id: string,
+    sections: StoredSection[],
+    user: User,
+  ): Promise<OpPlanTemplateDetailsEntity> {
+    const updated = await this.opPlanTemplateRepository.updateById(id, {
+      sections,
+      changedByUser: {
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      },
+    });
+
+    const holder = await this.refreshLock(id, user);
+
+    const entity = this.toDetailsEntity(updated!);
+    entity.editingUser = holder;
+    return entity;
+  }
+
+  /**
+   * Section names must be unique within a template. Comparison is structural:
+   * identical sequences of segments collide regardless of sample data — text
+   * is trimmed + case-insensitive, tokens compare by identity.
+   */
+  private validateSectionsUnique(sections: StoredSection[]): void {
+    const seen = new Set<string>();
+    for (const section of sections) {
+      const key = this.sectionTitleKey(
+        (section.titleFormat as TitleFormat) ?? [],
+      );
+      if (seen.has(key)) {
+        throw new ConflictException(
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.SECTION_NAME_ALREADY_EXISTS,
+        );
+      }
+      seen.add(key);
+    }
+  }
+
+  // Canonical comparison key for a section title: order-sensitive, with text
+  // segments trimmed + lowercased and tokens compared by identity. Two titles
+  // are duplicates iff their keys are equal.
+  private sectionTitleKey(titleFormat: TitleFormat): string {
+    return JSON.stringify(
+      titleFormat.map((segment: TitleSegment) =>
+        segment.kind === 'token'
+          ? { k: 'token', token: segment.token }
+          : { k: 'text', value: segment.value.trim().toLowerCase() },
+      ),
+    );
+  }
+
   private async validateUniqueName(
     name: string,
     excludeId?: string,
@@ -279,7 +502,36 @@ export class OpPlanTemplateService {
   private toDetailsEntity(doc: OpPlanTemplate): OpPlanTemplateDetailsEntity {
     return {
       ...this.toEntity(doc),
-      sections: (doc.sections as Record<string, unknown>[]) ?? [],
+      sections: this.toSectionEntities((doc.sections as StoredSection[]) ?? []),
+    };
+  }
+
+  private toSectionEntities(
+    sections: StoredSection[],
+  ): TemplateSectionEntity[] {
+    return this.sortByOrder(sections).map((section, index) =>
+      this.toSectionEntity(section, index),
+    );
+  }
+
+  private toSectionEntity(
+    section: StoredSection,
+    index: number,
+  ): TemplateSectionEntity {
+    const rawTitleFormat = section.titleFormat as TitleFormat | undefined;
+    // Tolerate legacy sections that stored a plain `title` string.
+    const legacyTitle = section.title as string | undefined;
+    const titleFormat: TitleFormat =
+      rawTitleFormat ??
+      (legacyTitle ? [{ kind: 'text', value: legacyTitle }] : []);
+
+    return {
+      uid: section.uid as string,
+      titleFormat,
+      order: (section.order as number) ?? index + 1,
+      // Serial number is render-time, always derived from position.
+      serialNumber: index + 1,
+      items: (section.items as Record<string, unknown>[]) ?? [],
     };
   }
 }

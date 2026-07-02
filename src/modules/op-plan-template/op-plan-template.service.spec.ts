@@ -9,6 +9,7 @@ import { plainToInstance } from 'class-transformer';
 import { OpPlanTemplateService } from './op-plan-template.service';
 import { OpPlanTemplateRepository } from './repositories/op-plan-template.repository';
 import { EOpPlanTemplateStatus } from './enums/op-plan-template-status.enum';
+import { ESectionMoveDirection } from './enums/section-move-direction.enum';
 import { CreateOpPlanTemplateDto } from './dto/create-op-plan-template.dto';
 import { DuplicateOpPlanTemplateDto } from './dto/duplicate-op-plan-template.dto';
 import { IdDtoMongo } from '../../common/validation/common.dto';
@@ -267,8 +268,15 @@ describe('OpPlanTemplateService', () => {
       );
     });
 
-    it('returns template details with sections and the current lock holder', async () => {
-      const sections = [{ uid: 's1', title: 'Section 1', items: [] }];
+    it('returns template details with sections (incl. derived serialNumber) and the current lock holder', async () => {
+      const sections = [
+        {
+          uid: 's1',
+          titleFormat: [{ kind: 'text', value: 'Section 1' }],
+          order: 1,
+          items: [],
+        },
+      ];
       repository.findById.mockResolvedValue(makeDoc({ sections }));
       redis.getTemplateEditLock.mockResolvedValue(holder);
 
@@ -278,10 +286,36 @@ describe('OpPlanTemplateService', () => {
         expect.objectContaining({
           id: 'abc123',
           name: 'My Template',
-          sections,
+          sections: [
+            {
+              uid: 's1',
+              titleFormat: [{ kind: 'text', value: 'Section 1' }],
+              order: 1,
+              serialNumber: 1,
+              items: [],
+            },
+          ],
           editingUser: holder,
         }),
       );
+    });
+
+    it('renders a legacy `title` section as a single text segment with derived order/serial', async () => {
+      const sections = [{ uid: 's1', title: 'Legacy Section', items: [] }];
+      repository.findById.mockResolvedValue(makeDoc({ sections }));
+      redis.getTemplateEditLock.mockResolvedValue(null);
+
+      const result = await service.findOne('abc123');
+
+      expect(result.sections).toEqual([
+        {
+          uid: 's1',
+          titleFormat: [{ kind: 'text', value: 'Legacy Section' }],
+          order: 1,
+          serialNumber: 1,
+          items: [],
+        },
+      ]);
     });
 
     it('returns editingUser null when the template is not being edited', async () => {
@@ -295,7 +329,17 @@ describe('OpPlanTemplateService', () => {
   });
 
   describe('update', () => {
-    const dto = { name: 'Updated Name', sections: [] };
+    const dto = {
+      name: 'Updated Name',
+      sections: [
+        {
+          uid: 'a',
+          titleFormat: [{ kind: 'text' as const, value: 'A' }],
+          order: 1,
+          items: [],
+        },
+      ],
+    };
 
     it('throws NotFoundException when template does not exist', async () => {
       repository.findById.mockResolvedValue(null);
@@ -326,6 +370,16 @@ describe('OpPlanTemplateService', () => {
         'Updated Name',
         'abc123',
       );
+    });
+
+    it('throws BadRequestException when sections is empty', async () => {
+      repository.findById.mockResolvedValue(makeDoc());
+      repository.existsByNameExcludingId.mockResolvedValue(false);
+
+      await expect(
+        service.update('abc123', { ...dto, sections: [] }, user),
+      ).rejects.toMatchObject({ response: { error_code: 220 } });
+      expect(repository.updateById).not.toHaveBeenCalled();
     });
 
     it('throws EDITING_SESSION_EXPIRED when the lock was taken over by another user', async () => {
@@ -369,7 +423,7 @@ describe('OpPlanTemplateService', () => {
 
       expect(repository.updateById).toHaveBeenCalledWith('abc123', {
         name: 'Updated Name',
-        sections: [],
+        sections: dto.sections,
         changedByUser: { id: 7, firstName: 'Ada', lastName: 'Lovelace' },
       });
       expect(result.name).toBe('Updated Name');
@@ -393,7 +447,7 @@ describe('OpPlanTemplateService', () => {
 
       expect(repository.updateById).toHaveBeenCalledWith('abc123', {
         name: 'Updated Name',
-        sections: [],
+        sections: dto.sections,
         changedByUser: { id: 7, firstName: 'Ada', lastName: 'Lovelace' },
         opPlanTitleFormat: titleFormat,
       });
@@ -559,6 +613,262 @@ describe('OpPlanTemplateService', () => {
       await service.releaseLock('abc123', user);
 
       expect(redis.deleteTemplateEditLock).toHaveBeenCalledWith('abc123');
+    });
+  });
+
+  // ── Section CRUD ──────────────────────────────────────────────────────────
+  const textFormat = (value: string) => [{ kind: 'text' as const, value }];
+  const makeSection = (uid: string, title: string, order: number) => ({
+    uid,
+    titleFormat: textFormat(title),
+    order,
+    items: [],
+  });
+
+  describe('createSection', () => {
+    beforeEach(() => {
+      repository.updateById.mockImplementation((_id, data) => makeDoc(data));
+    });
+
+    it('appends a section at the bottom with a generated uid, next order, and empty items', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({ sections: [makeSection('a', 'A', 1)] }),
+      );
+
+      const result = await service.createSection(
+        'abc123',
+        { titleFormat: textFormat('B') },
+        user,
+      );
+
+      const persisted = repository.updateById.mock.calls[0][1].sections;
+      expect(persisted).toHaveLength(2);
+      expect(persisted[1]).toEqual(
+        expect.objectContaining({
+          titleFormat: textFormat('B'),
+          order: 2,
+          items: [],
+        }),
+      );
+      expect(typeof persisted[1].uid).toBe('string');
+      expect(persisted[1].uid.length).toBeGreaterThan(0);
+
+      expect(result.sections.map((s) => s.serialNumber)).toEqual([1, 2]);
+      expect(redis.setTemplateEditLock).toHaveBeenCalledWith('abc123', holder);
+    });
+
+    it('throws ConflictException when the new name structurally duplicates an existing one', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({ sections: [makeSection('a', 'Overview', 1)] }),
+      );
+
+      await expect(
+        service.createSection(
+          'abc123',
+          { titleFormat: textFormat('  overview ') },
+          user,
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(repository.updateById).not.toHaveBeenCalled();
+    });
+
+    it('throws BadRequestException when the template is published', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({ status: EOpPlanTemplateStatus.PUBLISHED }),
+      );
+
+      await expect(
+        service.createSection('abc123', { titleFormat: textFormat('B') }, user),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('throws EDITING_SESSION_EXPIRED when locked by another user', async () => {
+      repository.findById.mockResolvedValue(makeDoc());
+      redis.getTemplateEditLock.mockResolvedValue(otherHolder);
+
+      await expect(
+        service.createSection('abc123', { titleFormat: textFormat('B') }, user),
+      ).rejects.toMatchObject({
+        response: { error_code: 217, editingUser: otherHolder },
+      });
+      expect(repository.updateById).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateSection', () => {
+    beforeEach(() => {
+      repository.updateById.mockImplementation((_id, data) => makeDoc(data));
+    });
+
+    it('throws NotFoundException for an unknown section uid', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({ sections: [makeSection('a', 'A', 1)] }),
+      );
+
+      await expect(
+        service.updateSection(
+          'abc123',
+          'missing',
+          { titleFormat: textFormat('X') },
+          user,
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('replaces only the target section title', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({
+          sections: [makeSection('a', 'A', 1), makeSection('b', 'B', 2)],
+        }),
+      );
+
+      await service.updateSection(
+        'abc123',
+        'b',
+        { titleFormat: textFormat('B renamed') },
+        user,
+      );
+
+      const persisted = repository.updateById.mock.calls[0][1].sections;
+      expect(persisted[0].titleFormat).toEqual(textFormat('A'));
+      expect(persisted[1].titleFormat).toEqual(textFormat('B renamed'));
+    });
+
+    it('throws ConflictException when the rename collides with another section', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({
+          sections: [makeSection('a', 'A', 1), makeSection('b', 'B', 2)],
+        }),
+      );
+
+      await expect(
+        service.updateSection(
+          'abc123',
+          'b',
+          { titleFormat: textFormat('a') },
+          user,
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(repository.updateById).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deleteSection', () => {
+    beforeEach(() => {
+      repository.updateById.mockImplementation((_id, data) => makeDoc(data));
+    });
+
+    it('throws BadRequestException when only one section remains', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({ sections: [makeSection('a', 'A', 1)] }),
+      );
+
+      await expect(
+        service.deleteSection('abc123', 'a', user),
+      ).rejects.toMatchObject({ response: { error_code: 220 } });
+      expect(repository.updateById).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException for an unknown section uid', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({
+          sections: [makeSection('a', 'A', 1), makeSection('b', 'B', 2)],
+        }),
+      );
+
+      await expect(
+        service.deleteSection('abc123', 'missing', user),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('throws NotFoundException (not the last-section guard) for an unknown uid when only one section remains', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({ sections: [makeSection('a', 'A', 1)] }),
+      );
+
+      await expect(
+        service.deleteSection('abc123', 'missing', user),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(repository.updateById).not.toHaveBeenCalled();
+    });
+
+    it('removes the section and re-compacts the remaining order', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({
+          sections: [
+            makeSection('a', 'A', 1),
+            makeSection('b', 'B', 2),
+            makeSection('c', 'C', 3),
+          ],
+        }),
+      );
+
+      const result = await service.deleteSection('abc123', 'b', user);
+
+      const persisted = repository.updateById.mock.calls[0][1].sections;
+      expect(persisted.map((s) => s.uid)).toEqual(['a', 'c']);
+      expect(persisted.map((s) => s.order)).toEqual([1, 2]);
+      expect(result.sections.map((s) => s.serialNumber)).toEqual([1, 2]);
+    });
+  });
+
+  describe('moveSection', () => {
+    beforeEach(() => {
+      repository.updateById.mockImplementation((_id, data) => makeDoc(data));
+    });
+
+    it('moves a section down by swapping order with the next one', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({
+          sections: [makeSection('a', 'A', 1), makeSection('b', 'B', 2)],
+        }),
+      );
+
+      const result = await service.moveSection(
+        'abc123',
+        'a',
+        ESectionMoveDirection.DOWN,
+        user,
+      );
+
+      const persisted = repository.updateById.mock.calls[0][1].sections;
+      const byUid = Object.fromEntries(persisted.map((s) => [s.uid, s.order]));
+      expect(byUid).toEqual({ a: 2, b: 1 });
+      // Output is sorted by order, so B (now order 1) comes first.
+      expect(result.sections.map((s) => s.uid)).toEqual(['b', 'a']);
+    });
+
+    it('is a no-op when moving the first section up', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({
+          sections: [makeSection('a', 'A', 1), makeSection('b', 'B', 2)],
+        }),
+      );
+
+      const result = await service.moveSection(
+        'abc123',
+        'a',
+        ESectionMoveDirection.UP,
+        user,
+      );
+
+      expect(repository.updateById).not.toHaveBeenCalled();
+      expect(result.sections.map((s) => s.uid)).toEqual(['a', 'b']);
+    });
+
+    it('throws NotFoundException for an unknown section uid', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({ sections: [makeSection('a', 'A', 1)] }),
+      );
+
+      await expect(
+        service.moveSection(
+          'abc123',
+          'missing',
+          ESectionMoveDirection.DOWN,
+          user,
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 

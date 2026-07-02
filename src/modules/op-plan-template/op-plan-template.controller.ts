@@ -12,7 +12,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiNoContentResponse,
+} from '@nestjs/swagger';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { GetUser } from '@common/decorators/get-user.decorator';
@@ -28,6 +33,12 @@ import { GetOpPlanTemplateListDto } from '@modules/op-plan-template/dto/get-op-p
 import { CreateOpPlanTemplateDto } from '@modules/op-plan-template/dto/create-op-plan-template.dto';
 import { UpdateOpPlanTemplateDto } from '@modules/op-plan-template/dto/update-op-plan-template.dto';
 import { DuplicateOpPlanTemplateDto } from '@modules/op-plan-template/dto/duplicate-op-plan-template.dto';
+import { CreateOpPlanTemplateSectionDto } from '@modules/op-plan-template/dto/create-op-plan-template-section.dto';
+import { UpdateOpPlanTemplateSectionDto } from '@modules/op-plan-template/dto/update-op-plan-template-section.dto';
+import {
+  MoveTemplateSectionParamsDto,
+  TemplateSectionParamsDto,
+} from '@modules/op-plan-template/dto/template-section-params.dto';
 import {
   OpPlanTemplateEntity,
   OpPlanTemplateDetailsEntity,
@@ -61,6 +72,7 @@ export class OpPlanTemplateController {
     OpPlanTemplatePermissionEntity,
   )
   @ApiHttpExceptionRes(ForbiddenException)
+  @ApiOkResponse({ type: OpPlanTemplateDetailsEntity })
   @ApiTemplateErrorResponse(400, [], { withValidation: true })
   @ApiTemplateErrorResponse(404, [
     { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_FOUND },
@@ -75,6 +87,7 @@ export class OpPlanTemplateController {
     OpPlanTemplatePermissionEntity,
   )
   @ApiHttpExceptionRes(ForbiddenException)
+  @ApiCreatedResponse({ type: OpPlanTemplateEntity })
   @ApiTemplateErrorResponse(409, [
     { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NAME_ALREADY_EXISTS },
   ])
@@ -92,9 +105,15 @@ export class OpPlanTemplateController {
     OpPlanTemplatePermissionEntity,
   )
   @ApiHttpExceptionRes(ForbiddenException)
+  @ApiOkResponse({ type: OpPlanTemplateDetailsEntity })
   @ApiTemplateErrorResponse(
     400,
-    [{ vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_IS_PUBLISHED }],
+    [
+      { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_IS_PUBLISHED },
+      {
+        vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.AT_LEAST_ONE_SECTION_REQUIRED,
+      },
+    ],
     { withValidation: true },
   )
   @ApiTemplateErrorResponse(404, [
@@ -115,6 +134,147 @@ export class OpPlanTemplateController {
     return this.opPlanTemplateService.update(id, dto, user);
   }
 
+  @Post('/:id/sections')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN_TEMPLATE,
+    OpPlanTemplatePermissionEntity,
+  )
+  @ApiHttpExceptionRes(ForbiddenException)
+  @ApiCreatedResponse({
+    type: OpPlanTemplateDetailsEntity,
+    description: 'Section appended at the bottom of the template.',
+  })
+  @ApiTemplateErrorResponse(
+    400,
+    [{ vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_IS_PUBLISHED }],
+    { withValidation: true },
+  )
+  @ApiTemplateErrorResponse(404, [
+    { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_FOUND },
+  ])
+  @ApiTemplateErrorResponse(409, [
+    { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.SECTION_NAME_ALREADY_EXISTS },
+    {
+      vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.EDITING_SESSION_EXPIRED,
+      withEditingUser: true,
+    },
+  ])
+  createSection(
+    @Param() { id }: IdDtoMongo,
+    @Body() dto: CreateOpPlanTemplateSectionDto,
+    @GetUser() user: User,
+  ): Promise<OpPlanTemplateDetailsEntity> {
+    return this.opPlanTemplateService.createSection(id, dto, user);
+  }
+
+  @Put('/:id/sections/:sectionUid')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN_TEMPLATE,
+    OpPlanTemplatePermissionEntity,
+  )
+  @ApiHttpExceptionRes(ForbiddenException)
+  @ApiOkResponse({ type: OpPlanTemplateDetailsEntity })
+  @ApiTemplateErrorResponse(
+    400,
+    [{ vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_IS_PUBLISHED }],
+    { withValidation: true },
+  )
+  @ApiTemplateErrorResponse(404, [
+    { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_FOUND },
+    { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.SECTION_NOT_FOUND },
+  ])
+  @ApiTemplateErrorResponse(409, [
+    { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.SECTION_NAME_ALREADY_EXISTS },
+    {
+      vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.EDITING_SESSION_EXPIRED,
+      withEditingUser: true,
+    },
+  ])
+  updateSection(
+    @Param() { id, sectionUid }: TemplateSectionParamsDto,
+    @Body() dto: UpdateOpPlanTemplateSectionDto,
+    @GetUser() user: User,
+  ): Promise<OpPlanTemplateDetailsEntity> {
+    return this.opPlanTemplateService.updateSection(id, sectionUid, dto, user);
+  }
+
+  @Put('/:id/sections/:sectionUid/move/:direction')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN_TEMPLATE,
+    OpPlanTemplatePermissionEntity,
+  )
+  @ApiHttpExceptionRes(ForbiddenException)
+  @ApiOkResponse({
+    type: OpPlanTemplateDetailsEntity,
+    description:
+      'Section order after the move. A no-op move at either boundary ' +
+      '(first section up / last section down) still returns 200 unchanged.',
+  })
+  @ApiTemplateErrorResponse(
+    400,
+    [{ vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_IS_PUBLISHED }],
+    { withValidation: true },
+  )
+  @ApiTemplateErrorResponse(404, [
+    { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_FOUND },
+    { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.SECTION_NOT_FOUND },
+  ])
+  @ApiTemplateErrorResponse(409, [
+    {
+      vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.EDITING_SESSION_EXPIRED,
+      withEditingUser: true,
+    },
+  ])
+  moveSection(
+    @Param() { id, sectionUid, direction }: MoveTemplateSectionParamsDto,
+    @GetUser() user: User,
+  ): Promise<OpPlanTemplateDetailsEntity> {
+    return this.opPlanTemplateService.moveSection(
+      id,
+      sectionUid,
+      direction,
+      user,
+    );
+  }
+
+  @Delete('/:id/sections/:sectionUid')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.UPDATE_OP_PLAN_TEMPLATE,
+    OpPlanTemplatePermissionEntity,
+  )
+  @ApiHttpExceptionRes(ForbiddenException)
+  @ApiOkResponse({ type: OpPlanTemplateDetailsEntity })
+  @ApiTemplateErrorResponse(
+    400,
+    [
+      { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_IS_PUBLISHED },
+      {
+        vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.AT_LEAST_ONE_SECTION_REQUIRED,
+      },
+    ],
+    { withValidation: true },
+  )
+  @ApiTemplateErrorResponse(404, [
+    { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_FOUND },
+    { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.SECTION_NOT_FOUND },
+  ])
+  @ApiTemplateErrorResponse(409, [
+    {
+      vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.EDITING_SESSION_EXPIRED,
+      withEditingUser: true,
+    },
+  ])
+  deleteSection(
+    @Param() { id, sectionUid }: TemplateSectionParamsDto,
+    @GetUser() user: User,
+  ): Promise<OpPlanTemplateDetailsEntity> {
+    return this.opPlanTemplateService.deleteSection(id, sectionUid, user);
+  }
+
   @Post('/:id/lock')
   @UseGuards(OktaAuthGuard)
   @CheckPermission(
@@ -122,6 +282,7 @@ export class OpPlanTemplateController {
     OpPlanTemplatePermissionEntity,
   )
   @ApiHttpExceptionRes(ForbiddenException)
+  @ApiNoContentResponse({ description: 'Lock acquired (or refreshed).' })
   @ApiTemplateErrorResponse(
     400,
     [{ vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_IS_PUBLISHED }],
@@ -151,6 +312,7 @@ export class OpPlanTemplateController {
     OpPlanTemplatePermissionEntity,
   )
   @ApiHttpExceptionRes(ForbiddenException)
+  @ApiNoContentResponse({ description: 'Lock released.' })
   @ApiTemplateErrorResponse(
     400,
     [{ vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_LOCKED_BY_USER }],
@@ -174,6 +336,7 @@ export class OpPlanTemplateController {
     OpPlanTemplatePermissionEntity,
   )
   @ApiHttpExceptionRes(ForbiddenException)
+  @ApiNoContentResponse({ description: 'Template deleted.' })
   @ApiTemplateErrorResponse(
     400,
     [{ vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_IS_PUBLISHED }],
@@ -199,6 +362,7 @@ export class OpPlanTemplateController {
     OpPlanTemplatePermissionEntity,
   )
   @ApiHttpExceptionRes(ForbiddenException)
+  @ApiCreatedResponse({ type: OpPlanTemplateEntity })
   @ApiTemplateErrorResponse(400, [], { withValidation: true })
   @ApiTemplateErrorResponse(404, [
     { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_FOUND },
