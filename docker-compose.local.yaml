@@ -1,0 +1,20 @@
+# Local development on Mac with Apple Silicon (M1/M2/M3)
+include:
+  - docker-compose.yaml
+
+services:
+  mongo_db:
+    platform: linux/amd64
+
+  postgres_db:
+    platform: linux/amd64
+
+  seq:
+    platform: linux/amd64
+
+  api:
+    build:
+      platforms:
+        - linux/amd64
+    volumes: !override
+      - "./config.local.json:/app/config.local.json:ro"

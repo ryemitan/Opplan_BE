@@ -63,6 +63,10 @@ export class OperationalPlanVersion extends Document {
   @Prop({ required: false, type: ApprovalDatesSchema })
   approvalDates?: ApprovalDates;
 
+  /** Mirrors `OperationPlan.templateId` — snapshotted from the source plan. */
+  @Prop({ type: String, required: false, default: null })
+  templateId?: string | null;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

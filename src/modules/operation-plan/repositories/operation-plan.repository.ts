@@ -19,6 +19,10 @@ import {
   dashboardAllExpendituresExpression,
   dashboardAllValuesExpression,
 } from '@modules/operation-plan/utils/dashboard-expenditure-aggregation.util';
+import {
+  normalizeEntitiesStage,
+  normalizeObjectivesHierarchyStage,
+} from '@modules/operation-plan/utils/section-aggregation.util';
 
 @Injectable()
 export class OperationPlanRepository extends MongoAbstractRepository<OperationPlan> {
@@ -411,6 +415,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
   // https://github.com/africanexportimportbank/operation-plan-superset/blob/staging/backup/queries/mongo_db_pipelines/pipelines.txt
   async collectDashboardData() {
     const layer1 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -502,6 +507,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -614,6 +620,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -735,6 +742,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -867,6 +875,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
 
   async collectDashboardItemsData() {
     const layer1 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -1022,6 +1031,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -1200,6 +1210,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -1412,6 +1423,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -1632,6 +1644,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
 
   async collectDashboardObjectivesData() {
     const lvl2 = await this.operationPlanModel.aggregate([
+      normalizeObjectivesHierarchyStage,
       {
         $match: {
           'sections.section4.objectviesActivitiesHierarchy.children.0': {
@@ -1793,6 +1806,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const lvl3 = await this.operationPlanModel.aggregate([
+      normalizeObjectivesHierarchyStage,
       {
         $match: {
           'sections.section4.objectviesActivitiesHierarchy.children.children.0':
@@ -1961,6 +1975,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
 
   async findDocumentIdByStepId(stepId: number) {
     const layer1 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -1987,6 +2002,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2019,6 +2035,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2058,6 +2075,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2115,6 +2133,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       : [];
 
     const layer1 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2142,6 +2161,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2177,6 +2197,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2218,6 +2239,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2278,6 +2300,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       : [];
 
     const layer1 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2305,6 +2328,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2338,6 +2362,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2377,6 +2402,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2435,6 +2461,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       : [];
 
     const layer1 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2462,6 +2489,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2495,6 +2523,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2534,6 +2563,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2585,6 +2615,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
 
   async findAllDivisionsAndDepartmentsWithUsersActivities(userId: number) {
     const ops = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       {
         $unwind: {
           path: '$sections.section4.entities',
@@ -2627,6 +2658,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       : [];
 
     const layer1 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2649,6 +2681,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer2 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2677,6 +2710,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer3 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2712,6 +2746,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     ]);
 
     const layer4 = await this.operationPlanModel.aggregate([
+      normalizeEntitiesStage,
       ...statusMatch,
       {
         $unwind: {
@@ -2884,6 +2919,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     // Layer 1: Find steps directly under entities.children
     const layer1 = await this.operationPlanModel
       .aggregate([
+        normalizeEntitiesStage,
         {
           $unwind: {
             path: '$sections.section4.entities',
@@ -2947,6 +2983,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     // Layer 2: Find steps under entities.children.children
     const layer2 = await this.operationPlanModel
       .aggregate([
+        normalizeEntitiesStage,
         {
           $unwind: {
             path: '$sections.section4.entities',
@@ -3019,6 +3056,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     // Layer 3: Find steps under entities.children.children.children
     const layer3 = await this.operationPlanModel
       .aggregate([
+        normalizeEntitiesStage,
         {
           $unwind: {
             path: '$sections.section4.entities',
@@ -3102,6 +3140,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     // Layer 4: Find steps under entities.children.children.children.children
     const layer4 = await this.operationPlanModel
       .aggregate([
+        normalizeEntitiesStage,
         {
           $unwind: {
             path: '$sections.section4.entities',
@@ -3208,29 +3247,60 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     // Computed in Node and applied via bulkWrite with plain $set, because
     // aggregation-pipeline updates (updateMany with an array) are not
     // supported on AWS DocumentDB.
-    const ops = await this.operationPlanModel
-      .find({ entityId, entityType }, { _id: 1, year: 1 })
+    //
+    // LEGACY-STRUCTURE ONLY — gated on STRUCTURE, not `templateId`. This $sets
+    // titles at the hardcoded section keys (section1/3/4/6). We must NOT key it
+    // off `templateId == null`: the Default-Template migration links old plans
+    // to a seeded template (so `templateId` becomes set) while they keep their
+    // literal section keys — those plans still need this update, and have no
+    // `titleFormat` to fall back on. So we gate on the entities section existing
+    // at its legacy key (`sections.section4`), the reliable marker of a
+    // hardcoded-structure plan, and additionally guard section1/3/6 per-doc so a
+    // plan missing one is never given a fabricated partial section. Dynamic
+    // (opaque-key) template plans have no `section4` here → skipped; their
+    // titles are re-resolved from `titleFormat` by the template title-format
+    // flow (a separate ticket), not here.
+    const ops = (await this.operationPlanModel
+      .find(
+        { entityId, entityType, 'sections.section4': { $exists: true } },
+        {
+          _id: 1,
+          year: 1,
+          'sections.section1.title': 1,
+          'sections.section3.title': 1,
+          'sections.section6.title': 1,
+        },
+      )
       .lean()
-      .exec();
+      .exec()) as Array<{
+      _id: unknown;
+      year: number;
+      sections?: Record<string, { title?: string } | undefined>;
+    }>;
 
     if (!ops.length) {
       return { matchedCount: 0, modifiedCount: 0 };
     }
 
-    const operations = ops.map(({ _id, year }) => ({
-      updateOne: {
-        filter: { _id },
-        update: {
-          $set: {
-            title: `${titleUpdates.title}${year} Operational Plan`,
-            'sections.section1.title': titleUpdates.sectionOneTitle,
-            'sections.section3.title': titleUpdates.sectionThreeTitle,
-            'sections.section4.title': `${titleUpdates.sectionFourTitle}${year}`,
-            'sections.section6.title': `${titleUpdates.sectionSixTitle}${year} Operational Plan`,
-          },
-        },
-      },
-    }));
+    const operations = ops.map((op) => {
+      const { _id, year, sections } = op;
+      // section4 is guaranteed by the filter; 1/3/6 only when actually present.
+      const set: Record<string, string> = {
+        title: `${titleUpdates.title}${year} Operational Plan`,
+        'sections.section4.title': `${titleUpdates.sectionFourTitle}${year}`,
+      };
+      if (sections?.section1) {
+        set['sections.section1.title'] = titleUpdates.sectionOneTitle;
+      }
+      if (sections?.section3) {
+        set['sections.section3.title'] = titleUpdates.sectionThreeTitle;
+      }
+      if (sections?.section6) {
+        set['sections.section6.title'] =
+          `${titleUpdates.sectionSixTitle}${year} Operational Plan`;
+      }
+      return { updateOne: { filter: { _id }, update: { $set: set } } };
+    });
 
     return this.operationPlanModel.bulkWrite(operations);
   }

@@ -1,5 +1,6 @@
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
+import { getEntitiesSection } from '@modules/operation-plan/utils/section-access.util';
 
 export type TStepActivityContext = {
   activityName: string;
@@ -60,7 +61,8 @@ function findStepContext(
 }
 
 /**
- * Resolves the COMPLETE_ACTIVITY audit context for a step in section 4:
+ * Resolves the COMPLETE_ACTIVITY audit context for a step in the entities
+ * section (resolved by presence, not by a hardcoded `section4` key):
  * - `activityName`: the completed step's own label (its `description`), used as
  *   the log Summary.
  * - `parentActivityName`: the nearest named ancestor that owns the step (the
@@ -70,15 +72,10 @@ export function resolveStepActivityContext(
   document: Pick<OperationPlan, 'sections'>,
   stepId: number,
 ): TStepActivityContext {
-  const sectionsRaw = document.sections as unknown as
-    | Map<string, { entities?: IActivityEntity[] }>
-    | Record<string, { entities?: IActivityEntity[] }>
+  const entitiesSection = getEntitiesSection(document.sections)?.section;
+  const entities = entitiesSection?.entities as unknown as
+    | IActivityEntity[]
     | undefined;
-
-  const entities =
-    sectionsRaw instanceof Map
-      ? (sectionsRaw.get('section4')?.entities as IActivityEntity[] | undefined)
-      : (sectionsRaw?.section4?.entities as IActivityEntity[] | undefined);
 
   const found = findStepContext(entities, stepId);
   if (found) {

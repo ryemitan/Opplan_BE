@@ -130,7 +130,15 @@ import { ManpowerStaff } from '@common/database/schemas/manpower-staff.schema';
 import { JobTitleService } from '@modules/job-title/job-title.service';
 import { ObjectiveForObjectivesActivitiesHierarchy } from '@modules/objective/interfaces/db-objective.interface';
 import { randomUUID } from 'node:crypto';
-import { assignSectionUids } from '@modules/operation-plan/utils/section-uids.util';
+import {
+  assignSectionUids,
+  assignSectionIdentity,
+} from '@modules/operation-plan/utils/section-uids.util';
+import {
+  getEntitiesSection,
+  getManpowerSection,
+  getObjectivesHierarchySection,
+} from '@modules/operation-plan/utils/section-access.util';
 import { ExItemsDataRepository } from './repositories/ex-items-data.repository';
 import { ExGeneralMetricsRepository } from './repositories/ex-general-metrics.repository';
 import { ExTopInfoRepository } from './repositories/ex-top-info.repository';
@@ -396,7 +404,17 @@ export class OperationPlanService {
 
     // Clear specific sections
 
-    opCopyData.sections.delete('section5');
+    // `section5` is the legacy free-text "Alignment of Strategic Objectives"
+    // section, dropped by its literal key when copying a previous-year plan.
+    // Guarded to LEGACY plans only (`templateId == null`): a template-based plan
+    // has no such deprecated section, and its section keys are opaque — so this
+    // must never run against one, or it could delete an unrelated section that
+    // merely happens to be keyed `section5`. Generalizing copy-from-previous
+    // (reset/drop driven by the template, not hardcoded keys) belongs to the
+    // future "Create OP Plan from copy based on a different template" feature.
+    if (!opOriginal.templateId) {
+      opCopyData.sections.delete('section5');
+    }
     delete opCopyData.pdfFilename;
 
     const { result, sectionFourTitle } = await this.getTitleForOP(
@@ -421,21 +439,32 @@ export class OperationPlanService {
     opCopyData.publishedAt = undefined;
 
     if (entityType !== EOperationPlanEntityType.SUBSIDIARY) {
-      const section4 = {
-        title: sectionFourTitle,
-        entities: [],
-        objectives: null,
-        manpower: null,
-        objectviesActivitiesHierarchy: null,
-        workPrograms: null,
-      };
-      opCopyData.sections.set('section4', section4);
+      // Reset the entities (OP Plan Elements) part for the new year. Resolved by
+      // presence (not by hardcoded key) and rebuilt via spread so the section
+      // identity (uid/order/templateSectionUid) is preserved — consistent with
+      // every other copied section.
+      const entitiesResolved = getEntitiesSection(opCopyData.sections);
+      if (entitiesResolved) {
+        opCopyData.sections.set(entitiesResolved.key, {
+          ...entitiesResolved.section,
+          title: sectionFourTitle,
+          entities: [],
+          objectives: null,
+          manpower: null,
+          objectviesActivitiesHierarchy: null,
+          workPrograms: null,
+        });
+      }
+
+      // Actualize manpower (units + job titles) on the manpower part. Resolved by
+      // presence and mutated in place, so changes persist without re-setting a key.
+      const manpowerSection: any = getManpowerSection(
+        opCopyData.sections,
+      )?.section;
 
       //unit actualization section
-      const section6 = opCopyData.sections.get('section6');
-
-      if (section6?.manpower?.length) {
-        const originalManpower = section6.manpower;
+      if (manpowerSection?.manpower?.length) {
+        const originalManpower = manpowerSection.manpower;
 
         const cleanedManpower: Manpower[] = [];
 
@@ -449,17 +478,14 @@ export class OperationPlanService {
           }
         }
 
-        section6.manpower = cleanedManpower;
-        opCopyData.sections.set('section6', section6);
+        manpowerSection.manpower = cleanedManpower;
       }
 
       // job title actualization section
-      const section6Staff = opCopyData.sections.get('section6');
-
-      if (section6Staff?.manpower?.length) {
+      if (manpowerSection?.manpower?.length) {
         const updatedManpower: Manpower[] = [];
 
-        for (const manpower of section6Staff.manpower) {
+        for (const manpower of manpowerSection.manpower) {
           const filteredCurrentStaff: ManpowerStaff[] = [];
           const filteredRequiredStaff: ManpowerStaff[] = [];
 
@@ -499,8 +525,7 @@ export class OperationPlanService {
           }
         }
 
-        section6Staff.manpower = updatedManpower;
-        opCopyData.sections.set('section6', section6Staff);
+        manpowerSection.manpower = updatedManpower;
       }
     }
 
@@ -2426,6 +2451,7 @@ export class OperationPlanService {
     };
 
     assignSectionUids(prefilled.sections);
+    assignSectionIdentity(prefilled.sections);
 
     return prefilled;
   }
@@ -3486,11 +3512,11 @@ export class OperationPlanService {
   }
 
   getObjectiveItemsId(document: OperationPlan | OperationPlanCopy) {
-    const section4 = document.sections?.['section4'];
-    if (!section4 || !section4.objectviesActivitiesHierarchy) {
+    const resolved = getObjectivesHierarchySection(document.sections);
+    if (!resolved) {
       return [];
     }
-    const root = section4?.objectviesActivitiesHierarchy;
+    const root = resolved.section.objectviesActivitiesHierarchy;
     const ids = new Set<number>();
 
     function recurse(node: any) {
@@ -3589,6 +3615,7 @@ export class OperationPlanService {
     // Self-heal missing `uid`s from FE-supplied payloads (idempotent: leaves
     // existing uids untouched). Keeps every dynamic section structure stable.
     assignSectionUids(operationPlan.sections);
+    assignSectionIdentity(operationPlan.sections);
   }
 
   async updateOpPlan(
@@ -3764,10 +3791,13 @@ export class OperationPlanService {
       })
     ).map((step) => step.id);
 
-    if (existedStepsIds.length && operationPlan.sections.get('section4')) {
-      const stepsFromOp = operationPlan.sections
-        .get('section4')
-        .entities.map((entity) => this.findStepsIds(entity))
+    const entitiesSection: any = getEntitiesSection(
+      operationPlan.sections,
+    )?.section;
+
+    if (existedStepsIds.length && entitiesSection?.entities) {
+      const stepsFromOp = entitiesSection.entities
+        .map((entity) => this.findStepsIds(entity))
         .flat();
       const stepsToDelete = existedStepsIds.filter(
         (stepId) => !stepsFromOp.includes(stepId),
@@ -3786,11 +3816,8 @@ export class OperationPlanService {
     }
 
     const modifiedEntities = [];
-    if (
-      operationPlan.sections.get('section4') &&
-      operationPlan.sections.get('section4')?.entities
-    ) {
-      for (const entity of operationPlan.sections.get('section4').entities) {
+    if (entitiesSection?.entities) {
+      for (const entity of entitiesSection.entities) {
         const modifiedEntity = await this.mapActivities(
           entity,
           operationPlan._id.toString(),
@@ -3802,7 +3829,7 @@ export class OperationPlanService {
         this.progressReportingService.updateActivitiesStatuses(
           modifiedEntities,
         );
-      operationPlan.sections.get('section4').entities = result as any;
+      entitiesSection.entities = result as any;
     }
 
     return operationPlan.sections;
@@ -4205,7 +4232,7 @@ export class OperationPlanService {
     }
 
     const operationPlan = await this.getOPById(id, true);
-    const { entityType, entityId, year, title, status, sections } =
+    const { entityType, entityId, year, title, status, sections, templateId } =
       operationPlan;
 
     await this.operationPlanCopyRepository.create({
@@ -4217,6 +4244,7 @@ export class OperationPlanService {
       sections,
       createdByUser: user.id,
       mainOpPlanId: new Types.ObjectId(id),
+      templateId,
     });
 
     await this.operationPlanEventService.addUserToEditList(id, user.id);
@@ -5306,15 +5334,13 @@ export class OperationPlanService {
     changedByUser: number | CreatedByUser,
     transaction?: Transaction,
   ) {
-    if (
-      !updatedOpPlan.sections['section4'] ||
-      !updatedOpPlan.sections['section4'].entities
-    ) {
+    const entitiesResolved = getEntitiesSection(updatedOpPlan.sections);
+    if (!entitiesResolved) {
       return;
     }
+    const entitiesSection: any = entitiesResolved.section;
 
-    const entities = updatedOpPlan.sections['section4']
-      .entities as IActivityEntity[];
+    const entities = entitiesSection.entities as IActivityEntity[];
 
     const objectivesActivities =
       this.buildObjectivesActivitiesLinksMap(entities);
@@ -5328,7 +5354,7 @@ export class OperationPlanService {
     const objectviesActivitiesHierarchy =
       this.buildObjectivesActivitiesHierarchy(objectives, objectivesActivities);
 
-    updatedOpPlan.sections['section4'].objectviesActivitiesHierarchy =
+    entitiesSection.objectviesActivitiesHierarchy =
       objectviesActivitiesHierarchy;
 
     await this.updateOpAndRelatedEntity(id, updatedOpPlan, changedByUser);
