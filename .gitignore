@@ -31,13 +31,7 @@ lerna-debug.log*
 /.cursor/
 
 # IDE - VSCode
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-.vscode/launch.json
-.vscode/tasks.json
+.vscode/
 
 # dotenv environment variable files
 .env

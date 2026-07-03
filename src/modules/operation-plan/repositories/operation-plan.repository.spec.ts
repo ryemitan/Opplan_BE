@@ -12,26 +12,25 @@ describe('OperationPlanRepository.collectDashboardData', () => {
     return { repository, aggregate };
   };
 
-  const pipelineUsesUidTolerantExpenditureAggregation = (
-    pipeline: object[],
-  ) => {
+  const pipelineUsesSharedExpenditureAggregation = (pipeline: object[]) => {
     const serialized = JSON.stringify(pipeline);
-    expect(serialized).toContain('"uid"');
-    expect(serialized).not.toMatch(/\$isArray.*\$objectToArray/);
+    // Budget is resolved by presence over the section map — never a fixed key.
+    expect(serialized).not.toContain('section7.budgetData');
+    // Both shared expenditure expressions are present in the layer.
     expect(serialized).toContain(
       JSON.stringify(dashboardAllExpendituresExpression),
     );
     expect(serialized).toContain(JSON.stringify(dashboardAllValuesExpression));
   };
 
-  it('uses uid-tolerant expenditure aggregation in all four dashboard layers', async () => {
+  it('uses the shared presence-based expenditure aggregation in all four dashboard layers', async () => {
     const { repository, aggregate } = buildRepository();
 
     await repository.collectDashboardData();
 
     expect(aggregate).toHaveBeenCalledTimes(4);
     for (const [pipeline] of aggregate.mock.calls) {
-      pipelineUsesUidTolerantExpenditureAggregation(pipeline);
+      pipelineUsesSharedExpenditureAggregation(pipeline);
     }
   });
 });

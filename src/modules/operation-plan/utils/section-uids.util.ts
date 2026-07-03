@@ -138,31 +138,62 @@ const assignUidsToWorkPrograms = (arr: unknown): number => {
   return n;
 };
 
-const BUDGET_EXPENDITURE_KEYS = [
-  'capital',
-  'general',
-  'operating',
-  'serviceFee',
-  'travel',
-] as const;
+/** Stamps `uid`s on an array of budget leaf fields. */
+const assignUidsToBudgetFields = (fields: unknown): number => {
+  if (!Array.isArray(fields)) {
+    return 0;
+  }
+  let n = 0;
+  for (const field of fields) {
+    if (ensureUid(field)) {
+      n += 1;
+    }
+  }
+  return n;
+};
 
+/** Stamps `uid`s on budget groups, descending into nested sub-groups. */
+const assignUidsToBudgetGroups = (groups: unknown): number => {
+  if (!Array.isArray(groups)) {
+    return 0;
+  }
+  let n = 0;
+  for (const group of groups) {
+    if (!isPlainObject(group)) {
+      continue;
+    }
+    if (ensureUid(group)) {
+      n += 1;
+    }
+    n += assignUidsToBudgetFields(group.fields);
+    n += assignUidsToBudgetGroups(group.groups);
+  }
+  return n;
+};
+
+/**
+ * Stamps `uid`s across the generalized budget tree: the tree itself, each
+ * category, and every field/group (recursively) within. Idempotent.
+ */
 const assignUidsToBudgetData = (budgetData: unknown): number => {
   if (!isPlainObject(budgetData)) {
     return 0;
   }
   let n = 0;
-  if (ensureUid(budgetData.revenue)) {
+  if (ensureUid(budgetData)) {
     n += 1;
   }
-  const expenditure = budgetData.expenditure;
-  if (isPlainObject(expenditure)) {
-    if (ensureUid(expenditure)) {
-      n += 1;
-    }
-    for (const key of BUDGET_EXPENDITURE_KEYS) {
-      if (ensureUid(expenditure[key])) {
+  const categories = budgetData.categories;
+  if (Array.isArray(categories)) {
+    for (const category of categories) {
+      if (!isPlainObject(category)) {
+        continue;
+      }
+      if (ensureUid(category)) {
         n += 1;
       }
+      n += assignUidsToBudgetFields(category.fields);
+      n += assignUidsToBudgetGroups(category.groups);
     }
   }
   return n;

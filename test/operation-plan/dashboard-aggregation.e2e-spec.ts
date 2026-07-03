@@ -6,6 +6,7 @@ import { OperationPlan } from '../../src/common/database/schemas/operation-plan.
 import { OperationPlanRepository } from '../../src/modules/operation-plan/repositories/operation-plan.repository';
 import { EOperationPlanEntityType } from '../../src/common/enums/operation-plan.enum';
 import { EOperationPlanStatus } from '../../src/modules/operation-plan/enums/operation-plan-status.enum';
+import { EBudgetCategoryKind } from '../../src/common/enums/budget-category-kind.enum';
 
 /**
  * P7 — verifies the aggregation rewrite (normalize-into-legacy-path) against a
@@ -17,9 +18,11 @@ import { EOperationPlanStatus } from '../../src/modules/operation-plan/enums/ope
  * at the legacy `section4` key. If the normalize stages work, the section key
  * is irrelevant; if they don't, the dynamic plan yields empty/no rows.
  *
- * Budget note: `total_expenses` still reads `section7` (the deferred PB seam),
- * so both fixtures keep budget at `section7` — this isolates the entities
- * normalization under test from the not-yet-dynamic budget path.
+ * Budget note: `total_expenses` reads the generalized budget tree, resolved by
+ * PRESENCE (not a fixed key). The legacy plan keeps budget at `section7`; the
+ * dynamic plan places it under an opaque key — both must yield the same total.
+ * The tree also exercises the kind filter (Revenue excluded) and the depth
+ * flatten (a value nested inside a group).
  */
 describe('Dashboard aggregation — dynamic section keys (P7) (e2e)', () => {
   let app: INestApplication;
@@ -32,13 +35,50 @@ describe('Dashboard aggregation — dynamic section keys (P7) (e2e)', () => {
   const DYNAMIC_STEP_ID = 902000;
   const OPAQUE_KEY = 'op-elements-7c1f3a';
 
-  // Sum of expenditure leaves below → the expected total_expenses.
+  // New budget tree. total_expenses = sum of Operating + Capital field values,
+  // at any depth (revenue excluded). Here: 20 (operating, nested in a group) +
+  // 10 + 5 (capital, direct fields) = 35. Revenue (150) must NOT be counted.
   const BUDGET = {
-    revenue: { interest: 100, fees: 50, other: 0 },
-    expenditure: {
-      capital: { vehicle: 10, it: 5 },
-      operating: { salaries: 20 },
-    },
+    uid: 'budget-1',
+    categories: [
+      {
+        uid: 'cat-rev',
+        kind: EBudgetCategoryKind.REVENUE,
+        label: 'Revenue',
+        fields: [
+          { uid: 'r1', label: 'Interest Income', order: 0, value: 100 },
+          { uid: 'r2', label: 'Fees Income', order: 1, value: 50 },
+          { uid: 'r3', label: 'Other Income', order: 2, value: 0 },
+        ],
+        groups: [],
+      },
+      {
+        uid: 'cat-op',
+        kind: EBudgetCategoryKind.OPERATING_EXPENDITURE,
+        label: 'Operating Expenditure',
+        fields: [],
+        groups: [
+          {
+            uid: 'g-sal',
+            label: 'Salaries & Other Personal Expenses',
+            order: 0,
+            fields: [
+              { uid: 'o1', label: 'Basic Salaries', order: 0, value: 20 },
+            ],
+          },
+        ],
+      },
+      {
+        uid: 'cat-cap',
+        kind: EBudgetCategoryKind.CAPITAL_EXPENDITURE,
+        label: 'Capital Expenditure',
+        fields: [
+          { uid: 'c1', label: 'Motor Vehicle', order: 0, value: 10 },
+          { uid: 'c2', label: 'IT Infrastructure', order: 1, value: 5 },
+        ],
+        groups: [],
+      },
+    ],
   };
   const EXPECTED_TOTAL_EXPENSES = 35;
 
@@ -92,6 +132,7 @@ describe('Dashboard aggregation — dynamic section keys (P7) (e2e)', () => {
     elementsSectionKey: string,
     entityId: number,
     stepId: number,
+    budgetSectionKey: string,
   ) => ({
     entityType: EOperationPlanEntityType.DEPARTMENT,
     entityId,
@@ -108,7 +149,9 @@ describe('Dashboard aggregation — dynamic section keys (P7) (e2e)', () => {
         entities: buildEntities(stepId),
         objectviesActivitiesHierarchy: buildObjectivesHierarchy(),
       },
-      section7: { title: 'Budget', budgetData: BUDGET },
+      // Budget is resolved by presence, so the dynamic plan places it under an
+      // opaque key (not section7) — total_expenses must still resolve to 35.
+      [budgetSectionKey]: { title: 'Budget', budgetData: BUDGET },
     },
   });
 
@@ -135,12 +178,18 @@ describe('Dashboard aggregation — dynamic section keys (P7) (e2e)', () => {
   });
 
   beforeEach(async () => {
-    // Legacy plan: entities at section4. Dynamic plan: entities at an opaque key.
+    // Legacy plan: entities + budget at legacy keys. Dynamic plan: both under
+    // opaque keys — exercises presence-based resolution of entities AND budget.
     await opModel.create(
-      buildPlan('section4', LEGACY_ENTITY_ID, LEGACY_STEP_ID),
+      buildPlan('section4', LEGACY_ENTITY_ID, LEGACY_STEP_ID, 'section7'),
     );
     await opModel.create(
-      buildPlan(OPAQUE_KEY, DYNAMIC_ENTITY_ID, DYNAMIC_STEP_ID),
+      buildPlan(
+        OPAQUE_KEY,
+        DYNAMIC_ENTITY_ID,
+        DYNAMIC_STEP_ID,
+        'budget-9f2a1c',
+      ),
     );
   });
 

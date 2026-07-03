@@ -1,4 +1,4 @@
-import { assignSectionIdentity } from './section-uids.util';
+import { assignSectionIdentity, assignSectionUids } from './section-uids.util';
 
 const UUID_V4 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -101,5 +101,54 @@ describe('assignSectionIdentity', () => {
       changed: false,
       fieldsUpdated: 0,
     });
+  });
+});
+
+describe('assignSectionUids — budget tree', () => {
+  it('stamps uids across the budget tree (tree, categories, groups, sub-groups, fields) and is idempotent', () => {
+    const sections: Record<string, unknown> = {
+      s1: {
+        title: 'Budget',
+        budgetData: {
+          categories: [
+            {
+              kind: 'operating_expenditure',
+              label: 'Operating Expenditure',
+              fields: [{ label: 'Direct', order: 0, value: null }],
+              groups: [
+                {
+                  label: 'Group',
+                  order: 0,
+                  fields: [{ label: 'Basic Salaries', order: 0, value: 5 }],
+                  groups: [
+                    {
+                      label: 'Sub',
+                      order: 0,
+                      fields: [{ label: 'Nested', order: 0, value: 1 }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    };
+
+    const first = assignSectionUids(sections);
+    // tree + category + category-field + group + group-field + subgroup + subgroup-field = 7
+    expect(first.fieldsUpdated).toBe(7);
+
+    const budget: any = (sections.s1 as any).budgetData;
+    expect(budget.uid).toMatch(UUID_V4);
+    expect(budget.categories[0].uid).toMatch(UUID_V4);
+    expect(budget.categories[0].fields[0].uid).toMatch(UUID_V4);
+    expect(budget.categories[0].groups[0].uid).toMatch(UUID_V4);
+    expect(budget.categories[0].groups[0].groups[0].fields[0].uid).toMatch(
+      UUID_V4,
+    );
+
+    // Idempotent: a second pass writes nothing.
+    expect(assignSectionUids(sections).fieldsUpdated).toBe(0);
   });
 });

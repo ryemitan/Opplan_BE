@@ -134,6 +134,7 @@ import {
   assignSectionUids,
   assignSectionIdentity,
 } from '@modules/operation-plan/utils/section-uids.util';
+import { buildDefaultBudgetTree } from '@modules/operation-plan/utils/default-budget-tree.util';
 import {
   getEntitiesSection,
   getManpowerSection,
@@ -2383,55 +2384,7 @@ export class OperationPlanService {
                 title: 'Budget',
                 content: [],
                 budget: '',
-                budgetData: {
-                  revenue: {
-                    interest: null,
-                    fees: null,
-                    other: null,
-                  },
-                  expenditure: {
-                    capital: {
-                      vehicle: null,
-                      it: null,
-                      equipment: null,
-                      software: null,
-                    },
-                    operating: {
-                      salaries: null,
-                      pension: null,
-                      education: null,
-                      insurance: null,
-                      recruitment: null,
-                      housing: null,
-                      leave: null,
-                      staff: null,
-                      other: null,
-                    },
-                    serviceFee: {
-                      subscription: null,
-                      audit: null,
-                      itMaintenance: null,
-                      itSoftware: null,
-                      translation: null,
-                      legal: null,
-                      launching: null,
-                      consulting: null,
-                    },
-                    general: {
-                      office: null,
-                      books: null,
-                      printing: null,
-                      contingencies: null,
-                      other: null,
-                      transportation: null,
-                    },
-                    travel: {
-                      conferences: null,
-                      business: null,
-                      forums: null,
-                    },
-                  },
-                },
+                budgetData: buildDefaultBudgetTree(),
                 entities: null,
                 objectives: null,
                 manpower: null,
