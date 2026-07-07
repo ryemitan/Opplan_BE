@@ -16,9 +16,11 @@ import {
   OpPlanTemplateEntity,
   OpPlanTemplateDetailsEntity,
   TemplateSectionEntity,
+  TemplateItemEntity,
 } from '@modules/op-plan-template/entities/op-plan-template.entity';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
 import { ESectionMoveDirection } from '@modules/op-plan-template/enums/section-move-direction.enum';
+import { TemplateItem } from '@modules/op-plan-template/types/template-item.type';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { OpPlanTemplate } from '@common/database/schemas/op-plan-template.schema';
 import { User } from '@common/database/models/user.model';
@@ -387,6 +389,16 @@ export class OpPlanTemplateService {
     );
   }
 
+  private getSectionItems(section: StoredSection): TemplateItem[] {
+    return [...((section.items as TemplateItem[]) ?? [])];
+  }
+
+  // Sort a copy of a section's items by `order` ascending (missing order
+  // treated as 0). Copies first because Array.prototype.sort mutates in place.
+  private sortItemsByOrder(items: TemplateItem[]): TemplateItem[] {
+    return [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }
+
   private async persistSections(
     id: string,
     sections: StoredSection[],
@@ -531,7 +543,23 @@ export class OpPlanTemplateService {
       order: (section.order as number) ?? index + 1,
       // Serial number is render-time, always derived from position.
       serialNumber: index + 1,
-      items: (section.items as Record<string, unknown>[]) ?? [],
+      items: this.toItemEntities(this.getSectionItems(section)),
     };
+  }
+
+  // Maps the single subsection shape today. When a second TemplateItem
+  // member lands, switch on `item.type` here so the union makes a missing
+  // branch a compile error instead of silently coercing to this shape.
+  private toItemEntities(items: TemplateItem[]): TemplateItemEntity[] {
+    return this.sortItemsByOrder(items).map((item, index) => ({
+      uid: item.uid,
+      type: item.type,
+      order: item.order ?? index + 1,
+      label: item.label ?? '',
+      required: item.required ?? false,
+      predefinedText: item.predefinedText ?? [],
+      // Serial number is render-time, always derived from position.
+      serialNumber: index + 1,
+    }));
   }
 }

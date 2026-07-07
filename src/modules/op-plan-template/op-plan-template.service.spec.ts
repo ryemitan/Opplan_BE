@@ -12,6 +12,8 @@ import { EOpPlanTemplateStatus } from './enums/op-plan-template-status.enum';
 import { ESectionMoveDirection } from './enums/section-move-direction.enum';
 import { CreateOpPlanTemplateDto } from './dto/create-op-plan-template.dto';
 import { DuplicateOpPlanTemplateDto } from './dto/duplicate-op-plan-template.dto';
+import { UpdateOpPlanTemplateDto } from './dto/update-op-plan-template.dto';
+import { ETemplateItemType } from './enums/template-item-type.enum';
 import { IdDtoMongo } from '../../common/validation/common.dto';
 import { User } from '../../common/database/models/user.model';
 import { RedisService } from '../redis/redis.service';
@@ -869,6 +871,144 @@ describe('OpPlanTemplateService', () => {
           user,
         ),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  const makeItem = (uid: string, order: number, overrides = {}) => ({
+    uid,
+    type: ETemplateItemType.SUBSECTION,
+    order,
+    label: 'Subsection',
+    required: false,
+    predefinedText: [],
+    ...overrides,
+  });
+
+  describe('update — section items', () => {
+    beforeEach(() => {
+      repository.updateById.mockImplementation((_id, data) => makeDoc(data));
+      repository.existsByNameExcludingId.mockResolvedValue(false);
+    });
+
+    it('persists items as sent and derives serialNumber from order', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({ sections: [makeSection('a', 'A', 1)] }),
+      );
+
+      const items = [
+        makeItem('i2', 2, { label: 'Mandate' }),
+        makeItem('i1', 1, {
+          label: 'Objectives',
+          required: true,
+          predefinedText: textFormat('Objectives for '),
+        }),
+      ];
+      const result = await service.update(
+        'abc123',
+        {
+          name: 'My Template',
+          sections: [{ ...makeSection('a', 'A', 1), items }],
+        } as unknown as UpdateOpPlanTemplateDto,
+        user,
+      );
+
+      const persisted = repository.updateById.mock.calls[0][1].sections;
+      expect(persisted[0].items).toEqual(items);
+
+      // Entity output is sorted by order with derived serial numbers.
+      expect(
+        result.sections[0].items.map(({ uid, serialNumber }) => [
+          uid,
+          serialNumber,
+        ]),
+      ).toEqual([
+        ['i1', 1],
+        ['i2', 2],
+      ]);
+      expect(result.sections[0].items[0]).toEqual(
+        expect.objectContaining({
+          type: 'subsection',
+          label: 'Objectives',
+          required: true,
+          predefinedText: textFormat('Objectives for '),
+        }),
+      );
+    });
+  });
+
+  describe('template item DTO validation', () => {
+    const validItem = {
+      uid: 'i1',
+      type: 'subsection',
+      order: 1,
+      label: 'Objectives',
+      required: true,
+      predefinedText: [
+        { kind: 'text', value: 'Objectives for ' },
+        { kind: 'token', token: 'CURRENT_YEAR' },
+      ],
+    };
+
+    const makeUpdateDto = (items: unknown[]) =>
+      plainToInstance(UpdateOpPlanTemplateDto, {
+        name: 'Template',
+        sections: [
+          {
+            uid: 'a',
+            titleFormat: [{ kind: 'text', value: 'A' }],
+            order: 1,
+            items,
+          },
+        ],
+      });
+
+    it('accepts a complete subsection item (empty label and predefinedText allowed)', async () => {
+      expect(await validate(makeUpdateDto([validItem]))).toHaveLength(0);
+
+      expect(
+        await validate(
+          makeUpdateDto([{ ...validItem, label: '', predefinedText: [] }]),
+        ),
+      ).toHaveLength(0);
+    });
+
+    it('rejects an unknown type, a bogus token, an empty text segment, and missing fields', async () => {
+      expect(
+        (await validate(makeUpdateDto([{ ...validItem, type: 'not-a-type' }])))
+          .length,
+      ).toBeGreaterThan(0);
+
+      expect(
+        (
+          await validate(
+            makeUpdateDto([
+              {
+                ...validItem,
+                predefinedText: [{ kind: 'token', token: 'BOGUS_TOKEN' }],
+              },
+            ]),
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+
+      expect(
+        (
+          await validate(
+            makeUpdateDto([
+              { ...validItem, predefinedText: [{ kind: 'text', value: '' }] },
+            ]),
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+
+      // Missing `label`, `required`, and `predefinedText`.
+      expect(
+        (
+          await validate(
+            makeUpdateDto([{ uid: 'i1', type: 'subsection', order: 1 }]),
+          )
+        ).length,
+      ).toBeGreaterThan(0);
     });
   });
 

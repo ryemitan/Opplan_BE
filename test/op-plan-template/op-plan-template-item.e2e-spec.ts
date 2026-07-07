@@ -1,0 +1,249 @@
+import { INestApplication } from '@nestjs/common';
+import * as request from 'supertest';
+import {
+  activeTestUser,
+  cleanTestDatabase,
+  createAuthenticatedTestApp,
+} from '../app-test.factory';
+import {
+  PLATFORM_ADMIN_USER,
+  STANDARD_USER_FIXTURE,
+} from '../fixtures/user.fixtures';
+import { seedTestUsers } from '../fixtures/db-seed';
+import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
+import { ETemplateTitleToken } from '@modules/op-plan-template/enums/template-title-token.enum';
+
+/**
+ * Routes covered:
+ *  - PUT /v1/op-plan-templates/:id — the bulk template update, which is the
+ *    single write path for section content elements (`sections[].items`).
+ *    Subsection Name (`type: 'subsection'`) is the only element type today.
+ *  - GET /v1/op-plan-templates/:id — items round-trip on the read path.
+ *
+ * Permission model: UPDATE_OP_PLAN_TEMPLATE (Platform Admin only); standard
+ * users get 403 on the write path.
+ */
+describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
+  let app: INestApplication;
+  let httpServer: any;
+
+  beforeAll(async () => {
+    app = await createAuthenticatedTestApp();
+    await app.init();
+    httpServer = app.getHttpServer();
+  });
+
+  afterAll(async () => {
+    await cleanTestDatabase(app);
+    await app.close();
+  });
+
+  beforeEach(async () => {
+    activeTestUser.value = PLATFORM_ADMIN_USER;
+    await seedTestUsers(app);
+  });
+
+  afterEach(async () => {
+    await cleanTestDatabase(app);
+  });
+
+  // ─── Helpers ──────────────────────────────────────────────────────────────
+
+  let templateSeq = 0;
+
+  async function createTemplate(): Promise<{ id: string; name: string }> {
+    templateSeq += 1;
+    const name = `Template ${templateSeq}-${Date.now()}`;
+    const res = await request(httpServer)
+      .post('/v1/op-plan-templates')
+      .send({ name });
+    expect(res.status).toBe(201);
+    return { id: res.body.id as string, name };
+  }
+
+  async function addSection(templateId: string, title: string) {
+    const res = await request(httpServer)
+      .post(`/v1/op-plan-templates/${templateId}/sections`)
+      .send({ titleFormat: [{ kind: 'text', value: title }] });
+    expect(res.status).toBe(201);
+    const section = res.body.sections.find(
+      (s: any) =>
+        Array.isArray(s.titleFormat) && s.titleFormat[0]?.value === title,
+    );
+    return section.uid as string;
+  }
+
+  /** Create a template with a single section and return the update basics. */
+  async function setup() {
+    const { id: templateId, name } = await createTemplate();
+    const sectionUid = await addSection(templateId, 'Section A');
+    return { templateId, name, sectionUid };
+  }
+
+  const makeItem = (
+    uid: string,
+    order: number,
+    overrides: Record<string, unknown> = {},
+  ) => ({
+    uid,
+    type: ETemplateItemType.SUBSECTION,
+    order,
+    label: 'Subsection',
+    required: false,
+    predefinedText: [],
+    ...overrides,
+  });
+
+  /** PUT the whole template with the given items in its single section. */
+  function putTemplateItems(
+    templateId: string,
+    name: string,
+    sectionUid: string,
+    items: unknown[],
+  ) {
+    return request(httpServer)
+      .put(`/v1/op-plan-templates/${templateId}`)
+      .send({
+        name,
+        sections: [
+          {
+            uid: sectionUid,
+            titleFormat: [{ kind: 'text', value: 'Section A' }],
+            order: 1,
+            items,
+          },
+        ],
+      });
+  }
+
+  const sectionItems = (body: any, sectionUid: string) =>
+    body.sections.find((s: any) => s.uid === sectionUid).items as any[];
+
+  // ─── PUT /:id — persist items ───────────────────────────────────────────────
+
+  describe('PUT /:id with sections[].items', () => {
+    it('persists subsection elements and derives serialNumber from order', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('i2', 2, { label: 'Mandate' }),
+        makeItem('i1', 1, { label: 'Objectives', required: true }),
+      ]);
+
+      expect(res.status).toBe(200);
+      const items = sectionItems(res.body, sectionUid);
+      // Output is sorted by order with render-time serial numbers.
+      expect(items.map((it) => [it.uid, it.order, it.serialNumber])).toEqual([
+        ['i1', 1, 1],
+        ['i2', 2, 2],
+      ]);
+      expect(items[0]).toMatchObject({
+        type: ETemplateItemType.SUBSECTION,
+        label: 'Objectives',
+        required: true,
+        predefinedText: [],
+      });
+    });
+
+    it('accepts predefined text with plain-text and variable-token segments', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const predefinedText = [
+        { kind: 'text', value: 'Objectives for ' },
+        { kind: 'token', token: ETemplateTitleToken.CURRENT_YEAR },
+      ];
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('i1', 1, { predefinedText }),
+      ]);
+
+      expect(res.status).toBe(200);
+      expect(sectionItems(res.body, sectionUid)[0]).toMatchObject({
+        predefinedText,
+      });
+    });
+
+    it('allows an empty label (draft) and clearing all items', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const withItem = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('i1', 1, { label: '' }),
+      ]);
+      expect(withItem.status).toBe(200);
+      expect(sectionItems(withItem.body, sectionUid)[0].label).toBe('');
+
+      const cleared = await putTemplateItems(templateId, name, sectionUid, []);
+      expect(cleared.status).toBe(200);
+      expect(sectionItems(cleared.body, sectionUid)).toHaveLength(0);
+    });
+
+    it('round-trips items through GET /:id', async () => {
+      const { templateId, name, sectionUid } = await setup();
+      const item = makeItem('i1', 1, {
+        label: 'Objectives',
+        required: true,
+        predefinedText: [{ kind: 'text', value: 'Keep me' }],
+      });
+      await putTemplateItems(templateId, name, sectionUid, [item]);
+
+      const res = await request(httpServer).get(
+        `/v1/op-plan-templates/${templateId}`,
+      );
+
+      expect(res.status).toBe(200);
+      expect(sectionItems(res.body, sectionUid)[0]).toMatchObject(item);
+    });
+
+    it('rejects an unknown element type (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('i1', 1, { type: 'budget' }),
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('rejects a manually-typed / invalid variable token (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('i1', 1, {
+          predefinedText: [{ kind: 'token', token: 'NOT_A_TOKEN' }],
+        }),
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('rejects a non-whitelisted item field (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('i1', 1, { config: { nested: true } }),
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('rejects an item missing required fields (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        { uid: 'i1', type: ETemplateItemType.SUBSECTION, order: 1 },
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('forbids a standard user (403)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+      activeTestUser.value = STANDARD_USER_FIXTURE;
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('i1', 1),
+      ]);
+
+      expect(res.status).toBe(403);
+    });
+  });
+});

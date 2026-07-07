@@ -1,5 +1,6 @@
 import { ApiExtraModels, ApiProperty } from '@nestjs/swagger';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
+import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import { TitleFormat } from '@modules/op-plan-template/types/title-format.type';
 import {
   TITLE_FORMAT_ITEMS_SCHEMA,
@@ -55,6 +56,47 @@ export class OpPlanTemplateEntity {
   opPlanTitleFormat: TitleFormat | null;
 }
 
+@ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)
+export class TemplateItemEntity {
+  @ApiProperty()
+  uid: string;
+
+  @ApiProperty({ enum: ETemplateItemType })
+  type: ETemplateItemType;
+
+  @ApiProperty({ description: 'Stored position within the section (1-based).' })
+  order: number;
+
+  @ApiProperty({
+    description:
+      'Admin-entered subsection name. May be empty while the template is a ' +
+      'draft.',
+  })
+  label: string;
+
+  @ApiProperty({
+    description:
+      'Whether the element must be filled before submitting the OP Plan.',
+  })
+  required: boolean;
+
+  @ApiProperty({
+    type: 'array',
+    items: TITLE_FORMAT_ITEMS_SCHEMA,
+    description:
+      'Predefined text as ordered plain-text and/or variable-token segments. ' +
+      'May be empty.',
+  })
+  predefinedText: TitleFormat;
+
+  @ApiProperty({
+    description:
+      'Render-time serial number within the section, derived from position ' +
+      '(1-based). Not stored; updates automatically when items are reordered.',
+  })
+  serialNumber: number;
+}
+
 export class TemplateSectionEntity {
   @ApiProperty()
   uid: string;
@@ -76,11 +118,8 @@ export class TemplateSectionEntity {
   })
   serialNumber: number;
 
-  // TODO(templates): type as TemplateItem[] once the element tickets land
-  // (Budget/Manpower/OP Plan Elements/Key Processes/Work Programmes + free
-  // fields). See template-structure-proposal.md §3.2–3.3.
-  @ApiProperty({ type: [Object] })
-  items: Record<string, unknown>[];
+  @ApiProperty({ type: [TemplateItemEntity] })
+  items: TemplateItemEntity[];
 }
 
 export class OpPlanTemplateDetailsEntity extends OpPlanTemplateEntity {

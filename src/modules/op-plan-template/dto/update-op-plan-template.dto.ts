@@ -16,6 +16,7 @@ import {
   TitleSegmentTextDto,
   TitleSegmentTokenDto,
 } from '@modules/op-plan-template/dto/title-format.dto';
+import { SubsectionItemDto } from '@modules/op-plan-template/dto/template-item.dto';
 
 @ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)
 class OpPlanTemplateSectionDto {
@@ -36,13 +37,14 @@ class OpPlanTemplateSectionDto {
   @Min(1)
   order: number;
 
-  // TODO(templates): type as TemplateItem[] with @ValidateNested once the
-  // element tickets define item structure (Budget/Manpower/OP Plan Elements/
-  // Key Processes/Work Programmes + free fields). Currently accepted as-is with
-  // no per-item validation. See template-structure-proposal.md §3.2–3.3.
-  @ApiProperty({ type: [Object] })
+  // Typed as SubsectionItemDto[] — the only element type today. Future
+  // element tickets (Budget/Manpower/OP Plan Elements/Key Processes/Work
+  // Programmes + free fields) extend this into a discriminated union.
+  @ApiProperty({ type: [SubsectionItemDto] })
   @IsArray()
-  items: Record<string, unknown>[];
+  @ValidateNested({ each: true })
+  @Type(() => SubsectionItemDto)
+  items: SubsectionItemDto[];
 }
 
 @ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)
