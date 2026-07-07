@@ -1,4 +1,4 @@
-import { ApiExtraModels, ApiProperty } from '@nestjs/swagger';
+import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import { TitleFormat } from '@modules/op-plan-template/types/title-format.type';
@@ -57,12 +57,12 @@ export class OpPlanTemplateEntity {
 }
 
 @ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)
-export class TemplateItemEntity {
+export class SubsectionItemEntity {
   @ApiProperty()
   uid: string;
 
-  @ApiProperty({ enum: ETemplateItemType })
-  type: ETemplateItemType;
+  @ApiProperty({ enum: [ETemplateItemType.SUBSECTION] })
+  type: ETemplateItemType.SUBSECTION;
 
   @ApiProperty({ description: 'Stored position within the section (1-based).' })
   order: number;
@@ -91,12 +91,61 @@ export class TemplateItemEntity {
 
   @ApiProperty({
     description:
-      'Render-time serial number within the section, derived from position ' +
-      '(1-based). Not stored; updates automatically when items are reordered.',
+      'Render-time serial number counted among Subsection Name elements only ' +
+      '(1-based) — other element types do not consume a number. Not stored; ' +
+      'updates automatically when items are reordered.',
   })
   serialNumber: number;
 }
 
+export class DescriptionItemEntity {
+  @ApiProperty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.DESCRIPTION] })
+  type: ETemplateItemType.DESCRIPTION;
+
+  @ApiProperty({ description: 'Stored position within the section (1-based).' })
+  order: number;
+
+  @ApiProperty({
+    description: 'Admin-entered field label. Non-empty at save time.',
+  })
+  label: string;
+
+  @ApiProperty({
+    description:
+      'Whether the element must be filled before submitting the OP Plan.',
+  })
+  required: boolean;
+
+  @ApiProperty({
+    description:
+      'Predefined plain text that prefills into OP Plans. No variable ' +
+      'tokens. Empty string = none.',
+  })
+  predefinedText: string;
+}
+
+/**
+ * Union of per-type item entities. Text Area (`description`) items carry no
+ * `serialNumber` — only Subsection Name elements are numbered in previews.
+ */
+export type TemplateItemEntity = SubsectionItemEntity | DescriptionItemEntity;
+
+/**
+ * Swagger `items` schema for the template-item entity union. Pair with
+ * `@ApiExtraModels(SubsectionItemEntity, DescriptionItemEntity)` on the owning
+ * class so the $refs resolve.
+ */
+export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
+  oneOf: [
+    { $ref: getSchemaPath(SubsectionItemEntity) },
+    { $ref: getSchemaPath(DescriptionItemEntity) },
+  ],
+};
+
+@ApiExtraModels(SubsectionItemEntity, DescriptionItemEntity)
 export class TemplateSectionEntity {
   @ApiProperty()
   uid: string;
@@ -118,7 +167,7 @@ export class TemplateSectionEntity {
   })
   serialNumber: number;
 
-  @ApiProperty({ type: [TemplateItemEntity] })
+  @ApiProperty({ type: 'array', items: TEMPLATE_ITEM_ITEMS_SCHEMA })
   items: TemplateItemEntity[];
 }
 

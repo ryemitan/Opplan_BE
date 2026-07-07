@@ -884,6 +884,16 @@ describe('OpPlanTemplateService', () => {
     ...overrides,
   });
 
+  const makeDescriptionItem = (uid: string, order: number, overrides = {}) => ({
+    uid,
+    type: ETemplateItemType.DESCRIPTION,
+    order,
+    label: 'Description',
+    required: false,
+    predefinedText: '',
+    ...overrides,
+  });
+
   describe('update — section items', () => {
     beforeEach(() => {
       repository.updateById.mockImplementation((_id, data) => makeDoc(data));
@@ -917,9 +927,9 @@ describe('OpPlanTemplateService', () => {
 
       // Entity output is sorted by order with derived serial numbers.
       expect(
-        result.sections[0].items.map(({ uid, serialNumber }) => [
-          uid,
-          serialNumber,
+        result.sections[0].items.map((it) => [
+          it.uid,
+          'serialNumber' in it ? it.serialNumber : null,
         ]),
       ).toEqual([
         ['i1', 1],
@@ -933,6 +943,93 @@ describe('OpPlanTemplateService', () => {
           predefinedText: textFormat('Objectives for '),
         }),
       );
+    });
+
+    it('persists mixed items and numbers only subsections', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({ sections: [makeSection('a', 'A', 1)] }),
+      );
+
+      const items = [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeDescriptionItem('d1', 2, { predefinedText: 'Prefilled overview' }),
+        makeItem('s2', 3, { label: 'Mandate' }),
+      ];
+      const result = await service.update(
+        'abc123',
+        {
+          name: 'My Template',
+          sections: [{ ...makeSection('a', 'A', 1), items }],
+        } as unknown as UpdateOpPlanTemplateDto,
+        user,
+      );
+
+      const persisted = repository.updateById.mock.calls[0][1].sections;
+      expect(persisted[0].items).toEqual(items);
+
+      // Subsection numbering skips the description item; the description
+      // entity carries no serialNumber at all.
+      expect(
+        result.sections[0].items.map((it) => [
+          it.uid,
+          it.type,
+          'serialNumber' in it ? it.serialNumber : null,
+        ]),
+      ).toEqual([
+        ['s1', 'subsection', 1],
+        ['d1', 'description', null],
+        ['s2', 'subsection', 2],
+      ]);
+      expect(result.sections[0].items[1]).toEqual({
+        uid: 'd1',
+        type: 'description',
+        order: 2,
+        label: 'Description',
+        required: false,
+        predefinedText: 'Prefilled overview',
+      });
+    });
+
+    it('omits stored items with a pre-union type from the entity output', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({ sections: [makeSection('a', 'A', 1)] }),
+      );
+
+      // A doc written before the 2026-07-07 contract rework can still carry a
+      // `subsection-name` item; the read model must drop it, not emit null.
+      const legacyItem = {
+        uid: 'legacy1',
+        type: 'subsection-name',
+        order: 1,
+        mandatory: false,
+        predefinedText: [],
+      };
+      const items = [
+        legacyItem,
+        makeItem('s1', 2),
+        makeDescriptionItem('d1', 3),
+      ];
+
+      const result = await service.update(
+        'abc123',
+        {
+          name: 'My Template',
+          sections: [{ ...makeSection('a', 'A', 1), items }],
+        } as unknown as UpdateOpPlanTemplateDto,
+        user,
+      );
+
+      expect(
+        result.sections[0].items.map((it) => [
+          it.uid,
+          it.type,
+          'serialNumber' in it ? it.serialNumber : null,
+        ]),
+      ).toEqual([
+        ['s1', 'subsection', 1],
+        ['d1', 'description', null],
+      ]);
+      expect(result.sections[0].items).not.toContain(undefined);
     });
   });
 
@@ -1006,6 +1103,90 @@ describe('OpPlanTemplateService', () => {
         (
           await validate(
             makeUpdateDto([{ uid: 'i1', type: 'subsection', order: 1 }]),
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+    });
+
+    const validDescriptionItem = {
+      uid: 'd1',
+      type: 'description',
+      order: 1,
+      label: 'Description',
+      required: false,
+      predefinedText: 'Prefilled overview',
+    };
+
+    it('accepts a complete description item (empty predefinedText allowed)', async () => {
+      expect(
+        await validate(makeUpdateDto([validDescriptionItem])),
+      ).toHaveLength(0);
+
+      expect(
+        await validate(
+          makeUpdateDto([{ ...validDescriptionItem, predefinedText: '' }]),
+        ),
+      ).toHaveLength(0);
+    });
+
+    it('rejects a description item with an empty label', async () => {
+      expect(
+        (
+          await validate(
+            makeUpdateDto([{ ...validDescriptionItem, label: '' }]),
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+
+      // Whitespace-only labels are trimmed before the non-empty check.
+      expect(
+        (
+          await validate(
+            makeUpdateDto([{ ...validDescriptionItem, label: '   ' }]),
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+
+      // Deliberate asymmetry: an empty label stays valid for subsections.
+      expect(
+        await validate(makeUpdateDto([{ ...validItem, label: '' }])),
+      ).toHaveLength(0);
+    });
+
+    it('rejects an item with an unknown type', async () => {
+      const errors = await validate(
+        makeUpdateDto([{ ...validDescriptionItem, type: 'budget' }]),
+      );
+      expect(errors.length).toBeGreaterThan(0);
+    });
+
+    it('accepts mixed subsection and description items', async () => {
+      expect(
+        await validate(
+          makeUpdateDto([validItem, { ...validDescriptionItem, order: 2 }]),
+        ),
+      ).toHaveLength(0);
+
+      // Each entry validates against its own member DTO: segment-array
+      // predefinedText on a description item is rejected...
+      expect(
+        (
+          await validate(
+            makeUpdateDto([
+              {
+                ...validDescriptionItem,
+                predefinedText: [{ kind: 'text', value: 'x' }],
+              },
+            ]),
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+
+      // ...and a plain-string predefinedText on a subsection item is rejected.
+      expect(
+        (
+          await validate(
+            makeUpdateDto([{ ...validItem, predefinedText: 'plain string' }]),
           )
         ).length,
       ).toBeGreaterThan(0);

@@ -18,9 +18,23 @@ export type SubsectionItem = {
 };
 
 /**
- * Discriminated union of template content elements, keyed by `type`. Today the
- * only member is the Subsection Name element; future element tickets (Budget,
- * Manpower, OP Plan Elements, Key Processes, Work Programmes, free fields)
- * extend this union with their own members.
+ * A Text Area content element configured on a template section. Instantiates
+ * into the plan-side `description` rich-text content. `label` is required and
+ * non-empty (enforced at save time, unlike the draft-empty Subsection label).
+ * `predefinedText` is plain text only — no variable tokens; `''` = none.
  */
-export type TemplateItem = SubsectionItem;
+export type DescriptionItem = {
+  uid: string;
+  type: ETemplateItemType.DESCRIPTION;
+  order: number;
+  label: string;
+  required: boolean;
+  predefinedText: string;
+};
+
+/**
+ * Discriminated union of template content elements, keyed by `type`. Future
+ * element tickets (Budget, Manpower, OP Plan Elements, Key Processes, Work
+ * Programmes, free fields) extend this union with their own members.
+ */
+export type TemplateItem = SubsectionItem | DescriptionItem;
