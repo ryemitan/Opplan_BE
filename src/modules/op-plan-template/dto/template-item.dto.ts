@@ -6,6 +6,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsOptional,
   IsString,
   Min,
   ValidateNested,
@@ -40,12 +41,14 @@ export class SubsectionItemDto {
   order: number;
 
   @ApiProperty({
+    required: false,
     description:
-      'Admin-entered subsection name. May be empty while the template is a ' +
-      'draft; publish-time validation enforces completeness.',
+      'Admin-entered subsection name. May be omitted or empty while the ' +
+      'template is a draft; publish-time validation enforces completeness.',
   })
+  @IsOptional()
   @IsString()
-  label: string;
+  label?: string;
 
   @ApiProperty({
     description:

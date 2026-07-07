@@ -1067,6 +1067,10 @@ describe('OpPlanTemplateService', () => {
           makeUpdateDto([{ ...validItem, label: '', predefinedText: [] }]),
         ),
       ).toHaveLength(0);
+
+      // Draft subsections may omit the label entirely.
+      const { label: _label, ...withoutLabel } = validItem;
+      expect(await validate(makeUpdateDto([withoutLabel]))).toHaveLength(0);
     });
 
     it('rejects an unknown type, a bogus token, an empty text segment, and missing fields', async () => {

@@ -3,8 +3,9 @@ import { TitleFormat } from '@modules/op-plan-template/types/title-format.type';
 
 /**
  * A Subsection Name content element configured on a template section.
- * `label` is the admin-entered subsection name (may be empty while the
- * template is a draft). `predefinedText` reuses the title-format value object
+ * `label` is the admin-entered subsection name (optional: may be omitted or
+ * empty while the template is a draft; publish-time validation enforces
+ * completeness). `predefinedText` reuses the title-format value object
  * (ordered plain-text and/or variable-token segments) and may be empty.
  * `order` is 1-based and contiguous within the owning section's `items[]`.
  */
@@ -12,7 +13,7 @@ export type SubsectionItem = {
   uid: string;
   type: ETemplateItemType.SUBSECTION;
   order: number;
-  label: string;
+  label?: string;
   required: boolean;
   predefinedText: TitleFormat;
 };
