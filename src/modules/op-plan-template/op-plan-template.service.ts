@@ -21,7 +21,10 @@ import {
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
 import { ESectionMoveDirection } from '@modules/op-plan-template/enums/section-move-direction.enum';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
-import { TemplateItem } from '@modules/op-plan-template/types/template-item.type';
+import {
+  TableItem,
+  TemplateItem,
+} from '@modules/op-plan-template/types/template-item.type';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { OpPlanTemplate } from '@common/database/schemas/op-plan-template.schema';
 import { User } from '@common/database/models/user.model';
@@ -97,6 +100,7 @@ export class OpPlanTemplateService {
       );
     }
     this.validateSectionsUnique(sections);
+    this.validateTableLabels(sections);
 
     const updateData: Record<string, unknown> = {
       name: dto.name,
@@ -441,6 +445,29 @@ export class OpPlanTemplateService {
     }
   }
 
+  /**
+   * AC 2.1 (AOP-6606): a table label is optional while a section holds a
+   * single Table element, but when a section holds two or more, every one of
+   * them must carry a trimmed non-empty label. Only the bulk update can
+   * introduce a violation — the per-section endpoints never write `items[]`
+   * content.
+   */
+  private validateTableLabels(sections: StoredSection[]): void {
+    for (const section of sections) {
+      const tables = this.getSectionItems(section).filter(
+        (item): item is TableItem => item.type === ETemplateItemType.TABLE,
+      );
+      if (tables.length < 2) {
+        continue;
+      }
+      if (tables.some((table) => !table.label?.trim())) {
+        throw new BadRequestException(
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TABLE_LABEL_REQUIRED,
+        );
+      }
+    }
+  }
+
   // Canonical comparison key for a section title: order-sensitive, with text
   // segments trimmed + lowercased and tokens compared by identity. Two titles
   // are duplicates iff their keys are equal.
@@ -577,6 +604,14 @@ export class OpPlanTemplateService {
             ...base,
             type: item.type,
             predefinedText: item.predefinedText ?? '',
+          };
+        case ETemplateItemType.TABLE:
+          // Tables are never numbered — they do not consume a subsection
+          // serial number.
+          return {
+            ...base,
+            type: item.type,
+            columns: item.columns ?? [],
           };
         case ETemplateItemType.SUBSECTION:
           subsectionCount += 1;

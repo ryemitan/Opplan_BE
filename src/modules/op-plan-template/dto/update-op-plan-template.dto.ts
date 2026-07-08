@@ -19,6 +19,7 @@ import {
 import {
   DescriptionItemDto,
   SubsectionItemDto,
+  TableItemDto,
   TEMPLATE_ITEM_DTO_ITEMS_SCHEMA,
   TEMPLATE_ITEM_TYPE_OPTIONS,
 } from '@modules/op-plan-template/dto/template-item.dto';
@@ -28,6 +29,7 @@ import {
   TitleSegmentTokenDto,
   SubsectionItemDto,
   DescriptionItemDto,
+  TableItemDto,
 )
 class OpPlanTemplateSectionDto {
   @ApiProperty()
@@ -54,7 +56,7 @@ class OpPlanTemplateSectionDto {
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => Object, TEMPLATE_ITEM_TYPE_OPTIONS)
-  items: (SubsectionItemDto | DescriptionItemDto)[];
+  items: (SubsectionItemDto | DescriptionItemDto | TableItemDto)[];
 }
 
 @ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)

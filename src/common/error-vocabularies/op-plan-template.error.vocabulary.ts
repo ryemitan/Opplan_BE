@@ -41,4 +41,8 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     error_code: 220,
     message: 'At least one section is required.',
   },
+  TABLE_LABEL_REQUIRED: {
+    error_code: 221,
+    message: 'Label is required.',
+  },
 } as const satisfies IErrorVocabulary;

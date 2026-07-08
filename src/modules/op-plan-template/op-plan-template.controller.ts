@@ -113,6 +113,7 @@ export class OpPlanTemplateController {
       {
         vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.AT_LEAST_ONE_SECTION_REQUIRED,
       },
+      { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TABLE_LABEL_REQUIRED },
     ],
     { withValidation: true },
   )
