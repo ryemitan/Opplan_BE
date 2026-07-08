@@ -16,8 +16,9 @@ import { ETemplateTitleToken } from '@modules/op-plan-template/enums/template-ti
 /**
  * Routes covered:
  *  - PUT /v1/op-plan-templates/:id — the bulk template update, which is the
- *    single write path for section content elements (`sections[].items`).
- *    Subsection Name (`type: 'subsection'`) is the only element type today.
+ *    single write path for section content elements (`sections[].items`), a
+ *    `type`-discriminated union: Subsection Name (`subsection`) and Text Area
+ *    (`description`).
  *  - GET /v1/op-plan-templates/:id — items round-trip on the read path.
  *
  * Permission model: UPDATE_OP_PLAN_TEMPLATE (Platform Admin only); standard
@@ -91,6 +92,20 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
     label: 'Subsection',
     required: false,
     predefinedText: [],
+    ...overrides,
+  });
+
+  const makeDescriptionItem = (
+    uid: string,
+    order: number,
+    overrides: Record<string, unknown> = {},
+  ) => ({
+    uid,
+    type: ETemplateItemType.DESCRIPTION,
+    order,
+    label: 'Description',
+    required: false,
+    predefinedText: '',
     ...overrides,
   });
 
@@ -176,21 +191,71 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       expect(sectionItems(cleared.body, sectionUid)).toHaveLength(0);
     });
 
-    it('round-trips items through GET /:id', async () => {
+    it('persists description elements alongside subsections; only subsections get serialNumber', async () => {
       const { templateId, name, sectionUid } = await setup();
-      const item = makeItem('i1', 1, {
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeDescriptionItem('d1', 2, { predefinedText: 'Prefilled overview' }),
+        makeItem('s2', 3, { label: 'Mandate' }),
+      ]);
+
+      expect(res.status).toBe(200);
+      const items = sectionItems(res.body, sectionUid);
+      // Sorted by order; subsection numbering skips the description item.
+      expect(items.map((it) => [it.uid, it.type, it.serialNumber])).toEqual([
+        ['s1', ETemplateItemType.SUBSECTION, 1],
+        ['d1', ETemplateItemType.DESCRIPTION, undefined],
+        ['s2', ETemplateItemType.SUBSECTION, 2],
+      ]);
+      // The description entity carries no serialNumber key at all.
+      expect(items[1]).not.toHaveProperty('serialNumber');
+      expect(items[1]).toMatchObject({
+        label: 'Description',
+        required: false,
+        predefinedText: 'Prefilled overview',
+      });
+    });
+
+    it('rejects an empty description label (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const empty = await putTemplateItems(templateId, name, sectionUid, [
+        makeDescriptionItem('d1', 1, { label: '' }),
+      ]);
+      expect(empty.status).toBe(400);
+
+      // Whitespace-only labels are trimmed before the non-empty check.
+      const blank = await putTemplateItems(templateId, name, sectionUid, [
+        makeDescriptionItem('d1', 1, { label: '   ' }),
+      ]);
+      expect(blank.status).toBe(400);
+    });
+
+    it('round-trips mixed items through GET /:id', async () => {
+      const { templateId, name, sectionUid } = await setup();
+      const subsection = makeItem('i1', 1, {
         label: 'Objectives',
         required: true,
         predefinedText: [{ kind: 'text', value: 'Keep me' }],
       });
-      await putTemplateItems(templateId, name, sectionUid, [item]);
+      const description = makeDescriptionItem('d1', 2, {
+        label: 'Overview',
+        required: true,
+        predefinedText: 'Prefilled overview',
+      });
+      await putTemplateItems(templateId, name, sectionUid, [
+        subsection,
+        description,
+      ]);
 
       const res = await request(httpServer).get(
         `/v1/op-plan-templates/${templateId}`,
       );
 
       expect(res.status).toBe(200);
-      expect(sectionItems(res.body, sectionUid)[0]).toMatchObject(item);
+      expect(sectionItems(res.body, sectionUid)[0]).toMatchObject(subsection);
+      expect(sectionItems(res.body, sectionUid)[1]).toMatchObject(description);
     });
 
     it('rejects an unknown element type (400)', async () => {

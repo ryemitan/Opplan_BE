@@ -20,6 +20,7 @@ import {
 } from '@modules/op-plan-template/entities/op-plan-template.entity';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
 import { ESectionMoveDirection } from '@modules/op-plan-template/enums/section-move-direction.enum';
+import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import { TemplateItem } from '@modules/op-plan-template/types/template-item.type';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { OpPlanTemplate } from '@common/database/schemas/op-plan-template.schema';
@@ -547,19 +548,45 @@ export class OpPlanTemplateService {
     };
   }
 
-  // Maps the single subsection shape today. When a second TemplateItem
-  // member lands, switch on `item.type` here so the union makes a missing
-  // branch a compile error instead of silently coercing to this shape.
+  // Exhaustive switch on `item.type` — a new TemplateItem member is a compile
+  // error here until it gets a mapping branch.
   private toItemEntities(items: TemplateItem[]): TemplateItemEntity[] {
-    return this.sortItemsByOrder(items).map((item, index) => ({
-      uid: item.uid,
-      type: item.type,
-      order: item.order ?? index + 1,
-      label: item.label ?? '',
-      required: item.required ?? false,
-      predefinedText: item.predefinedText ?? [],
-      // Serial number is render-time, always derived from position.
-      serialNumber: index + 1,
-    }));
+    // Tolerate stored items whose `type` predates the current union (e.g.
+    // `subsection-name` docs written before the 2026-07-07 contract rework):
+    // mapping them would emit `undefined`/null entries, so drop them from the
+    // read model instead. The write path only ever persists union members.
+    const knownItems = items.filter((item) =>
+      Object.values(ETemplateItemType).includes(item.type),
+    );
+
+    // Serial numbers are render-time and count Subsection Name elements only:
+    // a Text Area sitting between two subsections does not consume a number.
+    let subsectionCount = 0;
+
+    return this.sortItemsByOrder(knownItems).map((item, index) => {
+      const base = {
+        uid: item.uid,
+        order: item.order ?? index + 1,
+        label: item.label ?? '',
+        required: item.required ?? false,
+      };
+
+      switch (item.type) {
+        case ETemplateItemType.DESCRIPTION:
+          return {
+            ...base,
+            type: item.type,
+            predefinedText: item.predefinedText ?? '',
+          };
+        case ETemplateItemType.SUBSECTION:
+          subsectionCount += 1;
+          return {
+            ...base,
+            type: item.type,
+            predefinedText: item.predefinedText ?? [],
+            serialNumber: subsectionCount,
+          };
+      }
+    });
   }
 }

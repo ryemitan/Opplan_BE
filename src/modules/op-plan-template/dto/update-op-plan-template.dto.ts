@@ -16,9 +16,19 @@ import {
   TitleSegmentTextDto,
   TitleSegmentTokenDto,
 } from '@modules/op-plan-template/dto/title-format.dto';
-import { SubsectionItemDto } from '@modules/op-plan-template/dto/template-item.dto';
+import {
+  DescriptionItemDto,
+  SubsectionItemDto,
+  TEMPLATE_ITEM_DTO_ITEMS_SCHEMA,
+  TEMPLATE_ITEM_TYPE_OPTIONS,
+} from '@modules/op-plan-template/dto/template-item.dto';
 
-@ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)
+@ApiExtraModels(
+  TitleSegmentTextDto,
+  TitleSegmentTokenDto,
+  SubsectionItemDto,
+  DescriptionItemDto,
+)
 class OpPlanTemplateSectionDto {
   @ApiProperty()
   @IsString()
@@ -37,14 +47,14 @@ class OpPlanTemplateSectionDto {
   @Min(1)
   order: number;
 
-  // Typed as SubsectionItemDto[] — the only element type today. Future
-  // element tickets (Budget/Manpower/OP Plan Elements/Key Processes/Work
-  // Programmes + free fields) extend this into a discriminated union.
-  @ApiProperty({ type: [SubsectionItemDto] })
+  // Discriminated union keyed by `type`. Future element tickets
+  // (Budget/Manpower/OP Plan Elements/Key Processes/Work Programmes + free
+  // fields) add their subtypes to TEMPLATE_ITEM_TYPE_OPTIONS.
+  @ApiProperty({ type: 'array', items: TEMPLATE_ITEM_DTO_ITEMS_SCHEMA })
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => SubsectionItemDto)
-  items: SubsectionItemDto[];
+  @Type(() => Object, TEMPLATE_ITEM_TYPE_OPTIONS)
+  items: (SubsectionItemDto | DescriptionItemDto)[];
 }
 
 @ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)
