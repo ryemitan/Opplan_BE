@@ -5,7 +5,7 @@ import {
 import { EBudgetCategoryKind } from '../../../common/enums/budget-category-kind.enum';
 
 describe('dashboard-expenditure-aggregation.util', () => {
-  it('selects only the expenditure categories (Operating + Capital), null-safe', () => {
+  it('selects every non-Revenue category (all expenditure + Capital), null-safe', () => {
     expect(dashboardAllExpendituresExpression).toEqual({
       $filter: {
         // resolved by presence over the whole section map (location-independent)
@@ -22,15 +22,7 @@ describe('dashboard-expenditure-aggregation.util', () => {
           },
         },
         as: 'c',
-        cond: {
-          $in: [
-            '$$c.kind',
-            [
-              EBudgetCategoryKind.OPERATING_EXPENDITURE,
-              EBudgetCategoryKind.CAPITAL_EXPENDITURE,
-            ],
-          ],
-        },
+        cond: { $ne: ['$$c.kind', EBudgetCategoryKind.REVENUE] },
       },
     });
   });
@@ -41,10 +33,11 @@ describe('dashboard-expenditure-aggregation.util', () => {
     );
   });
 
-  it('never selects the Revenue category', () => {
-    const kinds = (dashboardAllExpendituresExpression.$filter.cond as any)
-      .$in[1];
-    expect(kinds).not.toContain(EBudgetCategoryKind.REVENUE);
+  it('excludes the Revenue category (filters by != revenue)', () => {
+    const cond = dashboardAllExpendituresExpression.$filter.cond as {
+      $ne: [string, EBudgetCategoryKind];
+    };
+    expect(cond.$ne).toEqual(['$$c.kind', EBudgetCategoryKind.REVENUE]);
   });
 
   it('flattens field values across category, group and sub-group depth', () => {

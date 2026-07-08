@@ -43,6 +43,7 @@ import {
   OpPlanTemplateEntity,
   OpPlanTemplateDetailsEntity,
 } from '@modules/op-plan-template/entities/op-plan-template.entity';
+import { DefaultBudgetStructureEntity } from '@modules/op-plan-template/entities/default-budget-structure.entity';
 import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-template.error.vocabulary';
 import { ApiTemplateErrorResponse } from '@modules/op-plan-template/decorators/api-template-error.decorator';
 
@@ -63,6 +64,23 @@ export class OpPlanTemplateController {
     @Query() dto: GetOpPlanTemplateListDto,
   ): Promise<PaginationOutputEntity<OpPlanTemplateEntity>> {
     return this.opPlanTemplateService.findAll(dto);
+  }
+
+  @Get('/budget/default-structure')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN_TEMPLATE,
+    OpPlanTemplatePermissionEntity,
+  )
+  @ApiHttpExceptionRes(ForbiddenException)
+  @ApiOkResponse({
+    type: DefaultBudgetStructureEntity,
+    description:
+      'The default Budget blueprint (values-less) used to seed a newly-added ' +
+      'Budget element. Fresh uids on every call.',
+  })
+  getDefaultBudgetStructure(): DefaultBudgetStructureEntity {
+    return this.opPlanTemplateService.getDefaultBudgetStructure();
   }
 
   @Get('/:id')

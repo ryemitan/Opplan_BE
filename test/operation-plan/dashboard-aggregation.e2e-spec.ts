@@ -45,6 +45,7 @@ describe('Dashboard aggregation — dynamic section keys (P7) (e2e)', () => {
         uid: 'cat-rev',
         kind: EBudgetCategoryKind.REVENUE,
         label: 'Revenue',
+        order: 0,
         fields: [
           { uid: 'r1', label: 'Interest Income', order: 0, value: 100 },
           { uid: 'r2', label: 'Fees Income', order: 1, value: 50 },
@@ -54,8 +55,9 @@ describe('Dashboard aggregation — dynamic section keys (P7) (e2e)', () => {
       },
       {
         uid: 'cat-op',
-        kind: EBudgetCategoryKind.OPERATING_EXPENDITURE,
+        kind: EBudgetCategoryKind.EXPENDITURE,
         label: 'Operating Expenditure',
+        order: 1,
         fields: [],
         groups: [
           {
@@ -72,6 +74,7 @@ describe('Dashboard aggregation — dynamic section keys (P7) (e2e)', () => {
         uid: 'cat-cap',
         kind: EBudgetCategoryKind.CAPITAL_EXPENDITURE,
         label: 'Capital Expenditure',
+        order: 2,
         fields: [
           { uid: 'c1', label: 'Motor Vehicle', order: 0, value: 10 },
           { uid: 'c2', label: 'IT Infrastructure', order: 1, value: 5 },

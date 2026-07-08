@@ -14,9 +14,10 @@ describe('buildDefaultBudgetTree', () => {
     const tree = buildDefaultBudgetTree();
     expect(tree.categories.map((c) => c.kind)).toEqual([
       EBudgetCategoryKind.REVENUE,
-      EBudgetCategoryKind.OPERATING_EXPENDITURE,
+      EBudgetCategoryKind.EXPENDITURE,
       EBudgetCategoryKind.CAPITAL_EXPENDITURE,
     ]);
+    expect(tree.categories.map((c) => c.order)).toEqual([0, 1, 2]);
     expect(tree.categories.map((c) => c.label)).toEqual([
       'Revenue',
       'Operating Expenditure',

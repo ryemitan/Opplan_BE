@@ -25,11 +25,6 @@ import { EBudgetCategoryKind } from '@common/enums/budget-category-kind.enum';
  * switch to a compute-in-Node total — see PREREQUISITES §PB item 5 / Open Q #3.
  */
 
-const EXPENDITURE_KINDS: EBudgetCategoryKind[] = [
-  EBudgetCategoryKind.OPERATING_EXPENDITURE,
-  EBudgetCategoryKind.CAPITAL_EXPENDITURE,
-];
-
 /** Null-safe: map a `fields` array expression to its raw `value`s. */
 const fieldValues = (fieldsExpr: string) => ({
   $map: { input: { $ifNull: [fieldsExpr, []] }, as: 'f', in: '$$f.value' },
@@ -58,15 +53,19 @@ const allBudgetCategoriesExpression = {
 };
 
 /**
- * The expenditure categories (Operating + Capital) — filtered from the tree.
- * Revenue is dropped here so it never contributes to `total_expenses`.
- * (Kept under the historical export name so repository call sites are unchanged.)
+ * The expenditure-side categories — **every category that is not Revenue**
+ * (i.e. all Expenditure-type categories plus the fixed Capital Expenditure).
+ * Filtering by "not Revenue" (rather than an allow-list of expenditure kinds)
+ * keeps `total_expenses` correct across the enum rename (operating_expenditure →
+ * expenditure) and any number of admin-added expenditure categories, and
+ * preserves the historical figure (Capital included). (Kept under the historical
+ * export name so repository call sites are unchanged.)
  */
 export const dashboardAllExpendituresExpression = {
   $filter: {
     input: allBudgetCategoriesExpression,
     as: 'c',
-    cond: { $in: ['$$c.kind', EXPENDITURE_KINDS] },
+    cond: { $ne: ['$$c.kind', EBudgetCategoryKind.REVENUE] },
   },
 };
 

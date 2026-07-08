@@ -28,9 +28,17 @@ export class BudgetCategory {
   @Prop({ type: String, enum: EBudgetCategoryKind, required: true })
   kind: EBudgetCategoryKind;
 
-  /** Fixed display label ("Revenue", "Operating Expenditure", "Capital Expenditure"). */
+  /** Display label. Fixed for Capital; editable for the others (renamable). */
   @Prop({ type: String, required: true })
   label: string;
+
+  /**
+   * Render position among sibling categories (categories are reorderable, except
+   * the fixed Capital Expenditure). Optional/null for legacy data created before
+   * categories became reorderable; backfilled by the relabel DCR.
+   */
+  @Prop({ type: Number, required: false, default: null })
+  order?: number | null;
 
   /** Leaf line items placed directly on the category, outside any group. */
   @Prop({ type: [BudgetFieldSchema], required: true, default: [] })

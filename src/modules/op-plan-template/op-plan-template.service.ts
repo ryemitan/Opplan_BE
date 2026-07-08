@@ -18,10 +18,16 @@ import {
   TemplateSectionEntity,
   TemplateItemEntity,
 } from '@modules/op-plan-template/entities/op-plan-template.entity';
+import { DefaultBudgetStructureEntity } from '@modules/op-plan-template/entities/default-budget-structure.entity';
+import { buildDefaultTemplateBudget } from '@modules/op-plan-template/utils/default-template-budget.util';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
 import { ESectionMoveDirection } from '@modules/op-plan-template/enums/section-move-direction.enum';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
-import { TemplateItem } from '@modules/op-plan-template/types/template-item.type';
+import {
+  BudgetItem,
+  TemplateItem,
+} from '@modules/op-plan-template/types/template-item.type';
+import { EBudgetCategoryKind } from '@common/enums/budget-category-kind.enum';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { OpPlanTemplate } from '@common/database/schemas/op-plan-template.schema';
 import { User } from '@common/database/models/user.model';
@@ -97,6 +103,7 @@ export class OpPlanTemplateService {
       );
     }
     this.validateSectionsUnique(sections);
+    this.validateBudgetElement(sections);
 
     const updateData: Record<string, unknown> = {
       name: dto.name,
@@ -330,6 +337,14 @@ export class OpPlanTemplateService {
     return this.toEntity(created);
   }
 
+  /**
+   * The default Budget blueprint (values-less) the FE uses to seed a freshly
+   * added Budget element. Not tied to any template — fresh uids each call.
+   */
+  getDefaultBudgetStructure(): DefaultBudgetStructureEntity {
+    return { categories: buildDefaultTemplateBudget() };
+  }
+
   private async getTemplateOrThrow(id: string): Promise<OpPlanTemplate> {
     const doc = await this.opPlanTemplateRepository.findById(id);
     if (!doc) {
@@ -398,6 +413,134 @@ export class OpPlanTemplateService {
   // treated as 0). Copies first because Array.prototype.sort mutates in place.
   private sortItemsByOrder(items: TemplateItem[]): TemplateItem[] {
     return [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }
+
+  /** The category types a template budget may use (legacy Operating excluded). */
+  private static readonly BUDGET_CATEGORY_KINDS: EBudgetCategoryKind[] = [
+    EBudgetCategoryKind.REVENUE,
+    EBudgetCategoryKind.EXPENDITURE,
+    EBudgetCategoryKind.CAPITAL_EXPENDITURE,
+  ];
+
+  /** All budget elements across every section (there must be at most one). */
+  private collectBudgetItems(sections: StoredSection[]): BudgetItem[] {
+    return sections.flatMap((section) =>
+      this.getSectionItems(section).filter(
+        (item): item is BudgetItem => item.type === ETemplateItemType.BUDGET,
+      ),
+    );
+  }
+
+  private collectBudgetUids(budget: BudgetItem): string[] {
+    const uids: string[] = [budget.uid];
+    for (const category of budget.categories) {
+      uids.push(category.uid);
+      category.fields.forEach((field) => uids.push(field.uid));
+      for (const group of category.groups) {
+        uids.push(group.uid);
+        group.fields.forEach((field) => uids.push(field.uid));
+        for (const subGroup of group.groups) {
+          uids.push(subGroup.uid);
+          subGroup.fields.forEach((field) => uids.push(field.uid));
+        }
+      }
+    }
+    return uids;
+  }
+
+  /**
+   * Hard budget-element invariants — enforced on every save:
+   *  - at most one budget element across the whole template,
+   *  - every category is a valid type (Revenue / Expenditure / Capital),
+   *  - exactly one Capital Expenditure category (the fixed one),
+   *  - `hiddenForEntityIds` only on Revenue categories,
+   *  - unique uids across the element.
+   * Categories are otherwise dynamic (any number of Revenue/Expenditure, in any
+   * order). (Structural shape + nesting cap are enforced by the DTO.
+   * Per-category/group content minimums are publish-time — see
+   * {@link validateBudgetElementForPublish}.)
+   */
+  private validateBudgetElement(sections: StoredSection[]): void {
+    const budgets = this.collectBudgetItems(sections);
+    if (budgets.length === 0) {
+      return;
+    }
+    if (budgets.length > 1) {
+      throw new ConflictException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.BUDGET_ALREADY_EXISTS,
+      );
+    }
+
+    const [budget] = budgets;
+
+    const allKindsValid = budget.categories.every((category) =>
+      OpPlanTemplateService.BUDGET_CATEGORY_KINDS.includes(category.kind),
+    );
+    if (!allKindsValid) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.BUDGET_INVALID_CATEGORY_TYPE,
+      );
+    }
+
+    const capitalCount = budget.categories.filter(
+      (category) => category.kind === EBudgetCategoryKind.CAPITAL_EXPENDITURE,
+    ).length;
+    if (capitalCount !== 1) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.BUDGET_REQUIRES_SINGLE_CAPITAL,
+      );
+    }
+
+    const hiddenOnNonRevenue = budget.categories.some(
+      (category) =>
+        category.kind !== EBudgetCategoryKind.REVENUE &&
+        (category.hiddenForEntityIds?.length ?? 0) > 0,
+    );
+    if (hiddenOnNonRevenue) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.BUDGET_HIDDEN_ONLY_ON_REVENUE,
+      );
+    }
+
+    const uids = this.collectBudgetUids(budget);
+    if (new Set(uids).size !== uids.length) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.BUDGET_DUPLICATE_UID,
+      );
+    }
+  }
+
+  /**
+   * Publish-time content minimums (AC): each category must have ≥1 field or
+   * group; each group ≥1 field or sub-group; each sub-group ≥1 field. Exposed
+   * for the (future) publish flow to call — there is no publish endpoint yet.
+   */
+  validateBudgetElementForPublish(sections: StoredSection[]): void {
+    const [budget] = this.collectBudgetItems(sections);
+    if (!budget) {
+      return;
+    }
+    for (const category of budget.categories) {
+      if (category.fields.length === 0 && category.groups.length === 0) {
+        throw new BadRequestException(
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.BUDGET_CATEGORY_REQUIRES_CONTENT,
+        );
+      }
+      for (const group of category.groups) {
+        if (group.fields.length === 0 && group.groups.length === 0) {
+          throw new BadRequestException(
+            OP_PLAN_TEMPLATE_ERROR_VOCABULARY.BUDGET_GROUP_REQUIRES_CONTENT,
+          );
+        }
+        for (const subGroup of group.groups) {
+          if (subGroup.fields.length === 0) {
+            throw new BadRequestException(
+              OP_PLAN_TEMPLATE_ERROR_VOCABULARY.BUDGET_GROUP_REQUIRES_CONTENT,
+            );
+          }
+        }
+      }
+    }
   }
 
   private async persistSections(
@@ -560,7 +703,8 @@ export class OpPlanTemplateService {
     );
 
     // Serial numbers are render-time and count Subsection Name elements only:
-    // a Text Area sitting between two subsections does not consume a number.
+    // a Text Area or Budget element between two subsections does not consume a
+    // number.
     let subsectionCount = 0;
 
     return this.sortItemsByOrder(knownItems).map((item, index) => {
@@ -577,6 +721,13 @@ export class OpPlanTemplateService {
             ...base,
             type: item.type,
             predefinedText: item.predefinedText ?? '',
+          };
+        case ETemplateItemType.BUDGET:
+          return {
+            ...base,
+            type: item.type,
+            required: true,
+            categories: item.categories,
           };
         case ETemplateItemType.SUBSECTION:
           subsectionCount += 1;

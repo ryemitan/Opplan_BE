@@ -1,5 +1,6 @@
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import { TitleFormat } from '@modules/op-plan-template/types/title-format.type';
+import { TemplateBudgetCategory } from '@modules/op-plan-template/types/template-budget.type';
 
 /**
  * A Subsection Name content element configured on a template section.
@@ -34,8 +35,25 @@ export type DescriptionItem = {
 };
 
 /**
- * Discriminated union of template content elements, keyed by `type`. Future
- * element tickets (Budget, Manpower, OP Plan Elements, Key Processes, Work
- * Programmes, free fields) extend this union with their own members.
+ * The Budget content element. At most one may exist across the whole template.
+ * Always mandatory (`required: true` — cannot be optional). `label` is an
+ * optional element label. `categories` are dynamic (Revenue/Expenditure, many
+ * of each, add/rename/reorder/delete) plus exactly one fixed Capital
+ * Expenditure category — see {@link TemplateBudgetCategory}. The builder's
+ * "Total Expenses" and "Net Income/Loss" are FE-derived, never stored.
  */
-export type TemplateItem = SubsectionItem | DescriptionItem;
+export type BudgetItem = {
+  uid: string;
+  type: ETemplateItemType.BUDGET;
+  order: number;
+  label?: string;
+  required: true;
+  categories: TemplateBudgetCategory[];
+};
+
+/**
+ * Discriminated union of template content elements, keyed by `type`. Future
+ * element tickets (Manpower, OP Plan Elements, Key Processes, Work Programmes,
+ * free fields) extend this union with their own members.
+ */
+export type TemplateItem = SubsectionItem | DescriptionItem | BudgetItem;

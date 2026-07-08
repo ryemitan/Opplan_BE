@@ -262,7 +262,7 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       const { templateId, name, sectionUid } = await setup();
 
       const res = await putTemplateItems(templateId, name, sectionUid, [
-        makeItem('i1', 1, { type: 'budget' }),
+        makeItem('i1', 1, { type: 'not-a-real-element-type' }),
       ]);
 
       expect(res.status).toBe(400);
