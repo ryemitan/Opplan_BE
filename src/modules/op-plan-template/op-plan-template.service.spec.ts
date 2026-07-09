@@ -1313,7 +1313,6 @@ describe('OpPlanTemplateService', () => {
       expect(errors.length).toBeGreaterThan(0);
     });
 
-    it('accepts mixed subsection and text-area items', async () => {
     const validTableItem = {
       uid: 't1',
       type: 'table',
