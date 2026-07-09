@@ -23,15 +23,16 @@ export type SubsectionItem = {
  * A Text Area content element configured on a template section. Instantiates
  * into the plan-side `description` rich-text content. `label` is required and
  * non-empty (enforced at save time, unlike the draft-empty Subsection label).
- * `predefinedText` is plain text only — no variable tokens; `''` = none.
+ * `predefinedText` reuses the title-format value object but holds plain-text
+ * segments only — no variable tokens; an empty array = none.
  */
-export type DescriptionItem = {
+export type TextAreaItem = {
   uid: string;
-  type: ETemplateItemType.DESCRIPTION;
+  type: ETemplateItemType.TEXT_AREA;
   order: number;
   label: string;
   required: boolean;
-  predefinedText: string;
+  predefinedText: TitleFormat;
 };
 
 /**
@@ -56,4 +57,4 @@ export type BudgetItem = {
  * element tickets (Manpower, OP Plan Elements, Key Processes, Work Programmes,
  * free fields) extend this union with their own members.
  */
-export type TemplateItem = SubsectionItem | DescriptionItem | BudgetItem;
+export type TemplateItem = SubsectionItem | TextAreaItem | BudgetItem;

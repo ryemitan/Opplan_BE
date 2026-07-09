@@ -1,5 +1,5 @@
 export enum ETemplateItemType {
   SUBSECTION = 'subsection',
-  DESCRIPTION = 'description',
+  TEXT_AREA = 'textArea',
   BUDGET = 'budget',
 }

@@ -99,12 +99,13 @@ export class SubsectionItemEntity {
   serialNumber: number;
 }
 
-export class DescriptionItemEntity {
+@ApiExtraModels(TitleSegmentTextDto)
+export class TextAreaItemEntity {
   @ApiProperty()
   uid: string;
 
-  @ApiProperty({ enum: [ETemplateItemType.DESCRIPTION] })
-  type: ETemplateItemType.DESCRIPTION;
+  @ApiProperty({ enum: [ETemplateItemType.TEXT_AREA] })
+  type: ETemplateItemType.TEXT_AREA;
 
   @ApiProperty({ description: 'Stored position within the section (1-based).' })
   order: number;
@@ -121,11 +122,13 @@ export class DescriptionItemEntity {
   required: boolean;
 
   @ApiProperty({
+    type: 'array',
+    items: { $ref: getSchemaPath(TitleSegmentTextDto) },
     description:
-      'Predefined plain text that prefills into OP Plans. No variable ' +
-      'tokens. Empty string = none.',
+      'Predefined text as ordered plain-text segments (no variable tokens). ' +
+      'May be empty.',
   })
-  predefinedText: string;
+  predefinedText: TitleFormat;
 }
 
 export class BudgetItemEntity {
@@ -156,29 +159,29 @@ export class BudgetItemEntity {
 }
 
 /**
- * Union of per-type item entities. Text Area (`description`) and Budget
+ * Union of per-type item entities. Text Area (`textArea`) and Budget
  * (`budget`) items carry no `serialNumber` — only Subsection Name elements are
  * numbered in previews.
  */
 export type TemplateItemEntity =
   | SubsectionItemEntity
-  | DescriptionItemEntity
+  | TextAreaItemEntity
   | BudgetItemEntity;
 
 /**
  * Swagger `items` schema for the template-item entity union. Pair with
- * `@ApiExtraModels(SubsectionItemEntity, DescriptionItemEntity, BudgetItemEntity)`
+ * `@ApiExtraModels(SubsectionItemEntity, TextAreaItemEntity, BudgetItemEntity)`
  * on the owning class so the $refs resolve.
  */
 export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
   oneOf: [
     { $ref: getSchemaPath(SubsectionItemEntity) },
-    { $ref: getSchemaPath(DescriptionItemEntity) },
+    { $ref: getSchemaPath(TextAreaItemEntity) },
     { $ref: getSchemaPath(BudgetItemEntity) },
   ],
 };
 
-@ApiExtraModels(SubsectionItemEntity, DescriptionItemEntity, BudgetItemEntity)
+@ApiExtraModels(SubsectionItemEntity, TextAreaItemEntity, BudgetItemEntity)
 export class TemplateSectionEntity {
   @ApiProperty()
   uid: string;

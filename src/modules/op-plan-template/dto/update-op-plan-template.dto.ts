@@ -17,8 +17,8 @@ import {
   TitleSegmentTokenDto,
 } from '@modules/op-plan-template/dto/title-format.dto';
 import {
-  DescriptionItemDto,
   SubsectionItemDto,
+  TextAreaItemDto,
   TEMPLATE_ITEM_DTO_ITEMS_SCHEMA,
   TEMPLATE_ITEM_TYPE_OPTIONS,
 } from '@modules/op-plan-template/dto/template-item.dto';
@@ -28,7 +28,7 @@ import { BudgetItemDto } from '@modules/op-plan-template/dto/budget-item.dto';
   TitleSegmentTextDto,
   TitleSegmentTokenDto,
   SubsectionItemDto,
-  DescriptionItemDto,
+  TextAreaItemDto,
   BudgetItemDto,
 )
 class OpPlanTemplateSectionDto {
@@ -56,7 +56,7 @@ class OpPlanTemplateSectionDto {
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => Object, TEMPLATE_ITEM_TYPE_OPTIONS)
-  items: (SubsectionItemDto | DescriptionItemDto | BudgetItemDto)[];
+  items: (SubsectionItemDto | TextAreaItemDto | BudgetItemDto)[];
 }
 
 @ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)

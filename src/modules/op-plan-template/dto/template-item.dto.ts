@@ -75,18 +75,20 @@ export class SubsectionItemDto {
 /**
  * A Text Area element inside a template section's `items[]`. Instantiates into
  * the plan-side `description` rich-text content. Unlike the Subsection Name
- * element, `label` must be non-empty already at save time (AC 2.2) and
- * `predefinedText` is plain text with no variable tokens.
+ * element, `label` must be non-empty already at save time (AC 2.2). Shares the
+ * flat shape of the Subsection element, but `predefinedText` is plain-text
+ * segments only — no variable tokens.
  */
-export class DescriptionItemDto {
+@ApiExtraModels(TitleSegmentTextDto)
+export class TextAreaItemDto {
   @ApiProperty()
   @IsString()
   @IsNotEmpty()
   uid: string;
 
-  @ApiProperty({ enum: [ETemplateItemType.DESCRIPTION] })
-  @IsIn([ETemplateItemType.DESCRIPTION])
-  type: ETemplateItemType.DESCRIPTION;
+  @ApiProperty({ enum: [ETemplateItemType.TEXT_AREA] })
+  @IsIn([ETemplateItemType.TEXT_AREA])
+  type: ETemplateItemType.TEXT_AREA;
 
   @ApiProperty({ description: 'Position within the section (1-based).' })
   @IsInt()
@@ -111,12 +113,17 @@ export class DescriptionItemDto {
   required: boolean;
 
   @ApiProperty({
+    type: 'array',
+    items: { $ref: getSchemaPath(TitleSegmentTextDto) },
     description:
-      'Predefined plain text that prefills into OP Plans. No variable ' +
-      'tokens. Empty string = none.',
+      'Predefined text as ordered plain-text segments (no variable tokens). ' +
+      'May be empty — an empty array prefills nothing and renders nothing in ' +
+      'previews.',
   })
-  @IsString()
-  predefinedText: string;
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => TitleSegmentTextDto)
+  predefinedText: TitleSegmentTextDto[];
 }
 
 /**
@@ -130,7 +137,7 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
     property: 'type',
     subTypes: [
       { value: SubsectionItemDto, name: ETemplateItemType.SUBSECTION },
-      { value: DescriptionItemDto, name: ETemplateItemType.DESCRIPTION },
+      { value: TextAreaItemDto, name: ETemplateItemType.TEXT_AREA },
       { value: BudgetItemDto, name: ETemplateItemType.BUDGET },
     ],
   },
@@ -139,13 +146,13 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
 
 /**
  * Swagger `items` schema for the template-item union on request DTOs. Pair
- * with `@ApiExtraModels(SubsectionItemDto, DescriptionItemDto, BudgetItemDto)`
+ * with `@ApiExtraModels(SubsectionItemDto, TextAreaItemDto, BudgetItemDto)`
  * on the owning class so the $refs resolve.
  */
 export const TEMPLATE_ITEM_DTO_ITEMS_SCHEMA = {
   oneOf: [
     { $ref: getSchemaPath(SubsectionItemDto) },
-    { $ref: getSchemaPath(DescriptionItemDto) },
+    { $ref: getSchemaPath(TextAreaItemDto) },
     { $ref: getSchemaPath(BudgetItemDto) },
   ],
 };

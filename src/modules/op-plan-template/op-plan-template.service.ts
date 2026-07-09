@@ -716,11 +716,11 @@ export class OpPlanTemplateService {
       };
 
       switch (item.type) {
-        case ETemplateItemType.DESCRIPTION:
+        case ETemplateItemType.TEXT_AREA:
           return {
             ...base,
             type: item.type,
-            predefinedText: item.predefinedText ?? '',
+            predefinedText: item.predefinedText ?? [],
           };
         case ETemplateItemType.BUDGET:
           return {

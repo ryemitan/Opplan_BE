@@ -18,7 +18,7 @@ import { ETemplateTitleToken } from '@modules/op-plan-template/enums/template-ti
  *  - PUT /v1/op-plan-templates/:id — the bulk template update, which is the
  *    single write path for section content elements (`sections[].items`), a
  *    `type`-discriminated union: Subsection Name (`subsection`) and Text Area
- *    (`description`).
+ *    (`textArea`).
  *  - GET /v1/op-plan-templates/:id — items round-trip on the read path.
  *
  * Permission model: UPDATE_OP_PLAN_TEMPLATE (Platform Admin only); standard
@@ -95,17 +95,17 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
     ...overrides,
   });
 
-  const makeDescriptionItem = (
+  const makeTextAreaItem = (
     uid: string,
     order: number,
     overrides: Record<string, unknown> = {},
   ) => ({
     uid,
-    type: ETemplateItemType.DESCRIPTION,
+    type: ETemplateItemType.TEXT_AREA,
     order,
     label: 'Description',
     required: false,
-    predefinedText: '',
+    predefinedText: [],
     ...overrides,
   });
 
@@ -191,43 +191,45 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       expect(sectionItems(cleared.body, sectionUid)).toHaveLength(0);
     });
 
-    it('persists description elements alongside subsections; only subsections get serialNumber', async () => {
+    it('persists text-area elements alongside subsections; only subsections get serialNumber', async () => {
       const { templateId, name, sectionUid } = await setup();
 
       const res = await putTemplateItems(templateId, name, sectionUid, [
         makeItem('s1', 1, { label: 'Objectives' }),
-        makeDescriptionItem('d1', 2, { predefinedText: 'Prefilled overview' }),
+        makeTextAreaItem('d1', 2, {
+          predefinedText: [{ kind: 'text', value: 'Prefilled overview' }],
+        }),
         makeItem('s2', 3, { label: 'Mandate' }),
       ]);
 
       expect(res.status).toBe(200);
       const items = sectionItems(res.body, sectionUid);
-      // Sorted by order; subsection numbering skips the description item.
+      // Sorted by order; subsection numbering skips the text-area item.
       expect(items.map((it) => [it.uid, it.type, it.serialNumber])).toEqual([
         ['s1', ETemplateItemType.SUBSECTION, 1],
-        ['d1', ETemplateItemType.DESCRIPTION, undefined],
+        ['d1', ETemplateItemType.TEXT_AREA, undefined],
         ['s2', ETemplateItemType.SUBSECTION, 2],
       ]);
-      // The description entity carries no serialNumber key at all.
+      // The text-area entity carries no serialNumber key at all.
       expect(items[1]).not.toHaveProperty('serialNumber');
       expect(items[1]).toMatchObject({
         label: 'Description',
         required: false,
-        predefinedText: 'Prefilled overview',
+        predefinedText: [{ kind: 'text', value: 'Prefilled overview' }],
       });
     });
 
-    it('rejects an empty description label (400)', async () => {
+    it('rejects an empty text-area label (400)', async () => {
       const { templateId, name, sectionUid } = await setup();
 
       const empty = await putTemplateItems(templateId, name, sectionUid, [
-        makeDescriptionItem('d1', 1, { label: '' }),
+        makeTextAreaItem('d1', 1, { label: '' }),
       ]);
       expect(empty.status).toBe(400);
 
       // Whitespace-only labels are trimmed before the non-empty check.
       const blank = await putTemplateItems(templateId, name, sectionUid, [
-        makeDescriptionItem('d1', 1, { label: '   ' }),
+        makeTextAreaItem('d1', 1, { label: '   ' }),
       ]);
       expect(blank.status).toBe(400);
     });
@@ -239,14 +241,14 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
         required: true,
         predefinedText: [{ kind: 'text', value: 'Keep me' }],
       });
-      const description = makeDescriptionItem('d1', 2, {
+      const textArea = makeTextAreaItem('d1', 2, {
         label: 'Overview',
         required: true,
-        predefinedText: 'Prefilled overview',
+        predefinedText: [{ kind: 'text', value: 'Prefilled overview' }],
       });
       await putTemplateItems(templateId, name, sectionUid, [
         subsection,
-        description,
+        textArea,
       ]);
 
       const res = await request(httpServer).get(
@@ -255,7 +257,7 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
 
       expect(res.status).toBe(200);
       expect(sectionItems(res.body, sectionUid)[0]).toMatchObject(subsection);
-      expect(sectionItems(res.body, sectionUid)[1]).toMatchObject(description);
+      expect(sectionItems(res.body, sectionUid)[1]).toMatchObject(textArea);
     });
 
     it('rejects an unknown element type (400)', async () => {
