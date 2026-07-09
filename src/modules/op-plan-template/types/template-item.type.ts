@@ -35,6 +35,32 @@ export type DescriptionItem = {
 };
 
 /**
+ * A single admin-defined column of a Table content element. Array position is
+ * the column order — no explicit `order` field. `uid` is the stable identity
+ * used for rename/reorder on the FE and as the `accessorKey` seed when the
+ * element instantiates into a plan-side table.
+ */
+export type TableColumn = {
+  uid: string;
+  label: string;
+};
+
+/**
+ * A customizable Table content element configured on a template section.
+ * `label` is draft-optional while the section holds a single table; with two
+ * or more tables in one section every label must be non-empty (validated at
+ * save time). `columns` holds 1..11 entries in display order.
+ */
+export type TableItem = {
+  uid: string;
+  type: ETemplateItemType.TABLE;
+  order: number;
+  label?: string;
+  required: boolean;
+  columns: TableColumn[];
+};
+
+/**
  * The Budget content element. At most one may exist across the whole template.
  * Always mandatory (`required: true` — cannot be optional). `label` is an
  * optional element label. `categories` are dynamic (Revenue/Expenditure, many
@@ -56,4 +82,8 @@ export type BudgetItem = {
  * element tickets (Manpower, OP Plan Elements, Key Processes, Work Programmes,
  * free fields) extend this union with their own members.
  */
-export type TemplateItem = SubsectionItem | DescriptionItem | BudgetItem;
+export type TemplateItem =
+  | SubsectionItem
+  | DescriptionItem
+  | TableItem
+  | BudgetItem;
