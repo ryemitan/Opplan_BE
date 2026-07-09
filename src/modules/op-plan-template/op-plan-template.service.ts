@@ -25,6 +25,7 @@ import { ESectionMoveDirection } from '@modules/op-plan-template/enums/section-m
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import {
   BudgetItem,
+  KeyProcessesTableItem,
   TableItem,
   TemplateItem,
 } from '@modules/op-plan-template/types/template-item.type';
@@ -106,6 +107,7 @@ export class OpPlanTemplateService {
     this.validateSectionsUnique(sections);
     this.validateTableLabels(sections);
     this.validateBudgetElement(sections);
+    this.validateKeyProcessesElement(sections);
 
     const updateData: Record<string, unknown> = {
       name: dto.name,
@@ -512,6 +514,46 @@ export class OpPlanTemplateService {
     }
   }
 
+  /** All Key Processes Table elements across every section (at most one). */
+  private collectKeyProcessesItems(
+    sections: StoredSection[],
+  ): KeyProcessesTableItem[] {
+    return sections.flatMap((section) =>
+      this.getSectionItems(section).filter(
+        (item): item is KeyProcessesTableItem =>
+          item.type === ETemplateItemType.KEY_PROCESSES,
+      ),
+    );
+  }
+
+  /**
+   * Hard Key Processes Table invariants — enforced on every save:
+   *  - at most one Key Processes Table across the whole template (singleton),
+   *  - unique column uids within the element.
+   * (Structural shape — 1..11 columns, non-empty labels, `required` pinned true
+   * — is enforced by the DTO. The `mandatory` column flags are stored/returned
+   * faithfully; column lock semantics are FE-driven.)
+   */
+  private validateKeyProcessesElement(sections: StoredSection[]): void {
+    const items = this.collectKeyProcessesItems(sections);
+    if (items.length === 0) {
+      return;
+    }
+    if (items.length > 1) {
+      throw new ConflictException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.KEY_PROCESSES_TABLE_ALREADY_EXISTS,
+      );
+    }
+
+    const [item] = items;
+    const columnUids = item.columns.map((column) => column.uid);
+    if (new Set(columnUids).size !== columnUids.length) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.KEY_PROCESSES_DUPLICATE_COLUMN_UID,
+      );
+    }
+  }
+
   /**
    * Publish-time content minimums (AC): each category must have ≥1 field or
    * group; each group ≥1 field or sub-group; each sub-group ≥1 field. Exposed
@@ -761,6 +803,15 @@ export class OpPlanTemplateService {
             type: item.type,
             required: true,
             categories: item.categories,
+          };
+        case ETemplateItemType.KEY_PROCESSES:
+          // Like tables, the Key Processes Table is never numbered; it is
+          // always mandatory, so `required` is forced true.
+          return {
+            ...base,
+            type: item.type,
+            required: true,
+            columns: item.columns ?? [],
           };
         case ETemplateItemType.SUBSECTION:
           subsectionCount += 1;

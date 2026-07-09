@@ -18,7 +18,9 @@ import { ETemplateTitleToken } from '@modules/op-plan-template/enums/template-ti
  *  - PUT /v1/op-plan-templates/:id — the bulk template update, which is the
  *    single write path for section content elements (`sections[].items`), a
  *    `type`-discriminated union: Subsection Name (`subsection`), Text Area
- *    (`textArea`) and Table (`table`).
+ *    (`textArea`), Table (`table`) and Key Processes Table (`keyProcesses` —
+ *    always-mandatory element with 1..11 columns; template-wide singleton
+ *    enforcement is covered in the Phase 2 suite).
  *  - GET /v1/op-plan-templates/:id — items round-trip on the read path.
  *
  * Permission model: UPDATE_OP_PLAN_TEMPLATE (Platform Admin only); standard
@@ -138,6 +140,35 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       uid: `${uidPrefix}-${i + 1}`,
       label: `Column ${i + 1}`,
     }));
+
+  /** The four predefined Key Processes columns (one non-mandatory: Outcomes). */
+  const keyProcessesPredefinedColumns = () => [
+    { uid: 'kp-c1', label: 'Key Processes', mandatory: true },
+    { uid: 'kp-c2', label: 'Outcomes', mandatory: false },
+    { uid: 'kp-c3', label: 'Deliverables', mandatory: true },
+    { uid: 'kp-c4', label: 'Primary Customers', mandatory: true },
+  ];
+
+  const makeKpColumns = (count: number, uidPrefix = 'kp') =>
+    Array.from({ length: count }, (_, i) => ({
+      uid: `${uidPrefix}-${i + 1}`,
+      label: `Column ${i + 1}`,
+      mandatory: false,
+    }));
+
+  const makeKeyProcessesItem = (
+    uid: string,
+    order: number,
+    overrides: Record<string, unknown> = {},
+  ) => ({
+    uid,
+    type: ETemplateItemType.KEY_PROCESSES,
+    order,
+    label: 'Key Processes',
+    required: true,
+    columns: keyProcessesPredefinedColumns(),
+    ...overrides,
+  });
 
   /** PUT the whole template with the given items in its single section. */
   function putTemplateItems(
@@ -427,6 +458,122 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
         }),
       ]);
       expect(onColumn.status).toBe(400);
+    });
+
+    it('persists a key-processes element and round-trips through GET without a serialNumber', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeKeyProcessesItem('kp1', 2),
+      ]);
+
+      expect(res.status).toBe(200);
+      const items = sectionItems(res.body, sectionUid);
+      // Sorted by order; subsection numbering skips the key-processes item.
+      expect(items.map((it) => [it.uid, it.type, it.serialNumber])).toEqual([
+        ['s1', ETemplateItemType.SUBSECTION, 1],
+        ['kp1', ETemplateItemType.KEY_PROCESSES, undefined],
+      ]);
+      // The key-processes entity carries no serialNumber key, is always
+      // mandatory, and preserves its columns + mandatory flags in order.
+      expect(items[1]).not.toHaveProperty('serialNumber');
+      expect(items[1]).toMatchObject({
+        label: 'Key Processes',
+        required: true,
+        columns: keyProcessesPredefinedColumns(),
+      });
+
+      // Round-trips identically through the read path.
+      const get = await request(httpServer).get(
+        `/v1/op-plan-templates/${templateId}`,
+      );
+      expect(get.status).toBe(200);
+      expect(sectionItems(get.body, sectionUid)[1]).toMatchObject({
+        uid: 'kp1',
+        type: ETemplateItemType.KEY_PROCESSES,
+        required: true,
+        columns: keyProcessesPredefinedColumns(),
+      });
+    });
+
+    it('rejects a key-processes element with required false (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1, { required: false }),
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('rejects a key-processes table with zero or more than 11 columns (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const zero = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1, { columns: [] }),
+      ]);
+      expect(zero.status).toBe(400);
+
+      const twelve = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1, { columns: makeKpColumns(12) }),
+      ]);
+      expect(twelve.status).toBe(400);
+
+      // 11 columns is the inclusive maximum and passes.
+      const eleven = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1, { columns: makeKpColumns(11) }),
+      ]);
+      expect(eleven.status).toBe(200);
+      expect(sectionItems(eleven.body, sectionUid)[0].columns).toHaveLength(11);
+    });
+
+    it('rejects empty key-processes column labels and missing column uids (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const emptyLabel = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1, {
+          columns: [{ uid: 'c1', label: '', mandatory: true }],
+        }),
+      ]);
+      expect(emptyLabel.status).toBe(400);
+
+      // Whitespace-only labels are trimmed before the non-empty check.
+      const blankLabel = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1, {
+          columns: [{ uid: 'c1', label: '   ', mandatory: true }],
+        }),
+      ]);
+      expect(blankLabel.status).toBe(400);
+
+      const noUid = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1, {
+          columns: [{ label: 'Key Processes', mandatory: true }],
+        }),
+      ]);
+      expect(noUid.status).toBe(400);
+    });
+
+    it('rejects adding a second key-processes table (409)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1),
+        makeKeyProcessesItem('kp2', 2, { columns: makeKpColumns(2, 'kp2') }),
+      ]);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({
+        error_code: 229,
+        message:
+          'A Key Processes Table has already been added to this template.',
+      });
+
+      // A single key-processes table passes.
+      const ok = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1),
+      ]);
+      expect(ok.status).toBe(200);
     });
 
     it('rejects an unknown element type (400)', async () => {

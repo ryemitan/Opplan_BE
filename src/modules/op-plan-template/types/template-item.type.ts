@@ -79,12 +79,43 @@ export type BudgetItem = {
 };
 
 /**
+ * A single column of a Key Processes Table content element. Array position is
+ * the column order — no explicit `order` field. `uid` is the stable identity
+ * used for rename/reorder. `mandatory` marks a column the builder locks against
+ * rename/delete (the predefined Key Processes / Deliverables / Primary Customers
+ * columns); Outcomes and admin-added columns are non-mandatory. The flag is
+ * stored/returned faithfully — the locking itself is FE-driven.
+ */
+export type KeyProcessesTableColumn = {
+  uid: string;
+  label: string;
+  mandatory: boolean;
+};
+
+/**
+ * The Key Processes Table content element. At most one may exist across the
+ * whole template (singleton, enforced at the service layer). Always mandatory
+ * (`required: true` — cannot be optional). `label` is an optional element label.
+ * `columns` holds 1..11 entries in display order, seeded with the predefined
+ * columns and extended with admin-added ones.
+ */
+export type KeyProcessesTableItem = {
+  uid: string;
+  type: ETemplateItemType.KEY_PROCESSES;
+  order: number;
+  label?: string;
+  required: true;
+  columns: KeyProcessesTableColumn[];
+};
+
+/**
  * Discriminated union of template content elements, keyed by `type`. Future
- * element tickets (Manpower, OP Plan Elements, Key Processes, Work Programmes,
- * free fields) extend this union with their own members.
+ * element tickets (Manpower, OP Plan Elements, Work Programmes, free fields)
+ * extend this union with their own members.
  */
 export type TemplateItem =
   | SubsectionItem
   | TextAreaItem
   | TableItem
-  | BudgetItem;
+  | BudgetItem
+  | KeyProcessesTableItem;

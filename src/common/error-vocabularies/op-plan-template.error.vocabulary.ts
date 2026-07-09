@@ -77,4 +77,12 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     error_code: 228,
     message: 'Label is required.',
   },
+  KEY_PROCESSES_TABLE_ALREADY_EXISTS: {
+    error_code: 229,
+    message: 'A Key Processes Table has already been added to this template.',
+  },
+  KEY_PROCESSES_DUPLICATE_COLUMN_UID: {
+    error_code: 230,
+    message: 'Key Processes Table column identifiers (uid) must be unique.',
+  },
 } as const satisfies IErrorVocabulary;

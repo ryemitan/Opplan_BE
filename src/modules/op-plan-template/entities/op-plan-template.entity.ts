@@ -199,21 +199,64 @@ export class BudgetItemEntity {
   categories: TemplateBudgetCategory[];
 }
 
+export class KeyProcessesTableColumnEntity {
+  @ApiProperty({ description: 'Stable column identity.' })
+  uid: string;
+
+  @ApiProperty({ description: 'Column header. Plain text, non-empty.' })
+  label: string;
+
+  @ApiProperty({
+    description:
+      'Whether the column is locked against rename/delete in the builder.',
+  })
+  mandatory: boolean;
+}
+
+export class KeyProcessesTableItemEntity {
+  @ApiProperty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.KEY_PROCESSES] })
+  type: ETemplateItemType.KEY_PROCESSES;
+
+  @ApiProperty({ description: 'Stored position within the section (1-based).' })
+  order: number;
+
+  @ApiProperty({ description: 'Optional element label. Empty string = none.' })
+  label: string;
+
+  @ApiProperty({
+    description: 'Always true — the Key Processes Table is mandatory.',
+  })
+  required: boolean;
+
+  @ApiProperty({
+    type: [KeyProcessesTableColumnEntity],
+    description:
+      'Columns in display order (array position = column order). Between 1 ' +
+      'and 11 entries.',
+  })
+  columns: KeyProcessesTableColumnEntity[];
+}
+
 /**
- * Union of per-type item entities. Text Area (`textArea`) and Budget
- * (`budget`) items carry no `serialNumber` — only Subsection Name elements are
- * numbered in previews.
+ * Union of per-type item entities. Text Area (`textArea`), Budget (`budget`),
+ * and Key Processes Table (`keyProcesses`) items carry no `serialNumber` —
+ * only Subsection Name elements are numbered in previews.
  */
 export type TemplateItemEntity =
   | SubsectionItemEntity
   | TextAreaItemEntity
   | TableItemEntity
-  | BudgetItemEntity;
+  | BudgetItemEntity
+  | KeyProcessesTableItemEntity;
 
 /**
  * Swagger `items` schema for the template-item entity union. Pair with
  * `@ApiExtraModels(SubsectionItemEntity, TextAreaItemEntity,
- * TableItemEntity, BudgetItemEntity)` on the owning class so the $refs resolve.
+ * TableItemEntity, BudgetItemEntity, KeyProcessesTableItemEntity)` on the
+ * owning class so the $refs resolve.
  */
 export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
   oneOf: [
@@ -221,6 +264,7 @@ export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
     { $ref: getSchemaPath(TextAreaItemEntity) },
     { $ref: getSchemaPath(TableItemEntity) },
     { $ref: getSchemaPath(BudgetItemEntity) },
+    { $ref: getSchemaPath(KeyProcessesTableItemEntity) },
   ],
 };
 
@@ -229,6 +273,7 @@ export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
   TextAreaItemEntity,
   TableItemEntity,
   BudgetItemEntity,
+  KeyProcessesTableItemEntity,
 )
 export class TemplateSectionEntity {
   @ApiProperty()

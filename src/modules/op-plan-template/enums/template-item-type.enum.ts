@@ -3,4 +3,5 @@ export enum ETemplateItemType {
   TEXT_AREA = 'textArea',
   TABLE = 'table',
   BUDGET = 'budget',
+  KEY_PROCESSES = 'keyProcesses',
 }

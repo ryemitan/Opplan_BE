@@ -3,6 +3,7 @@ import { Transform, Type, TypeOptions } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  Equals,
   IsArray,
   IsBoolean,
   IsIn,
@@ -207,6 +208,88 @@ export class TableItemDto {
 }
 
 /**
+ * A single column of a Key Processes Table element. Dedicated (not the shared
+ * `TableColumnDto`) so the `mandatory` flag stays out of the generic Table
+ * element, whose DTO runs under the global `forbidNonWhitelisted` pipe.
+ */
+export class KeyProcessesTableColumnDto {
+  @ApiProperty({
+    description:
+      'Stable column identity (FE-generated). Used for rename/reorder and ' +
+      'as the accessor seed when the element instantiates into a plan table.',
+  })
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({
+    description: 'Column header. Plain text, required and non-empty.',
+  })
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  @IsNotEmpty()
+  label: string;
+
+  @ApiProperty({
+    description:
+      'Whether the column is locked against rename/delete in the builder ' +
+      '(the predefined Key Processes / Deliverables / Primary Customers ' +
+      'columns). Outcomes and admin-added columns are non-mandatory.',
+  })
+  @IsBoolean()
+  mandatory: boolean;
+}
+
+/**
+ * A Key Processes Table element inside a template section's `items[]`. A
+ * template-wide singleton (enforced at the service layer) that is always
+ * mandatory (`required` pinned `true`, like the Budget element). `label` is an
+ * optional element label; `columns` holds 1..11 entries in display order.
+ */
+export class KeyProcessesTableItemDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.KEY_PROCESSES] })
+  @IsIn([ETemplateItemType.KEY_PROCESSES])
+  type: ETemplateItemType.KEY_PROCESSES;
+
+  @ApiProperty({ description: 'Position within the section (1-based).' })
+  @IsInt()
+  @Min(1)
+  order: number;
+
+  @ApiProperty({ required: false, description: 'Optional element label.' })
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  label?: string;
+
+  @ApiProperty({
+    enum: [true],
+    description: 'Always true — the Key Processes Table cannot be optional.',
+  })
+  @Equals(true)
+  required: true;
+
+  @ApiProperty({
+    type: [KeyProcessesTableColumnDto],
+    description:
+      'Columns in display order (array position = column order). Seeded with ' +
+      'the predefined columns and extended with admin-added ones. Between 1 ' +
+      'and 11 entries.',
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(11)
+  @ValidateNested({ each: true })
+  @Type(() => KeyProcessesTableColumnDto)
+  columns: KeyProcessesTableColumnDto[];
+}
+
+/**
  * Shared `@Type` options for the `type`-discriminated `items[]` union on
  * template sections. An entry whose `type` matches no subtype falls back to a
  * plain object, which class-validator rejects (`forbidUnknownValues`) — so an
@@ -220,6 +303,10 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
       { value: TextAreaItemDto, name: ETemplateItemType.TEXT_AREA },
       { value: TableItemDto, name: ETemplateItemType.TABLE },
       { value: BudgetItemDto, name: ETemplateItemType.BUDGET },
+      {
+        value: KeyProcessesTableItemDto,
+        name: ETemplateItemType.KEY_PROCESSES,
+      },
     ],
   },
   keepDiscriminatorProperty: true,
@@ -228,7 +315,7 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
 /**
  * Swagger `items` schema for the template-item union on request DTOs. Pair
  * with `@ApiExtraModels(SubsectionItemDto, TextAreaItemDto, TableItemDto,
- * BudgetItemDto)`
+ * BudgetItemDto, KeyProcessesTableItemDto)`
  * on the owning class so the $refs resolve.
  */
 export const TEMPLATE_ITEM_DTO_ITEMS_SCHEMA = {
@@ -237,5 +324,6 @@ export const TEMPLATE_ITEM_DTO_ITEMS_SCHEMA = {
     { $ref: getSchemaPath(TextAreaItemDto) },
     { $ref: getSchemaPath(TableItemDto) },
     { $ref: getSchemaPath(BudgetItemDto) },
+    { $ref: getSchemaPath(KeyProcessesTableItemDto) },
   ],
 };
