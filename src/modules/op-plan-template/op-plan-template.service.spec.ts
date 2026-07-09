@@ -302,6 +302,70 @@ describe('OpPlanTemplateService', () => {
       );
     });
 
+    it('returns table items typed and does not count them in subsection serial numbers', async () => {
+      const sections = [
+        {
+          uid: 's1',
+          titleFormat: [{ kind: 'text', value: 'Section 1' }],
+          order: 1,
+          items: [
+            {
+              uid: 'sub1',
+              type: ETemplateItemType.SUBSECTION,
+              order: 1,
+              label: 'Objectives',
+              required: false,
+              predefinedText: [],
+            },
+            {
+              uid: 'tbl1',
+              type: ETemplateItemType.TABLE,
+              order: 2,
+              required: true,
+              columns: [
+                { uid: 'c1', label: 'Risk' },
+                { uid: 'c2', label: 'Mitigant' },
+              ],
+            },
+            {
+              uid: 'sub2',
+              type: ETemplateItemType.SUBSECTION,
+              order: 3,
+              label: 'Mandate',
+              required: false,
+              predefinedText: [],
+            },
+          ],
+        },
+      ];
+      repository.findById.mockResolvedValue(makeDoc({ sections }));
+      redis.getTemplateEditLock.mockResolvedValue(null);
+
+      const result = await service.findOne('abc123');
+
+      const items = result.sections[0].items;
+      // Table entity: typed, label defaulted to '', columns preserved in
+      // array order, and no serialNumber key at all.
+      expect(items[1]).toEqual({
+        uid: 'tbl1',
+        type: ETemplateItemType.TABLE,
+        order: 2,
+        label: '',
+        required: true,
+        columns: [
+          { uid: 'c1', label: 'Risk' },
+          { uid: 'c2', label: 'Mitigant' },
+        ],
+      });
+      expect(items[1]).not.toHaveProperty('serialNumber');
+      // Subsection numbering skips the table: sub2 is #2, not #3.
+      expect(items.map((it: any) => it.serialNumber)).toEqual([
+        1,
+        undefined,
+        2,
+      ]);
+    });
+
     it('renders a legacy `title` section as a single text segment with derived order/serial', async () => {
       const sections = [{ uid: 's1', title: 'Legacy Section', items: [] }];
       repository.findById.mockResolvedValue(makeDoc({ sections }));
@@ -342,6 +406,31 @@ describe('OpPlanTemplateService', () => {
         },
       ],
     };
+
+    const makeTable = (uid: string, order: number, label?: string) => ({
+      uid,
+      type: ETemplateItemType.TABLE,
+      order,
+      ...(label !== undefined ? { label } : {}),
+      required: false,
+      columns: [{ uid: `${uid}-c1`, label: 'Risk' }],
+    });
+
+    const makeSubsection = (uid: string, order: number) => ({
+      uid,
+      type: ETemplateItemType.SUBSECTION,
+      order,
+      label: 'Subsection',
+      required: false,
+      predefinedText: [],
+    });
+
+    const sectionWith = (uid: string, title: string, items: unknown[]) => ({
+      uid,
+      titleFormat: [{ kind: 'text' as const, value: title }],
+      order: 1,
+      items,
+    });
 
     it('throws NotFoundException when template does not exist', async () => {
       repository.findById.mockResolvedValue(null);
@@ -396,6 +485,71 @@ describe('OpPlanTemplateService', () => {
       });
       expect(repository.updateById).not.toHaveBeenCalled();
       expect(redis.setTemplateEditLock).not.toHaveBeenCalled();
+    });
+
+    it('throws TABLE_LABEL_REQUIRED when a section has multiple tables and one lacks a label', async () => {
+      repository.findById.mockResolvedValue(makeDoc());
+      repository.existsByNameExcludingId.mockResolvedValue(false);
+
+      const missing = {
+        ...dto,
+        sections: [
+          sectionWith('a', 'A', [
+            makeTable('t1', 1, 'Risks'),
+            makeTable('t2', 2),
+          ]),
+        ],
+      } as unknown as UpdateOpPlanTemplateDto;
+      await expect(
+        service.update('abc123', missing, user),
+      ).rejects.toMatchObject({
+        response: { error_code: 228, message: 'Label is required.' },
+      });
+
+      // Whitespace-only labels count as missing.
+      const blank = {
+        ...dto,
+        sections: [
+          sectionWith('a', 'A', [
+            makeTable('t1', 1, 'Risks'),
+            makeTable('t2', 2, '   '),
+          ]),
+        ],
+      } as unknown as UpdateOpPlanTemplateDto;
+      await expect(service.update('abc123', blank, user)).rejects.toMatchObject(
+        {
+          response: { error_code: 228 },
+        },
+      );
+      expect(repository.updateById).not.toHaveBeenCalled();
+    });
+
+    it('allows unlabeled tables when each section has at most one', async () => {
+      repository.findById.mockResolvedValue(makeDoc());
+      repository.existsByNameExcludingId.mockResolvedValue(false);
+      repository.updateById.mockResolvedValue(makeDoc());
+
+      // One unlabeled table per section — across two sections — is fine, and
+      // two tables in one section pass when both are labeled. Section A mixes
+      // the unlabeled table with a subsection: only `table` items may join
+      // the ≥2 count, so the sibling of another type must not trigger the
+      // rule (pins the type-scoping named in the plan's Risks).
+      const ok = {
+        ...dto,
+        sections: [
+          sectionWith('a', 'A', [makeTable('t1', 1), makeSubsection('s1', 2)]),
+          {
+            ...sectionWith('b', 'B', [
+              makeTable('t2', 1, 'Risks'),
+              makeTable('t3', 2, 'Mitigants'),
+            ]),
+            order: 2,
+          },
+        ],
+      } as unknown as UpdateOpPlanTemplateDto;
+
+      await expect(service.update('abc123', ok, user)).resolves.toBeDefined();
+      expect(repository.updateById).toHaveBeenCalled();
     });
 
     it('allows update and refreshes the lock when held by the same user', async () => {
@@ -1160,15 +1314,128 @@ describe('OpPlanTemplateService', () => {
     });
 
     it('accepts mixed subsection and text-area items', async () => {
+    const validTableItem = {
+      uid: 't1',
+      type: 'table',
+      order: 1,
+      label: 'Risks',
+      required: false,
+      columns: [
+        { uid: 'c1', label: 'Risk' },
+        { uid: 'c2', label: 'Mitigant' },
+      ],
+    };
+
+    it('accepts a complete table item (label optional, 1..11 columns)', async () => {
+      expect(await validate(makeUpdateDto([validTableItem]))).toHaveLength(0);
+
+      // Label may be omitted entirely on a single table (draft-optional).
+      const { label: _label, ...withoutLabel } = validTableItem;
+      expect(await validate(makeUpdateDto([withoutLabel]))).toHaveLength(0);
+
+      // One column is the inclusive minimum; eleven is the inclusive maximum.
+      const columns = (n: number) =>
+        Array.from({ length: n }, (_, i) => ({
+          uid: `c${i + 1}`,
+          label: `Column ${i + 1}`,
+        }));
       expect(
         await validate(
-          makeUpdateDto([validItem, { ...validTextAreaItem, order: 2 }]),
+          makeUpdateDto([{ ...validTableItem, columns: columns(1) }]),
+        ),
+      ).toHaveLength(0);
+      expect(
+        await validate(
+          makeUpdateDto([{ ...validTableItem, columns: columns(11) }]),
+        ),
+      ).toHaveLength(0);
+    });
+
+    it('rejects a table item with out-of-range, empty, or malformed columns', async () => {
+      const columns = (n: number) =>
+        Array.from({ length: n }, (_, i) => ({
+          uid: `c${i + 1}`,
+          label: `Column ${i + 1}`,
+        }));
+
+      // Zero columns (below the minimum) and twelve (above the maximum).
+      expect(
+        (await validate(makeUpdateDto([{ ...validTableItem, columns: [] }])))
+          .length,
+      ).toBeGreaterThan(0);
+      expect(
+        (
+          await validate(
+            makeUpdateDto([{ ...validTableItem, columns: columns(12) }]),
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+
+      // Empty / whitespace-only column label (trimmed before the check).
+      expect(
+        (
+          await validate(
+            makeUpdateDto([
+              { ...validTableItem, columns: [{ uid: 'c1', label: '' }] },
+            ]),
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+      expect(
+        (
+          await validate(
+            makeUpdateDto([
+              { ...validTableItem, columns: [{ uid: 'c1', label: '   ' }] },
+            ]),
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+
+      // Column missing its uid.
+      expect(
+        (
+          await validate(
+            makeUpdateDto([
+              { ...validTableItem, columns: [{ label: 'Risk' }] },
+            ]),
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+    });
+
+    it('rejects a table item missing required fields', async () => {
+      // Missing `required` and `columns`.
+      expect(
+        (
+          await validate(
+            makeUpdateDto([{ uid: 't1', type: 'table', order: 1 }]),
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+
+      // Non-boolean `required`.
+      expect(
+        (
+          await validate(
+            makeUpdateDto([{ ...validTableItem, required: 'yes' }]),
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+    });
+
+    it('accepts mixed subsection, description, and table items', async () => {
+      expect(
+        await validate(
+          makeUpdateDto([
+            validItem,
+            { ...validTextAreaItem, order: 2 },
+            { ...validTableItem, order: 3 },
+          ]),
         ),
       ).toHaveLength(0);
 
-      // Each entry validates against its own member DTO: a variable-token
-      // segment is allowed on a subsection but rejected on a text-area item,
-      // whose predefined text is plain text only...
+      // Each entry validates against its own member DTO: segment-array
+      // predefinedText on a description item is rejected...
       expect(
         (
           await validate(

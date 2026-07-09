@@ -73,4 +73,8 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     error_code: 227,
     message: 'Revenue visibility can only be configured on a Revenue category.',
   },
+  TABLE_LABEL_REQUIRED: {
+    error_code: 228,
+    message: 'Label is required.',
+  },
 } as const satisfies IErrorVocabulary;

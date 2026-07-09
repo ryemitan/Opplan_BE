@@ -17,8 +17,8 @@ import { ETemplateTitleToken } from '@modules/op-plan-template/enums/template-ti
  * Routes covered:
  *  - PUT /v1/op-plan-templates/:id — the bulk template update, which is the
  *    single write path for section content elements (`sections[].items`), a
- *    `type`-discriminated union: Subsection Name (`subsection`) and Text Area
- *    (`textArea`).
+ *    `type`-discriminated union: Subsection Name (`subsection`), Text Area
+ *    (`textArea`) and Table (`table`).
  *  - GET /v1/op-plan-templates/:id — items round-trip on the read path.
  *
  * Permission model: UPDATE_OP_PLAN_TEMPLATE (Platform Admin only); standard
@@ -108,6 +108,36 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
     predefinedText: [],
     ...overrides,
   });
+
+  /** Pass `label: undefined` in overrides to omit the key entirely. */
+  const makeTableItem = (
+    uid: string,
+    order: number,
+    overrides: Record<string, unknown> = {},
+  ) => {
+    const item: Record<string, unknown> = {
+      uid,
+      type: ETemplateItemType.TABLE,
+      order,
+      label: 'Risks',
+      required: false,
+      columns: [
+        { uid: `${uid}-c1`, label: 'Risk' },
+        { uid: `${uid}-c2`, label: 'Mitigant' },
+      ],
+      ...overrides,
+    };
+    if (item.label === undefined) {
+      delete item.label;
+    }
+    return item;
+  };
+
+  const makeColumns = (count: number, uidPrefix = 'col') =>
+    Array.from({ length: count }, (_, i) => ({
+      uid: `${uidPrefix}-${i + 1}`,
+      label: `Column ${i + 1}`,
+    }));
 
   /** PUT the whole template with the given items in its single section. */
   function putTemplateItems(
@@ -258,6 +288,145 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       expect(res.status).toBe(200);
       expect(sectionItems(res.body, sectionUid)[0]).toMatchObject(subsection);
       expect(sectionItems(res.body, sectionUid)[1]).toMatchObject(textArea);
+    });
+
+    it('persists table elements alongside other items; tables get no serialNumber', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeTableItem('t1', 2, { required: true }),
+        makeItem('s2', 3, { label: 'Mandate' }),
+      ]);
+
+      expect(res.status).toBe(200);
+      const items = sectionItems(res.body, sectionUid);
+      // Sorted by order; subsection numbering skips the table item.
+      expect(items.map((it) => [it.uid, it.type, it.serialNumber])).toEqual([
+        ['s1', ETemplateItemType.SUBSECTION, 1],
+        ['t1', ETemplateItemType.TABLE, undefined],
+        ['s2', ETemplateItemType.SUBSECTION, 2],
+      ]);
+      // The table entity carries no serialNumber key at all and preserves
+      // its columns in array order.
+      expect(items[1]).not.toHaveProperty('serialNumber');
+      expect(items[1]).toMatchObject({
+        label: 'Risks',
+        required: true,
+        columns: [
+          { uid: 't1-c1', label: 'Risk' },
+          { uid: 't1-c2', label: 'Mitigant' },
+        ],
+      });
+
+      // Round-trips identically through the read path.
+      const get = await request(httpServer).get(
+        `/v1/op-plan-templates/${templateId}`,
+      );
+      expect(get.status).toBe(200);
+      expect(sectionItems(get.body, sectionUid)[1]).toMatchObject({
+        uid: 't1',
+        type: ETemplateItemType.TABLE,
+        columns: [
+          { uid: 't1-c1', label: 'Risk' },
+          { uid: 't1-c2', label: 'Mitigant' },
+        ],
+      });
+    });
+
+    it('rejects a table with zero or more than 11 columns (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const zero = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, { columns: [] }),
+      ]);
+      expect(zero.status).toBe(400);
+
+      const twelve = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, { columns: makeColumns(12) }),
+      ]);
+      expect(twelve.status).toBe(400);
+
+      // 11 columns is the inclusive maximum and passes.
+      const eleven = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, { columns: makeColumns(11) }),
+      ]);
+      expect(eleven.status).toBe(200);
+      expect(sectionItems(eleven.body, sectionUid)[0].columns).toHaveLength(11);
+    });
+
+    it('rejects empty column labels and missing column uids (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const emptyLabel = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, { columns: [{ uid: 'c1', label: '' }] }),
+      ]);
+      expect(emptyLabel.status).toBe(400);
+
+      // Whitespace-only labels are trimmed before the non-empty check.
+      const blankLabel = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, { columns: [{ uid: 'c1', label: '   ' }] }),
+      ]);
+      expect(blankLabel.status).toBe(400);
+
+      const noUid = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, { columns: [{ label: 'Risk' }] }),
+      ]);
+      expect(noUid.status).toBe(400);
+    });
+
+    it('accepts a single unlabeled table in a section', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      // The subsection sibling pins the label rule's type-scoping: only
+      // `table` items may join the ≥2-per-section count, so one unlabeled
+      // table next to another element type must pass.
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, { label: undefined }),
+        makeItem('s1', 2, { label: 'Objectives' }),
+      ]);
+
+      expect(res.status).toBe(200);
+      // The read model defaults a missing label to ''.
+      expect(sectionItems(res.body, sectionUid)[0].label).toBe('');
+    });
+
+    it('rejects a section with multiple tables where one lacks a label (400, TABLE_LABEL_REQUIRED)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, { label: 'Risks' }),
+        makeTableItem('t2', 2, { label: undefined }),
+      ]);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({
+        error_code: 228,
+        message: 'Label is required.',
+      });
+
+      // Both labeled — the same pair passes.
+      const ok = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, { label: 'Risks' }),
+        makeTableItem('t2', 2, { label: 'Mitigants' }),
+      ]);
+      expect(ok.status).toBe(200);
+    });
+
+    it('rejects a non-whitelisted table field (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const onItem = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, { rows: [['data']] }),
+      ]);
+      expect(onItem.status).toBe(400);
+
+      const onColumn = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, {
+          columns: [{ uid: 'c1', label: 'Risk', width: 120 }],
+        }),
+      ]);
+      expect(onColumn.status).toBe(400);
     });
 
     it('rejects an unknown element type (400)', async () => {

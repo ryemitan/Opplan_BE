@@ -1,6 +1,8 @@
 import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
 import { Transform, Type, TypeOptions } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsIn,
@@ -127,6 +129,84 @@ export class TextAreaItemDto {
 }
 
 /**
+ * A single admin-defined column of a Table element. Array position is the
+ * column order — no explicit `order` field; columns are always sent whole
+ * with their owning item on the bulk PUT.
+ */
+export class TableColumnDto {
+  @ApiProperty({
+    description:
+      'Stable column identity (FE-generated). Used for rename/reorder and ' +
+      'as the accessor seed when the element instantiates into a plan table.',
+  })
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({
+    description: 'Column header. Plain text, required and non-empty.',
+  })
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  @IsNotEmpty()
+  label: string;
+}
+
+/**
+ * A customizable Table element inside a template section's `items[]`.
+ * `label` is draft-optional here at the field level; the cross-item rule
+ * ("a label is required on every table when a section holds two or more of
+ * them") spans sibling items and is enforced at the service layer, not per
+ * DTO instance.
+ */
+export class TableItemDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.TABLE] })
+  @IsIn([ETemplateItemType.TABLE])
+  type: ETemplateItemType.TABLE;
+
+  @ApiProperty({ description: 'Position within the section (1-based).' })
+  @IsInt()
+  @Min(1)
+  order: number;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Admin-entered table label. Optional while the section holds a single ' +
+      'table; required on every table when a section holds two or more.',
+  })
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  label?: string;
+
+  @ApiProperty({
+    description:
+      'Whether the element must be filled before submitting the OP Plan.',
+  })
+  @IsBoolean()
+  required: boolean;
+
+  @ApiProperty({
+    type: [TableColumnDto],
+    description:
+      'Admin-defined columns in display order (array position = column ' +
+      'order). Between 1 and 11 entries.',
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(11)
+  @ValidateNested({ each: true })
+  @Type(() => TableColumnDto)
+  columns: TableColumnDto[];
+}
+
+/**
  * Shared `@Type` options for the `type`-discriminated `items[]` union on
  * template sections. An entry whose `type` matches no subtype falls back to a
  * plain object, which class-validator rejects (`forbidUnknownValues`) — so an
@@ -138,6 +218,7 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
     subTypes: [
       { value: SubsectionItemDto, name: ETemplateItemType.SUBSECTION },
       { value: TextAreaItemDto, name: ETemplateItemType.TEXT_AREA },
+      { value: TableItemDto, name: ETemplateItemType.TABLE },
       { value: BudgetItemDto, name: ETemplateItemType.BUDGET },
     ],
   },
@@ -146,13 +227,15 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
 
 /**
  * Swagger `items` schema for the template-item union on request DTOs. Pair
- * with `@ApiExtraModels(SubsectionItemDto, TextAreaItemDto, BudgetItemDto)`
+ * with `@ApiExtraModels(SubsectionItemDto, TextAreaItemDto, TableItemDto,
+ * BudgetItemDto)`
  * on the owning class so the $refs resolve.
  */
 export const TEMPLATE_ITEM_DTO_ITEMS_SCHEMA = {
   oneOf: [
     { $ref: getSchemaPath(SubsectionItemDto) },
     { $ref: getSchemaPath(TextAreaItemDto) },
+    { $ref: getSchemaPath(TableItemDto) },
     { $ref: getSchemaPath(BudgetItemDto) },
   ],
 };
