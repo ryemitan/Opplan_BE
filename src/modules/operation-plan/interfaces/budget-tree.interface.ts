@@ -30,16 +30,16 @@
  * ── Why the semantic kind lives on the CATEGORY, not the field ───────────────
  * The earlier draft tagged each *field* `revenue | expenditure | calculated |
  * other` and let the backend ignore grouping. That cannot express the AC,
- * because two backend computations need to tell **Operating** apart from
- * **Capital** expenditure:
+ * because the backend must tell **Operating** apart from **Capital** expenditure:
  *
  *   • Net Income/Loss = Revenue − **Operating** Expenditure  (Capital excluded)
- *   • validation: "Operating Expenditure sub-total must equal the sum of the
- *     budgets of all first-level activities"                 (Operating only)
+ *   • `total_expenses` (dashboard) and the OP-plan activity-budget validation both
+ *     sum **Operating + Capital** Expenditure (revenue excluded).
  *
- * A flat `type: expenditure` on every leaf loses that distinction. So the role
- * lives on the fixed top-level {@link IBudgetCategory} via {@link EBudgetCategoryKind};
- * groups and sub-groups below it are pure display structure.
+ * Net Income needs Operating separated from Capital, and a flat `type:
+ * expenditure` on every leaf loses that distinction. So the role lives on the
+ * fixed top-level {@link IBudgetCategory} via {@link EBudgetCategoryKind}; groups
+ * and sub-groups below it are pure display structure.
  *
  * ── How today's fixed shape maps onto the tree (1:1, value-preserving) ───────
  * The migration (Prerequisite 2, DCR) rebuilds each existing `budgetData` into
@@ -63,7 +63,8 @@
  *
  *     total_expenses = Σ field.value
  *                      for every field (at any depth) whose owning top-level
- *                      category.kind ∈ { OPERATING_EXPENDITURE, CAPITAL_EXPENDITURE }
+ *                      category.kind !== REVENUE
+ *                      (i.e. every EXPENDITURE + the fixed CAPITAL_EXPENDITURE)
  *
  * Because the mapping above is value-preserving, this yields the BYTE-IDENTICAL
  * number for every 2024–2026 plan — every downstream consumer keyed on the
@@ -136,10 +137,15 @@ export interface IBudgetGroup {
 export interface IBudgetCategory {
   /** Stable identity. */
   uid: string;
-  /** Fixed semantic role — drives every backend computation. */
+  /** Semantic role — drives every backend computation. */
   kind: EBudgetCategoryKind;
-  /** Fixed display label ("Revenue", "Operating Expenditure", "Capital Expenditure"). */
+  /** Display label. Fixed for Capital; editable (renamable) for the others. */
   label: string;
+  /**
+   * Render position among sibling categories (reorderable, except Capital).
+   * Optional for legacy data created before categories became reorderable.
+   */
+  order?: number;
   /** Leaf line items placed directly on the category, outside any group. */
   fields: IBudgetField[];
   /** Groups within the category (each may nest sub-groups). */

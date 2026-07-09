@@ -41,8 +41,40 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     error_code: 220,
     message: 'At least one section is required.',
   },
-  TABLE_LABEL_REQUIRED: {
+  BUDGET_ALREADY_EXISTS: {
     error_code: 221,
+    message: 'Budget has already been added to this template.',
+  },
+  BUDGET_REQUIRES_SINGLE_CAPITAL: {
+    error_code: 222,
+    message:
+      'The Budget element must contain exactly one Capital Expenditure category.',
+  },
+  BUDGET_DUPLICATE_UID: {
+    error_code: 223,
+    message: 'Budget element identifiers (uid) must be unique.',
+  },
+  // Publish-time minimums (messages TBD with designer).
+  BUDGET_CATEGORY_REQUIRES_CONTENT: {
+    error_code: 224,
+    message: 'Each budget category must contain at least one field or group.',
+  },
+  BUDGET_GROUP_REQUIRES_CONTENT: {
+    error_code: 225,
+    message: 'Each budget group must contain at least one field or sub-group.',
+  },
+  BUDGET_INVALID_CATEGORY_TYPE: {
+    error_code: 226,
+    message:
+      'Budget categories must be of type Revenue, Expenditure, or Capital ' +
+      'Expenditure.',
+  },
+  BUDGET_HIDDEN_ONLY_ON_REVENUE: {
+    error_code: 227,
+    message: 'Revenue visibility can only be configured on a Revenue category.',
+  },
+  TABLE_LABEL_REQUIRED: {
+    error_code: 228,
     message: 'Label is required.',
   },
 } as const satisfies IErrorVocabulary;

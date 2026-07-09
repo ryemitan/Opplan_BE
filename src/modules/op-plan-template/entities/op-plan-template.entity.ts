@@ -2,6 +2,7 @@ import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import { TitleFormat } from '@modules/op-plan-template/types/title-format.type';
+import { TemplateBudgetCategory } from '@modules/op-plan-template/types/template-budget.type';
 import {
   TITLE_FORMAT_ITEMS_SCHEMA,
   TitleSegmentTextDto,
@@ -168,30 +169,64 @@ export class TableItemEntity {
   columns: TableColumnEntity[];
 }
 
+export class BudgetItemEntity {
+  @ApiProperty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.BUDGET] })
+  type: ETemplateItemType.BUDGET;
+
+  @ApiProperty({ description: 'Stored position within the section (1-based).' })
+  order: number;
+
+  @ApiProperty({ description: 'Optional element label. Empty string = none.' })
+  label: string;
+
+  @ApiProperty({
+    description: 'Always true — the Budget element is mandatory.',
+  })
+  required: boolean;
+
+  @ApiProperty({
+    type: [Object],
+    description:
+      'Dynamic categories (Revenue/Expenditure, many of each) plus the fixed ' +
+      'Capital Expenditure category, each with their groups/sub-groups/fields.',
+  })
+  categories: TemplateBudgetCategory[];
+}
+
 /**
  * Union of per-type item entities. Only Subsection Name elements carry a
- * `serialNumber` — Text Area (`description`) and Table (`table`) items are
- * never numbered in previews.
+ * `serialNumber` — Text Area (`description`), Table (`table`) and Budget
+ * (`budget`) items are never numbered in previews.
  */
 export type TemplateItemEntity =
   | SubsectionItemEntity
   | DescriptionItemEntity
-  | TableItemEntity;
+  | TableItemEntity
+  | BudgetItemEntity;
 
 /**
  * Swagger `items` schema for the template-item entity union. Pair with
  * `@ApiExtraModels(SubsectionItemEntity, DescriptionItemEntity,
- * TableItemEntity)` on the owning class so the $refs resolve.
+ * TableItemEntity, BudgetItemEntity)` on the owning class so the $refs resolve.
  */
 export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
   oneOf: [
     { $ref: getSchemaPath(SubsectionItemEntity) },
     { $ref: getSchemaPath(DescriptionItemEntity) },
     { $ref: getSchemaPath(TableItemEntity) },
+    { $ref: getSchemaPath(BudgetItemEntity) },
   ],
 };
 
-@ApiExtraModels(SubsectionItemEntity, DescriptionItemEntity, TableItemEntity)
+@ApiExtraModels(
+  SubsectionItemEntity,
+  DescriptionItemEntity,
+  TableItemEntity,
+  BudgetItemEntity,
+)
 export class TemplateSectionEntity {
   @ApiProperty()
   uid: string;

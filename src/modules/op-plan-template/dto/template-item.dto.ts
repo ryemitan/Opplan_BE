@@ -20,6 +20,7 @@ import {
   TitleSegmentTextDto,
   TitleSegmentTokenDto,
 } from '@modules/op-plan-template/dto/title-format.dto';
+import { BudgetItemDto } from '@modules/op-plan-template/dto/budget-item.dto';
 
 /**
  * A Subsection Name element inside a template section's `items[]`, validated
@@ -211,6 +212,7 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
       { value: SubsectionItemDto, name: ETemplateItemType.SUBSECTION },
       { value: DescriptionItemDto, name: ETemplateItemType.DESCRIPTION },
       { value: TableItemDto, name: ETemplateItemType.TABLE },
+      { value: BudgetItemDto, name: ETemplateItemType.BUDGET },
     ],
   },
   keepDiscriminatorProperty: true,
@@ -218,7 +220,8 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
 
 /**
  * Swagger `items` schema for the template-item union on request DTOs. Pair
- * with `@ApiExtraModels(SubsectionItemDto, DescriptionItemDto, TableItemDto)`
+ * with `@ApiExtraModels(SubsectionItemDto, DescriptionItemDto, TableItemDto,
+ * BudgetItemDto)`
  * on the owning class so the $refs resolve.
  */
 export const TEMPLATE_ITEM_DTO_ITEMS_SCHEMA = {
@@ -226,5 +229,6 @@ export const TEMPLATE_ITEM_DTO_ITEMS_SCHEMA = {
     { $ref: getSchemaPath(SubsectionItemDto) },
     { $ref: getSchemaPath(DescriptionItemDto) },
     { $ref: getSchemaPath(TableItemDto) },
+    { $ref: getSchemaPath(BudgetItemDto) },
   ],
 };

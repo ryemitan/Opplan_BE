@@ -54,7 +54,7 @@ export const DEFAULT_BUDGET_SPEC: CategorySpec[] = [
     ],
   },
   {
-    kind: EBudgetCategoryKind.OPERATING_EXPENDITURE,
+    kind: EBudgetCategoryKind.EXPENDITURE,
     label: 'Operating Expenditure',
     // Best-effort: the legacy `expenditure` block spanned Operating + Capital,
     // so its uid is carried here (the category holding 4 of its 5 sub-blocks).
@@ -250,12 +250,14 @@ const buildGroup = (
 
 const buildCategory = (
   spec: CategorySpec,
+  order: number,
   resolveValue: BudgetValueResolver,
   resolveUid: BudgetUidResolver,
 ): IBudgetCategory => ({
   uid: uidFor(spec.legacyUidPath, resolveUid),
   kind: spec.kind,
   label: spec.label,
+  order,
   fields: spec.fields.map((f, i) => buildField(f, i, resolveValue)),
   groups: spec.groups.map((g, i) => buildGroup(g, i, resolveValue, resolveUid)),
 });
@@ -271,8 +273,8 @@ export const buildBudgetTree = (
   resolveUid: BudgetUidResolver = freshUids,
 ): IBudgetTree => ({
   uid: uidFor('', resolveUid),
-  categories: DEFAULT_BUDGET_SPEC.map((c) =>
-    buildCategory(c, resolveValue, resolveUid),
+  categories: DEFAULT_BUDGET_SPEC.map((c, i) =>
+    buildCategory(c, i, resolveValue, resolveUid),
   ),
 });
 

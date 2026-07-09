@@ -503,7 +503,7 @@ describe('OpPlanTemplateService', () => {
       await expect(
         service.update('abc123', missing, user),
       ).rejects.toMatchObject({
-        response: { error_code: 221, message: 'Label is required.' },
+        response: { error_code: 228, message: 'Label is required.' },
       });
 
       // Whitespace-only labels count as missing.
@@ -518,7 +518,7 @@ describe('OpPlanTemplateService', () => {
       } as unknown as UpdateOpPlanTemplateDto;
       await expect(service.update('abc123', blank, user)).rejects.toMatchObject(
         {
-          response: { error_code: 221 },
+          response: { error_code: 228 },
         },
       );
       expect(repository.updateById).not.toHaveBeenCalled();

@@ -14,6 +14,7 @@ import { DCR_20260429_SECTION_UIDS } from './dcrs/20260429-section-uids.dcr';
 import { DCR_20260615_DEFAULT_OP_PLAN_TEMPLATE } from './dcrs/20260615-default-op-plan-template.dcr';
 import { DCR_20260616_SECTION_IDENTITY_BACKFILL } from './dcrs/20260616-section-identity-backfill.dcr';
 import { DCR_20260702_BUDGET_TREE_MIGRATION } from './dcrs/20260702-budget-tree-migration.dcr';
+import { DCR_20260708_BUDGET_KIND_RELABEL } from './dcrs/20260708-budget-kind-relabel.dcr';
 
 const DCRS = [
   DCR_20251104_OP_REVIEWS_UPDATE,
@@ -25,6 +26,7 @@ const DCRS = [
   DCR_20260615_DEFAULT_OP_PLAN_TEMPLATE,
   DCR_20260616_SECTION_IDENTITY_BACKFILL,
   DCR_20260702_BUDGET_TREE_MIGRATION,
+  DCR_20260708_BUDGET_KIND_RELABEL,
 ].sort((a, b) => a.key.localeCompare(b.key));
 
 async function run() {
