@@ -744,6 +744,27 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       expect(noUid.status).toBe(400);
     });
 
+    it('rejects adding a second manpower-table (409)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1),
+        makeManpowerItem('mp2', 2, { columns: makeMpColumns(2, 'mp2') }),
+      ]);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({
+        error_code: 232,
+        message: 'A Manpower Table has already been added to this template.',
+      });
+
+      // A single manpower table passes.
+      const ok = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1),
+      ]);
+      expect(ok.status).toBe(200);
+    });
+
     it('persists an OP Plan Elements element and returns it in the read model', async () => {
       const { templateId, name, sectionUid } = await setup();
 

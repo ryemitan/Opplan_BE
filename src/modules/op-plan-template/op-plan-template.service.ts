@@ -26,6 +26,7 @@ import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item
 import {
   BudgetItem,
   KeyProcessesTableItem,
+  ManpowerTableItem,
   OpPlanElementsItem,
   TableItem,
   TemplateItem,
@@ -110,6 +111,7 @@ export class OpPlanTemplateService {
     this.validateBudgetElement(sections);
     this.validateKeyProcessesElement(sections);
     this.validateOpPlanElementsElement(sections);
+    this.validateManpowerTableElement(sections);
 
     const updateData: Record<string, unknown> = {
       name: dto.name,
@@ -579,6 +581,46 @@ export class OpPlanTemplateService {
     if (items.length > 1) {
       throw new ConflictException(
         OP_PLAN_TEMPLATE_ERROR_VOCABULARY.OP_PLAN_ELEMENTS_ALREADY_EXISTS,
+      );
+    }
+  }
+
+  /** All Manpower Table elements across every section (at most one). */
+  private collectManpowerTableItems(
+    sections: StoredSection[],
+  ): ManpowerTableItem[] {
+    return sections.flatMap((section) =>
+      this.getSectionItems(section).filter(
+        (item): item is ManpowerTableItem =>
+          item.type === ETemplateItemType.MANPOWER_TABLE,
+      ),
+    );
+  }
+
+  /**
+   * Hard Manpower Table invariants — enforced on every save:
+   *  - at most one Manpower Table across the whole template (singleton),
+   *  - unique column uids within the element.
+   * (Structural shape — 1..11 columns, non-empty labels, `required` pinned true
+   * — is enforced by the DTO. The `mandatory` column flags are stored/returned
+   * faithfully; column lock semantics are FE-driven.)
+   */
+  private validateManpowerTableElement(sections: StoredSection[]): void {
+    const items = this.collectManpowerTableItems(sections);
+    if (items.length === 0) {
+      return;
+    }
+    if (items.length > 1) {
+      throw new ConflictException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.MANPOWER_TABLE_ALREADY_EXISTS,
+      );
+    }
+
+    const [item] = items;
+    const columnUids = item.columns.map((column) => column.uid);
+    if (new Set(columnUids).size !== columnUids.length) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.MANPOWER_TABLE_DUPLICATE_COLUMN_UID,
       );
     }
   }

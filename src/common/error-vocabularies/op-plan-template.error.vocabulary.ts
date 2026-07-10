@@ -89,4 +89,12 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     error_code: 231,
     message: 'OP Plan Element has already been added to this template.',
   },
+  MANPOWER_TABLE_ALREADY_EXISTS: {
+    error_code: 232,
+    message: 'A Manpower Table has already been added to this template.',
+  },
+  MANPOWER_TABLE_DUPLICATE_COLUMN_UID: {
+    error_code: 233,
+    message: 'Manpower Table column identifiers (uid) must be unique.',
+  },
 } as const satisfies IErrorVocabulary;
