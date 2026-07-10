@@ -233,6 +233,35 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
     ...overrides,
   });
 
+  /** The two predefined Risks and Mitigants columns (both mandatory). */
+  const risksMitigantsPredefinedColumns = () => [
+    { uid: 'rm-c1', label: 'Risks', mandatory: true },
+    { uid: 'rm-c2', label: 'Mitigants', mandatory: true },
+  ];
+
+  const makeRmColumns = (count: number, uidPrefix = 'rm') =>
+    Array.from({ length: count }, (_, i) => ({
+      uid: `${uidPrefix}-${i + 1}`,
+      label: `Column ${i + 1}`,
+      mandatory: false,
+    }));
+
+  const makeRisksMitigantsItem = (
+    uid: string,
+    order: number,
+    overrides: Record<string, unknown> = {},
+  ) => ({
+    uid,
+    type: ETemplateItemType.RISKS_MITIGANTS_TABLE,
+    order,
+    label: 'Risks and Mitigants',
+    // Default optional — unlike Manpower/Key Processes, `required` is
+    // admin-configurable on this element.
+    required: false,
+    columns: risksMitigantsPredefinedColumns(),
+    ...overrides,
+  });
+
   /** PUT the whole template with the given items in its single section. */
   function putTemplateItems(
     templateId: string,
@@ -791,6 +820,164 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       // A single manpower table passes.
       const ok = await putTemplateItems(templateId, name, sectionUid, [
         makeManpowerItem('mp1', 1),
+      ]);
+      expect(ok.status).toBe(200);
+    });
+
+    it('persists a risks-mitigants-table element and round-trips through GET without a serialNumber', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      // Include a non-mandatory admin-added column so the `mandatory`
+      // passthrough is asserted against both true and false — a regression that
+      // forced every column mandatory (or dropped the flag) would be caught.
+      const columns = [
+        ...risksMitigantsPredefinedColumns(),
+        { uid: 'rm-c3', label: 'Owner', mandatory: false },
+      ];
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeRisksMitigantsItem('rm1', 2, { columns }),
+      ]);
+
+      expect(res.status).toBe(200);
+      const items = sectionItems(res.body, sectionUid);
+      // Sorted by order; subsection numbering skips the risks-mitigants item.
+      expect(items.map((it) => [it.uid, it.type, it.serialNumber])).toEqual([
+        ['s1', ETemplateItemType.SUBSECTION, 1],
+        ['rm1', ETemplateItemType.RISKS_MITIGANTS_TABLE, undefined],
+      ]);
+      // The entity carries no serialNumber key and preserves its configurable
+      // `required` flag plus its columns + mandatory flags (true and false) in
+      // order.
+      expect(items[1]).not.toHaveProperty('serialNumber');
+      expect(items[1]).toMatchObject({
+        label: 'Risks and Mitigants',
+        required: false,
+        columns,
+      });
+
+      // Round-trips identically through the read path.
+      const get = await request(httpServer).get(
+        `/v1/op-plan-templates/${templateId}`,
+      );
+      expect(get.status).toBe(200);
+      expect(sectionItems(get.body, sectionUid)[1]).toMatchObject({
+        uid: 'rm1',
+        type: ETemplateItemType.RISKS_MITIGANTS_TABLE,
+        required: false,
+        columns,
+      });
+    });
+
+    it('persists a risks-mitigants-table element with required false and required true', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      // Optional (default).
+      const optional = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, { required: false }),
+      ]);
+      expect(optional.status).toBe(200);
+      expect(sectionItems(optional.body, sectionUid)[0].required).toBe(false);
+
+      // Mandatory — the same element persists a true flag faithfully.
+      const mandatory = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, { required: true }),
+      ]);
+      expect(mandatory.status).toBe(200);
+      expect(sectionItems(mandatory.body, sectionUid)[0].required).toBe(true);
+    });
+
+    it('rejects a risks-mitigants-table element with a non-boolean required (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, { required: 'yes' }),
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('rejects a risks-mitigants-table with fewer than 2 or more than 11 columns (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const one = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, { columns: makeRmColumns(1) }),
+      ]);
+      expect(one.status).toBe(400);
+
+      const twelve = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, { columns: makeRmColumns(12) }),
+      ]);
+      expect(twelve.status).toBe(400);
+
+      // 2 is the inclusive minimum and 11 the inclusive maximum — both pass.
+      const two = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, { columns: makeRmColumns(2) }),
+      ]);
+      expect(two.status).toBe(200);
+
+      const eleven = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, { columns: makeRmColumns(11) }),
+      ]);
+      expect(eleven.status).toBe(200);
+      expect(sectionItems(eleven.body, sectionUid)[0].columns).toHaveLength(11);
+    });
+
+    it('rejects empty risks-mitigants-table column labels and missing column uids (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const emptyLabel = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, {
+          columns: [
+            { uid: 'c1', label: '', mandatory: true },
+            { uid: 'c2', label: 'Mitigants', mandatory: true },
+          ],
+        }),
+      ]);
+      expect(emptyLabel.status).toBe(400);
+
+      // Whitespace-only labels are trimmed before the non-empty check.
+      const blankLabel = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, {
+          columns: [
+            { uid: 'c1', label: '   ', mandatory: true },
+            { uid: 'c2', label: 'Mitigants', mandatory: true },
+          ],
+        }),
+      ]);
+      expect(blankLabel.status).toBe(400);
+
+      const noUid = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, {
+          columns: [
+            { label: 'Risks', mandatory: true },
+            { uid: 'c2', label: 'Mitigants', mandatory: true },
+          ],
+        }),
+      ]);
+      expect(noUid.status).toBe(400);
+    });
+
+    it('rejects adding a second risks-mitigants-table (409)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1),
+        makeRisksMitigantsItem('rm2', 2, {
+          columns: makeRmColumns(2, 'rm2'),
+        }),
+      ]);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({
+        error_code: 235,
+        message:
+          'A Risks and Mitigants Table has already been added to this template.',
+      });
+
+      // A single risks-mitigants table passes.
+      const ok = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1),
       ]);
       expect(ok.status).toBe(200);
     });

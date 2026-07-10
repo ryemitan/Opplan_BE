@@ -157,6 +157,36 @@ export type ManpowerTableItem = {
 };
 
 /**
+ * A single Risks and Mitigants Table column. `mandatory` marks the two
+ * predefined columns the builder locks against rename/reorder/delete ("Risks",
+ * "Mitigants"); admin-added columns are non-mandatory. The flag is
+ * stored/returned faithfully — the locking itself is FE-driven. `label` is a
+ * plain string.
+ */
+export type RisksMitigantsTableColumn = {
+  uid: string;
+  label: string;
+  mandatory: boolean;
+};
+
+/**
+ * The Risks and Mitigants Table content element. At most one may exist across
+ * the whole template (singleton, enforced at the service layer). Unlike the
+ * Budget/Key Processes/Manpower elements, `required` is admin-configurable
+ * (default optional, FE-seeded) — not pinned true. `label` is an optional
+ * element label. `columns` holds 2..11 entries in display order, seeded with
+ * the two predefined mandatory columns and extended with admin-added ones.
+ */
+export type RisksMitigantsTableItem = {
+  uid: string;
+  type: ETemplateItemType.RISKS_MITIGANTS_TABLE;
+  order: number;
+  label?: string;
+  required: boolean;
+  columns: RisksMitigantsTableColumn[];
+};
+
+/**
  * Discriminated union of template content elements, keyed by `type`. Future
  * element tickets (Work Programmes, free fields) extend this union with their
  * own members.
@@ -168,4 +198,5 @@ export type TemplateItem =
   | BudgetItem
   | KeyProcessesTableItem
   | OpPlanElementsItem
-  | ManpowerTableItem;
+  | ManpowerTableItem
+  | RisksMitigantsTableItem;

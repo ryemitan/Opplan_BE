@@ -408,6 +408,91 @@ export class ManpowerTableItemDto {
 }
 
 /**
+ * A single column of a Risks and Mitigants Table element. Dedicated (not the
+ * shared `TableColumnDto`) so the `mandatory` flag stays out of the generic
+ * Table element, whose DTO runs under the global `forbidNonWhitelisted` pipe.
+ */
+export class RisksMitigantsTableColumnDto {
+  @ApiProperty({
+    description:
+      'Stable column identity (FE-generated). Used for rename/reorder and ' +
+      'as the accessor seed when the element instantiates into a plan table.',
+  })
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({
+    description: 'Column header. Plain text, required and non-empty.',
+  })
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  @IsNotEmpty()
+  label: string;
+
+  @ApiProperty({
+    description:
+      'Whether the column is locked against rename/reorder/delete in the ' +
+      'builder (the predefined Risks / Mitigants columns). Admin-added ' +
+      'columns are non-mandatory.',
+  })
+  @IsBoolean()
+  mandatory: boolean;
+}
+
+/**
+ * A Risks and Mitigants Table element inside a template section's `items[]`. A
+ * template-wide singleton (enforced at the service layer). Unlike the Budget /
+ * Key Processes / Manpower elements, `required` is admin-configurable (default
+ * optional, FE-seeded) — not pinned `true`. `label` is an optional element
+ * label; `columns` holds 2..11 entries in display order (two predefined
+ * mandatory columns plus admin-added ones).
+ */
+export class RisksMitigantsTableItemDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.RISKS_MITIGANTS_TABLE] })
+  @IsIn([ETemplateItemType.RISKS_MITIGANTS_TABLE])
+  type: ETemplateItemType.RISKS_MITIGANTS_TABLE;
+
+  @ApiProperty({ description: 'Position within the section (1-based).' })
+  @IsInt()
+  @Min(1)
+  order: number;
+
+  @ApiProperty({ required: false, description: 'Optional element label.' })
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  label?: string;
+
+  @ApiProperty({
+    description:
+      'Whether the element must be filled before submitting the OP Plan. ' +
+      'Admin-configurable — defaults to optional (false) on the FE.',
+  })
+  @IsBoolean()
+  required: boolean;
+
+  @ApiProperty({
+    type: [RisksMitigantsTableColumnDto],
+    description:
+      'Columns in display order (array position = column order). Seeded with ' +
+      'the two predefined columns and extended with admin-added ones. Between ' +
+      '2 and 11 entries.',
+  })
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(11)
+  @ValidateNested({ each: true })
+  @Type(() => RisksMitigantsTableColumnDto)
+  columns: RisksMitigantsTableColumnDto[];
+}
+
+/**
  * Shared `@Type` options for the `type`-discriminated `items[]` union on
  * template sections. An entry whose `type` matches no subtype falls back to a
  * plain object, which class-validator rejects (`forbidUnknownValues`) — so an
@@ -433,6 +518,10 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
         value: ManpowerTableItemDto,
         name: ETemplateItemType.MANPOWER_TABLE,
       },
+      {
+        value: RisksMitigantsTableItemDto,
+        name: ETemplateItemType.RISKS_MITIGANTS_TABLE,
+      },
     ],
   },
   keepDiscriminatorProperty: true,
@@ -453,5 +542,6 @@ export const TEMPLATE_ITEM_DTO_ITEMS_SCHEMA = {
     { $ref: getSchemaPath(KeyProcessesTableItemDto) },
     { $ref: getSchemaPath(OpPlanElementsItemDto) },
     { $ref: getSchemaPath(ManpowerTableItemDto) },
+    { $ref: getSchemaPath(RisksMitigantsTableItemDto) },
   ],
 };

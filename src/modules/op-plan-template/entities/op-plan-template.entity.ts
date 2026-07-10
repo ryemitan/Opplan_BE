@@ -301,6 +301,50 @@ export class ManpowerTableItemEntity {
   columns: ManpowerTableColumnEntity[];
 }
 
+export class RisksMitigantsTableColumnEntity {
+  @ApiProperty({ description: 'Stable column identity.' })
+  uid: string;
+
+  @ApiProperty({ description: 'Column header. Plain text, non-empty.' })
+  label: string;
+
+  @ApiProperty({
+    description:
+      'Whether the column is locked against rename/reorder/delete in the ' +
+      'builder (the predefined Risks / Mitigants columns).',
+  })
+  mandatory: boolean;
+}
+
+export class RisksMitigantsTableItemEntity {
+  @ApiProperty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.RISKS_MITIGANTS_TABLE] })
+  type: ETemplateItemType.RISKS_MITIGANTS_TABLE;
+
+  @ApiProperty({ description: 'Stored position within the section (1-based).' })
+  order: number;
+
+  @ApiProperty({ description: 'Optional element label. Empty string = none.' })
+  label: string;
+
+  @ApiProperty({
+    description:
+      'Admin-configurable — whether the element must be filled before ' +
+      'submitting the OP Plan (defaults to optional on the FE).',
+  })
+  required: boolean;
+
+  @ApiProperty({
+    type: [RisksMitigantsTableColumnEntity],
+    description:
+      'Columns in display order (array position = column order). Between 2 ' +
+      'and 11 entries.',
+  })
+  columns: RisksMitigantsTableColumnEntity[];
+}
+
 /**
  * Union of per-type item entities. Text Area (`textArea`), Budget (`budget`),
  * Key Processes Table (`keyProcesses`), OP Plan Elements (`opPlanElements`) and
@@ -314,7 +358,8 @@ export type TemplateItemEntity =
   | BudgetItemEntity
   | KeyProcessesTableItemEntity
   | OpPlanElementsItemEntity
-  | ManpowerTableItemEntity;
+  | ManpowerTableItemEntity
+  | RisksMitigantsTableItemEntity;
 
 /**
  * Swagger `items` schema for the template-item entity union. Pair with
@@ -332,6 +377,7 @@ export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
     { $ref: getSchemaPath(KeyProcessesTableItemEntity) },
     { $ref: getSchemaPath(OpPlanElementsItemEntity) },
     { $ref: getSchemaPath(ManpowerTableItemEntity) },
+    { $ref: getSchemaPath(RisksMitigantsTableItemEntity) },
   ],
 };
 
@@ -343,6 +389,7 @@ export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
   KeyProcessesTableItemEntity,
   OpPlanElementsItemEntity,
   ManpowerTableItemEntity,
+  RisksMitigantsTableItemEntity,
 )
 export class TemplateSectionEntity {
   @ApiProperty()

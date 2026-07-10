@@ -28,6 +28,7 @@ import {
   KeyProcessesTableItem,
   ManpowerTableItem,
   OpPlanElementsItem,
+  RisksMitigantsTableItem,
   TableItem,
   TemplateItem,
 } from '@modules/op-plan-template/types/template-item.type';
@@ -113,6 +114,7 @@ export class OpPlanTemplateService {
     this.validateKeyProcessesElement(sections);
     this.validateOpPlanElementsElement(sections);
     this.validateManpowerTableElement(sections);
+    this.validateRisksMitigantsTableElement(sections);
 
     const updateData: Record<string, unknown> = {
       name: dto.name,
@@ -626,6 +628,48 @@ export class OpPlanTemplateService {
     }
   }
 
+  /** All Risks and Mitigants Table elements across every section (at most one). */
+  private collectRisksMitigantsTableItems(
+    sections: StoredSection[],
+  ): RisksMitigantsTableItem[] {
+    return sections.flatMap((section) =>
+      this.getSectionItems(section).filter(
+        (item): item is RisksMitigantsTableItem =>
+          item.type === ETemplateItemType.RISKS_MITIGANTS_TABLE,
+      ),
+    );
+  }
+
+  /**
+   * Hard Risks and Mitigants Table invariants — enforced on every save:
+   *  - at most one Risks and Mitigants Table across the whole template
+   *    (singleton),
+   *  - unique column uids within the element.
+   * (Structural shape — 2..11 columns, non-empty labels, boolean `required` —
+   * is enforced by the DTO. `required` is admin-configurable, so it is not
+   * pinned here. The `mandatory` column flags are stored/returned faithfully;
+   * column lock semantics are FE-driven.)
+   */
+  private validateRisksMitigantsTableElement(sections: StoredSection[]): void {
+    const items = this.collectRisksMitigantsTableItems(sections);
+    if (items.length === 0) {
+      return;
+    }
+    if (items.length > 1) {
+      throw new ConflictException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.RISKS_MITIGANTS_TABLE_ALREADY_EXISTS,
+      );
+    }
+
+    const [item] = items;
+    const columnUids = item.columns.map((column) => column.uid);
+    if (new Set(columnUids).size !== columnUids.length) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.RISKS_MITIGANTS_TABLE_DUPLICATE_COLUMN_UID,
+      );
+    }
+  }
+
   /**
    * Publish-time content minimums (AC): each category must have ≥1 field or
    * group; each group ≥1 field or sub-group; each sub-group ≥1 field. Exposed
@@ -927,6 +971,15 @@ export class OpPlanTemplateService {
             ...base,
             type: item.type,
             required: true,
+            columns: item.columns ?? [],
+          };
+        case ETemplateItemType.RISKS_MITIGANTS_TABLE:
+          // Never numbered. Unlike Manpower/Key Processes, the optional/
+          // mandatory state is admin-configurable, so `required` rides through
+          // from `base` (not forced true).
+          return {
+            ...base,
+            type: item.type,
             columns: item.columns ?? [],
           };
         case ETemplateItemType.SUBSECTION:

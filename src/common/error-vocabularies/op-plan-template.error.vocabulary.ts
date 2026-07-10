@@ -101,4 +101,14 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     error_code: 234,
     message: 'Table column identifiers (uid) must be unique.',
   },
+  RISKS_MITIGANTS_TABLE_ALREADY_EXISTS: {
+    error_code: 235,
+    message:
+      'A Risks and Mitigants Table has already been added to this template.',
+  },
+  RISKS_MITIGANTS_TABLE_DUPLICATE_COLUMN_UID: {
+    error_code: 236,
+    message:
+      'Risks and Mitigants Table column identifiers (uid) must be unique.',
+  },
 } as const satisfies IErrorVocabulary;

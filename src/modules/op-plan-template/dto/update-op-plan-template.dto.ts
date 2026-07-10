@@ -23,6 +23,7 @@ import {
   KeyProcessesTableItemDto,
   OpPlanElementsItemDto,
   ManpowerTableItemDto,
+  RisksMitigantsTableItemDto,
   TEMPLATE_ITEM_DTO_ITEMS_SCHEMA,
   TEMPLATE_ITEM_TYPE_OPTIONS,
 } from '@modules/op-plan-template/dto/template-item.dto';
@@ -38,6 +39,7 @@ import { BudgetItemDto } from '@modules/op-plan-template/dto/budget-item.dto';
   KeyProcessesTableItemDto,
   OpPlanElementsItemDto,
   ManpowerTableItemDto,
+  RisksMitigantsTableItemDto,
 )
 class OpPlanTemplateSectionDto {
   @ApiProperty()
@@ -72,6 +74,7 @@ class OpPlanTemplateSectionDto {
     | KeyProcessesTableItemDto
     | OpPlanElementsItemDto
     | ManpowerTableItemDto
+    | RisksMitigantsTableItemDto
   )[];
 }
 
