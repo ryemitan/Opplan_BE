@@ -98,7 +98,7 @@ describe('Dashboard aggregation — dynamic section keys (P7) (e2e)', () => {
           type: 'STEP',
           item: { id: stepId, name: 'Step 1' },
           description: 'Do the thing',
-          info: { status: 'complete' },
+          info: { status: 'complete', budgetSpent: 7 },
           budget: 0,
           manpower: [],
           timeline: 1,
@@ -159,11 +159,14 @@ describe('Dashboard aggregation — dynamic section keys (P7) (e2e)', () => {
   });
 
   // Drop fields that legitimately differ between two distinct documents.
+  // `step_id` is plan-specific (the two fixtures use different step ids), so it
+  // is stripped for the parity comparison and asserted separately below.
   const normalizeRow = (row: Record<string, any>) => {
-    const { opplan_id, entity_id, created_at, ...rest } = row;
+    const { opplan_id, entity_id, created_at, step_id, ...rest } = row;
     void opplan_id;
     void entity_id;
     void created_at;
+    void step_id;
     return rest;
   };
 
@@ -218,6 +221,11 @@ describe('Dashboard aggregation — dynamic section keys (P7) (e2e)', () => {
     expect(legacyRow.step_name).toBe('Do the thing');
     expect(legacyRow.step_status).toBe('complete');
     expect(legacyRow.total_expenses).toBe(EXPECTED_TOTAL_EXPENSES);
+
+    // AOP-1421: step identity + actual budget spent (from the step's info).
+    expect(legacyRow.step_id).toBe(LEGACY_STEP_ID);
+    expect(dynamicRow.step_id).toBe(DYNAMIC_STEP_ID);
+    expect(legacyRow.budget_spent).toBe(7);
   });
 
   it('collectDashboardItemsData: opaque-key plan yields identical row to the legacy-key plan', async () => {
@@ -229,6 +237,9 @@ describe('Dashboard aggregation — dynamic section keys (P7) (e2e)', () => {
     expect(legacyRow).toBeDefined();
     expect(dynamicRow).toBeDefined();
     expect(normalizeRow(dynamicRow)).toEqual(normalizeRow(legacyRow));
+
+    // AOP-1421: the activity is top-level in the fixture → no parent object.
+    expect(legacyRow.parent_object_id).toBeNull();
   });
 
   it('collectDashboardObjectivesData: opaque-key plan yields identical row to the legacy-key plan', async () => {
