@@ -14,6 +14,7 @@ import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '@common/error-vocabulari
 import { UNIT_ERROR_VOCABULARY } from '@common/error-vocabularies/unit.error.vocabulary';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
 import { AUDIT_LOG_ERROR_VOCABULARY } from '@common/error-vocabularies/audit-log.error.vocabulary';
+import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-template.error.vocabulary';
 
 const errorVocabularies = [
   COMMON_ERROR_VOCABULARY,
@@ -30,6 +31,7 @@ const errorVocabularies = [
   UNIT_ERROR_VOCABULARY,
   OBJECTIVE_ERROR_VOCABULARY,
   AUDIT_LOG_ERROR_VOCABULARY,
+  OP_PLAN_TEMPLATE_ERROR_VOCABULARY,
 ];
 
 export const duplicateErrors = validateUniqueApiErrorCodesAcrossFiles(

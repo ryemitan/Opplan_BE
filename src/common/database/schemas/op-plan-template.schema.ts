@@ -30,7 +30,7 @@ export class OpPlanTemplate extends Document {
   // `{ uid, titleFormat, order, items: TemplateItem[] }`. The typed shape of
   // sections and their `items[]` is enforced at the DTO + service + entity
   // layers (see TemplateItem — a `type`-discriminated union; current members:
-  // Subsection Name `subsection` and Text Area `description`. Budget/Manpower/
+  // Subsection Name `subsection` and Text Area `textArea`. Budget/Manpower/
   // OP Plan Elements/Key Processes/Work Programmes + free fields extend the
   // union as their tickets land).
   @Prop({ required: false, type: [Object], default: [] })

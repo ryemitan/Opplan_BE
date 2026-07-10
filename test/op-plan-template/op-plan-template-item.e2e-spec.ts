@@ -18,7 +18,11 @@ import { ETemplateTitleToken } from '@modules/op-plan-template/enums/template-ti
  *  - PUT /v1/op-plan-templates/:id — the bulk template update, which is the
  *    single write path for section content elements (`sections[].items`), a
  *    `type`-discriminated union: Subsection Name (`subsection`), Text Area
- *    (`description`) and Table (`table`).
+ *    (`textArea`), Table (`table`), Key Processes Table (`keyProcesses` —
+ *    always-mandatory element with 1..11 columns; template-wide singleton
+ *    enforcement is covered in the Phase 2 suite) and OP Plan Elements
+ *    (`opPlanElements` — always-mandatory, payload-less, template-wide
+ *    singleton; reorder/move/delete flow through the same bulk PUT).
  *  - GET /v1/op-plan-templates/:id — items round-trip on the read path.
  *
  * Permission model: UPDATE_OP_PLAN_TEMPLATE (Platform Admin only); standard
@@ -95,17 +99,17 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
     ...overrides,
   });
 
-  const makeDescriptionItem = (
+  const makeTextAreaItem = (
     uid: string,
     order: number,
     overrides: Record<string, unknown> = {},
   ) => ({
     uid,
-    type: ETemplateItemType.DESCRIPTION,
+    type: ETemplateItemType.TEXT_AREA,
     order,
     label: 'Description',
     required: false,
-    predefinedText: '',
+    predefinedText: [],
     ...overrides,
   });
 
@@ -139,6 +143,96 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       label: `Column ${i + 1}`,
     }));
 
+  /** The four predefined Key Processes columns (one non-mandatory: Outcomes). */
+  const keyProcessesPredefinedColumns = () => [
+    { uid: 'kp-c1', label: 'Key Processes', mandatory: true },
+    { uid: 'kp-c2', label: 'Outcomes', mandatory: false },
+    { uid: 'kp-c3', label: 'Deliverables', mandatory: true },
+    { uid: 'kp-c4', label: 'Primary Customers', mandatory: true },
+  ];
+
+  const makeKpColumns = (count: number, uidPrefix = 'kp') =>
+    Array.from({ length: count }, (_, i) => ({
+      uid: `${uidPrefix}-${i + 1}`,
+      label: `Column ${i + 1}`,
+      mandatory: false,
+    }));
+
+  const makeKeyProcessesItem = (
+    uid: string,
+    order: number,
+    overrides: Record<string, unknown> = {},
+  ) => ({
+    uid,
+    type: ETemplateItemType.KEY_PROCESSES,
+    order,
+    label: 'Key Processes',
+    required: true,
+    columns: keyProcessesPredefinedColumns(),
+    ...overrides,
+  });
+
+  const makeOpPlanElementsItem = (
+    uid: string,
+    order: number,
+    overrides: Record<string, unknown> = {},
+  ) => {
+    const item: Record<string, unknown> = {
+      uid,
+      type: ETemplateItemType.OP_PLAN_ELEMENTS,
+      order,
+      label: 'OP Plan Elements',
+      required: true,
+      ...overrides,
+    };
+    if (item.label === undefined) {
+      delete item.label;
+    }
+    return item;
+  };
+
+  /**
+   * The six predefined Manpower Table columns (all mandatory). Headers carry
+   * dynamic/year tokens as plain-label text (resolved by the FE).
+   */
+  const manpowerPredefinedColumns = () => [
+    {
+      uid: 'mp-c1',
+      label: '{Organization Entity Short Name}',
+      mandatory: true,
+    },
+    { uid: 'mp-c2', label: 'Current Staff {OP Year-1}', mandatory: true },
+    { uid: 'mp-c3', label: 'Total {OP Year-1}', mandatory: true },
+    { uid: 'mp-c4', label: 'Required Additional {OP Year}', mandatory: true },
+    {
+      uid: 'mp-c5',
+      label: 'Total Required Additional {OP Year}',
+      mandatory: true,
+    },
+    { uid: 'mp-c6', label: 'Total {OP Year}', mandatory: true },
+  ];
+
+  const makeMpColumns = (count: number, uidPrefix = 'mp') =>
+    Array.from({ length: count }, (_, i) => ({
+      uid: `${uidPrefix}-${i + 1}`,
+      label: `Column ${i + 1}`,
+      mandatory: false,
+    }));
+
+  const makeManpowerItem = (
+    uid: string,
+    order: number,
+    overrides: Record<string, unknown> = {},
+  ) => ({
+    uid,
+    type: ETemplateItemType.MANPOWER_TABLE,
+    order,
+    label: 'Manpower',
+    required: true,
+    columns: manpowerPredefinedColumns(),
+    ...overrides,
+  });
+
   /** PUT the whole template with the given items in its single section. */
   function putTemplateItems(
     templateId: string,
@@ -159,6 +253,17 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
           },
         ],
       });
+  }
+
+  /** PUT the whole template with arbitrary sections (multi-section cases). */
+  function putTemplateSections(
+    templateId: string,
+    name: string,
+    sections: unknown[],
+  ) {
+    return request(httpServer)
+      .put(`/v1/op-plan-templates/${templateId}`)
+      .send({ name, sections });
   }
 
   const sectionItems = (body: any, sectionUid: string) =>
@@ -221,43 +326,45 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       expect(sectionItems(cleared.body, sectionUid)).toHaveLength(0);
     });
 
-    it('persists description elements alongside subsections; only subsections get serialNumber', async () => {
+    it('persists text-area elements alongside subsections; only subsections get serialNumber', async () => {
       const { templateId, name, sectionUid } = await setup();
 
       const res = await putTemplateItems(templateId, name, sectionUid, [
         makeItem('s1', 1, { label: 'Objectives' }),
-        makeDescriptionItem('d1', 2, { predefinedText: 'Prefilled overview' }),
+        makeTextAreaItem('d1', 2, {
+          predefinedText: [{ kind: 'text', value: 'Prefilled overview' }],
+        }),
         makeItem('s2', 3, { label: 'Mandate' }),
       ]);
 
       expect(res.status).toBe(200);
       const items = sectionItems(res.body, sectionUid);
-      // Sorted by order; subsection numbering skips the description item.
+      // Sorted by order; subsection numbering skips the text-area item.
       expect(items.map((it) => [it.uid, it.type, it.serialNumber])).toEqual([
         ['s1', ETemplateItemType.SUBSECTION, 1],
-        ['d1', ETemplateItemType.DESCRIPTION, undefined],
+        ['d1', ETemplateItemType.TEXT_AREA, undefined],
         ['s2', ETemplateItemType.SUBSECTION, 2],
       ]);
-      // The description entity carries no serialNumber key at all.
+      // The text-area entity carries no serialNumber key at all.
       expect(items[1]).not.toHaveProperty('serialNumber');
       expect(items[1]).toMatchObject({
         label: 'Description',
         required: false,
-        predefinedText: 'Prefilled overview',
+        predefinedText: [{ kind: 'text', value: 'Prefilled overview' }],
       });
     });
 
-    it('rejects an empty description label (400)', async () => {
+    it('rejects an empty text-area label (400)', async () => {
       const { templateId, name, sectionUid } = await setup();
 
       const empty = await putTemplateItems(templateId, name, sectionUid, [
-        makeDescriptionItem('d1', 1, { label: '' }),
+        makeTextAreaItem('d1', 1, { label: '' }),
       ]);
       expect(empty.status).toBe(400);
 
       // Whitespace-only labels are trimmed before the non-empty check.
       const blank = await putTemplateItems(templateId, name, sectionUid, [
-        makeDescriptionItem('d1', 1, { label: '   ' }),
+        makeTextAreaItem('d1', 1, { label: '   ' }),
       ]);
       expect(blank.status).toBe(400);
     });
@@ -269,14 +376,14 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
         required: true,
         predefinedText: [{ kind: 'text', value: 'Keep me' }],
       });
-      const description = makeDescriptionItem('d1', 2, {
+      const textArea = makeTextAreaItem('d1', 2, {
         label: 'Overview',
         required: true,
-        predefinedText: 'Prefilled overview',
+        predefinedText: [{ kind: 'text', value: 'Prefilled overview' }],
       });
       await putTemplateItems(templateId, name, sectionUid, [
         subsection,
-        description,
+        textArea,
       ]);
 
       const res = await request(httpServer).get(
@@ -285,7 +392,7 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
 
       expect(res.status).toBe(200);
       expect(sectionItems(res.body, sectionUid)[0]).toMatchObject(subsection);
-      expect(sectionItems(res.body, sectionUid)[1]).toMatchObject(description);
+      expect(sectionItems(res.body, sectionUid)[1]).toMatchObject(textArea);
     });
 
     it('persists table elements alongside other items; tables get no serialNumber', async () => {
@@ -411,6 +518,36 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       expect(ok.status).toBe(200);
     });
 
+    it('rejects a table with duplicate column uids (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, {
+          columns: [
+            { uid: 'dup', label: 'Risk' },
+            { uid: 'dup', label: 'Mitigant' },
+          ],
+        }),
+      ]);
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({
+        error_code: 234,
+        message: 'Table column identifiers (uid) must be unique.',
+      });
+
+      // Two tables reusing the same column uids across tables is fine —
+      // uids are scoped per element.
+      const sharedColumns = [
+        { uid: 'c1', label: 'Risk' },
+        { uid: 'c2', label: 'Mitigant' },
+      ];
+      const ok = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, { label: 'Risks', columns: sharedColumns }),
+        makeTableItem('t2', 2, { label: 'Mitigants', columns: sharedColumns }),
+      ]);
+      expect(ok.status).toBe(200);
+    });
+
     it('rejects a non-whitelisted table field (400)', async () => {
       const { templateId, name, sectionUid } = await setup();
 
@@ -425,6 +562,404 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
         }),
       ]);
       expect(onColumn.status).toBe(400);
+    });
+
+    it('persists a key-processes element and round-trips through GET without a serialNumber', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeKeyProcessesItem('kp1', 2),
+      ]);
+
+      expect(res.status).toBe(200);
+      const items = sectionItems(res.body, sectionUid);
+      // Sorted by order; subsection numbering skips the key-processes item.
+      expect(items.map((it) => [it.uid, it.type, it.serialNumber])).toEqual([
+        ['s1', ETemplateItemType.SUBSECTION, 1],
+        ['kp1', ETemplateItemType.KEY_PROCESSES, undefined],
+      ]);
+      // The key-processes entity carries no serialNumber key, is always
+      // mandatory, and preserves its columns + mandatory flags in order.
+      expect(items[1]).not.toHaveProperty('serialNumber');
+      expect(items[1]).toMatchObject({
+        label: 'Key Processes',
+        required: true,
+        columns: keyProcessesPredefinedColumns(),
+      });
+
+      // Round-trips identically through the read path.
+      const get = await request(httpServer).get(
+        `/v1/op-plan-templates/${templateId}`,
+      );
+      expect(get.status).toBe(200);
+      expect(sectionItems(get.body, sectionUid)[1]).toMatchObject({
+        uid: 'kp1',
+        type: ETemplateItemType.KEY_PROCESSES,
+        required: true,
+        columns: keyProcessesPredefinedColumns(),
+      });
+    });
+
+    it('rejects a key-processes element with required false (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1, { required: false }),
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('rejects a key-processes table with zero or more than 11 columns (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const zero = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1, { columns: [] }),
+      ]);
+      expect(zero.status).toBe(400);
+
+      const twelve = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1, { columns: makeKpColumns(12) }),
+      ]);
+      expect(twelve.status).toBe(400);
+
+      // 11 columns is the inclusive maximum and passes.
+      const eleven = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1, { columns: makeKpColumns(11) }),
+      ]);
+      expect(eleven.status).toBe(200);
+      expect(sectionItems(eleven.body, sectionUid)[0].columns).toHaveLength(11);
+    });
+
+    it('rejects empty key-processes column labels and missing column uids (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const emptyLabel = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1, {
+          columns: [{ uid: 'c1', label: '', mandatory: true }],
+        }),
+      ]);
+      expect(emptyLabel.status).toBe(400);
+
+      // Whitespace-only labels are trimmed before the non-empty check.
+      const blankLabel = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1, {
+          columns: [{ uid: 'c1', label: '   ', mandatory: true }],
+        }),
+      ]);
+      expect(blankLabel.status).toBe(400);
+
+      const noUid = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1, {
+          columns: [{ label: 'Key Processes', mandatory: true }],
+        }),
+      ]);
+      expect(noUid.status).toBe(400);
+    });
+
+    it('rejects adding a second key-processes table (409)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1),
+        makeKeyProcessesItem('kp2', 2, { columns: makeKpColumns(2, 'kp2') }),
+      ]);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({
+        error_code: 229,
+        message:
+          'A Key Processes Table has already been added to this template.',
+      });
+
+      // A single key-processes table passes.
+      const ok = await putTemplateItems(templateId, name, sectionUid, [
+        makeKeyProcessesItem('kp1', 1),
+      ]);
+      expect(ok.status).toBe(200);
+    });
+
+    it('persists a manpower-table element and round-trips through GET without a serialNumber', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeManpowerItem('mp1', 2),
+      ]);
+
+      expect(res.status).toBe(200);
+      const items = sectionItems(res.body, sectionUid);
+      // Sorted by order; subsection numbering skips the manpower item.
+      expect(items.map((it) => [it.uid, it.type, it.serialNumber])).toEqual([
+        ['s1', ETemplateItemType.SUBSECTION, 1],
+        ['mp1', ETemplateItemType.MANPOWER_TABLE, undefined],
+      ]);
+      // The manpower entity carries no serialNumber key, is always mandatory,
+      // and preserves its columns + mandatory flags in order.
+      expect(items[1]).not.toHaveProperty('serialNumber');
+      expect(items[1]).toMatchObject({
+        label: 'Manpower',
+        required: true,
+        columns: manpowerPredefinedColumns(),
+      });
+
+      // Round-trips identically through the read path.
+      const get = await request(httpServer).get(
+        `/v1/op-plan-templates/${templateId}`,
+      );
+      expect(get.status).toBe(200);
+      expect(sectionItems(get.body, sectionUid)[1]).toMatchObject({
+        uid: 'mp1',
+        type: ETemplateItemType.MANPOWER_TABLE,
+        required: true,
+        columns: manpowerPredefinedColumns(),
+      });
+    });
+
+    it('rejects a manpower-table element with required false (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1, { required: false }),
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('rejects a manpower-table with zero or more than 11 columns (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const zero = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1, { columns: [] }),
+      ]);
+      expect(zero.status).toBe(400);
+
+      const twelve = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1, { columns: makeMpColumns(12) }),
+      ]);
+      expect(twelve.status).toBe(400);
+
+      // 11 columns is the inclusive maximum and passes.
+      const eleven = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1, { columns: makeMpColumns(11) }),
+      ]);
+      expect(eleven.status).toBe(200);
+      expect(sectionItems(eleven.body, sectionUid)[0].columns).toHaveLength(11);
+    });
+
+    it('rejects empty manpower-table column labels and missing column uids (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const emptyLabel = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1, {
+          columns: [{ uid: 'c1', label: '', mandatory: true }],
+        }),
+      ]);
+      expect(emptyLabel.status).toBe(400);
+
+      // Whitespace-only labels are trimmed before the non-empty check.
+      const blankLabel = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1, {
+          columns: [{ uid: 'c1', label: '   ', mandatory: true }],
+        }),
+      ]);
+      expect(blankLabel.status).toBe(400);
+
+      const noUid = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1, {
+          columns: [{ label: 'Manpower', mandatory: true }],
+        }),
+      ]);
+      expect(noUid.status).toBe(400);
+    });
+
+    it('rejects adding a second manpower-table (409)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1),
+        makeManpowerItem('mp2', 2, { columns: makeMpColumns(2, 'mp2') }),
+      ]);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({
+        error_code: 232,
+        message: 'A Manpower Table has already been added to this template.',
+      });
+
+      // A single manpower table passes.
+      const ok = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1),
+      ]);
+      expect(ok.status).toBe(200);
+    });
+
+    it('persists an OP Plan Elements element and returns it in the read model', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeOpPlanElementsItem('ope1', 2),
+      ]);
+
+      expect(res.status).toBe(200);
+      const items = sectionItems(res.body, sectionUid);
+      // Sorted by order; subsection numbering skips the OP Plan Elements item.
+      expect(items.map((it) => [it.uid, it.type, it.serialNumber])).toEqual([
+        ['s1', ETemplateItemType.SUBSECTION, 1],
+        ['ope1', ETemplateItemType.OP_PLAN_ELEMENTS, undefined],
+      ]);
+      // Payload-less, always mandatory, never numbered.
+      expect(items[1]).not.toHaveProperty('serialNumber');
+      expect(items[1]).not.toHaveProperty('columns');
+      expect(items[1]).toMatchObject({
+        label: 'OP Plan Elements',
+        required: true,
+      });
+
+      // Round-trips identically through the read path.
+      const get = await request(httpServer).get(
+        `/v1/op-plan-templates/${templateId}`,
+      );
+      expect(get.status).toBe(200);
+      expect(sectionItems(get.body, sectionUid)[1]).toMatchObject({
+        uid: 'ope1',
+        type: ETemplateItemType.OP_PLAN_ELEMENTS,
+        required: true,
+      });
+    });
+
+    it('defaults a missing OP Plan Elements label to an empty string', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeOpPlanElementsItem('ope1', 1, { label: undefined }),
+      ]);
+
+      expect(res.status).toBe(200);
+      expect(sectionItems(res.body, sectionUid)[0].label).toBe('');
+    });
+
+    it('rejects a second OP Plan Elements element with 409', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      // Two in the same section.
+      const sameSection = await putTemplateItems(templateId, name, sectionUid, [
+        makeOpPlanElementsItem('ope1', 1),
+        makeOpPlanElementsItem('ope2', 2),
+      ]);
+      expect(sameSection.status).toBe(409);
+      expect(sameSection.body).toMatchObject({
+        error_code: 231,
+        message: 'OP Plan Element has already been added to this template.',
+      });
+
+      // Two across different sections — the singleton spans the whole template.
+      const sectionB = await addSection(templateId, 'Section B');
+      const crossSection = await putTemplateSections(templateId, name, [
+        {
+          uid: sectionUid,
+          titleFormat: [{ kind: 'text', value: 'Section A' }],
+          order: 1,
+          items: [makeOpPlanElementsItem('ope1', 1)],
+        },
+        {
+          uid: sectionB,
+          titleFormat: [{ kind: 'text', value: 'Section B' }],
+          order: 2,
+          items: [makeOpPlanElementsItem('ope2', 1)],
+        },
+      ]);
+      expect(crossSection.status).toBe(409);
+      expect(crossSection.body).toMatchObject({ error_code: 231 });
+
+      // A single element passes.
+      const ok = await putTemplateItems(templateId, name, sectionUid, [
+        makeOpPlanElementsItem('ope1', 1),
+      ]);
+      expect(ok.status).toBe(200);
+    });
+
+    it('rejects an OP Plan Elements element with required false', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeOpPlanElementsItem('ope1', 1, { required: false }),
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('moves and deletes the OP Plan Elements element via the bulk PUT', async () => {
+      const { templateId, name, sectionUid } = await setup();
+      const sectionB = await addSection(templateId, 'Section B');
+
+      const sectionA = (items: unknown[]) => ({
+        uid: sectionUid,
+        titleFormat: [{ kind: 'text', value: 'Section A' }],
+        order: 1,
+        items,
+      });
+      const sectionBWith = (items: unknown[]) => ({
+        uid: sectionB,
+        titleFormat: [{ kind: 'text', value: 'Section B' }],
+        order: 2,
+        items,
+      });
+
+      // Start: element lives in Section A.
+      const placed = await putTemplateSections(templateId, name, [
+        sectionA([makeOpPlanElementsItem('ope1', 1)]),
+        sectionBWith([]),
+      ]);
+      expect(placed.status).toBe(200);
+      expect(sectionItems(placed.body, sectionUid)).toHaveLength(1);
+      expect(sectionItems(placed.body, sectionB)).toHaveLength(0);
+
+      // Move to Section B (reordered behind a subsection to exercise ordering).
+      const moved = await putTemplateSections(templateId, name, [
+        sectionA([makeItem('s1', 1, { label: 'Objectives' })]),
+        sectionBWith([makeOpPlanElementsItem('ope1', 2)]),
+      ]);
+      expect(moved.status).toBe(200);
+      expect(sectionItems(moved.body, sectionUid).map((it) => it.type)).toEqual(
+        [ETemplateItemType.SUBSECTION],
+      );
+      expect(sectionItems(moved.body, sectionB)[0]).toMatchObject({
+        uid: 'ope1',
+        type: ETemplateItemType.OP_PLAN_ELEMENTS,
+        order: 2,
+      });
+
+      // Reorder within Section B: move the element ahead of a sibling
+      // subsection. The read model sorts by order, so ope1 now leads.
+      const reordered = await putTemplateSections(templateId, name, [
+        sectionA([]),
+        sectionBWith([
+          makeOpPlanElementsItem('ope1', 1),
+          makeItem('s1', 2, { label: 'Objectives' }),
+        ]),
+      ]);
+      expect(reordered.status).toBe(200);
+      expect(
+        sectionItems(reordered.body, sectionB).map((it) => [it.uid, it.order]),
+      ).toEqual([
+        ['ope1', 1],
+        ['s1', 2],
+      ]);
+
+      // Delete: element removed entirely.
+      const deleted = await putTemplateSections(templateId, name, [
+        sectionA([makeItem('s1', 1, { label: 'Objectives' })]),
+        sectionBWith([]),
+      ]);
+      expect(deleted.status).toBe(200);
+      const allTypes = [
+        ...sectionItems(deleted.body, sectionUid),
+        ...sectionItems(deleted.body, sectionB),
+      ].map((it) => it.type);
+      expect(allTypes).not.toContain(ETemplateItemType.OP_PLAN_ELEMENTS);
     });
 
     it('rejects an unknown element type (400)', async () => {

@@ -3,6 +3,7 @@ import { Transform, Type, TypeOptions } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  Equals,
   IsArray,
   IsBoolean,
   IsIn,
@@ -77,18 +78,20 @@ export class SubsectionItemDto {
 /**
  * A Text Area element inside a template section's `items[]`. Instantiates into
  * the plan-side `description` rich-text content. Unlike the Subsection Name
- * element, `label` must be non-empty already at save time (AC 2.2) and
- * `predefinedText` is plain text with no variable tokens.
+ * element, `label` must be non-empty already at save time (AC 2.2). Shares the
+ * flat shape of the Subsection element, but `predefinedText` is plain-text
+ * segments only — no variable tokens.
  */
-export class DescriptionItemDto {
+@ApiExtraModels(TitleSegmentTextDto)
+export class TextAreaItemDto {
   @ApiProperty()
   @IsString()
   @IsNotEmpty()
   uid: string;
 
-  @ApiProperty({ enum: [ETemplateItemType.DESCRIPTION] })
-  @IsIn([ETemplateItemType.DESCRIPTION])
-  type: ETemplateItemType.DESCRIPTION;
+  @ApiProperty({ enum: [ETemplateItemType.TEXT_AREA] })
+  @IsIn([ETemplateItemType.TEXT_AREA])
+  type: ETemplateItemType.TEXT_AREA;
 
   @ApiProperty({ description: 'Position within the section (1-based).' })
   @IsInt()
@@ -113,12 +116,17 @@ export class DescriptionItemDto {
   required: boolean;
 
   @ApiProperty({
+    type: 'array',
+    items: { $ref: getSchemaPath(TitleSegmentTextDto) },
     description:
-      'Predefined plain text that prefills into OP Plans. No variable ' +
-      'tokens. Empty string = none.',
+      'Predefined text as ordered plain-text segments (no variable tokens). ' +
+      'May be empty — an empty array prefills nothing and renders nothing in ' +
+      'previews.',
   })
-  @IsString()
-  predefinedText: string;
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => TitleSegmentTextDto)
+  predefinedText: TitleSegmentTextDto[];
 }
 
 /**
@@ -200,6 +208,206 @@ export class TableItemDto {
 }
 
 /**
+ * A single column of a Key Processes Table element. Dedicated (not the shared
+ * `TableColumnDto`) so the `mandatory` flag stays out of the generic Table
+ * element, whose DTO runs under the global `forbidNonWhitelisted` pipe.
+ */
+export class KeyProcessesTableColumnDto {
+  @ApiProperty({
+    description:
+      'Stable column identity (FE-generated). Used for rename/reorder and ' +
+      'as the accessor seed when the element instantiates into a plan table.',
+  })
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({
+    description: 'Column header. Plain text, required and non-empty.',
+  })
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  @IsNotEmpty()
+  label: string;
+
+  @ApiProperty({
+    description:
+      'Whether the column is locked against rename/delete in the builder ' +
+      '(the predefined Key Processes / Deliverables / Primary Customers ' +
+      'columns). Outcomes and admin-added columns are non-mandatory.',
+  })
+  @IsBoolean()
+  mandatory: boolean;
+}
+
+/**
+ * A Key Processes Table element inside a template section's `items[]`. A
+ * template-wide singleton (enforced at the service layer) that is always
+ * mandatory (`required` pinned `true`, like the Budget element). `label` is an
+ * optional element label; `columns` holds 1..11 entries in display order.
+ */
+export class KeyProcessesTableItemDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.KEY_PROCESSES] })
+  @IsIn([ETemplateItemType.KEY_PROCESSES])
+  type: ETemplateItemType.KEY_PROCESSES;
+
+  @ApiProperty({ description: 'Position within the section (1-based).' })
+  @IsInt()
+  @Min(1)
+  order: number;
+
+  @ApiProperty({ required: false, description: 'Optional element label.' })
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  label?: string;
+
+  @ApiProperty({
+    enum: [true],
+    description: 'Always true — the Key Processes Table cannot be optional.',
+  })
+  @Equals(true)
+  required: true;
+
+  @ApiProperty({
+    type: [KeyProcessesTableColumnDto],
+    description:
+      'Columns in display order (array position = column order). Seeded with ' +
+      'the predefined columns and extended with admin-added ones. Between 1 ' +
+      'and 11 entries.',
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(11)
+  @ValidateNested({ each: true })
+  @Type(() => KeyProcessesTableColumnDto)
+  columns: KeyProcessesTableColumnDto[];
+}
+
+/**
+ * An OP Plan Elements element inside a template section's `items[]`. A
+ * template-wide singleton (enforced at the service layer) that is always
+ * mandatory (`required` pinned `true`, like the Budget element). `label` is an
+ * optional element label. Carries no payload — the initiative/programme/
+ * project/key-activity/activity hierarchy is fixed in code and not configured
+ * in the template.
+ */
+export class OpPlanElementsItemDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.OP_PLAN_ELEMENTS] })
+  @IsIn([ETemplateItemType.OP_PLAN_ELEMENTS])
+  type: ETemplateItemType.OP_PLAN_ELEMENTS;
+
+  @ApiProperty({ description: 'Position within the section (1-based).' })
+  @IsInt()
+  @Min(1)
+  order: number;
+
+  @ApiProperty({ required: false, description: 'Optional element label.' })
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  label?: string;
+
+  @ApiProperty({
+    enum: [true],
+    description:
+      'Always true — the OP Plan Elements element cannot be optional.',
+  })
+  @Equals(true)
+  required: true;
+}
+
+export class ManpowerTableColumnDto {
+  @ApiProperty({
+    description:
+      'Stable column identity (FE-generated). Used for rename/reorder and ' +
+      'as the accessor seed when the element instantiates into a plan table.',
+  })
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({
+    description:
+      'Column header. Plain text, required and non-empty. Predefined headers ' +
+      'carry dynamic/year tokens (e.g. `{Organization Entity Short Name}`, ' +
+      '`Total {OP Year}`) as plain-label text resolved by the FE.',
+  })
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  @IsNotEmpty()
+  label: string;
+
+  @ApiProperty({
+    description:
+      'Whether the column is locked against rename/reorder/delete in the ' +
+      'builder (the predefined columns). Admin-added columns are ' +
+      'non-mandatory.',
+  })
+  @IsBoolean()
+  mandatory: boolean;
+}
+
+/**
+ * A Manpower Table element inside a template section's `items[]`. A
+ * template-wide singleton (enforced at the service layer) that is always
+ * mandatory (`required` pinned `true`, like the Budget element). `label` is an
+ * optional element label; `columns` holds 1..11 entries in display order.
+ */
+export class ManpowerTableItemDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.MANPOWER_TABLE] })
+  @IsIn([ETemplateItemType.MANPOWER_TABLE])
+  type: ETemplateItemType.MANPOWER_TABLE;
+
+  @ApiProperty({ description: 'Position within the section (1-based).' })
+  @IsInt()
+  @Min(1)
+  order: number;
+
+  @ApiProperty({ required: false, description: 'Optional element label.' })
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  label?: string;
+
+  @ApiProperty({
+    enum: [true],
+    description: 'Always true — the Manpower Table cannot be optional.',
+  })
+  @Equals(true)
+  required: true;
+
+  @ApiProperty({
+    type: [ManpowerTableColumnDto],
+    description:
+      'Columns in display order (array position = column order). Seeded with ' +
+      'the predefined columns and extended with admin-added ones. Between 1 ' +
+      'and 11 entries.',
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(11)
+  @ValidateNested({ each: true })
+  @Type(() => ManpowerTableColumnDto)
+  columns: ManpowerTableColumnDto[];
+}
+
+/**
  * Shared `@Type` options for the `type`-discriminated `items[]` union on
  * template sections. An entry whose `type` matches no subtype falls back to a
  * plain object, which class-validator rejects (`forbidUnknownValues`) — so an
@@ -210,9 +418,21 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
     property: 'type',
     subTypes: [
       { value: SubsectionItemDto, name: ETemplateItemType.SUBSECTION },
-      { value: DescriptionItemDto, name: ETemplateItemType.DESCRIPTION },
+      { value: TextAreaItemDto, name: ETemplateItemType.TEXT_AREA },
       { value: TableItemDto, name: ETemplateItemType.TABLE },
       { value: BudgetItemDto, name: ETemplateItemType.BUDGET },
+      {
+        value: KeyProcessesTableItemDto,
+        name: ETemplateItemType.KEY_PROCESSES,
+      },
+      {
+        value: OpPlanElementsItemDto,
+        name: ETemplateItemType.OP_PLAN_ELEMENTS,
+      },
+      {
+        value: ManpowerTableItemDto,
+        name: ETemplateItemType.MANPOWER_TABLE,
+      },
     ],
   },
   keepDiscriminatorProperty: true,
@@ -220,15 +440,18 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
 
 /**
  * Swagger `items` schema for the template-item union on request DTOs. Pair
- * with `@ApiExtraModels(SubsectionItemDto, DescriptionItemDto, TableItemDto,
- * BudgetItemDto)`
- * on the owning class so the $refs resolve.
+ * with `@ApiExtraModels(SubsectionItemDto, TextAreaItemDto, TableItemDto,
+ * BudgetItemDto, KeyProcessesTableItemDto, OpPlanElementsItemDto,
+ * ManpowerTableItemDto)` on the owning class so the $refs resolve.
  */
 export const TEMPLATE_ITEM_DTO_ITEMS_SCHEMA = {
   oneOf: [
     { $ref: getSchemaPath(SubsectionItemDto) },
-    { $ref: getSchemaPath(DescriptionItemDto) },
+    { $ref: getSchemaPath(TextAreaItemDto) },
     { $ref: getSchemaPath(TableItemDto) },
     { $ref: getSchemaPath(BudgetItemDto) },
+    { $ref: getSchemaPath(KeyProcessesTableItemDto) },
+    { $ref: getSchemaPath(OpPlanElementsItemDto) },
+    { $ref: getSchemaPath(ManpowerTableItemDto) },
   ],
 };

@@ -1038,13 +1038,13 @@ describe('OpPlanTemplateService', () => {
     ...overrides,
   });
 
-  const makeDescriptionItem = (uid: string, order: number, overrides = {}) => ({
+  const makeTextAreaItem = (uid: string, order: number, overrides = {}) => ({
     uid,
-    type: ETemplateItemType.DESCRIPTION,
+    type: ETemplateItemType.TEXT_AREA,
     order,
     label: 'Description',
     required: false,
-    predefinedText: '',
+    predefinedText: [],
     ...overrides,
   });
 
@@ -1106,7 +1106,9 @@ describe('OpPlanTemplateService', () => {
 
       const items = [
         makeItem('s1', 1, { label: 'Objectives' }),
-        makeDescriptionItem('d1', 2, { predefinedText: 'Prefilled overview' }),
+        makeTextAreaItem('d1', 2, {
+          predefinedText: [{ kind: 'text', value: 'Prefilled overview' }],
+        }),
         makeItem('s2', 3, { label: 'Mandate' }),
       ];
       const result = await service.update(
@@ -1121,7 +1123,7 @@ describe('OpPlanTemplateService', () => {
       const persisted = repository.updateById.mock.calls[0][1].sections;
       expect(persisted[0].items).toEqual(items);
 
-      // Subsection numbering skips the description item; the description
+      // Subsection numbering skips the text-area item; the text-area
       // entity carries no serialNumber at all.
       expect(
         result.sections[0].items.map((it) => [
@@ -1131,16 +1133,16 @@ describe('OpPlanTemplateService', () => {
         ]),
       ).toEqual([
         ['s1', 'subsection', 1],
-        ['d1', 'description', null],
+        ['d1', 'textArea', null],
         ['s2', 'subsection', 2],
       ]);
       expect(result.sections[0].items[1]).toEqual({
         uid: 'd1',
-        type: 'description',
+        type: 'textArea',
         order: 2,
         label: 'Description',
         required: false,
-        predefinedText: 'Prefilled overview',
+        predefinedText: [{ kind: 'text', value: 'Prefilled overview' }],
       });
     });
 
@@ -1158,11 +1160,7 @@ describe('OpPlanTemplateService', () => {
         mandatory: false,
         predefinedText: [],
       };
-      const items = [
-        legacyItem,
-        makeItem('s1', 2),
-        makeDescriptionItem('d1', 3),
-      ];
+      const items = [legacyItem, makeItem('s1', 2), makeTextAreaItem('d1', 3)];
 
       const result = await service.update(
         'abc123',
@@ -1181,7 +1179,7 @@ describe('OpPlanTemplateService', () => {
         ]),
       ).toEqual([
         ['s1', 'subsection', 1],
-        ['d1', 'description', null],
+        ['d1', 'textArea', null],
       ]);
       expect(result.sections[0].items).not.toContain(undefined);
     });
@@ -1266,41 +1264,38 @@ describe('OpPlanTemplateService', () => {
       ).toBeGreaterThan(0);
     });
 
-    const validDescriptionItem = {
+    const validTextAreaItem = {
       uid: 'd1',
-      type: 'description',
+      type: 'textArea',
       order: 1,
       label: 'Description',
       required: false,
-      predefinedText: 'Prefilled overview',
+      predefinedText: [{ kind: 'text', value: 'Prefilled overview' }],
     };
 
-    it('accepts a complete description item (empty predefinedText allowed)', async () => {
-      expect(
-        await validate(makeUpdateDto([validDescriptionItem])),
-      ).toHaveLength(0);
+    it('accepts a complete text-area item (empty predefinedText allowed)', async () => {
+      expect(await validate(makeUpdateDto([validTextAreaItem]))).toHaveLength(
+        0,
+      );
 
       expect(
         await validate(
-          makeUpdateDto([{ ...validDescriptionItem, predefinedText: '' }]),
+          makeUpdateDto([{ ...validTextAreaItem, predefinedText: [] }]),
         ),
       ).toHaveLength(0);
     });
 
-    it('rejects a description item with an empty label', async () => {
+    it('rejects a text-area item with an empty label', async () => {
       expect(
-        (
-          await validate(
-            makeUpdateDto([{ ...validDescriptionItem, label: '' }]),
-          )
-        ).length,
+        (await validate(makeUpdateDto([{ ...validTextAreaItem, label: '' }])))
+          .length,
       ).toBeGreaterThan(0);
 
       // Whitespace-only labels are trimmed before the non-empty check.
       expect(
         (
           await validate(
-            makeUpdateDto([{ ...validDescriptionItem, label: '   ' }]),
+            makeUpdateDto([{ ...validTextAreaItem, label: '   ' }]),
           )
         ).length,
       ).toBeGreaterThan(0);
@@ -1313,7 +1308,7 @@ describe('OpPlanTemplateService', () => {
 
     it('rejects an item with an unknown type', async () => {
       const errors = await validate(
-        makeUpdateDto([{ ...validDescriptionItem, type: 'budget' }]),
+        makeUpdateDto([{ ...validTextAreaItem, type: 'not-a-type' }]),
       );
       expect(errors.length).toBeGreaterThan(0);
     });
@@ -1432,7 +1427,7 @@ describe('OpPlanTemplateService', () => {
         await validate(
           makeUpdateDto([
             validItem,
-            { ...validDescriptionItem, order: 2 },
+            { ...validTextAreaItem, order: 2 },
             { ...validTableItem, order: 3 },
           ]),
         ),
@@ -1445,8 +1440,8 @@ describe('OpPlanTemplateService', () => {
           await validate(
             makeUpdateDto([
               {
-                ...validDescriptionItem,
-                predefinedText: [{ kind: 'text', value: 'x' }],
+                ...validTextAreaItem,
+                predefinedText: [{ kind: 'token', token: 'CURRENT_YEAR' }],
               },
             ]),
           )

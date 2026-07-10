@@ -1,6 +1,9 @@
 export enum ETemplateItemType {
   SUBSECTION = 'subsection',
-  DESCRIPTION = 'description',
+  TEXT_AREA = 'textArea',
   TABLE = 'table',
   BUDGET = 'budget',
+  KEY_PROCESSES = 'keyProcesses',
+  OP_PLAN_ELEMENTS = 'opPlanElements',
+  MANPOWER_TABLE = 'manpowerTable',
 }

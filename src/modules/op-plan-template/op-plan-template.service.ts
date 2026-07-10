@@ -25,6 +25,9 @@ import { ESectionMoveDirection } from '@modules/op-plan-template/enums/section-m
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import {
   BudgetItem,
+  KeyProcessesTableItem,
+  ManpowerTableItem,
+  OpPlanElementsItem,
   TableItem,
   TemplateItem,
 } from '@modules/op-plan-template/types/template-item.type';
@@ -105,7 +108,11 @@ export class OpPlanTemplateService {
     }
     this.validateSectionsUnique(sections);
     this.validateTableLabels(sections);
+    this.validateTableElement(sections);
     this.validateBudgetElement(sections);
+    this.validateKeyProcessesElement(sections);
+    this.validateOpPlanElementsElement(sections);
+    this.validateManpowerTableElement(sections);
 
     const updateData: Record<string, unknown> = {
       name: dto.name,
@@ -512,6 +519,113 @@ export class OpPlanTemplateService {
     }
   }
 
+  /** All Key Processes Table elements across every section (at most one). */
+  private collectKeyProcessesItems(
+    sections: StoredSection[],
+  ): KeyProcessesTableItem[] {
+    return sections.flatMap((section) =>
+      this.getSectionItems(section).filter(
+        (item): item is KeyProcessesTableItem =>
+          item.type === ETemplateItemType.KEY_PROCESSES,
+      ),
+    );
+  }
+
+  /**
+   * Hard Key Processes Table invariants — enforced on every save:
+   *  - at most one Key Processes Table across the whole template (singleton),
+   *  - unique column uids within the element.
+   * (Structural shape — 1..11 columns, non-empty labels, `required` pinned true
+   * — is enforced by the DTO. The `mandatory` column flags are stored/returned
+   * faithfully; column lock semantics are FE-driven.)
+   */
+  private validateKeyProcessesElement(sections: StoredSection[]): void {
+    const items = this.collectKeyProcessesItems(sections);
+    if (items.length === 0) {
+      return;
+    }
+    if (items.length > 1) {
+      throw new ConflictException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.KEY_PROCESSES_TABLE_ALREADY_EXISTS,
+      );
+    }
+
+    const [item] = items;
+    const columnUids = item.columns.map((column) => column.uid);
+    if (new Set(columnUids).size !== columnUids.length) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.KEY_PROCESSES_DUPLICATE_COLUMN_UID,
+      );
+    }
+  }
+
+  /** All OP Plan Elements elements across every section (at most one). */
+  private collectOpPlanElementsItems(
+    sections: StoredSection[],
+  ): OpPlanElementsItem[] {
+    return sections.flatMap((section) =>
+      this.getSectionItems(section).filter(
+        (item): item is OpPlanElementsItem =>
+          item.type === ETemplateItemType.OP_PLAN_ELEMENTS,
+      ),
+    );
+  }
+
+  /**
+   * Hard OP Plan Elements invariant — enforced on every save: at most one OP
+   * Plan Elements element across the whole template (singleton). The element
+   * carries no payload (the hierarchy is fixed in code), so there is nothing
+   * else to validate here; `required` pinned true is DTO-enforced.
+   */
+  private validateOpPlanElementsElement(sections: StoredSection[]): void {
+    const items = this.collectOpPlanElementsItems(sections);
+    if (items.length > 1) {
+      throw new ConflictException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.OP_PLAN_ELEMENTS_ALREADY_EXISTS,
+      );
+    }
+  }
+
+  /** All Manpower Table elements across every section (at most one). */
+  private collectManpowerTableItems(
+    sections: StoredSection[],
+  ): ManpowerTableItem[] {
+    return sections.flatMap((section) =>
+      this.getSectionItems(section).filter(
+        (item): item is ManpowerTableItem =>
+          item.type === ETemplateItemType.MANPOWER_TABLE,
+      ),
+    );
+  }
+
+  /**
+   * Hard Manpower Table invariants — enforced on every save:
+   *  - at most one Manpower Table across the whole template (singleton),
+   *  - unique column uids within the element.
+   * (Structural shape — 1..11 columns, non-empty labels, `required` pinned true
+   * — is enforced by the DTO. The `mandatory` column flags are stored/returned
+   * faithfully; column lock semantics are FE-driven.)
+   */
+  private validateManpowerTableElement(sections: StoredSection[]): void {
+    const items = this.collectManpowerTableItems(sections);
+    if (items.length === 0) {
+      return;
+    }
+    if (items.length > 1) {
+      throw new ConflictException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.MANPOWER_TABLE_ALREADY_EXISTS,
+      );
+    }
+
+    const [item] = items;
+    const columnUids = item.columns.map((column) => column.uid);
+    if (new Set(columnUids).size !== columnUids.length) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.MANPOWER_TABLE_DUPLICATE_COLUMN_UID,
+      );
+    }
+  }
+
   /**
    * Publish-time content minimums (AC): each category must have ≥1 field or
    * group; each group ≥1 field or sub-group; each sub-group ≥1 field. Exposed
@@ -604,6 +718,33 @@ export class OpPlanTemplateService {
       if (tables.some((table) => !table.label?.trim())) {
         throw new BadRequestException(
           OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TABLE_LABEL_REQUIRED,
+        );
+      }
+    }
+  }
+
+  /** All Table elements across every section (a template may hold many). */
+  private collectTableItems(sections: StoredSection[]): TableItem[] {
+    return sections.flatMap((section) =>
+      this.getSectionItems(section).filter(
+        (item): item is TableItem => item.type === ETemplateItemType.TABLE,
+      ),
+    );
+  }
+
+  /**
+   * Hard Table invariant — enforced on every save: unique column uids within
+   * each Table element. (Structural shape — 1..11 columns — is DTO-enforced,
+   * and labels by {@link validateTableLabels}.) The Table element is not a
+   * singleton, so every element is checked independently; column uids are
+   * scoped per table and may repeat across different tables.
+   */
+  private validateTableElement(sections: StoredSection[]): void {
+    for (const item of this.collectTableItems(sections)) {
+      const columnUids = item.columns.map((column) => column.uid);
+      if (new Set(columnUids).size !== columnUids.length) {
+        throw new BadRequestException(
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TABLE_DUPLICATE_COLUMN_UID,
         );
       }
     }
@@ -741,11 +882,11 @@ export class OpPlanTemplateService {
       };
 
       switch (item.type) {
-        case ETemplateItemType.DESCRIPTION:
+        case ETemplateItemType.TEXT_AREA:
           return {
             ...base,
             type: item.type,
-            predefinedText: item.predefinedText ?? '',
+            predefinedText: item.predefinedText ?? [],
           };
         case ETemplateItemType.TABLE:
           // Tables are never numbered — they do not consume a subsection
@@ -761,6 +902,32 @@ export class OpPlanTemplateService {
             type: item.type,
             required: true,
             categories: item.categories,
+          };
+        case ETemplateItemType.KEY_PROCESSES:
+          // Like tables, the Key Processes Table is never numbered; it is
+          // always mandatory, so `required` is forced true.
+          return {
+            ...base,
+            type: item.type,
+            required: true,
+            columns: item.columns ?? [],
+          };
+        case ETemplateItemType.OP_PLAN_ELEMENTS:
+          // Never numbered and always mandatory; carries no payload — the
+          // hierarchy is fixed in code, so only placement metadata is stored.
+          return {
+            ...base,
+            type: item.type,
+            required: true,
+          };
+        case ETemplateItemType.MANPOWER_TABLE:
+          // Like tables, the Manpower Table is never numbered; it is always
+          // mandatory, so `required` is forced true.
+          return {
+            ...base,
+            type: item.type,
+            required: true,
+            columns: item.columns ?? [],
           };
         case ETemplateItemType.SUBSECTION:
           subsectionCount += 1;

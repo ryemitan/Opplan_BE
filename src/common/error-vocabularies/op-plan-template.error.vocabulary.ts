@@ -77,4 +77,28 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     error_code: 228,
     message: 'Label is required.',
   },
+  KEY_PROCESSES_TABLE_ALREADY_EXISTS: {
+    error_code: 229,
+    message: 'A Key Processes Table has already been added to this template.',
+  },
+  KEY_PROCESSES_DUPLICATE_COLUMN_UID: {
+    error_code: 230,
+    message: 'Key Processes Table column identifiers (uid) must be unique.',
+  },
+  OP_PLAN_ELEMENTS_ALREADY_EXISTS: {
+    error_code: 231,
+    message: 'OP Plan Element has already been added to this template.',
+  },
+  MANPOWER_TABLE_ALREADY_EXISTS: {
+    error_code: 232,
+    message: 'A Manpower Table has already been added to this template.',
+  },
+  MANPOWER_TABLE_DUPLICATE_COLUMN_UID: {
+    error_code: 233,
+    message: 'Manpower Table column identifiers (uid) must be unique.',
+  },
+  TABLE_DUPLICATE_COLUMN_UID: {
+    error_code: 234,
+    message: 'Table column identifiers (uid) must be unique.',
+  },
 } as const satisfies IErrorVocabulary;

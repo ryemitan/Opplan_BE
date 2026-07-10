@@ -23,15 +23,16 @@ export type SubsectionItem = {
  * A Text Area content element configured on a template section. Instantiates
  * into the plan-side `description` rich-text content. `label` is required and
  * non-empty (enforced at save time, unlike the draft-empty Subsection label).
- * `predefinedText` is plain text only — no variable tokens; `''` = none.
+ * `predefinedText` reuses the title-format value object but holds plain-text
+ * segments only — no variable tokens; an empty array = none.
  */
-export type DescriptionItem = {
+export type TextAreaItem = {
   uid: string;
-  type: ETemplateItemType.DESCRIPTION;
+  type: ETemplateItemType.TEXT_AREA;
   order: number;
   label: string;
   required: boolean;
-  predefinedText: string;
+  predefinedText: TitleFormat;
 };
 
 /**
@@ -78,12 +79,93 @@ export type BudgetItem = {
 };
 
 /**
+ * A single column of a Key Processes Table content element. Array position is
+ * the column order — no explicit `order` field. `uid` is the stable identity
+ * used for rename/reorder. `mandatory` marks a column the builder locks against
+ * rename/delete (the predefined Key Processes / Deliverables / Primary Customers
+ * columns); Outcomes and admin-added columns are non-mandatory. The flag is
+ * stored/returned faithfully — the locking itself is FE-driven.
+ */
+export type KeyProcessesTableColumn = {
+  uid: string;
+  label: string;
+  mandatory: boolean;
+};
+
+/**
+ * The Key Processes Table content element. At most one may exist across the
+ * whole template (singleton, enforced at the service layer). Always mandatory
+ * (`required: true` — cannot be optional). `label` is an optional element label.
+ * `columns` holds 1..11 entries in display order, seeded with the predefined
+ * columns and extended with admin-added ones.
+ */
+export type KeyProcessesTableItem = {
+  uid: string;
+  type: ETemplateItemType.KEY_PROCESSES;
+  order: number;
+  label?: string;
+  required: true;
+  columns: KeyProcessesTableColumn[];
+};
+
+/**
+ * The OP Plan Elements content element. At most one may exist across the whole
+ * template (singleton, enforced at the service layer). Always mandatory
+ * (`required: true` — cannot be optional). `label` is an optional element
+ * label. Carries no payload: the initiative → programme → project → key
+ * activity → activity hierarchy and its validation rules are fixed in code and
+ * are not configurable in the template — the element only records where the
+ * hierarchy is placed.
+ */
+export type OpPlanElementsItem = {
+  uid: string;
+  type: ETemplateItemType.OP_PLAN_ELEMENTS;
+  order: number;
+  label?: string;
+  required: true;
+};
+
+/**
+ * A single Manpower Table column. `mandatory` marks the predefined columns that
+ * the builder locks against rename/reorder/delete (the org-entity, current/
+ * required-staff and total columns); admin-added columns are non-mandatory. The
+ * flag is stored/returned faithfully — the locking itself is FE-driven. `label`
+ * is a plain string: the predefined dynamic/year-token headers (e.g.
+ * `{Organization Entity Short Name}`, `Total {OP Year}`) are stored as plain
+ * labels and resolved for display by the FE.
+ */
+export type ManpowerTableColumn = {
+  uid: string;
+  label: string;
+  mandatory: boolean;
+};
+
+/**
+ * The Manpower Table content element. At most one may exist across the whole
+ * template (singleton, enforced at the service layer). Always mandatory
+ * (`required: true` — cannot be optional). `label` is an optional element label.
+ * `columns` holds 1..11 entries in display order, seeded with the predefined
+ * columns and extended with admin-added ones.
+ */
+export type ManpowerTableItem = {
+  uid: string;
+  type: ETemplateItemType.MANPOWER_TABLE;
+  order: number;
+  label?: string;
+  required: true;
+  columns: ManpowerTableColumn[];
+};
+
+/**
  * Discriminated union of template content elements, keyed by `type`. Future
- * element tickets (Manpower, OP Plan Elements, Key Processes, Work Programmes,
- * free fields) extend this union with their own members.
+ * element tickets (Work Programmes, free fields) extend this union with their
+ * own members.
  */
 export type TemplateItem =
   | SubsectionItem
-  | DescriptionItem
+  | TextAreaItem
   | TableItem
-  | BudgetItem;
+  | BudgetItem
+  | KeyProcessesTableItem
+  | OpPlanElementsItem
+  | ManpowerTableItem;

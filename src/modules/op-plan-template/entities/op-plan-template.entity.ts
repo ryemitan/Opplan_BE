@@ -99,12 +99,13 @@ export class SubsectionItemEntity {
   serialNumber: number;
 }
 
-export class DescriptionItemEntity {
+@ApiExtraModels(TitleSegmentTextDto)
+export class TextAreaItemEntity {
   @ApiProperty()
   uid: string;
 
-  @ApiProperty({ enum: [ETemplateItemType.DESCRIPTION] })
-  type: ETemplateItemType.DESCRIPTION;
+  @ApiProperty({ enum: [ETemplateItemType.TEXT_AREA] })
+  type: ETemplateItemType.TEXT_AREA;
 
   @ApiProperty({ description: 'Stored position within the section (1-based).' })
   order: number;
@@ -121,11 +122,13 @@ export class DescriptionItemEntity {
   required: boolean;
 
   @ApiProperty({
+    type: 'array',
+    items: { $ref: getSchemaPath(TitleSegmentTextDto) },
     description:
-      'Predefined plain text that prefills into OP Plans. No variable ' +
-      'tokens. Empty string = none.',
+      'Predefined text as ordered plain-text segments (no variable tokens). ' +
+      'May be empty.',
   })
-  predefinedText: string;
+  predefinedText: TitleFormat;
 }
 
 export class TableColumnEntity {
@@ -196,36 +199,150 @@ export class BudgetItemEntity {
   categories: TemplateBudgetCategory[];
 }
 
+export class KeyProcessesTableColumnEntity {
+  @ApiProperty({ description: 'Stable column identity.' })
+  uid: string;
+
+  @ApiProperty({ description: 'Column header. Plain text, non-empty.' })
+  label: string;
+
+  @ApiProperty({
+    description:
+      'Whether the column is locked against rename/delete in the builder.',
+  })
+  mandatory: boolean;
+}
+
+export class KeyProcessesTableItemEntity {
+  @ApiProperty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.KEY_PROCESSES] })
+  type: ETemplateItemType.KEY_PROCESSES;
+
+  @ApiProperty({ description: 'Stored position within the section (1-based).' })
+  order: number;
+
+  @ApiProperty({ description: 'Optional element label. Empty string = none.' })
+  label: string;
+
+  @ApiProperty({
+    description: 'Always true — the Key Processes Table is mandatory.',
+  })
+  required: boolean;
+
+  @ApiProperty({
+    type: [KeyProcessesTableColumnEntity],
+    description:
+      'Columns in display order (array position = column order). Between 1 ' +
+      'and 11 entries.',
+  })
+  columns: KeyProcessesTableColumnEntity[];
+}
+
+export class OpPlanElementsItemEntity {
+  @ApiProperty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.OP_PLAN_ELEMENTS] })
+  type: ETemplateItemType.OP_PLAN_ELEMENTS;
+
+  @ApiProperty({ description: 'Stored position within the section (1-based).' })
+  order: number;
+
+  @ApiProperty({ description: 'Optional element label. Empty string = none.' })
+  label: string;
+
+  @ApiProperty({
+    description: 'Always true — the OP Plan Elements element is mandatory.',
+  })
+  required: boolean;
+}
+
+export class ManpowerTableColumnEntity {
+  @ApiProperty({ description: 'Stable column identity.' })
+  uid: string;
+
+  @ApiProperty({ description: 'Column header. Plain text, non-empty.' })
+  label: string;
+
+  @ApiProperty({
+    description:
+      'Whether the column is locked against rename/reorder/delete in the ' +
+      'builder.',
+  })
+  mandatory: boolean;
+}
+
+export class ManpowerTableItemEntity {
+  @ApiProperty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.MANPOWER_TABLE] })
+  type: ETemplateItemType.MANPOWER_TABLE;
+
+  @ApiProperty({ description: 'Stored position within the section (1-based).' })
+  order: number;
+
+  @ApiProperty({ description: 'Optional element label. Empty string = none.' })
+  label: string;
+
+  @ApiProperty({
+    description: 'Always true — the Manpower Table is mandatory.',
+  })
+  required: boolean;
+
+  @ApiProperty({
+    type: [ManpowerTableColumnEntity],
+    description:
+      'Columns in display order (array position = column order). Between 1 ' +
+      'and 11 entries.',
+  })
+  columns: ManpowerTableColumnEntity[];
+}
+
 /**
- * Union of per-type item entities. Only Subsection Name elements carry a
- * `serialNumber` — Text Area (`description`), Table (`table`) and Budget
- * (`budget`) items are never numbered in previews.
+ * Union of per-type item entities. Text Area (`textArea`), Budget (`budget`),
+ * Key Processes Table (`keyProcesses`), OP Plan Elements (`opPlanElements`) and
+ * Manpower Table (`manpowerTable`) items carry no `serialNumber` — only
+ * Subsection Name elements are numbered in previews.
  */
 export type TemplateItemEntity =
   | SubsectionItemEntity
-  | DescriptionItemEntity
+  | TextAreaItemEntity
   | TableItemEntity
-  | BudgetItemEntity;
+  | BudgetItemEntity
+  | KeyProcessesTableItemEntity
+  | OpPlanElementsItemEntity
+  | ManpowerTableItemEntity;
 
 /**
  * Swagger `items` schema for the template-item entity union. Pair with
- * `@ApiExtraModels(SubsectionItemEntity, DescriptionItemEntity,
- * TableItemEntity, BudgetItemEntity)` on the owning class so the $refs resolve.
+ * `@ApiExtraModels(SubsectionItemEntity, TextAreaItemEntity,
+ * TableItemEntity, BudgetItemEntity, KeyProcessesTableItemEntity,
+ * OpPlanElementsItemEntity, ManpowerTableItemEntity)` on the owning class so
+ * the $refs resolve.
  */
 export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
   oneOf: [
     { $ref: getSchemaPath(SubsectionItemEntity) },
-    { $ref: getSchemaPath(DescriptionItemEntity) },
+    { $ref: getSchemaPath(TextAreaItemEntity) },
     { $ref: getSchemaPath(TableItemEntity) },
     { $ref: getSchemaPath(BudgetItemEntity) },
+    { $ref: getSchemaPath(KeyProcessesTableItemEntity) },
+    { $ref: getSchemaPath(OpPlanElementsItemEntity) },
+    { $ref: getSchemaPath(ManpowerTableItemEntity) },
   ],
 };
 
 @ApiExtraModels(
   SubsectionItemEntity,
-  DescriptionItemEntity,
+  TextAreaItemEntity,
   TableItemEntity,
   BudgetItemEntity,
+  KeyProcessesTableItemEntity,
+  OpPlanElementsItemEntity,
+  ManpowerTableItemEntity,
 )
 export class TemplateSectionEntity {
   @ApiProperty()
