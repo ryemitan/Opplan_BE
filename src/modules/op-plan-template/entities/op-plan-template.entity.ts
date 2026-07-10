@@ -259,11 +259,53 @@ export class OpPlanElementsItemEntity {
   required: boolean;
 }
 
+export class ManpowerTableColumnEntity {
+  @ApiProperty({ description: 'Stable column identity.' })
+  uid: string;
+
+  @ApiProperty({ description: 'Column header. Plain text, non-empty.' })
+  label: string;
+
+  @ApiProperty({
+    description:
+      'Whether the column is locked against rename/reorder/delete in the ' +
+      'builder.',
+  })
+  mandatory: boolean;
+}
+
+export class ManpowerTableItemEntity {
+  @ApiProperty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.MANPOWER_TABLE] })
+  type: ETemplateItemType.MANPOWER_TABLE;
+
+  @ApiProperty({ description: 'Stored position within the section (1-based).' })
+  order: number;
+
+  @ApiProperty({ description: 'Optional element label. Empty string = none.' })
+  label: string;
+
+  @ApiProperty({
+    description: 'Always true — the Manpower Table is mandatory.',
+  })
+  required: boolean;
+
+  @ApiProperty({
+    type: [ManpowerTableColumnEntity],
+    description:
+      'Columns in display order (array position = column order). Between 1 ' +
+      'and 11 entries.',
+  })
+  columns: ManpowerTableColumnEntity[];
+}
+
 /**
  * Union of per-type item entities. Text Area (`textArea`), Budget (`budget`),
- * Key Processes Table (`keyProcesses`) and OP Plan Elements (`opPlanElements`)
- * items carry no `serialNumber` — only Subsection Name elements are numbered in
- * previews.
+ * Key Processes Table (`keyProcesses`), OP Plan Elements (`opPlanElements`) and
+ * Manpower Table (`manpowerTable`) items carry no `serialNumber` — only
+ * Subsection Name elements are numbered in previews.
  */
 export type TemplateItemEntity =
   | SubsectionItemEntity
@@ -271,13 +313,15 @@ export type TemplateItemEntity =
   | TableItemEntity
   | BudgetItemEntity
   | KeyProcessesTableItemEntity
-  | OpPlanElementsItemEntity;
+  | OpPlanElementsItemEntity
+  | ManpowerTableItemEntity;
 
 /**
  * Swagger `items` schema for the template-item entity union. Pair with
  * `@ApiExtraModels(SubsectionItemEntity, TextAreaItemEntity,
  * TableItemEntity, BudgetItemEntity, KeyProcessesTableItemEntity,
- * OpPlanElementsItemEntity)` on the owning class so the $refs resolve.
+ * OpPlanElementsItemEntity, ManpowerTableItemEntity)` on the owning class so
+ * the $refs resolve.
  */
 export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
   oneOf: [
@@ -287,6 +331,7 @@ export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
     { $ref: getSchemaPath(BudgetItemEntity) },
     { $ref: getSchemaPath(KeyProcessesTableItemEntity) },
     { $ref: getSchemaPath(OpPlanElementsItemEntity) },
+    { $ref: getSchemaPath(ManpowerTableItemEntity) },
   ],
 };
 
@@ -297,6 +342,7 @@ export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
   BudgetItemEntity,
   KeyProcessesTableItemEntity,
   OpPlanElementsItemEntity,
+  ManpowerTableItemEntity,
 )
 export class TemplateSectionEntity {
   @ApiProperty()

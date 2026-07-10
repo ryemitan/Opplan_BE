@@ -850,6 +850,15 @@ export class OpPlanTemplateService {
             type: item.type,
             required: true,
           };
+        case ETemplateItemType.MANPOWER_TABLE:
+          // Like tables, the Manpower Table is never numbered; it is always
+          // mandatory, so `required` is forced true.
+          return {
+            ...base,
+            type: item.type,
+            required: true,
+            columns: item.columns ?? [],
+          };
         case ETemplateItemType.SUBSECTION:
           subsectionCount += 1;
           return {

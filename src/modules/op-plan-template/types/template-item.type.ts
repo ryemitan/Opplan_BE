@@ -126,9 +126,40 @@ export type OpPlanElementsItem = {
 };
 
 /**
+ * A single Manpower Table column. `mandatory` marks the predefined columns that
+ * the builder locks against rename/reorder/delete (the org-entity, current/
+ * required-staff and total columns); admin-added columns are non-mandatory. The
+ * flag is stored/returned faithfully — the locking itself is FE-driven. `label`
+ * is a plain string: the predefined dynamic/year-token headers (e.g.
+ * `{Organization Entity Short Name}`, `Total {OP Year}`) are stored as plain
+ * labels and resolved for display by the FE.
+ */
+export type ManpowerTableColumn = {
+  uid: string;
+  label: string;
+  mandatory: boolean;
+};
+
+/**
+ * The Manpower Table content element. At most one may exist across the whole
+ * template (singleton, enforced at the service layer). Always mandatory
+ * (`required: true` — cannot be optional). `label` is an optional element label.
+ * `columns` holds 1..11 entries in display order, seeded with the predefined
+ * columns and extended with admin-added ones.
+ */
+export type ManpowerTableItem = {
+  uid: string;
+  type: ETemplateItemType.MANPOWER_TABLE;
+  order: number;
+  label?: string;
+  required: true;
+  columns: ManpowerTableColumn[];
+};
+
+/**
  * Discriminated union of template content elements, keyed by `type`. Future
- * element tickets (Manpower, Work Programmes, free fields) extend this union
- * with their own members.
+ * element tickets (Work Programmes, free fields) extend this union with their
+ * own members.
  */
 export type TemplateItem =
   | SubsectionItem
@@ -136,4 +167,5 @@ export type TemplateItem =
   | TableItem
   | BudgetItem
   | KeyProcessesTableItem
-  | OpPlanElementsItem;
+  | OpPlanElementsItem
+  | ManpowerTableItem;

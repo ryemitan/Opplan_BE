@@ -327,6 +327,86 @@ export class OpPlanElementsItemDto {
   required: true;
 }
 
+export class ManpowerTableColumnDto {
+  @ApiProperty({
+    description:
+      'Stable column identity (FE-generated). Used for rename/reorder and ' +
+      'as the accessor seed when the element instantiates into a plan table.',
+  })
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({
+    description:
+      'Column header. Plain text, required and non-empty. Predefined headers ' +
+      'carry dynamic/year tokens (e.g. `{Organization Entity Short Name}`, ' +
+      '`Total {OP Year}`) as plain-label text resolved by the FE.',
+  })
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  @IsNotEmpty()
+  label: string;
+
+  @ApiProperty({
+    description:
+      'Whether the column is locked against rename/reorder/delete in the ' +
+      'builder (the predefined columns). Admin-added columns are ' +
+      'non-mandatory.',
+  })
+  @IsBoolean()
+  mandatory: boolean;
+}
+
+/**
+ * A Manpower Table element inside a template section's `items[]`. A
+ * template-wide singleton (enforced at the service layer) that is always
+ * mandatory (`required` pinned `true`, like the Budget element). `label` is an
+ * optional element label; `columns` holds 1..11 entries in display order.
+ */
+export class ManpowerTableItemDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.MANPOWER_TABLE] })
+  @IsIn([ETemplateItemType.MANPOWER_TABLE])
+  type: ETemplateItemType.MANPOWER_TABLE;
+
+  @ApiProperty({ description: 'Position within the section (1-based).' })
+  @IsInt()
+  @Min(1)
+  order: number;
+
+  @ApiProperty({ required: false, description: 'Optional element label.' })
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  label?: string;
+
+  @ApiProperty({
+    enum: [true],
+    description: 'Always true — the Manpower Table cannot be optional.',
+  })
+  @Equals(true)
+  required: true;
+
+  @ApiProperty({
+    type: [ManpowerTableColumnDto],
+    description:
+      'Columns in display order (array position = column order). Seeded with ' +
+      'the predefined columns and extended with admin-added ones. Between 1 ' +
+      'and 11 entries.',
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(11)
+  @ValidateNested({ each: true })
+  @Type(() => ManpowerTableColumnDto)
+  columns: ManpowerTableColumnDto[];
+}
+
 /**
  * Shared `@Type` options for the `type`-discriminated `items[]` union on
  * template sections. An entry whose `type` matches no subtype falls back to a
@@ -349,6 +429,10 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
         value: OpPlanElementsItemDto,
         name: ETemplateItemType.OP_PLAN_ELEMENTS,
       },
+      {
+        value: ManpowerTableItemDto,
+        name: ETemplateItemType.MANPOWER_TABLE,
+      },
     ],
   },
   keepDiscriminatorProperty: true,
@@ -357,8 +441,8 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
 /**
  * Swagger `items` schema for the template-item union on request DTOs. Pair
  * with `@ApiExtraModels(SubsectionItemDto, TextAreaItemDto, TableItemDto,
- * BudgetItemDto, KeyProcessesTableItemDto, OpPlanElementsItemDto)`
- * on the owning class so the $refs resolve.
+ * BudgetItemDto, KeyProcessesTableItemDto, OpPlanElementsItemDto,
+ * ManpowerTableItemDto)` on the owning class so the $refs resolve.
  */
 export const TEMPLATE_ITEM_DTO_ITEMS_SCHEMA = {
   oneOf: [
@@ -368,5 +452,6 @@ export const TEMPLATE_ITEM_DTO_ITEMS_SCHEMA = {
     { $ref: getSchemaPath(BudgetItemDto) },
     { $ref: getSchemaPath(KeyProcessesTableItemDto) },
     { $ref: getSchemaPath(OpPlanElementsItemDto) },
+    { $ref: getSchemaPath(ManpowerTableItemDto) },
   ],
 };

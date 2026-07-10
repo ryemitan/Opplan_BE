@@ -191,6 +191,48 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
     return item;
   };
 
+  /**
+   * The six predefined Manpower Table columns (all mandatory). Headers carry
+   * dynamic/year tokens as plain-label text (resolved by the FE).
+   */
+  const manpowerPredefinedColumns = () => [
+    {
+      uid: 'mp-c1',
+      label: '{Organization Entity Short Name}',
+      mandatory: true,
+    },
+    { uid: 'mp-c2', label: 'Current Staff {OP Year-1}', mandatory: true },
+    { uid: 'mp-c3', label: 'Total {OP Year-1}', mandatory: true },
+    { uid: 'mp-c4', label: 'Required Additional {OP Year}', mandatory: true },
+    {
+      uid: 'mp-c5',
+      label: 'Total Required Additional {OP Year}',
+      mandatory: true,
+    },
+    { uid: 'mp-c6', label: 'Total {OP Year}', mandatory: true },
+  ];
+
+  const makeMpColumns = (count: number, uidPrefix = 'mp') =>
+    Array.from({ length: count }, (_, i) => ({
+      uid: `${uidPrefix}-${i + 1}`,
+      label: `Column ${i + 1}`,
+      mandatory: false,
+    }));
+
+  const makeManpowerItem = (
+    uid: string,
+    order: number,
+    overrides: Record<string, unknown> = {},
+  ) => ({
+    uid,
+    type: ETemplateItemType.MANPOWER_TABLE,
+    order,
+    label: 'Manpower',
+    required: true,
+    columns: manpowerPredefinedColumns(),
+    ...overrides,
+  });
+
   /** PUT the whole template with the given items in its single section. */
   function putTemplateItems(
     templateId: string,
@@ -606,6 +648,100 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
         makeKeyProcessesItem('kp1', 1),
       ]);
       expect(ok.status).toBe(200);
+    });
+
+    it('persists a manpower-table element and round-trips through GET without a serialNumber', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeManpowerItem('mp1', 2),
+      ]);
+
+      expect(res.status).toBe(200);
+      const items = sectionItems(res.body, sectionUid);
+      // Sorted by order; subsection numbering skips the manpower item.
+      expect(items.map((it) => [it.uid, it.type, it.serialNumber])).toEqual([
+        ['s1', ETemplateItemType.SUBSECTION, 1],
+        ['mp1', ETemplateItemType.MANPOWER_TABLE, undefined],
+      ]);
+      // The manpower entity carries no serialNumber key, is always mandatory,
+      // and preserves its columns + mandatory flags in order.
+      expect(items[1]).not.toHaveProperty('serialNumber');
+      expect(items[1]).toMatchObject({
+        label: 'Manpower',
+        required: true,
+        columns: manpowerPredefinedColumns(),
+      });
+
+      // Round-trips identically through the read path.
+      const get = await request(httpServer).get(
+        `/v1/op-plan-templates/${templateId}`,
+      );
+      expect(get.status).toBe(200);
+      expect(sectionItems(get.body, sectionUid)[1]).toMatchObject({
+        uid: 'mp1',
+        type: ETemplateItemType.MANPOWER_TABLE,
+        required: true,
+        columns: manpowerPredefinedColumns(),
+      });
+    });
+
+    it('rejects a manpower-table element with required false (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1, { required: false }),
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('rejects a manpower-table with zero or more than 11 columns (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const zero = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1, { columns: [] }),
+      ]);
+      expect(zero.status).toBe(400);
+
+      const twelve = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1, { columns: makeMpColumns(12) }),
+      ]);
+      expect(twelve.status).toBe(400);
+
+      // 11 columns is the inclusive maximum and passes.
+      const eleven = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1, { columns: makeMpColumns(11) }),
+      ]);
+      expect(eleven.status).toBe(200);
+      expect(sectionItems(eleven.body, sectionUid)[0].columns).toHaveLength(11);
+    });
+
+    it('rejects empty manpower-table column labels and missing column uids (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const emptyLabel = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1, {
+          columns: [{ uid: 'c1', label: '', mandatory: true }],
+        }),
+      ]);
+      expect(emptyLabel.status).toBe(400);
+
+      // Whitespace-only labels are trimmed before the non-empty check.
+      const blankLabel = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1, {
+          columns: [{ uid: 'c1', label: '   ', mandatory: true }],
+        }),
+      ]);
+      expect(blankLabel.status).toBe(400);
+
+      const noUid = await putTemplateItems(templateId, name, sectionUid, [
+        makeManpowerItem('mp1', 1, {
+          columns: [{ label: 'Manpower', mandatory: true }],
+        }),
+      ]);
+      expect(noUid.status).toBe(400);
     });
 
     it('persists an OP Plan Elements element and returns it in the read model', async () => {

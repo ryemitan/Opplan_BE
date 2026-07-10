@@ -22,6 +22,7 @@ import {
   TableItemDto,
   KeyProcessesTableItemDto,
   OpPlanElementsItemDto,
+  ManpowerTableItemDto,
   TEMPLATE_ITEM_DTO_ITEMS_SCHEMA,
   TEMPLATE_ITEM_TYPE_OPTIONS,
 } from '@modules/op-plan-template/dto/template-item.dto';
@@ -36,6 +37,7 @@ import { BudgetItemDto } from '@modules/op-plan-template/dto/budget-item.dto';
   BudgetItemDto,
   KeyProcessesTableItemDto,
   OpPlanElementsItemDto,
+  ManpowerTableItemDto,
 )
 class OpPlanTemplateSectionDto {
   @ApiProperty()
@@ -56,8 +58,8 @@ class OpPlanTemplateSectionDto {
   order: number;
 
   // Discriminated union keyed by `type`. Future element tickets
-  // (Manpower/OP Plan Elements/Work Programmes + free fields) add their
-  // subtypes to TEMPLATE_ITEM_TYPE_OPTIONS.
+  // (Work Programmes + free fields) add their subtypes to
+  // TEMPLATE_ITEM_TYPE_OPTIONS.
   @ApiProperty({ type: 'array', items: TEMPLATE_ITEM_DTO_ITEMS_SCHEMA })
   @IsArray()
   @ValidateNested({ each: true })
@@ -69,6 +71,7 @@ class OpPlanTemplateSectionDto {
     | BudgetItemDto
     | KeyProcessesTableItemDto
     | OpPlanElementsItemDto
+    | ManpowerTableItemDto
   )[];
 }
 

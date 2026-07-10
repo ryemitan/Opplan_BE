@@ -5,4 +5,5 @@ export enum ETemplateItemType {
   BUDGET = 'budget',
   KEY_PROCESSES = 'keyProcesses',
   OP_PLAN_ELEMENTS = 'opPlanElements',
+  MANPOWER_TABLE = 'manpowerTable',
 }
