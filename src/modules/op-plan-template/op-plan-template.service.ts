@@ -26,6 +26,7 @@ import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item
 import {
   BudgetItem,
   KeyProcessesTableItem,
+  OpPlanElementsItem,
   TableItem,
   TemplateItem,
 } from '@modules/op-plan-template/types/template-item.type';
@@ -108,6 +109,7 @@ export class OpPlanTemplateService {
     this.validateTableLabels(sections);
     this.validateBudgetElement(sections);
     this.validateKeyProcessesElement(sections);
+    this.validateOpPlanElementsElement(sections);
 
     const updateData: Record<string, unknown> = {
       name: dto.name,
@@ -554,6 +556,33 @@ export class OpPlanTemplateService {
     }
   }
 
+  /** All OP Plan Elements elements across every section (at most one). */
+  private collectOpPlanElementsItems(
+    sections: StoredSection[],
+  ): OpPlanElementsItem[] {
+    return sections.flatMap((section) =>
+      this.getSectionItems(section).filter(
+        (item): item is OpPlanElementsItem =>
+          item.type === ETemplateItemType.OP_PLAN_ELEMENTS,
+      ),
+    );
+  }
+
+  /**
+   * Hard OP Plan Elements invariant — enforced on every save: at most one OP
+   * Plan Elements element across the whole template (singleton). The element
+   * carries no payload (the hierarchy is fixed in code), so there is nothing
+   * else to validate here; `required` pinned true is DTO-enforced.
+   */
+  private validateOpPlanElementsElement(sections: StoredSection[]): void {
+    const items = this.collectOpPlanElementsItems(sections);
+    if (items.length > 1) {
+      throw new ConflictException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.OP_PLAN_ELEMENTS_ALREADY_EXISTS,
+      );
+    }
+  }
+
   /**
    * Publish-time content minimums (AC): each category must have ≥1 field or
    * group; each group ≥1 field or sub-group; each sub-group ≥1 field. Exposed
@@ -812,6 +841,14 @@ export class OpPlanTemplateService {
             type: item.type,
             required: true,
             columns: item.columns ?? [],
+          };
+        case ETemplateItemType.OP_PLAN_ELEMENTS:
+          // Never numbered and always mandatory; carries no payload — the
+          // hierarchy is fixed in code, so only placement metadata is stored.
+          return {
+            ...base,
+            type: item.type,
+            required: true,
           };
         case ETemplateItemType.SUBSECTION:
           subsectionCount += 1;

@@ -240,23 +240,44 @@ export class KeyProcessesTableItemEntity {
   columns: KeyProcessesTableColumnEntity[];
 }
 
+export class OpPlanElementsItemEntity {
+  @ApiProperty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.OP_PLAN_ELEMENTS] })
+  type: ETemplateItemType.OP_PLAN_ELEMENTS;
+
+  @ApiProperty({ description: 'Stored position within the section (1-based).' })
+  order: number;
+
+  @ApiProperty({ description: 'Optional element label. Empty string = none.' })
+  label: string;
+
+  @ApiProperty({
+    description: 'Always true — the OP Plan Elements element is mandatory.',
+  })
+  required: boolean;
+}
+
 /**
  * Union of per-type item entities. Text Area (`textArea`), Budget (`budget`),
- * and Key Processes Table (`keyProcesses`) items carry no `serialNumber` —
- * only Subsection Name elements are numbered in previews.
+ * Key Processes Table (`keyProcesses`) and OP Plan Elements (`opPlanElements`)
+ * items carry no `serialNumber` — only Subsection Name elements are numbered in
+ * previews.
  */
 export type TemplateItemEntity =
   | SubsectionItemEntity
   | TextAreaItemEntity
   | TableItemEntity
   | BudgetItemEntity
-  | KeyProcessesTableItemEntity;
+  | KeyProcessesTableItemEntity
+  | OpPlanElementsItemEntity;
 
 /**
  * Swagger `items` schema for the template-item entity union. Pair with
  * `@ApiExtraModels(SubsectionItemEntity, TextAreaItemEntity,
- * TableItemEntity, BudgetItemEntity, KeyProcessesTableItemEntity)` on the
- * owning class so the $refs resolve.
+ * TableItemEntity, BudgetItemEntity, KeyProcessesTableItemEntity,
+ * OpPlanElementsItemEntity)` on the owning class so the $refs resolve.
  */
 export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
   oneOf: [
@@ -265,6 +286,7 @@ export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
     { $ref: getSchemaPath(TableItemEntity) },
     { $ref: getSchemaPath(BudgetItemEntity) },
     { $ref: getSchemaPath(KeyProcessesTableItemEntity) },
+    { $ref: getSchemaPath(OpPlanElementsItemEntity) },
   ],
 };
 
@@ -274,6 +296,7 @@ export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
   TableItemEntity,
   BudgetItemEntity,
   KeyProcessesTableItemEntity,
+  OpPlanElementsItemEntity,
 )
 export class TemplateSectionEntity {
   @ApiProperty()

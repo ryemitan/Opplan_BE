@@ -109,13 +109,31 @@ export type KeyProcessesTableItem = {
 };
 
 /**
+ * The OP Plan Elements content element. At most one may exist across the whole
+ * template (singleton, enforced at the service layer). Always mandatory
+ * (`required: true` — cannot be optional). `label` is an optional element
+ * label. Carries no payload: the initiative → programme → project → key
+ * activity → activity hierarchy and its validation rules are fixed in code and
+ * are not configurable in the template — the element only records where the
+ * hierarchy is placed.
+ */
+export type OpPlanElementsItem = {
+  uid: string;
+  type: ETemplateItemType.OP_PLAN_ELEMENTS;
+  order: number;
+  label?: string;
+  required: true;
+};
+
+/**
  * Discriminated union of template content elements, keyed by `type`. Future
- * element tickets (Manpower, OP Plan Elements, Work Programmes, free fields)
- * extend this union with their own members.
+ * element tickets (Manpower, Work Programmes, free fields) extend this union
+ * with their own members.
  */
 export type TemplateItem =
   | SubsectionItem
   | TextAreaItem
   | TableItem
   | BudgetItem
-  | KeyProcessesTableItem;
+  | KeyProcessesTableItem
+  | OpPlanElementsItem;

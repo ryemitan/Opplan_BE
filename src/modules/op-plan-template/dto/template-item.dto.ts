@@ -290,6 +290,44 @@ export class KeyProcessesTableItemDto {
 }
 
 /**
+ * An OP Plan Elements element inside a template section's `items[]`. A
+ * template-wide singleton (enforced at the service layer) that is always
+ * mandatory (`required` pinned `true`, like the Budget element). `label` is an
+ * optional element label. Carries no payload — the initiative/programme/
+ * project/key-activity/activity hierarchy is fixed in code and not configured
+ * in the template.
+ */
+export class OpPlanElementsItemDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.OP_PLAN_ELEMENTS] })
+  @IsIn([ETemplateItemType.OP_PLAN_ELEMENTS])
+  type: ETemplateItemType.OP_PLAN_ELEMENTS;
+
+  @ApiProperty({ description: 'Position within the section (1-based).' })
+  @IsInt()
+  @Min(1)
+  order: number;
+
+  @ApiProperty({ required: false, description: 'Optional element label.' })
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  label?: string;
+
+  @ApiProperty({
+    enum: [true],
+    description:
+      'Always true — the OP Plan Elements element cannot be optional.',
+  })
+  @Equals(true)
+  required: true;
+}
+
+/**
  * Shared `@Type` options for the `type`-discriminated `items[]` union on
  * template sections. An entry whose `type` matches no subtype falls back to a
  * plain object, which class-validator rejects (`forbidUnknownValues`) — so an
@@ -307,6 +345,10 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
         value: KeyProcessesTableItemDto,
         name: ETemplateItemType.KEY_PROCESSES,
       },
+      {
+        value: OpPlanElementsItemDto,
+        name: ETemplateItemType.OP_PLAN_ELEMENTS,
+      },
     ],
   },
   keepDiscriminatorProperty: true,
@@ -315,7 +357,7 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
 /**
  * Swagger `items` schema for the template-item union on request DTOs. Pair
  * with `@ApiExtraModels(SubsectionItemDto, TextAreaItemDto, TableItemDto,
- * BudgetItemDto, KeyProcessesTableItemDto)`
+ * BudgetItemDto, KeyProcessesTableItemDto, OpPlanElementsItemDto)`
  * on the owning class so the $refs resolve.
  */
 export const TEMPLATE_ITEM_DTO_ITEMS_SCHEMA = {
@@ -325,5 +367,6 @@ export const TEMPLATE_ITEM_DTO_ITEMS_SCHEMA = {
     { $ref: getSchemaPath(TableItemDto) },
     { $ref: getSchemaPath(BudgetItemDto) },
     { $ref: getSchemaPath(KeyProcessesTableItemDto) },
+    { $ref: getSchemaPath(OpPlanElementsItemDto) },
   ],
 };

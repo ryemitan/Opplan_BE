@@ -21,6 +21,7 @@ import {
   TextAreaItemDto,
   TableItemDto,
   KeyProcessesTableItemDto,
+  OpPlanElementsItemDto,
   TEMPLATE_ITEM_DTO_ITEMS_SCHEMA,
   TEMPLATE_ITEM_TYPE_OPTIONS,
 } from '@modules/op-plan-template/dto/template-item.dto';
@@ -34,6 +35,7 @@ import { BudgetItemDto } from '@modules/op-plan-template/dto/budget-item.dto';
   TableItemDto,
   BudgetItemDto,
   KeyProcessesTableItemDto,
+  OpPlanElementsItemDto,
 )
 class OpPlanTemplateSectionDto {
   @ApiProperty()
@@ -66,6 +68,7 @@ class OpPlanTemplateSectionDto {
     | TableItemDto
     | BudgetItemDto
     | KeyProcessesTableItemDto
+    | OpPlanElementsItemDto
   )[];
 }
 

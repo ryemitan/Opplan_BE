@@ -18,9 +18,11 @@ import { ETemplateTitleToken } from '@modules/op-plan-template/enums/template-ti
  *  - PUT /v1/op-plan-templates/:id — the bulk template update, which is the
  *    single write path for section content elements (`sections[].items`), a
  *    `type`-discriminated union: Subsection Name (`subsection`), Text Area
- *    (`textArea`), Table (`table`) and Key Processes Table (`keyProcesses` —
+ *    (`textArea`), Table (`table`), Key Processes Table (`keyProcesses` —
  *    always-mandatory element with 1..11 columns; template-wide singleton
- *    enforcement is covered in the Phase 2 suite).
+ *    enforcement is covered in the Phase 2 suite) and OP Plan Elements
+ *    (`opPlanElements` — always-mandatory, payload-less, template-wide
+ *    singleton; reorder/move/delete flow through the same bulk PUT).
  *  - GET /v1/op-plan-templates/:id — items round-trip on the read path.
  *
  * Permission model: UPDATE_OP_PLAN_TEMPLATE (Platform Admin only); standard
@@ -170,6 +172,25 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
     ...overrides,
   });
 
+  const makeOpPlanElementsItem = (
+    uid: string,
+    order: number,
+    overrides: Record<string, unknown> = {},
+  ) => {
+    const item: Record<string, unknown> = {
+      uid,
+      type: ETemplateItemType.OP_PLAN_ELEMENTS,
+      order,
+      label: 'OP Plan Elements',
+      required: true,
+      ...overrides,
+    };
+    if (item.label === undefined) {
+      delete item.label;
+    }
+    return item;
+  };
+
   /** PUT the whole template with the given items in its single section. */
   function putTemplateItems(
     templateId: string,
@@ -190,6 +211,17 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
           },
         ],
       });
+  }
+
+  /** PUT the whole template with arbitrary sections (multi-section cases). */
+  function putTemplateSections(
+    templateId: string,
+    name: string,
+    sections: unknown[],
+  ) {
+    return request(httpServer)
+      .put(`/v1/op-plan-templates/${templateId}`)
+      .send({ name, sections });
   }
 
   const sectionItems = (body: any, sectionUid: string) =>
@@ -574,6 +606,173 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
         makeKeyProcessesItem('kp1', 1),
       ]);
       expect(ok.status).toBe(200);
+    });
+
+    it('persists an OP Plan Elements element and returns it in the read model', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeOpPlanElementsItem('ope1', 2),
+      ]);
+
+      expect(res.status).toBe(200);
+      const items = sectionItems(res.body, sectionUid);
+      // Sorted by order; subsection numbering skips the OP Plan Elements item.
+      expect(items.map((it) => [it.uid, it.type, it.serialNumber])).toEqual([
+        ['s1', ETemplateItemType.SUBSECTION, 1],
+        ['ope1', ETemplateItemType.OP_PLAN_ELEMENTS, undefined],
+      ]);
+      // Payload-less, always mandatory, never numbered.
+      expect(items[1]).not.toHaveProperty('serialNumber');
+      expect(items[1]).not.toHaveProperty('columns');
+      expect(items[1]).toMatchObject({
+        label: 'OP Plan Elements',
+        required: true,
+      });
+
+      // Round-trips identically through the read path.
+      const get = await request(httpServer).get(
+        `/v1/op-plan-templates/${templateId}`,
+      );
+      expect(get.status).toBe(200);
+      expect(sectionItems(get.body, sectionUid)[1]).toMatchObject({
+        uid: 'ope1',
+        type: ETemplateItemType.OP_PLAN_ELEMENTS,
+        required: true,
+      });
+    });
+
+    it('defaults a missing OP Plan Elements label to an empty string', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeOpPlanElementsItem('ope1', 1, { label: undefined }),
+      ]);
+
+      expect(res.status).toBe(200);
+      expect(sectionItems(res.body, sectionUid)[0].label).toBe('');
+    });
+
+    it('rejects a second OP Plan Elements element with 409', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      // Two in the same section.
+      const sameSection = await putTemplateItems(templateId, name, sectionUid, [
+        makeOpPlanElementsItem('ope1', 1),
+        makeOpPlanElementsItem('ope2', 2),
+      ]);
+      expect(sameSection.status).toBe(409);
+      expect(sameSection.body).toMatchObject({
+        error_code: 231,
+        message: 'OP Plan Element has already been added to this template.',
+      });
+
+      // Two across different sections — the singleton spans the whole template.
+      const sectionB = await addSection(templateId, 'Section B');
+      const crossSection = await putTemplateSections(templateId, name, [
+        {
+          uid: sectionUid,
+          titleFormat: [{ kind: 'text', value: 'Section A' }],
+          order: 1,
+          items: [makeOpPlanElementsItem('ope1', 1)],
+        },
+        {
+          uid: sectionB,
+          titleFormat: [{ kind: 'text', value: 'Section B' }],
+          order: 2,
+          items: [makeOpPlanElementsItem('ope2', 1)],
+        },
+      ]);
+      expect(crossSection.status).toBe(409);
+      expect(crossSection.body).toMatchObject({ error_code: 231 });
+
+      // A single element passes.
+      const ok = await putTemplateItems(templateId, name, sectionUid, [
+        makeOpPlanElementsItem('ope1', 1),
+      ]);
+      expect(ok.status).toBe(200);
+    });
+
+    it('rejects an OP Plan Elements element with required false', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeOpPlanElementsItem('ope1', 1, { required: false }),
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('moves and deletes the OP Plan Elements element via the bulk PUT', async () => {
+      const { templateId, name, sectionUid } = await setup();
+      const sectionB = await addSection(templateId, 'Section B');
+
+      const sectionA = (items: unknown[]) => ({
+        uid: sectionUid,
+        titleFormat: [{ kind: 'text', value: 'Section A' }],
+        order: 1,
+        items,
+      });
+      const sectionBWith = (items: unknown[]) => ({
+        uid: sectionB,
+        titleFormat: [{ kind: 'text', value: 'Section B' }],
+        order: 2,
+        items,
+      });
+
+      // Start: element lives in Section A.
+      const placed = await putTemplateSections(templateId, name, [
+        sectionA([makeOpPlanElementsItem('ope1', 1)]),
+        sectionBWith([]),
+      ]);
+      expect(placed.status).toBe(200);
+      expect(sectionItems(placed.body, sectionUid)).toHaveLength(1);
+      expect(sectionItems(placed.body, sectionB)).toHaveLength(0);
+
+      // Move to Section B (reordered behind a subsection to exercise ordering).
+      const moved = await putTemplateSections(templateId, name, [
+        sectionA([makeItem('s1', 1, { label: 'Objectives' })]),
+        sectionBWith([makeOpPlanElementsItem('ope1', 2)]),
+      ]);
+      expect(moved.status).toBe(200);
+      expect(sectionItems(moved.body, sectionUid).map((it) => it.type)).toEqual(
+        [ETemplateItemType.SUBSECTION],
+      );
+      expect(sectionItems(moved.body, sectionB)[0]).toMatchObject({
+        uid: 'ope1',
+        type: ETemplateItemType.OP_PLAN_ELEMENTS,
+        order: 2,
+      });
+
+      // Reorder within Section B: move the element ahead of a sibling
+      // subsection. The read model sorts by order, so ope1 now leads.
+      const reordered = await putTemplateSections(templateId, name, [
+        sectionA([]),
+        sectionBWith([
+          makeOpPlanElementsItem('ope1', 1),
+          makeItem('s1', 2, { label: 'Objectives' }),
+        ]),
+      ]);
+      expect(reordered.status).toBe(200);
+      expect(
+        sectionItems(reordered.body, sectionB).map((it) => [it.uid, it.order]),
+      ).toEqual([
+        ['ope1', 1],
+        ['s1', 2],
+      ]);
+
+      // Delete: element removed entirely.
+      const deleted = await putTemplateSections(templateId, name, [
+        sectionA([makeItem('s1', 1, { label: 'Objectives' })]),
+        sectionBWith([]),
+      ]);
+      expect(deleted.status).toBe(200);
+      const allTypes = [
+        ...sectionItems(deleted.body, sectionUid),
+        ...sectionItems(deleted.body, sectionB),
+      ].map((it) => it.type);
+      expect(allTypes).not.toContain(ETemplateItemType.OP_PLAN_ELEMENTS);
     });
 
     it('rejects an unknown element type (400)', async () => {

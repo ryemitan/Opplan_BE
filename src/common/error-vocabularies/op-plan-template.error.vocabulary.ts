@@ -85,4 +85,8 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     error_code: 230,
     message: 'Key Processes Table column identifiers (uid) must be unique.',
   },
+  OP_PLAN_ELEMENTS_ALREADY_EXISTS: {
+    error_code: 231,
+    message: 'OP Plan Element has already been added to this template.',
+  },
 } as const satisfies IErrorVocabulary;

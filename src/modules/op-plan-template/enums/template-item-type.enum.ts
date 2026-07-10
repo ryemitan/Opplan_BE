@@ -4,4 +4,5 @@ export enum ETemplateItemType {
   TABLE = 'table',
   BUDGET = 'budget',
   KEY_PROCESSES = 'keyProcesses',
+  OP_PLAN_ELEMENTS = 'opPlanElements',
 }
