@@ -518,6 +518,36 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       expect(ok.status).toBe(200);
     });
 
+    it('rejects a table with duplicate column uids (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, {
+          columns: [
+            { uid: 'dup', label: 'Risk' },
+            { uid: 'dup', label: 'Mitigant' },
+          ],
+        }),
+      ]);
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({
+        error_code: 234,
+        message: 'Table column identifiers (uid) must be unique.',
+      });
+
+      // Two tables reusing the same column uids across tables is fine —
+      // uids are scoped per element.
+      const sharedColumns = [
+        { uid: 'c1', label: 'Risk' },
+        { uid: 'c2', label: 'Mitigant' },
+      ];
+      const ok = await putTemplateItems(templateId, name, sectionUid, [
+        makeTableItem('t1', 1, { label: 'Risks', columns: sharedColumns }),
+        makeTableItem('t2', 2, { label: 'Mitigants', columns: sharedColumns }),
+      ]);
+      expect(ok.status).toBe(200);
+    });
+
     it('rejects a non-whitelisted table field (400)', async () => {
       const { templateId, name, sectionUid } = await setup();
 

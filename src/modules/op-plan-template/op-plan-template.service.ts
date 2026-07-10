@@ -108,6 +108,7 @@ export class OpPlanTemplateService {
     }
     this.validateSectionsUnique(sections);
     this.validateTableLabels(sections);
+    this.validateTableElement(sections);
     this.validateBudgetElement(sections);
     this.validateKeyProcessesElement(sections);
     this.validateOpPlanElementsElement(sections);
@@ -717,6 +718,33 @@ export class OpPlanTemplateService {
       if (tables.some((table) => !table.label?.trim())) {
         throw new BadRequestException(
           OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TABLE_LABEL_REQUIRED,
+        );
+      }
+    }
+  }
+
+  /** All Table elements across every section (a template may hold many). */
+  private collectTableItems(sections: StoredSection[]): TableItem[] {
+    return sections.flatMap((section) =>
+      this.getSectionItems(section).filter(
+        (item): item is TableItem => item.type === ETemplateItemType.TABLE,
+      ),
+    );
+  }
+
+  /**
+   * Hard Table invariant — enforced on every save: unique column uids within
+   * each Table element. (Structural shape — 1..11 columns — is DTO-enforced,
+   * and labels by {@link validateTableLabels}.) The Table element is not a
+   * singleton, so every element is checked independently; column uids are
+   * scoped per table and may repeat across different tables.
+   */
+  private validateTableElement(sections: StoredSection[]): void {
+    for (const item of this.collectTableItems(sections)) {
+      const columnUids = item.columns.map((column) => column.uid);
+      if (new Set(columnUids).size !== columnUids.length) {
+        throw new BadRequestException(
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TABLE_DUPLICATE_COLUMN_UID,
         );
       }
     }

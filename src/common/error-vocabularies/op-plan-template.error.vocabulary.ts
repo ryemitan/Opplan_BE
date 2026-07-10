@@ -97,4 +97,8 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     error_code: 233,
     message: 'Manpower Table column identifiers (uid) must be unique.',
   },
+  TABLE_DUPLICATE_COLUMN_UID: {
+    error_code: 234,
+    message: 'Table column identifiers (uid) must be unique.',
+  },
 } as const satisfies IErrorVocabulary;
