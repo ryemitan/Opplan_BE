@@ -19,3 +19,14 @@ export class OpPlanTemplateLockConflictEntity extends OpPlanTemplateErrorEntity 
   })
   editingUser: OpPlanTemplateUserEntity;
 }
+
+export class OpPlanTemplateMissingElementsEntity extends OpPlanTemplateErrorEntity {
+  @ApiProperty({
+    type: [String],
+    description:
+      'Human-readable names of the mandatory elements missing from the ' +
+      'template (e.g. "Budget", "Key Processes Table").',
+    example: ['Budget', 'Manpower Table'],
+  })
+  missingElements: string[];
+}

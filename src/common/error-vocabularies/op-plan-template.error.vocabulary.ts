@@ -101,4 +101,30 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     error_code: 234,
     message: 'Table column identifiers (uid) must be unique.',
   },
+  // ── Publish (AOP-567) ──────────────────────────────────────────────────────
+  TEMPLATE_ALREADY_PUBLISHED: {
+    error_code: 235,
+    message: 'This template is already published.',
+  },
+  TEMPLATE_TITLE_FORMAT_REQUIRED: {
+    error_code: 236,
+    message: 'Please define the OP Plan Name Format before publishing.',
+  },
+  TEMPLATE_MISSING_MANDATORY_ELEMENTS: {
+    error_code: 237,
+    // `{elements}` is filled with the comma-separated missing element names at
+    // throw time (see OpPlanTemplateService.validateTemplateForPublish); the
+    // same names are also returned structured on `missingElements`.
+    message:
+      'This template is missing required elements: {elements}. Please add all ' +
+      'mandatory elements before publishing.',
+  },
+  TEMPLATE_YEAR_ALREADY_PUBLISHED: {
+    error_code: 238,
+    message: 'A template has already been published for the selected year.',
+  },
+  TEMPLATE_YEAR_INVALID: {
+    error_code: 239,
+    message: 'The selected year is not available for publishing.',
+  },
 } as const satisfies IErrorVocabulary;

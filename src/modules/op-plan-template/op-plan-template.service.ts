@@ -19,6 +19,12 @@ import {
   TemplateItemEntity,
 } from '@modules/op-plan-template/entities/op-plan-template.entity';
 import { DefaultBudgetStructureEntity } from '@modules/op-plan-template/entities/default-budget-structure.entity';
+import { AvailableYearsEntity } from '@modules/op-plan-template/entities/available-years.entity';
+import { PublishOpPlanTemplateDto } from '@modules/op-plan-template/dto/publish-op-plan-template.dto';
+import {
+  FIRST_TEMPLATE_YEAR,
+  PUBLISH_YEAR_HORIZON,
+} from '@modules/op-plan-template/op-plan-template.constants';
 import { buildDefaultTemplateBudget } from '@modules/op-plan-template/utils/default-template-budget.util';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
 import { ESectionMoveDirection } from '@modules/op-plan-template/enums/section-move-direction.enum';
@@ -354,6 +360,72 @@ export class OpPlanTemplateService {
     return { categories: buildDefaultTemplateBudget() };
   }
 
+  /**
+   * Years a template may be published for (AOP-567 AC 5.2): current + future
+   * years within the offered window, floored at {@link FIRST_TEMPLATE_YEAR},
+   * minus years that already have a published template.
+   */
+  async getAvailableYears(): Promise<AvailableYearsEntity> {
+    const currentYear = new Date().getFullYear();
+    const start = Math.max(currentYear, FIRST_TEMPLATE_YEAR);
+    const end = currentYear + PUBLISH_YEAR_HORIZON;
+
+    const publishedYears = new Set(
+      await this.opPlanTemplateRepository.findPublishedYears(),
+    );
+
+    const years: number[] = [];
+    for (let year = start; year <= end; year += 1) {
+      if (!publishedYears.has(year)) {
+        years.push(year);
+      }
+    }
+    return { years };
+  }
+
+  /**
+   * Publish an Unpublished template for a planning year (AOP-567). Validates
+   * publishability (title format, mandatory elements, per-element publish
+   * config) and year availability, then flips status → Published and stamps
+   * the year. Publishing a template locks it against further edits (the
+   * existing `TEMPLATE_IS_PUBLISHED` guard on the edit paths).
+   */
+  async publish(
+    id: string,
+    dto: PublishOpPlanTemplateDto,
+    user: User,
+  ): Promise<OpPlanTemplateDetailsEntity> {
+    const doc = await this.getTemplateOrThrow(id);
+
+    if (doc.status === EOpPlanTemplateStatus.PUBLISHED) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_ALREADY_PUBLISHED,
+      );
+    }
+
+    // A publish is a mutation — don't let it run while another user edits.
+    await this.assertNotLockedByAnother(id, user);
+
+    const sections = (doc.sections as StoredSection[]) ?? [];
+    this.validateTemplateForPublish(
+      sections,
+      doc.opPlanTitleFormat as unknown as TitleFormat | null,
+    );
+    await this.assertYearAvailableForPublish(dto.year, id);
+
+    const updated = await this.opPlanTemplateRepository.updateById(id, {
+      status: EOpPlanTemplateStatus.PUBLISHED,
+      year: dto.year,
+      changedByUser: {
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      },
+    });
+
+    return this.toDetailsEntity(updated!);
+  }
+
   private async getTemplateOrThrow(id: string): Promise<OpPlanTemplate> {
     const doc = await this.opPlanTemplateRepository.findById(id);
     if (!doc) {
@@ -656,6 +728,106 @@ export class OpPlanTemplateService {
           }
         }
       }
+    }
+  }
+
+  /**
+   * The mandatory elements a template must contain to be published (AOP-567
+   * AC 2.3). Data-driven so a new mandatory element is a one-line addition.
+   * TODO(AOP-6610): add `ETemplateItemType.WORK_PROGRAMMES` once the Work
+   * Programmes element lands (+ its publish-config validator in
+   * {@link validateTemplateForPublish}).
+   */
+  private static readonly REQUIRED_TEMPLATE_ELEMENTS: ETemplateItemType[] = [
+    ETemplateItemType.OP_PLAN_ELEMENTS,
+    ETemplateItemType.BUDGET,
+    ETemplateItemType.KEY_PROCESSES,
+    ETemplateItemType.MANPOWER_TABLE,
+  ];
+
+  /** Human-readable names for the missing-elements error payload. */
+  private static readonly ELEMENT_LABELS: Partial<
+    Record<ETemplateItemType, string>
+  > = {
+    [ETemplateItemType.OP_PLAN_ELEMENTS]: 'OP Plan Elements',
+    [ETemplateItemType.BUDGET]: 'Budget',
+    [ETemplateItemType.KEY_PROCESSES]: 'Key Processes Table',
+    [ETemplateItemType.MANPOWER_TABLE]: 'Manpower Table',
+  };
+
+  /**
+   * Publish-time template validation (AOP-567 AC 2). Throws on the first
+   * failure:
+   *  - 2.1 the OP Plan Name Format must be non-empty,
+   *  - 2.3 every mandatory element must be present (payload lists the missing),
+   *  - 2.2 per-element publish config complete (Budget content minimums today;
+   *    column labels etc. are already enforced at save time).
+   */
+  private validateTemplateForPublish(
+    sections: StoredSection[],
+    opPlanTitleFormat: TitleFormat | null,
+  ): void {
+    const titleFormat = opPlanTitleFormat ?? [];
+    if (!Array.isArray(titleFormat) || titleFormat.length === 0) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_TITLE_FORMAT_REQUIRED,
+      );
+    }
+
+    const presentTypes = new Set(
+      sections.flatMap((section) =>
+        this.getSectionItems(section).map((item) => item.type),
+      ),
+    );
+    const missing = OpPlanTemplateService.REQUIRED_TEMPLATE_ELEMENTS.filter(
+      (type) => !presentTypes.has(type),
+    );
+    if (missing.length > 0) {
+      const names = missing.map(
+        (type) => OpPlanTemplateService.ELEMENT_LABELS[type] ?? type,
+      );
+      const vocab =
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_MISSING_MANDATORY_ELEMENTS;
+      throw new BadRequestException({
+        error_code: vocab.error_code,
+        message: vocab.message.replace('{elements}', names.join(', ')),
+        missingElements: names,
+      });
+    }
+
+    // Per-element publish-config minimums. Budget has publish-time content
+    // rules; other elements' required config (column labels, etc.) is already
+    // enforced at save time by their DTOs. New elements plug their publish
+    // validator in here (TODO(AOP-6610): Work Programmes).
+    this.validateBudgetElementForPublish(sections);
+  }
+
+  /**
+   * A year is publishable when it's within the offered window (current year..
+   * +horizon, floored at {@link FIRST_TEMPLATE_YEAR}) and not already claimed
+   * by another published template.
+   */
+  private async assertYearAvailableForPublish(
+    year: number,
+    excludeId: string,
+  ): Promise<void> {
+    const currentYear = new Date().getFullYear();
+    const minYear = Math.max(currentYear, FIRST_TEMPLATE_YEAR);
+    const maxYear = currentYear + PUBLISH_YEAR_HORIZON;
+    if (year < minYear || year > maxYear) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_YEAR_INVALID,
+      );
+    }
+
+    const taken = await this.opPlanTemplateRepository.existsPublishedByYear(
+      year,
+      excludeId,
+    );
+    if (taken) {
+      throw new ConflictException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_YEAR_ALREADY_PUBLISHED,
+      );
     }
   }
 

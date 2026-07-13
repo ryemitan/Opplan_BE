@@ -1,0 +1,255 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import { OpPlanTemplateService } from './op-plan-template.service';
+import { ETemplateItemType } from './enums/template-item-type.enum';
+import { EOpPlanTemplateStatus } from './enums/op-plan-template-status.enum';
+import { PUBLISH_YEAR_HORIZON } from './op-plan-template.constants';
+
+/**
+ * Unit tests for Publish (AOP-567): publish-time template validation, year
+ * availability, and the publish flow guards. Repo + Redis are mocked.
+ */
+describe('OpPlanTemplateService — publish (AOP-567)', () => {
+  let repo: any;
+  let redis: any;
+  let service: OpPlanTemplateService;
+
+  const user = { id: 1, firstName: 'Ihor', lastName: 'S' } as any;
+
+  beforeEach(() => {
+    repo = {
+      findById: jest.fn(),
+      updateById: jest.fn(),
+      existsPublishedByYear: jest.fn().mockResolvedValue(false),
+      findPublishedYears: jest.fn().mockResolvedValue([]),
+    };
+    redis = { getTemplateEditLock: jest.fn().mockResolvedValue(null) };
+    service = new OpPlanTemplateService(repo, redis);
+  });
+
+  const item = (type: ETemplateItemType, extra: Record<string, unknown> = {}) =>
+    ({ uid: `${type}-1`, type, order: 1, ...extra }) as any;
+
+  const validBudget = () =>
+    item(ETemplateItemType.BUDGET, {
+      required: true,
+      categories: [
+        {
+          uid: 'cat',
+          kind: 'revenue',
+          label: 'Revenue',
+          order: 0,
+          fields: [{ uid: 'f', label: 'Interest', order: 0 }],
+          groups: [],
+        },
+      ],
+    });
+
+  const allMandatoryItems = () => [
+    item(ETemplateItemType.OP_PLAN_ELEMENTS, { required: true }),
+    validBudget(),
+    item(ETemplateItemType.KEY_PROCESSES, {
+      required: true,
+      columns: [{ uid: 'k', label: 'Key Processes', mandatory: true }],
+    }),
+    item(ETemplateItemType.MANPOWER_TABLE, {
+      required: true,
+      columns: [{ uid: 'm', label: 'Staff', mandatory: true }],
+    }),
+  ];
+
+  const sectionsWith = (items: unknown[]) => [
+    { uid: 's1', titleFormat: [], order: 1, items },
+  ];
+
+  const TITLE_FORMAT = [{ kind: 'text', value: 'OP Plan' }];
+
+  const validateForPublish = (sections: unknown[], tf: unknown) =>
+    (
+      service as unknown as {
+        validateTemplateForPublish: (s: unknown[], t: unknown) => void;
+      }
+    ).validateTemplateForPublish(sections, tf);
+
+  // ─── validateTemplateForPublish ─────────────────────────────────────────────
+
+  describe('validateTemplateForPublish', () => {
+    it('passes a complete template (all mandatory + valid budget + title)', () => {
+      expect(() =>
+        validateForPublish(sectionsWith(allMandatoryItems()), TITLE_FORMAT),
+      ).not.toThrow();
+    });
+
+    it('rejects an empty OP Plan Name Format (236)', () => {
+      expect(() =>
+        validateForPublish(sectionsWith(allMandatoryItems()), []),
+      ).toThrow(BadRequestException);
+      try {
+        validateForPublish(sectionsWith(allMandatoryItems()), []);
+      } catch (e) {
+        expect((e as BadRequestException).getResponse()).toMatchObject({
+          error_code: 236,
+        });
+      }
+    });
+
+    it('rejects a missing mandatory element and lists its name (237)', () => {
+      const withoutBudget = allMandatoryItems().filter(
+        (i) => i.type !== ETemplateItemType.BUDGET,
+      );
+      try {
+        validateForPublish(sectionsWith(withoutBudget), TITLE_FORMAT);
+        throw new Error('should have thrown');
+      } catch (e) {
+        const res = (e as BadRequestException).getResponse() as any;
+        expect(res.error_code).toBe(237);
+        expect(res.missingElements).toEqual(['Budget']);
+        expect(res.message).toContain('Budget');
+        expect(res.message).not.toContain('{elements}');
+      }
+    });
+
+    it('lists every missing mandatory element', () => {
+      try {
+        validateForPublish(sectionsWith([]), TITLE_FORMAT);
+        throw new Error('should have thrown');
+      } catch (e) {
+        const res = (e as BadRequestException).getResponse() as any;
+        expect(res.missingElements).toEqual([
+          'OP Plan Elements',
+          'Budget',
+          'Key Processes Table',
+          'Manpower Table',
+        ]);
+      }
+    });
+
+    it('rejects when the Budget element fails publish-time minimums', () => {
+      const emptyBudget = item(ETemplateItemType.BUDGET, {
+        required: true,
+        categories: [
+          {
+            uid: 'c',
+            kind: 'revenue',
+            label: 'R',
+            order: 0,
+            fields: [],
+            groups: [],
+          },
+        ],
+      });
+      const items = allMandatoryItems().map((i) =>
+        i.type === ETemplateItemType.BUDGET ? emptyBudget : i,
+      );
+      expect(() =>
+        validateForPublish(sectionsWith(items), TITLE_FORMAT),
+      ).toThrow(BadRequestException);
+    });
+  });
+
+  // ─── getAvailableYears ──────────────────────────────────────────────────────
+
+  describe('getAvailableYears', () => {
+    const expectedWindow = () => {
+      const cy = new Date().getFullYear();
+      const start = Math.max(cy, 2027);
+      const end = cy + PUBLISH_YEAR_HORIZON;
+      const years: number[] = [];
+      for (let y = start; y <= end; y += 1) years.push(y);
+      return years;
+    };
+
+    it('offers current+future years floored at 2027 when none published', async () => {
+      const { years } = await service.getAvailableYears();
+      expect(years).toEqual(expectedWindow());
+    });
+
+    it('excludes years that already have a published template', async () => {
+      const window = expectedWindow();
+      repo.findPublishedYears.mockResolvedValue([window[0]]);
+      const { years } = await service.getAvailableYears();
+      expect(years).not.toContain(window[0]);
+      expect(years).toEqual(window.slice(1));
+    });
+  });
+
+  // ─── publish flow ───────────────────────────────────────────────────────────
+
+  describe('publish', () => {
+    const publishableDoc = (over: Record<string, unknown> = {}) => ({
+      _id: 'tid',
+      name: 'T',
+      status: EOpPlanTemplateStatus.UNPUBLISHED,
+      opPlanTitleFormat: TITLE_FORMAT,
+      sections: sectionsWith(allMandatoryItems()),
+      ...over,
+    });
+    const year =
+      new Date().getFullYear() + 1 >= 2027
+        ? new Date().getFullYear() + 1
+        : 2027;
+
+    it('publishes: sets status Published + year', async () => {
+      const doc = publishableDoc();
+      repo.findById.mockResolvedValue(doc);
+      repo.updateById.mockResolvedValue({
+        ...doc,
+        status: EOpPlanTemplateStatus.PUBLISHED,
+        year,
+      });
+
+      await service.publish('tid', { year }, user);
+
+      expect(repo.updateById).toHaveBeenCalledWith(
+        'tid',
+        expect.objectContaining({
+          status: EOpPlanTemplateStatus.PUBLISHED,
+          year,
+        }),
+      );
+    });
+
+    it('rejects an already-published template (235)', async () => {
+      repo.findById.mockResolvedValue(
+        publishableDoc({ status: EOpPlanTemplateStatus.PUBLISHED }),
+      );
+      await expect(service.publish('tid', { year }, user)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(repo.updateById).not.toHaveBeenCalled();
+    });
+
+    it('rejects when locked by another user (409)', async () => {
+      repo.findById.mockResolvedValue(publishableDoc());
+      redis.getTemplateEditLock.mockResolvedValue({ id: 999 });
+      await expect(service.publish('tid', { year }, user)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(repo.updateById).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the year is already published (409)', async () => {
+      repo.findById.mockResolvedValue(publishableDoc());
+      repo.existsPublishedByYear.mockResolvedValue(true);
+      await expect(service.publish('tid', { year }, user)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(repo.updateById).not.toHaveBeenCalled();
+    });
+
+    it('rejects a year before the window — past / pre-2027 (400)', async () => {
+      repo.findById.mockResolvedValue(publishableDoc());
+      await expect(
+        service.publish('tid', { year: 2026 }, user),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects a year beyond the 50-year horizon (400)', async () => {
+      repo.findById.mockResolvedValue(publishableDoc());
+      const tooFar = new Date().getFullYear() + PUBLISH_YEAR_HORIZON + 1;
+      await expect(
+        service.publish('tid', { year: tooFar }, user),
+      ).rejects.toThrow(BadRequestException);
+      expect(repo.updateById).not.toHaveBeenCalled();
+    });
+  });
+});

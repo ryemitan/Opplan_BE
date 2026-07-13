@@ -133,4 +133,35 @@ export class OpPlanTemplateRepository {
     });
     return count > 0;
   }
+
+  /**
+   * True if another Published template already claims `year`. Each planning
+   * year may have at most one published template (AOP-567). `excludeId` skips
+   * the template being published (defensive; publish only runs on Unpublished).
+   */
+  async existsPublishedByYear(
+    year: number,
+    excludeId?: string,
+  ): Promise<boolean> {
+    const filter: Record<string, unknown> = {
+      status: EOpPlanTemplateStatus.PUBLISHED,
+      year,
+    };
+    if (excludeId) {
+      filter._id = { $ne: new Types.ObjectId(excludeId) };
+    }
+    const count = await this.opPlanTemplateModel.countDocuments(filter);
+    return count > 0;
+  }
+
+  /** The distinct years that already have a Published template. */
+  async findPublishedYears(): Promise<number[]> {
+    const years = await this.opPlanTemplateModel
+      .distinct('year', {
+        status: EOpPlanTemplateStatus.PUBLISHED,
+        year: { $ne: null },
+      })
+      .exec();
+    return years as number[];
+  }
 }
