@@ -345,11 +345,31 @@ export class RisksMitigantsTableItemEntity {
   columns: RisksMitigantsTableColumnEntity[];
 }
 
+export class WorkProgrammesItemEntity {
+  @ApiProperty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.WORK_PROGRAMMES] })
+  type: ETemplateItemType.WORK_PROGRAMMES;
+
+  @ApiProperty({ description: 'Stored position within the section (1-based).' })
+  order: number;
+
+  @ApiProperty({ description: 'Optional element label. Empty string = none.' })
+  label: string;
+
+  @ApiProperty({
+    description: 'Always true — the Work Programmes element is mandatory.',
+  })
+  required: boolean;
+}
+
 /**
  * Union of per-type item entities. Text Area (`textArea`), Budget (`budget`),
- * Key Processes Table (`keyProcesses`), OP Plan Elements (`opPlanElements`) and
- * Manpower Table (`manpowerTable`) items carry no `serialNumber` — only
- * Subsection Name elements are numbered in previews.
+ * Key Processes Table (`keyProcesses`), OP Plan Elements (`opPlanElements`),
+ * Manpower Table (`manpowerTable`) and Work Programmes (`workProgrammes`) items
+ * carry no `serialNumber` — only Subsection Name elements are numbered in
+ * previews.
  */
 export type TemplateItemEntity =
   | SubsectionItemEntity
@@ -359,7 +379,8 @@ export type TemplateItemEntity =
   | KeyProcessesTableItemEntity
   | OpPlanElementsItemEntity
   | ManpowerTableItemEntity
-  | RisksMitigantsTableItemEntity;
+  | RisksMitigantsTableItemEntity
+  | WorkProgrammesItemEntity;
 
 /**
  * Swagger `items` schema for the template-item entity union. Pair with
@@ -378,6 +399,7 @@ export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
     { $ref: getSchemaPath(OpPlanElementsItemEntity) },
     { $ref: getSchemaPath(ManpowerTableItemEntity) },
     { $ref: getSchemaPath(RisksMitigantsTableItemEntity) },
+    { $ref: getSchemaPath(WorkProgrammesItemEntity) },
   ],
 };
 
@@ -390,6 +412,7 @@ export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
   OpPlanElementsItemEntity,
   ManpowerTableItemEntity,
   RisksMitigantsTableItemEntity,
+  WorkProgrammesItemEntity,
 )
 export class TemplateSectionEntity {
   @ApiProperty()

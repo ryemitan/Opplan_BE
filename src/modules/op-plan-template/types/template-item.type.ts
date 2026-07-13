@@ -187,9 +187,26 @@ export type RisksMitigantsTableItem = {
 };
 
 /**
+ * The Work Programmes content element. At most one may exist across the whole
+ * template (singleton, enforced at the service layer). Always mandatory
+ * (`required: true` — cannot be optional). `label` is an optional element
+ * label. Carries no payload: the work programme tables (12 programmes, their
+ * strategic / new-products / funding-strategies tables and the
+ * pillars/objectives they key off) are fixed in code and are not configurable
+ * in the template — the element only records where the work programmes block
+ * is placed. Structural changes are tracked in AOP-6181.
+ */
+export type WorkProgrammesItem = {
+  uid: string;
+  type: ETemplateItemType.WORK_PROGRAMMES;
+  order: number;
+  label?: string;
+  required: true;
+};
+
+/**
  * Discriminated union of template content elements, keyed by `type`. Future
- * element tickets (Work Programmes, free fields) extend this union with their
- * own members.
+ * element tickets (free fields) extend this union with their own members.
  */
 export type TemplateItem =
   | SubsectionItem
@@ -199,4 +216,5 @@ export type TemplateItem =
   | KeyProcessesTableItem
   | OpPlanElementsItem
   | ManpowerTableItem
-  | RisksMitigantsTableItem;
+  | RisksMitigantsTableItem
+  | WorkProgrammesItem;

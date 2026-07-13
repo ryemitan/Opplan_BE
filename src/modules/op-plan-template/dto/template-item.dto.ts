@@ -327,6 +327,44 @@ export class OpPlanElementsItemDto {
   required: true;
 }
 
+/**
+ * A Work Programmes element inside a template section's `items[]`. A
+ * template-wide singleton (enforced at the service layer) that is always
+ * mandatory (`required` pinned `true`, like the OP Plan Elements element).
+ * `label` is an optional element label. Carries no payload — the work
+ * programme tables and the pillars/objectives they key off are fixed in code
+ * and not configured in the template (AOP-6181).
+ */
+export class WorkProgrammesItemDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.WORK_PROGRAMMES] })
+  @IsIn([ETemplateItemType.WORK_PROGRAMMES])
+  type: ETemplateItemType.WORK_PROGRAMMES;
+
+  @ApiProperty({ description: 'Position within the section (1-based).' })
+  @IsInt()
+  @Min(1)
+  order: number;
+
+  @ApiProperty({ required: false, description: 'Optional element label.' })
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  label?: string;
+
+  @ApiProperty({
+    enum: [true],
+    description:
+      'Always true — the Work Programmes element cannot be optional.',
+  })
+  @Equals(true)
+  required: true;
+}
+
 export class ManpowerTableColumnDto {
   @ApiProperty({
     description:
@@ -522,6 +560,10 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
         value: RisksMitigantsTableItemDto,
         name: ETemplateItemType.RISKS_MITIGANTS_TABLE,
       },
+      {
+        value: WorkProgrammesItemDto,
+        name: ETemplateItemType.WORK_PROGRAMMES,
+      },
     ],
   },
   keepDiscriminatorProperty: true,
@@ -543,5 +585,6 @@ export const TEMPLATE_ITEM_DTO_ITEMS_SCHEMA = {
     { $ref: getSchemaPath(OpPlanElementsItemDto) },
     { $ref: getSchemaPath(ManpowerTableItemDto) },
     { $ref: getSchemaPath(RisksMitigantsTableItemDto) },
+    { $ref: getSchemaPath(WorkProgrammesItemDto) },
   ],
 };

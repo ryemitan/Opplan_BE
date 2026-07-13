@@ -31,6 +31,7 @@ import {
   RisksMitigantsTableItem,
   TableItem,
   TemplateItem,
+  WorkProgrammesItem,
 } from '@modules/op-plan-template/types/template-item.type';
 import { EBudgetCategoryKind } from '@common/enums/budget-category-kind.enum';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
@@ -115,6 +116,7 @@ export class OpPlanTemplateService {
     this.validateOpPlanElementsElement(sections);
     this.validateManpowerTableElement(sections);
     this.validateRisksMitigantsTableElement(sections);
+    this.validateWorkProgrammesElement(sections);
 
     const updateData: Record<string, unknown> = {
       name: dto.name,
@@ -588,6 +590,34 @@ export class OpPlanTemplateService {
     }
   }
 
+  /** All Work Programmes elements across every section (at most one). */
+  private collectWorkProgrammesItems(
+    sections: StoredSection[],
+  ): WorkProgrammesItem[] {
+    return sections.flatMap((section) =>
+      this.getSectionItems(section).filter(
+        (item): item is WorkProgrammesItem =>
+          item.type === ETemplateItemType.WORK_PROGRAMMES,
+      ),
+    );
+  }
+
+  /**
+   * Hard Work Programmes invariant — enforced on every save: at most one Work
+   * Programmes element across the whole template (singleton). The element
+   * carries no payload (the work programme tables and their pillars/objectives
+   * are fixed in code — AOP-6181), so there is nothing else to validate here;
+   * `required` pinned true is DTO-enforced.
+   */
+  private validateWorkProgrammesElement(sections: StoredSection[]): void {
+    const items = this.collectWorkProgrammesItems(sections);
+    if (items.length > 1) {
+      throw new ConflictException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.WORK_PROGRAMMES_ALREADY_EXISTS,
+      );
+    }
+  }
+
   /** All Manpower Table elements across every section (at most one). */
   private collectManpowerTableItems(
     sections: StoredSection[],
@@ -959,6 +989,15 @@ export class OpPlanTemplateService {
         case ETemplateItemType.OP_PLAN_ELEMENTS:
           // Never numbered and always mandatory; carries no payload — the
           // hierarchy is fixed in code, so only placement metadata is stored.
+          return {
+            ...base,
+            type: item.type,
+            required: true,
+          };
+        case ETemplateItemType.WORK_PROGRAMMES:
+          // Never numbered and always mandatory; carries no payload — the work
+          // programme tables are fixed in code (AOP-6181), so only placement
+          // metadata is stored.
           return {
             ...base,
             type: item.type,

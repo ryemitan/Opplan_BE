@@ -20,9 +20,11 @@ import { ETemplateTitleToken } from '@modules/op-plan-template/enums/template-ti
  *    `type`-discriminated union: Subsection Name (`subsection`), Text Area
  *    (`textArea`), Table (`table`), Key Processes Table (`keyProcesses` —
  *    always-mandatory element with 1..11 columns; template-wide singleton
- *    enforcement is covered in the Phase 2 suite) and OP Plan Elements
+ *    enforced on the bulk PUT), OP Plan Elements
  *    (`opPlanElements` — always-mandatory, payload-less, template-wide
- *    singleton; reorder/move/delete flow through the same bulk PUT).
+ *    singleton; reorder/move/delete flow through the same bulk PUT) and Work
+ *    Programmes (`workProgrammes` — always-mandatory, payload-less,
+ *    template-wide singleton; internal tables fixed in code per AOP-6181).
  *  - GET /v1/op-plan-templates/:id — items round-trip on the read path.
  *
  * Permission model: UPDATE_OP_PLAN_TEMPLATE (Platform Admin only); standard
@@ -182,6 +184,26 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       type: ETemplateItemType.OP_PLAN_ELEMENTS,
       order,
       label: 'OP Plan Elements',
+      required: true,
+      ...overrides,
+    };
+    if (item.label === undefined) {
+      delete item.label;
+    }
+    return item;
+  };
+
+  /** Pass `label: undefined` in overrides to omit the key entirely. */
+  const makeWorkProgrammesItem = (
+    uid: string,
+    order: number,
+    overrides: Record<string, unknown> = {},
+  ) => {
+    const item: Record<string, unknown> = {
+      uid,
+      type: ETemplateItemType.WORK_PROGRAMMES,
+      order,
+      label: 'Work Programmes',
       required: true,
       ...overrides,
     };
@@ -1147,6 +1169,126 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
         ...sectionItems(deleted.body, sectionB),
       ].map((it) => it.type);
       expect(allTypes).not.toContain(ETemplateItemType.OP_PLAN_ELEMENTS);
+    });
+
+    it('accepts a Work Programmes element and returns it on GET', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeWorkProgrammesItem('wp1', 2),
+      ]);
+
+      expect(res.status).toBe(200);
+      const items = sectionItems(res.body, sectionUid);
+      // Sorted by order; subsection numbering skips the Work Programmes item.
+      expect(items.map((it) => [it.uid, it.type, it.serialNumber])).toEqual([
+        ['s1', ETemplateItemType.SUBSECTION, 1],
+        ['wp1', ETemplateItemType.WORK_PROGRAMMES, undefined],
+      ]);
+      // Payload-less, always mandatory, never numbered.
+      expect(items[1]).not.toHaveProperty('serialNumber');
+      expect(items[1]).not.toHaveProperty('columns');
+      expect(items[1]).toMatchObject({
+        label: 'Work Programmes',
+        required: true,
+      });
+
+      // Round-trips identically through the read path.
+      const get = await request(httpServer).get(
+        `/v1/op-plan-templates/${templateId}`,
+      );
+      expect(get.status).toBe(200);
+      expect(sectionItems(get.body, sectionUid)[1]).toMatchObject({
+        uid: 'wp1',
+        type: ETemplateItemType.WORK_PROGRAMMES,
+        required: true,
+      });
+    });
+
+    it('defaults a missing Work Programmes label to an empty string', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeWorkProgrammesItem('wp1', 1, { label: undefined }),
+      ]);
+
+      expect(res.status).toBe(200);
+      expect(sectionItems(res.body, sectionUid)[0].label).toBe('');
+    });
+
+    it('rejects a second Work Programmes element with 409', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      // Two in the same section.
+      const sameSection = await putTemplateItems(templateId, name, sectionUid, [
+        makeWorkProgrammesItem('wp1', 1),
+        makeWorkProgrammesItem('wp2', 2),
+      ]);
+      expect(sameSection.status).toBe(409);
+      expect(sameSection.body).toMatchObject({
+        error_code: 237,
+        message:
+          'Work Programmes element has already been added to this template.',
+      });
+
+      // Two across different sections — the singleton spans the whole template.
+      const sectionB = await addSection(templateId, 'Section B');
+      const crossSection = await putTemplateSections(templateId, name, [
+        {
+          uid: sectionUid,
+          titleFormat: [{ kind: 'text', value: 'Section A' }],
+          order: 1,
+          items: [makeWorkProgrammesItem('wp1', 1)],
+        },
+        {
+          uid: sectionB,
+          titleFormat: [{ kind: 'text', value: 'Section B' }],
+          order: 2,
+          items: [makeWorkProgrammesItem('wp2', 1)],
+        },
+      ]);
+      expect(crossSection.status).toBe(409);
+      expect(crossSection.body).toMatchObject({ error_code: 237 });
+
+      // A single element passes.
+      const ok = await putTemplateItems(templateId, name, sectionUid, [
+        makeWorkProgrammesItem('wp1', 1),
+      ]);
+      expect(ok.status).toBe(200);
+    });
+
+    it('rejects a Work Programmes element with required false', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeWorkProgrammesItem('wp1', 1, { required: false }),
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('removes the Work Programmes element when omitted from the resubmitted sections', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      // Start: element present alongside a subsection.
+      const placed = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeWorkProgrammesItem('wp1', 2),
+      ]);
+      expect(placed.status).toBe(200);
+      expect(
+        sectionItems(placed.body, sectionUid).map((it) => it.type),
+      ).toContain(ETemplateItemType.WORK_PROGRAMMES);
+
+      // Resubmit without it: element removed entirely.
+      const removed = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+      ]);
+      expect(removed.status).toBe(200);
+      expect(
+        sectionItems(removed.body, sectionUid).map((it) => it.type),
+      ).not.toContain(ETemplateItemType.WORK_PROGRAMMES);
     });
 
     it('rejects an unknown element type (400)', async () => {
