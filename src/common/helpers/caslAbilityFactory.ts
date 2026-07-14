@@ -1219,6 +1219,10 @@ export class CaslAbilityFactory {
             EPermissionAction.DELETE_OP_PLAN_TEMPLATE,
             OpPlanTemplatePermissionEntity,
           );
+          can(
+            EPermissionAction.PUBLISH_OP_PLAN_TEMPLATE,
+            OpPlanTemplatePermissionEntity,
+          );
         }
         break;
       default:

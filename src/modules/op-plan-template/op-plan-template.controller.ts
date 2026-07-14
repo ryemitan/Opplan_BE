@@ -44,6 +44,8 @@ import {
   OpPlanTemplateDetailsEntity,
 } from '@modules/op-plan-template/entities/op-plan-template.entity';
 import { DefaultBudgetStructureEntity } from '@modules/op-plan-template/entities/default-budget-structure.entity';
+import { AvailableYearsEntity } from '@modules/op-plan-template/entities/available-years.entity';
+import { PublishOpPlanTemplateDto } from '@modules/op-plan-template/dto/publish-op-plan-template.dto';
 import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-template.error.vocabulary';
 import { ApiTemplateErrorResponse } from '@modules/op-plan-template/decorators/api-template-error.decorator';
 
@@ -81,6 +83,23 @@ export class OpPlanTemplateController {
   })
   getDefaultBudgetStructure(): DefaultBudgetStructureEntity {
     return this.opPlanTemplateService.getDefaultBudgetStructure();
+  }
+
+  @Get('/publish/available-years')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN_TEMPLATE,
+    OpPlanTemplatePermissionEntity,
+  )
+  @ApiHttpExceptionRes(ForbiddenException)
+  @ApiOkResponse({
+    type: AvailableYearsEntity,
+    description:
+      'Years available for publishing a template (current + future, minus ' +
+      'years already published; earliest 2027).',
+  })
+  getAvailableYears(): Promise<AvailableYearsEntity> {
+    return this.opPlanTemplateService.getAvailableYears();
   }
 
   @Get('/:id')
@@ -165,6 +184,51 @@ export class OpPlanTemplateController {
     @GetUser() user: User,
   ): Promise<OpPlanTemplateDetailsEntity> {
     return this.opPlanTemplateService.update(id, dto, user);
+  }
+
+  @Post('/:id/publish')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.PUBLISH_OP_PLAN_TEMPLATE,
+    OpPlanTemplatePermissionEntity,
+  )
+  @ApiHttpExceptionRes(ForbiddenException)
+  @ApiOkResponse({ type: OpPlanTemplateDetailsEntity })
+  @ApiTemplateErrorResponse(
+    400,
+    [
+      { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_ALREADY_PUBLISHED },
+      {
+        vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_TITLE_FORMAT_REQUIRED,
+      },
+      {
+        vocab:
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_MISSING_MANDATORY_ELEMENTS,
+        withMissingElements: true,
+      },
+      { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_YEAR_INVALID },
+    ],
+    { withValidation: true },
+  )
+  @ApiTemplateErrorResponse(404, [
+    { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_FOUND },
+  ])
+  @ApiTemplateErrorResponse(409, [
+    {
+      vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_YEAR_ALREADY_PUBLISHED,
+    },
+    {
+      vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_LOCKED_BY_ANOTHER_USER,
+      withEditingUser: true,
+    },
+  ])
+  publish(
+    @Param() { id }: IdDtoMongo,
+    @Body() dto: PublishOpPlanTemplateDto,
+    @GetUser() user: User,
+  ): Promise<OpPlanTemplateDetailsEntity> {
+    return this.opPlanTemplateService.publish(id, dto, user);
   }
 
   @Post('/:id/sections')
