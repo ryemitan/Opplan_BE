@@ -21,6 +21,8 @@ import {
 import { DefaultBudgetStructureEntity } from '@modules/op-plan-template/entities/default-budget-structure.entity';
 import { AvailableYearsEntity } from '@modules/op-plan-template/entities/available-years.entity';
 import { PublishOpPlanTemplateDto } from '@modules/op-plan-template/dto/publish-op-plan-template.dto';
+import { ValidateOpPlanTemplatePublishDto } from '@modules/op-plan-template/dto/validate-op-plan-template-publish.dto';
+import { PublishValidationResultEntity } from '@modules/op-plan-template/entities/publish-validation-result.entity';
 import {
   FIRST_TEMPLATE_YEAR,
   PUBLISH_YEAR_HORIZON,
@@ -400,7 +402,51 @@ export class OpPlanTemplateService {
     user: User,
   ): Promise<OpPlanTemplateDetailsEntity> {
     const doc = await this.getTemplateOrThrow(id);
+    await this.assertPublishable(id, doc, user, dto.year);
 
+    const updated = await this.opPlanTemplateRepository.updateById(id, {
+      status: EOpPlanTemplateStatus.PUBLISHED,
+      year: dto.year,
+      changedByUser: {
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      },
+    });
+
+    return this.toDetailsEntity(updated!);
+  }
+
+  /**
+   * Dry-run of the publish gate (AOP-567): runs the exact same publishability
+   * checks as {@link publish} — status, edit-lock, and template validation, plus
+   * (only when a `year` is supplied) year availability — but **commits nothing**.
+   * FE calls it without a year to gate the year-selection dialog, and with a year
+   * to pre-check the chosen year before the final publish. Throws the identical
+   * 4xx on any failure; resolves `{ valid: true }` when publishable.
+   */
+  async validateForPublish(
+    id: string,
+    dto: ValidateOpPlanTemplatePublishDto,
+    user: User,
+  ): Promise<PublishValidationResultEntity> {
+    const doc = await this.getTemplateOrThrow(id);
+    await this.assertPublishable(id, doc, user, dto.year);
+    return { valid: true };
+  }
+
+  /**
+   * The shared publish gate used by both {@link publish} and
+   * {@link validateForPublish}: the template must be Unpublished, not locked by
+   * another user, and pass publish-time validation. Year availability is only
+   * checked when a `year` is provided (validate may run without one).
+   */
+  private async assertPublishable(
+    id: string,
+    doc: OpPlanTemplate,
+    user: User,
+    year?: number,
+  ): Promise<void> {
     if (doc.status === EOpPlanTemplateStatus.PUBLISHED) {
       throw new BadRequestException(
         OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_ALREADY_PUBLISHED,
@@ -415,19 +461,10 @@ export class OpPlanTemplateService {
       sections,
       doc.opPlanTitleFormat as unknown as TitleFormat | null,
     );
-    await this.assertYearAvailableForPublish(dto.year, id);
 
-    const updated = await this.opPlanTemplateRepository.updateById(id, {
-      status: EOpPlanTemplateStatus.PUBLISHED,
-      year: dto.year,
-      changedByUser: {
-        id: user.id,
-        firstName: user.firstName,
-        lastName: user.lastName,
-      },
-    });
-
-    return this.toDetailsEntity(updated!);
+    if (year !== undefined && year !== null) {
+      await this.assertYearAvailableForPublish(year, id);
+    }
   }
 
   private async getTemplateOrThrow(id: string): Promise<OpPlanTemplate> {

@@ -252,4 +252,90 @@ describe('OpPlanTemplateService — publish (AOP-567)', () => {
       expect(repo.updateById).not.toHaveBeenCalled();
     });
   });
+
+  // ─── validateForPublish (dry-run, with/without year) ────────────────────────
+
+  describe('validateForPublish', () => {
+    const validDoc = (over: Record<string, unknown> = {}) => ({
+      _id: 'tid',
+      name: 'T',
+      status: EOpPlanTemplateStatus.UNPUBLISHED,
+      opPlanTitleFormat: TITLE_FORMAT,
+      sections: sectionsWith(allMandatoryItems()),
+      ...over,
+    });
+    const year =
+      new Date().getFullYear() + 1 >= 2027
+        ? new Date().getFullYear() + 1
+        : 2027;
+
+    it('without a year: returns { valid: true }, commits nothing, skips the year check', async () => {
+      repo.findById.mockResolvedValue(validDoc());
+      const res = await service.validateForPublish('tid', {}, user);
+      expect(res).toEqual({ valid: true });
+      expect(repo.updateById).not.toHaveBeenCalled();
+      expect(repo.existsPublishedByYear).not.toHaveBeenCalled();
+    });
+
+    it('with an available year: returns { valid: true }, checks the year, commits nothing', async () => {
+      repo.findById.mockResolvedValue(validDoc());
+      const res = await service.validateForPublish('tid', { year }, user);
+      expect(res).toEqual({ valid: true });
+      expect(repo.existsPublishedByYear).toHaveBeenCalledWith(year, 'tid');
+      expect(repo.updateById).not.toHaveBeenCalled();
+    });
+
+    it('with a taken year: rejects 409 and commits nothing', async () => {
+      repo.findById.mockResolvedValue(validDoc());
+      repo.existsPublishedByYear.mockResolvedValue(true);
+      await expect(
+        service.validateForPublish('tid', { year }, user),
+      ).rejects.toThrow(ConflictException);
+      expect(repo.updateById).not.toHaveBeenCalled();
+    });
+
+    it('with an out-of-window year: rejects 400', async () => {
+      repo.findById.mockResolvedValue(validDoc());
+      await expect(
+        service.validateForPublish('tid', { year: 2026 }, user),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('missing mandatory element: rejects 237 even without a year (no year check reached)', async () => {
+      const withoutBudget = allMandatoryItems().filter(
+        (i) => i.type !== ETemplateItemType.BUDGET,
+      );
+      repo.findById.mockResolvedValue(
+        validDoc({ sections: sectionsWith(withoutBudget) }),
+      );
+      await expect(service.validateForPublish('tid', {}, user)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(repo.existsPublishedByYear).not.toHaveBeenCalled();
+    });
+
+    it('empty title format: rejects 236 regardless of the supplied year', async () => {
+      repo.findById.mockResolvedValue(validDoc({ opPlanTitleFormat: [] }));
+      await expect(
+        service.validateForPublish('tid', { year }, user),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('already-published template: rejects 235', async () => {
+      repo.findById.mockResolvedValue(
+        validDoc({ status: EOpPlanTemplateStatus.PUBLISHED }),
+      );
+      await expect(service.validateForPublish('tid', {}, user)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('locked by another user: rejects 409', async () => {
+      repo.findById.mockResolvedValue(validDoc());
+      redis.getTemplateEditLock.mockResolvedValue({ id: 999 });
+      await expect(service.validateForPublish('tid', {}, user)).rejects.toThrow(
+        ConflictException,
+      );
+    });
+  });
 });

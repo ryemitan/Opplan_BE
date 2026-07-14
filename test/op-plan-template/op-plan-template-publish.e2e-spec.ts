@@ -254,4 +254,83 @@ describe('OpPlanTemplate publish (e2e)', () => {
       .send({ year: PUBLISH_YEAR });
     expect(res.status).toBe(403);
   });
+
+  // ─── Dry-run validate (POST /:id/publish/validate) ──────────────────────────
+
+  describe('POST /:id/publish/validate — dry-run (with/without year)', () => {
+    it('validates a complete template WITHOUT a year → 200 { valid: true }, no state change', async () => {
+      const { id } = await publishableTemplate();
+
+      const res = await request(httpServer)
+        .post(`/v1/op-plan-templates/${id}/publish/validate`)
+        .send({});
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ valid: true });
+
+      // still Unpublished, no year stamped
+      const get = await request(httpServer).get(`/v1/op-plan-templates/${id}`);
+      expect(get.body.status).toBe('unpublished');
+      expect(get.body.year ?? null).toBeNull();
+    });
+
+    it('validates WITH an available year → 200 and does NOT consume the year', async () => {
+      const { id } = await publishableTemplate();
+
+      const res = await request(httpServer)
+        .post(`/v1/op-plan-templates/${id}/publish/validate`)
+        .send({ year: PUBLISH_YEAR });
+      expect(res.status).toBe(200);
+
+      // the year is still available and the template can still be published for it
+      const years = await request(httpServer).get(
+        '/v1/op-plan-templates/publish/available-years',
+      );
+      expect(years.body.years).toContain(PUBLISH_YEAR);
+
+      const publish = await request(httpServer)
+        .post(`/v1/op-plan-templates/${id}/publish`)
+        .send({ year: PUBLISH_YEAR });
+      expect(publish.status).toBe(200);
+    });
+
+    it('rejects a missing mandatory element — 400 (237), no year needed', async () => {
+      const { id, name } = await createTemplate();
+      const items = mandatoryItems().filter(
+        (i) => i.type !== ETemplateItemType.BUDGET,
+      );
+      await putTemplate(id, name, items).expect(200);
+
+      const res = await request(httpServer)
+        .post(`/v1/op-plan-templates/${id}/publish/validate`)
+        .send({});
+      expect(res.status).toBe(400);
+      expect(res.body.error_code).toBe(237);
+      expect(res.body.missingElements).toContain('Budget');
+    });
+
+    it('rejects a taken year when validating WITH a year — 409 (238)', async () => {
+      const a = await publishableTemplate();
+      await request(httpServer)
+        .post(`/v1/op-plan-templates/${a.id}/publish`)
+        .send({ year: PUBLISH_YEAR })
+        .expect(200);
+
+      const b = await publishableTemplate();
+      const res = await request(httpServer)
+        .post(`/v1/op-plan-templates/${b.id}/publish/validate`)
+        .send({ year: PUBLISH_YEAR });
+      expect(res.status).toBe(409);
+      expect(res.body.error_code).toBe(238);
+    });
+
+    it('forbids a standard user — 403', async () => {
+      const { id } = await publishableTemplate();
+      activeTestUser.value = STANDARD_USER_FIXTURE;
+
+      const res = await request(httpServer)
+        .post(`/v1/op-plan-templates/${id}/publish/validate`)
+        .send({});
+      expect(res.status).toBe(403);
+    });
+  });
 });
