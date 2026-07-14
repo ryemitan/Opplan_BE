@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { OpPlanTemplateService } from './op-plan-template.service';
 import { ETemplateItemType } from './enums/template-item-type.enum';
+import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-template.error.vocabulary';
 
 /**
  * Unit tests for the Work Programmes template element (AOP-6610).
@@ -77,7 +78,9 @@ describe('OpPlanTemplateService — Work Programmes element', () => {
       validate(sections);
     } catch (e) {
       expect((e as ConflictException).getResponse()).toMatchObject({
-        error_code: 237,
+        error_code:
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.WORK_PROGRAMMES_ALREADY_EXISTS
+            .error_code,
       });
     }
   });

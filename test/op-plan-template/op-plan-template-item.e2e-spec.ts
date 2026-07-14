@@ -12,6 +12,7 @@ import {
 import { seedTestUsers } from '../fixtures/db-seed';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import { ETemplateTitleToken } from '@modules/op-plan-template/enums/template-title-token.enum';
+import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-template.error.vocabulary';
 
 /**
  * Routes covered:
@@ -992,9 +993,12 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
 
       expect(res.status).toBe(409);
       expect(res.body).toMatchObject({
-        error_code: 235,
+        error_code:
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.RISKS_MITIGANTS_TABLE_ALREADY_EXISTS
+            .error_code,
         message:
-          'A Risks and Mitigants Table has already been added to this template.',
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.RISKS_MITIGANTS_TABLE_ALREADY_EXISTS
+            .message,
       });
 
       // A single risks-mitigants table passes.
@@ -1227,7 +1231,9 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       ]);
       expect(sameSection.status).toBe(409);
       expect(sameSection.body).toMatchObject({
-        error_code: 237,
+        error_code:
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.WORK_PROGRAMMES_ALREADY_EXISTS
+            .error_code,
         message:
           'Work Programmes element has already been added to this template.',
       });
@@ -1249,7 +1255,11 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
         },
       ]);
       expect(crossSection.status).toBe(409);
-      expect(crossSection.body).toMatchObject({ error_code: 237 });
+      expect(crossSection.body).toMatchObject({
+        error_code:
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.WORK_PROGRAMMES_ALREADY_EXISTS
+            .error_code,
+      });
 
       // A single element passes.
       const ok = await putTemplateItems(templateId, name, sectionUid, [

@@ -102,17 +102,17 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     message: 'Table column identifiers (uid) must be unique.',
   },
   RISKS_MITIGANTS_TABLE_ALREADY_EXISTS: {
-    error_code: 235,
+    error_code: 240,
     message:
       'A Risks and Mitigants Table has already been added to this template.',
   },
   RISKS_MITIGANTS_TABLE_DUPLICATE_COLUMN_UID: {
-    error_code: 236,
+    error_code: 241,
     message:
       'Risks and Mitigants Table column identifiers (uid) must be unique.',
   },
   WORK_PROGRAMMES_ALREADY_EXISTS: {
-    error_code: 237,
+    error_code: 242,
     message: 'Work Programmes element has already been added to this template.',
   },
 } as const satisfies IErrorVocabulary;
