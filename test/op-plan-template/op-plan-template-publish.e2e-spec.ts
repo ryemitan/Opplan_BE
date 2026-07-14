@@ -114,6 +114,12 @@ describe('OpPlanTemplate publish (e2e)', () => {
       required: true,
       columns: [{ uid: 'mp-c1', label: 'Staff', mandatory: true }],
     },
+    {
+      uid: 'wp',
+      type: ETemplateItemType.WORK_PROGRAMMES,
+      order: 5,
+      required: true,
+    },
   ];
 
   function putTemplate(
@@ -232,6 +238,24 @@ describe('OpPlanTemplate publish (e2e)', () => {
     expect(res.body.error_code).toBe(237);
     expect(res.body.missingElements).toContain('Budget');
     expect(res.body.message).toContain('Budget');
+  });
+
+  it('rejects when only the Work Programmes element is missing — 400 (237) (AOP-6610)', async () => {
+    const { id, name } = await createTemplate();
+    // Every mandatory element except Work Programmes.
+    const items = mandatoryItems().filter(
+      (i) => i.type !== ETemplateItemType.WORK_PROGRAMMES,
+    );
+    await putTemplate(id, name, items).expect(200);
+
+    const res = await request(httpServer)
+      .post(`/v1/op-plan-templates/${id}/publish`)
+      .send({ year: PUBLISH_YEAR });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error_code).toBe(237);
+    expect(res.body.missingElements).toEqual(['Work Programmes']);
+    expect(res.body.message).toContain('Work Programmes');
   });
 
   it('rejects when the OP Plan Name Format is empty — 400 (236)', async () => {

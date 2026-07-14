@@ -845,15 +845,13 @@ export class OpPlanTemplateService {
   /**
    * The mandatory elements a template must contain to be published (AOP-567
    * AC 2.3). Data-driven so a new mandatory element is a one-line addition.
-   * TODO(AOP-6610): add `ETemplateItemType.WORK_PROGRAMMES` once the Work
-   * Programmes element lands (+ its publish-config validator in
-   * {@link validateTemplateForPublish}).
    */
   private static readonly REQUIRED_TEMPLATE_ELEMENTS: ETemplateItemType[] = [
     ETemplateItemType.OP_PLAN_ELEMENTS,
     ETemplateItemType.BUDGET,
     ETemplateItemType.KEY_PROCESSES,
     ETemplateItemType.MANPOWER_TABLE,
+    ETemplateItemType.WORK_PROGRAMMES,
   ];
 
   /** Human-readable names for the missing-elements error payload. */
@@ -864,6 +862,7 @@ export class OpPlanTemplateService {
     [ETemplateItemType.BUDGET]: 'Budget',
     [ETemplateItemType.KEY_PROCESSES]: 'Key Processes Table',
     [ETemplateItemType.MANPOWER_TABLE]: 'Manpower Table',
+    [ETemplateItemType.WORK_PROGRAMMES]: 'Work Programmes',
   };
 
   /**
@@ -908,8 +907,8 @@ export class OpPlanTemplateService {
 
     // Per-element publish-config minimums. Budget has publish-time content
     // rules; other elements' required config (column labels, etc.) is already
-    // enforced at save time by their DTOs. New elements plug their publish
-    // validator in here (TODO(AOP-6610): Work Programmes).
+    // enforced at save time by their DTOs, and Work Programmes carries no
+    // config. New elements with publish-time config plug their validator here.
     this.validateBudgetElementForPublish(sections);
   }
 

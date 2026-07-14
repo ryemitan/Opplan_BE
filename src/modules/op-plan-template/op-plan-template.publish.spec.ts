@@ -55,6 +55,7 @@ describe('OpPlanTemplateService — publish (AOP-567)', () => {
       required: true,
       columns: [{ uid: 'm', label: 'Staff', mandatory: true }],
     }),
+    item(ETemplateItemType.WORK_PROGRAMMES, { required: true }),
   ];
 
   const sectionsWith = (items: unknown[]) => [
@@ -119,7 +120,23 @@ describe('OpPlanTemplateService — publish (AOP-567)', () => {
           'Budget',
           'Key Processes Table',
           'Manpower Table',
+          'Work Programmes',
         ]);
+      }
+    });
+
+    it('rejects a template missing only the Work Programmes element (237, AOP-6610)', () => {
+      const withoutWorkProgrammes = allMandatoryItems().filter(
+        (i) => i.type !== ETemplateItemType.WORK_PROGRAMMES,
+      );
+      try {
+        validateForPublish(sectionsWith(withoutWorkProgrammes), TITLE_FORMAT);
+        throw new Error('should have thrown');
+      } catch (e) {
+        const res = (e as BadRequestException).getResponse() as any;
+        expect(res.error_code).toBe(237);
+        expect(res.missingElements).toEqual(['Work Programmes']);
+        expect(res.message).toContain('Work Programmes');
       }
     });
 
