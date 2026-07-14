@@ -12,6 +12,7 @@ import {
 import { seedTestUsers } from '../fixtures/db-seed';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import { ETemplateTitleToken } from '@modules/op-plan-template/enums/template-title-token.enum';
+import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-template.error.vocabulary';
 
 /**
  * Routes covered:
@@ -20,9 +21,11 @@ import { ETemplateTitleToken } from '@modules/op-plan-template/enums/template-ti
  *    `type`-discriminated union: Subsection Name (`subsection`), Text Area
  *    (`textArea`), Table (`table`), Key Processes Table (`keyProcesses` —
  *    always-mandatory element with 1..11 columns; template-wide singleton
- *    enforcement is covered in the Phase 2 suite) and OP Plan Elements
+ *    enforced on the bulk PUT), OP Plan Elements
  *    (`opPlanElements` — always-mandatory, payload-less, template-wide
- *    singleton; reorder/move/delete flow through the same bulk PUT).
+ *    singleton; reorder/move/delete flow through the same bulk PUT) and Work
+ *    Programmes (`workProgrammes` — always-mandatory, payload-less,
+ *    template-wide singleton; internal tables fixed in code per AOP-6181).
  *  - GET /v1/op-plan-templates/:id — items round-trip on the read path.
  *
  * Permission model: UPDATE_OP_PLAN_TEMPLATE (Platform Admin only); standard
@@ -191,6 +194,26 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
     return item;
   };
 
+  /** Pass `label: undefined` in overrides to omit the key entirely. */
+  const makeWorkProgrammesItem = (
+    uid: string,
+    order: number,
+    overrides: Record<string, unknown> = {},
+  ) => {
+    const item: Record<string, unknown> = {
+      uid,
+      type: ETemplateItemType.WORK_PROGRAMMES,
+      order,
+      label: 'Work Programmes',
+      required: true,
+      ...overrides,
+    };
+    if (item.label === undefined) {
+      delete item.label;
+    }
+    return item;
+  };
+
   /**
    * The six predefined Manpower Table columns (all mandatory). Headers carry
    * dynamic/year tokens as plain-label text (resolved by the FE).
@@ -230,6 +253,35 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
     label: 'Manpower',
     required: true,
     columns: manpowerPredefinedColumns(),
+    ...overrides,
+  });
+
+  /** The two predefined Risks and Mitigants columns (both mandatory). */
+  const risksMitigantsPredefinedColumns = () => [
+    { uid: 'rm-c1', label: 'Risks', mandatory: true },
+    { uid: 'rm-c2', label: 'Mitigants', mandatory: true },
+  ];
+
+  const makeRmColumns = (count: number, uidPrefix = 'rm') =>
+    Array.from({ length: count }, (_, i) => ({
+      uid: `${uidPrefix}-${i + 1}`,
+      label: `Column ${i + 1}`,
+      mandatory: false,
+    }));
+
+  const makeRisksMitigantsItem = (
+    uid: string,
+    order: number,
+    overrides: Record<string, unknown> = {},
+  ) => ({
+    uid,
+    type: ETemplateItemType.RISKS_MITIGANTS_TABLE,
+    order,
+    label: 'Risks and Mitigants',
+    // Default optional — unlike Manpower/Key Processes, `required` is
+    // admin-configurable on this element.
+    required: false,
+    columns: risksMitigantsPredefinedColumns(),
     ...overrides,
   });
 
@@ -795,6 +847,167 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       expect(ok.status).toBe(200);
     });
 
+    it('persists a risks-mitigants-table element and round-trips through GET without a serialNumber', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      // Include a non-mandatory admin-added column so the `mandatory`
+      // passthrough is asserted against both true and false — a regression that
+      // forced every column mandatory (or dropped the flag) would be caught.
+      const columns = [
+        ...risksMitigantsPredefinedColumns(),
+        { uid: 'rm-c3', label: 'Owner', mandatory: false },
+      ];
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeRisksMitigantsItem('rm1', 2, { columns }),
+      ]);
+
+      expect(res.status).toBe(200);
+      const items = sectionItems(res.body, sectionUid);
+      // Sorted by order; subsection numbering skips the risks-mitigants item.
+      expect(items.map((it) => [it.uid, it.type, it.serialNumber])).toEqual([
+        ['s1', ETemplateItemType.SUBSECTION, 1],
+        ['rm1', ETemplateItemType.RISKS_MITIGANTS_TABLE, undefined],
+      ]);
+      // The entity carries no serialNumber key and preserves its configurable
+      // `required` flag plus its columns + mandatory flags (true and false) in
+      // order.
+      expect(items[1]).not.toHaveProperty('serialNumber');
+      expect(items[1]).toMatchObject({
+        label: 'Risks and Mitigants',
+        required: false,
+        columns,
+      });
+
+      // Round-trips identically through the read path.
+      const get = await request(httpServer).get(
+        `/v1/op-plan-templates/${templateId}`,
+      );
+      expect(get.status).toBe(200);
+      expect(sectionItems(get.body, sectionUid)[1]).toMatchObject({
+        uid: 'rm1',
+        type: ETemplateItemType.RISKS_MITIGANTS_TABLE,
+        required: false,
+        columns,
+      });
+    });
+
+    it('persists a risks-mitigants-table element with required false and required true', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      // Optional (default).
+      const optional = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, { required: false }),
+      ]);
+      expect(optional.status).toBe(200);
+      expect(sectionItems(optional.body, sectionUid)[0].required).toBe(false);
+
+      // Mandatory — the same element persists a true flag faithfully.
+      const mandatory = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, { required: true }),
+      ]);
+      expect(mandatory.status).toBe(200);
+      expect(sectionItems(mandatory.body, sectionUid)[0].required).toBe(true);
+    });
+
+    it('rejects a risks-mitigants-table element with a non-boolean required (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, { required: 'yes' }),
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('rejects a risks-mitigants-table with fewer than 2 or more than 11 columns (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const one = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, { columns: makeRmColumns(1) }),
+      ]);
+      expect(one.status).toBe(400);
+
+      const twelve = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, { columns: makeRmColumns(12) }),
+      ]);
+      expect(twelve.status).toBe(400);
+
+      // 2 is the inclusive minimum and 11 the inclusive maximum — both pass.
+      const two = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, { columns: makeRmColumns(2) }),
+      ]);
+      expect(two.status).toBe(200);
+
+      const eleven = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, { columns: makeRmColumns(11) }),
+      ]);
+      expect(eleven.status).toBe(200);
+      expect(sectionItems(eleven.body, sectionUid)[0].columns).toHaveLength(11);
+    });
+
+    it('rejects empty risks-mitigants-table column labels and missing column uids (400)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const emptyLabel = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, {
+          columns: [
+            { uid: 'c1', label: '', mandatory: true },
+            { uid: 'c2', label: 'Mitigants', mandatory: true },
+          ],
+        }),
+      ]);
+      expect(emptyLabel.status).toBe(400);
+
+      // Whitespace-only labels are trimmed before the non-empty check.
+      const blankLabel = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, {
+          columns: [
+            { uid: 'c1', label: '   ', mandatory: true },
+            { uid: 'c2', label: 'Mitigants', mandatory: true },
+          ],
+        }),
+      ]);
+      expect(blankLabel.status).toBe(400);
+
+      const noUid = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1, {
+          columns: [
+            { label: 'Risks', mandatory: true },
+            { uid: 'c2', label: 'Mitigants', mandatory: true },
+          ],
+        }),
+      ]);
+      expect(noUid.status).toBe(400);
+    });
+
+    it('rejects adding a second risks-mitigants-table (409)', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1),
+        makeRisksMitigantsItem('rm2', 2, {
+          columns: makeRmColumns(2, 'rm2'),
+        }),
+      ]);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({
+        error_code:
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.RISKS_MITIGANTS_TABLE_ALREADY_EXISTS
+            .error_code,
+        message:
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.RISKS_MITIGANTS_TABLE_ALREADY_EXISTS
+            .message,
+      });
+
+      // A single risks-mitigants table passes.
+      const ok = await putTemplateItems(templateId, name, sectionUid, [
+        makeRisksMitigantsItem('rm1', 1),
+      ]);
+      expect(ok.status).toBe(200);
+    });
+
     it('persists an OP Plan Elements element and returns it in the read model', async () => {
       const { templateId, name, sectionUid } = await setup();
 
@@ -960,6 +1173,132 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
         ...sectionItems(deleted.body, sectionB),
       ].map((it) => it.type);
       expect(allTypes).not.toContain(ETemplateItemType.OP_PLAN_ELEMENTS);
+    });
+
+    it('accepts a Work Programmes element and returns it on GET', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeWorkProgrammesItem('wp1', 2),
+      ]);
+
+      expect(res.status).toBe(200);
+      const items = sectionItems(res.body, sectionUid);
+      // Sorted by order; subsection numbering skips the Work Programmes item.
+      expect(items.map((it) => [it.uid, it.type, it.serialNumber])).toEqual([
+        ['s1', ETemplateItemType.SUBSECTION, 1],
+        ['wp1', ETemplateItemType.WORK_PROGRAMMES, undefined],
+      ]);
+      // Payload-less, always mandatory, never numbered.
+      expect(items[1]).not.toHaveProperty('serialNumber');
+      expect(items[1]).not.toHaveProperty('columns');
+      expect(items[1]).toMatchObject({
+        label: 'Work Programmes',
+        required: true,
+      });
+
+      // Round-trips identically through the read path.
+      const get = await request(httpServer).get(
+        `/v1/op-plan-templates/${templateId}`,
+      );
+      expect(get.status).toBe(200);
+      expect(sectionItems(get.body, sectionUid)[1]).toMatchObject({
+        uid: 'wp1',
+        type: ETemplateItemType.WORK_PROGRAMMES,
+        required: true,
+      });
+    });
+
+    it('defaults a missing Work Programmes label to an empty string', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeWorkProgrammesItem('wp1', 1, { label: undefined }),
+      ]);
+
+      expect(res.status).toBe(200);
+      expect(sectionItems(res.body, sectionUid)[0].label).toBe('');
+    });
+
+    it('rejects a second Work Programmes element with 409', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      // Two in the same section.
+      const sameSection = await putTemplateItems(templateId, name, sectionUid, [
+        makeWorkProgrammesItem('wp1', 1),
+        makeWorkProgrammesItem('wp2', 2),
+      ]);
+      expect(sameSection.status).toBe(409);
+      expect(sameSection.body).toMatchObject({
+        error_code:
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.WORK_PROGRAMMES_ALREADY_EXISTS
+            .error_code,
+        message:
+          'Work Programmes element has already been added to this template.',
+      });
+
+      // Two across different sections — the singleton spans the whole template.
+      const sectionB = await addSection(templateId, 'Section B');
+      const crossSection = await putTemplateSections(templateId, name, [
+        {
+          uid: sectionUid,
+          titleFormat: [{ kind: 'text', value: 'Section A' }],
+          order: 1,
+          items: [makeWorkProgrammesItem('wp1', 1)],
+        },
+        {
+          uid: sectionB,
+          titleFormat: [{ kind: 'text', value: 'Section B' }],
+          order: 2,
+          items: [makeWorkProgrammesItem('wp2', 1)],
+        },
+      ]);
+      expect(crossSection.status).toBe(409);
+      expect(crossSection.body).toMatchObject({
+        error_code:
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.WORK_PROGRAMMES_ALREADY_EXISTS
+            .error_code,
+      });
+
+      // A single element passes.
+      const ok = await putTemplateItems(templateId, name, sectionUid, [
+        makeWorkProgrammesItem('wp1', 1),
+      ]);
+      expect(ok.status).toBe(200);
+    });
+
+    it('rejects a Work Programmes element with required false', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeWorkProgrammesItem('wp1', 1, { required: false }),
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('removes the Work Programmes element when omitted from the resubmitted sections', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      // Start: element present alongside a subsection.
+      const placed = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeWorkProgrammesItem('wp1', 2),
+      ]);
+      expect(placed.status).toBe(200);
+      expect(
+        sectionItems(placed.body, sectionUid).map((it) => it.type),
+      ).toContain(ETemplateItemType.WORK_PROGRAMMES);
+
+      // Resubmit without it: element removed entirely.
+      const removed = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+      ]);
+      expect(removed.status).toBe(200);
+      expect(
+        sectionItems(removed.body, sectionUid).map((it) => it.type),
+      ).not.toContain(ETemplateItemType.WORK_PROGRAMMES);
     });
 
     it('rejects an unknown element type (400)', async () => {

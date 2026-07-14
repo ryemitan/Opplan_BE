@@ -157,9 +157,56 @@ export type ManpowerTableItem = {
 };
 
 /**
+ * A single Risks and Mitigants Table column. `mandatory` marks the two
+ * predefined columns the builder locks against rename/reorder/delete ("Risks",
+ * "Mitigants"); admin-added columns are non-mandatory. The flag is
+ * stored/returned faithfully — the locking itself is FE-driven. `label` is a
+ * plain string.
+ */
+export type RisksMitigantsTableColumn = {
+  uid: string;
+  label: string;
+  mandatory: boolean;
+};
+
+/**
+ * The Risks and Mitigants Table content element. At most one may exist across
+ * the whole template (singleton, enforced at the service layer). Unlike the
+ * Budget/Key Processes/Manpower elements, `required` is admin-configurable
+ * (default optional, FE-seeded) — not pinned true. `label` is an optional
+ * element label. `columns` holds 2..11 entries in display order, seeded with
+ * the two predefined mandatory columns and extended with admin-added ones.
+ */
+export type RisksMitigantsTableItem = {
+  uid: string;
+  type: ETemplateItemType.RISKS_MITIGANTS_TABLE;
+  order: number;
+  label?: string;
+  required: boolean;
+  columns: RisksMitigantsTableColumn[];
+};
+
+/**
+ * The Work Programmes content element. At most one may exist across the whole
+ * template (singleton, enforced at the service layer). Always mandatory
+ * (`required: true` — cannot be optional). `label` is an optional element
+ * label. Carries no payload: the work programme tables (12 programmes, their
+ * strategic / new-products / funding-strategies tables and the
+ * pillars/objectives they key off) are fixed in code and are not configurable
+ * in the template — the element only records where the work programmes block
+ * is placed. Structural changes are tracked in AOP-6181.
+ */
+export type WorkProgrammesItem = {
+  uid: string;
+  type: ETemplateItemType.WORK_PROGRAMMES;
+  order: number;
+  label?: string;
+  required: true;
+};
+
+/**
  * Discriminated union of template content elements, keyed by `type`. Future
- * element tickets (Work Programmes, free fields) extend this union with their
- * own members.
+ * element tickets (free fields) extend this union with their own members.
  */
 export type TemplateItem =
   | SubsectionItem
@@ -168,4 +215,6 @@ export type TemplateItem =
   | BudgetItem
   | KeyProcessesTableItem
   | OpPlanElementsItem
-  | ManpowerTableItem;
+  | ManpowerTableItem
+  | RisksMitigantsTableItem
+  | WorkProgrammesItem;
