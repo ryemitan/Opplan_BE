@@ -4,6 +4,7 @@ import {
   ArrayMinSize,
   Equals,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -180,6 +181,16 @@ export class BudgetItemDto {
   })
   @Equals(true)
   required: true;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Must not be true — the Budget element is incompatible with ' +
+      'Subsidiary OP Plans (rejected at save time).',
+  })
+  @IsOptional()
+  @IsBoolean()
+  visibleForSubsidiary?: boolean;
 
   @ApiProperty({
     type: [BudgetCategoryDto],

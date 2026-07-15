@@ -82,6 +82,13 @@ export class SubsectionItemEntity {
   required: boolean;
 
   @ApiProperty({
+    description:
+      'Whether the element is included in Subsidiary OP Plans. Defaults to ' +
+      'false. Does not affect Division/Department OP Plans.',
+  })
+  visibleForSubsidiary: boolean;
+
+  @ApiProperty({
     type: 'array',
     items: TITLE_FORMAT_ITEMS_SCHEMA,
     description:
@@ -120,6 +127,13 @@ export class TextAreaItemEntity {
       'Whether the element must be filled before submitting the OP Plan.',
   })
   required: boolean;
+
+  @ApiProperty({
+    description:
+      'Whether the element is included in Subsidiary OP Plans. Defaults to ' +
+      'false. Does not affect Division/Department OP Plans.',
+  })
+  visibleForSubsidiary: boolean;
 
   @ApiProperty({
     type: 'array',
@@ -164,6 +178,13 @@ export class TableItemEntity {
   required: boolean;
 
   @ApiProperty({
+    description:
+      'Whether the element is included in Subsidiary OP Plans. Defaults to ' +
+      'false. Does not affect Division/Department OP Plans.',
+  })
+  visibleForSubsidiary: boolean;
+
+  @ApiProperty({
     type: [TableColumnEntity],
     description:
       'Admin-defined columns in display order (array position = column ' +
@@ -189,6 +210,14 @@ export class BudgetItemEntity {
     description: 'Always true — the Budget element is mandatory.',
   })
   required: boolean;
+
+  @ApiProperty({
+    enum: [false],
+    description:
+      'Always false — the Budget element is incompatible with Subsidiary ' +
+      'OP Plans.',
+  })
+  visibleForSubsidiary: boolean;
 
   @ApiProperty({
     type: [Object],
@@ -232,6 +261,13 @@ export class KeyProcessesTableItemEntity {
   required: boolean;
 
   @ApiProperty({
+    description:
+      'Whether the element is included in Subsidiary OP Plans. Defaults to ' +
+      'false. Does not affect Division/Department OP Plans.',
+  })
+  visibleForSubsidiary: boolean;
+
+  @ApiProperty({
     type: [KeyProcessesTableColumnEntity],
     description:
       'Columns in display order (array position = column order). Between 1 ' +
@@ -257,6 +293,14 @@ export class OpPlanElementsItemEntity {
     description: 'Always true — the OP Plan Elements element is mandatory.',
   })
   required: boolean;
+
+  @ApiProperty({
+    enum: [false],
+    description:
+      'Always false — OP Plan Elements are incompatible with Subsidiary ' +
+      'OP Plans.',
+  })
+  visibleForSubsidiary: boolean;
 }
 
 export class ManpowerTableColumnEntity {
@@ -291,6 +335,14 @@ export class ManpowerTableItemEntity {
     description: 'Always true — the Manpower Table is mandatory.',
   })
   required: boolean;
+
+  @ApiProperty({
+    enum: [false],
+    description:
+      'Always false — the Manpower Table is incompatible with Subsidiary ' +
+      'OP Plans.',
+  })
+  visibleForSubsidiary: boolean;
 
   @ApiProperty({
     type: [ManpowerTableColumnEntity],
@@ -337,6 +389,13 @@ export class RisksMitigantsTableItemEntity {
   required: boolean;
 
   @ApiProperty({
+    description:
+      'Whether the element is included in Subsidiary OP Plans. Defaults to ' +
+      'false. Does not affect Division/Department OP Plans.',
+  })
+  visibleForSubsidiary: boolean;
+
+  @ApiProperty({
     type: [RisksMitigantsTableColumnEntity],
     description:
       'Columns in display order (array position = column order). Between 2 ' +
@@ -362,6 +421,14 @@ export class WorkProgrammesItemEntity {
     description: 'Always true — the Work Programmes element is mandatory.',
   })
   required: boolean;
+
+  @ApiProperty({
+    enum: [true],
+    description:
+      'Always true — Subsidiaries always have access to Work Programmes; ' +
+      'the value is forced server-side.',
+  })
+  visibleForSubsidiary: boolean;
 }
 
 /**
@@ -434,6 +501,15 @@ export class TemplateSectionEntity {
       'updates automatically when sections are reordered.',
   })
   serialNumber: number;
+
+  @ApiProperty({
+    description:
+      'Whether the section is included in Subsidiary OP Plans. Defaults to ' +
+      'false; forced true (and locked on the FE) when the section contains ' +
+      'the Work Programmes element. Does not affect Division/Department OP ' +
+      'Plans.',
+  })
+  visibleForSubsidiary: boolean;
 
   @ApiProperty({ type: 'array', items: TEMPLATE_ITEM_ITEMS_SCHEMA })
   items: TemplateItemEntity[];

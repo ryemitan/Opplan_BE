@@ -2288,6 +2288,12 @@ export class OperationPlanService {
       objectviesActivitiesHierarchy: null,
     };
 
+    // TODO(AOP-6736): once template->OP materialization is wired (currently a
+    // legacy-only, hardcoded path), a Subsidiary OP must be built from the
+    // published template's sections/items filtered by their
+    // `visibleForSubsidiary` flag (persisted on the template by AOP-6736)
+    // instead of this hardcoded { section2 } literal. Until then Subsidiaries
+    // keep the Work Programmes-only structure.
     const subsidiaryOpSections = {
       section2: workProgramSection,
     };
