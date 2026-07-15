@@ -27,12 +27,14 @@ export class OpPlanTemplate extends Document {
   opPlanTitleFormat: Record<string, unknown>[] | null;
 
   // Stored as loose objects: each section is
-  // `{ uid, titleFormat, order, items: TemplateItem[] }`. The typed shape of
-  // sections and their `items[]` is enforced at the DTO + service + entity
-  // layers (see TemplateItem — a `type`-discriminated union; current members:
-  // Subsection Name `subsection` and Text Area `textArea`. Budget/Manpower/
-  // OP Plan Elements/Key Processes/Work Programmes + free fields extend the
-  // union as their tickets land).
+  // `{ uid, titleFormat, order, visibleForSubsidiary, items: TemplateItem[] }`.
+  // The typed shape of sections and their `items[]` is enforced at the DTO +
+  // service + entity layers (see TemplateItem — a `type`-discriminated union;
+  // current members: Subsection Name `subsection` and Text Area `textArea`.
+  // Budget/Manpower/OP Plan Elements/Key Processes/Work Programmes + free
+  // fields extend the union as their tickets land). Sections and items both
+  // carry `visibleForSubsidiary` (AOP-6736): default false, forced true for
+  // the Work Programmes element and its owning section at save time.
   @Prop({ required: false, type: [Object], default: [] })
   sections: Record<string, unknown>[];
 

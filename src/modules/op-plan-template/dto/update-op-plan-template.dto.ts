@@ -4,6 +4,7 @@ import {
   IsString,
   IsNotEmpty,
   IsArray,
+  IsBoolean,
   ValidateNested,
   IsOptional,
   IsInt,
@@ -60,6 +61,18 @@ class OpPlanTemplateSectionDto {
   @IsInt()
   @Min(1)
   order: number;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Whether the section is included in Subsidiary OP Plans. Defaults to ' +
+      'false when omitted; forced true server-side when the section contains ' +
+      'the Work Programmes element. Does not affect Division/Department OP ' +
+      'Plans.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  visibleForSubsidiary?: boolean;
 
   // Discriminated union keyed by `type`. Future element tickets
   // (free fields) add their subtypes to TEMPLATE_ITEM_TYPE_OPTIONS.

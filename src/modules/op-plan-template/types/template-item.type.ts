@@ -16,6 +16,7 @@ export type SubsectionItem = {
   order: number;
   label?: string;
   required: boolean;
+  visibleForSubsidiary: boolean;
   predefinedText: TitleFormat;
 };
 
@@ -32,6 +33,7 @@ export type TextAreaItem = {
   order: number;
   label: string;
   required: boolean;
+  visibleForSubsidiary: boolean;
   predefinedText: TitleFormat;
 };
 
@@ -58,6 +60,7 @@ export type TableItem = {
   order: number;
   label?: string;
   required: boolean;
+  visibleForSubsidiary: boolean;
   columns: TableColumn[];
 };
 
@@ -75,6 +78,8 @@ export type BudgetItem = {
   order: number;
   label?: string;
   required: true;
+  // Incompatible with Subsidiary OP Plans — always false (AOP-6736).
+  visibleForSubsidiary: false;
   categories: TemplateBudgetCategory[];
 };
 
@@ -105,6 +110,7 @@ export type KeyProcessesTableItem = {
   order: number;
   label?: string;
   required: true;
+  visibleForSubsidiary: boolean;
   columns: KeyProcessesTableColumn[];
 };
 
@@ -123,6 +129,8 @@ export type OpPlanElementsItem = {
   order: number;
   label?: string;
   required: true;
+  // Incompatible with Subsidiary OP Plans — always false (AOP-6736).
+  visibleForSubsidiary: false;
 };
 
 /**
@@ -153,6 +161,8 @@ export type ManpowerTableItem = {
   order: number;
   label?: string;
   required: true;
+  // Incompatible with Subsidiary OP Plans — always false (AOP-6736).
+  visibleForSubsidiary: false;
   columns: ManpowerTableColumn[];
 };
 
@@ -183,6 +193,7 @@ export type RisksMitigantsTableItem = {
   order: number;
   label?: string;
   required: boolean;
+  visibleForSubsidiary: boolean;
   columns: RisksMitigantsTableColumn[];
 };
 
@@ -202,6 +213,9 @@ export type WorkProgrammesItem = {
   order: number;
   label?: string;
   required: true;
+  // Subsidiaries always have access to Work Programmes — pinned true and
+  // silently forced at save time (AOP-6736), mirroring the `required` pin.
+  visibleForSubsidiary: true;
 };
 
 /**

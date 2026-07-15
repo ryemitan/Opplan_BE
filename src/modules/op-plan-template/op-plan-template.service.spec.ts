@@ -294,6 +294,7 @@ describe('OpPlanTemplateService', () => {
               titleFormat: [{ kind: 'text', value: 'Section 1' }],
               order: 1,
               serialNumber: 1,
+              visibleForSubsidiary: false,
               items: [],
             },
           ],
@@ -352,6 +353,7 @@ describe('OpPlanTemplateService', () => {
         order: 2,
         label: '',
         required: true,
+        visibleForSubsidiary: false,
         columns: [
           { uid: 'c1', label: 'Risk' },
           { uid: 'c2', label: 'Mitigant' },
@@ -379,6 +381,7 @@ describe('OpPlanTemplateService', () => {
           titleFormat: [{ kind: 'text', value: 'Legacy Section' }],
           order: 1,
           serialNumber: 1,
+          visibleForSubsidiary: false,
           items: [],
         },
       ]);
@@ -1142,6 +1145,7 @@ describe('OpPlanTemplateService', () => {
         order: 2,
         label: 'Description',
         required: false,
+        visibleForSubsidiary: false,
         predefinedText: [{ kind: 'text', value: 'Prefilled overview' }],
       });
     });

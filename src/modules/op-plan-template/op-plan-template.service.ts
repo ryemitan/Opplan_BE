@@ -30,7 +30,10 @@ import {
 import { buildDefaultTemplateBudget } from '@modules/op-plan-template/utils/default-template-budget.util';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
 import { ESectionMoveDirection } from '@modules/op-plan-template/enums/section-move-direction.enum';
-import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
+import {
+  ETemplateItemType,
+  SUBSIDIARY_COMPATIBLE_ITEM_TYPES,
+} from '@modules/op-plan-template/enums/template-item-type.enum';
 import {
   BudgetItem,
   KeyProcessesTableItem,
@@ -116,6 +119,7 @@ export class OpPlanTemplateService {
         OP_PLAN_TEMPLATE_ERROR_VOCABULARY.AT_LEAST_ONE_SECTION_REQUIRED,
       );
     }
+    this.applySubsidiaryVisibilityDefaults(sections);
     this.validateSectionsUnique(sections);
     this.validateTableLabels(sections);
     this.validateTableElement(sections);
@@ -125,6 +129,7 @@ export class OpPlanTemplateService {
     this.validateManpowerTableElement(sections);
     this.validateRisksMitigantsTableElement(sections);
     this.validateWorkProgrammesElement(sections);
+    this.validateSubsidiaryVisibility(sections);
 
     const updateData: Record<string, unknown> = {
       name: dto.name,
@@ -168,6 +173,7 @@ export class OpPlanTemplateService {
       uid: randomUUID(),
       titleFormat: dto.titleFormat as unknown as TitleFormat,
       order: maxOrder + 1,
+      visibleForSubsidiary: false,
       items: [],
     };
 
@@ -535,6 +541,92 @@ export class OpPlanTemplateService {
   // treated as 0). Copies first because Array.prototype.sort mutates in place.
   private sortItemsByOrder(items: TemplateItem[]): TemplateItem[] {
     return [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }
+
+  /**
+   * AOP-6736: normalize subsidiary-visibility flags before validation and
+   * persistence. Absent flags default to false. The Work Programmes element
+   * is always visible for Subsidiaries, so it — and the section containing
+   * it — are silently forced to true (the FE renders both toggles as locked;
+   * no error is raised). Mutates the loose section objects in place, like the
+   * rest of the update pipeline.
+   */
+  private applySubsidiaryVisibilityDefaults(sections: StoredSection[]): void {
+    for (const section of sections) {
+      const items = (section.items as Record<string, unknown>[]) ?? [];
+      let containsWorkProgrammes = false;
+      for (const item of items) {
+        if (item.type === ETemplateItemType.WORK_PROGRAMMES) {
+          item.visibleForSubsidiary = true;
+          containsWorkProgrammes = true;
+        } else {
+          item.visibleForSubsidiary =
+            (item.visibleForSubsidiary as boolean) ?? false;
+        }
+      }
+      section.visibleForSubsidiary = containsWorkProgrammes
+        ? true
+        : (section.visibleForSubsidiary as boolean) ?? false;
+    }
+  }
+
+  /**
+   * AOP-6736 save-time subsidiary-visibility rules, run after
+   * {@link applySubsidiaryVisibilityDefaults} (so every flag is stamped and
+   * the Work Programmes force has been applied), in pinned order:
+   *  1. an incompatible element (OP Plan Elements / Manpower Table / Budget)
+   *     must not be flagged visible (238),
+   *  2. a visible section must not consist of incompatible elements only —
+   *     its toggle is FE-locked to No (240),
+   *  3. a visible section must keep at least one visible element (239); an
+   *     empty visible section falls here too, not under 240.
+   * An element flagged visible inside a hidden section is stored faithfully —
+   * the section flag hides everything downstream, and preserving element
+   * state lets the FE restore it when the section is re-enabled.
+   */
+  private validateSubsidiaryVisibility(sections: StoredSection[]): void {
+    const allItems = sections.flatMap((section) =>
+      this.getSectionItems(section),
+    );
+    const incompatibleVisible = allItems.some(
+      (item) =>
+        !SUBSIDIARY_COMPATIBLE_ITEM_TYPES.has(item.type) &&
+        item.visibleForSubsidiary === true,
+    );
+    if (incompatibleVisible) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.SUBSIDIARY_INCOMPATIBLE_ELEMENT_VISIBLE,
+      );
+    }
+
+    const visibleSections = sections.filter(
+      (section) => section.visibleForSubsidiary === true,
+    );
+
+    const onlyIncompatible = visibleSections.some((section) => {
+      const items = this.getSectionItems(section);
+      return (
+        items.length > 0 &&
+        items.every((item) => !SUBSIDIARY_COMPATIBLE_ITEM_TYPES.has(item.type))
+      );
+    });
+    if (onlyIncompatible) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.SUBSIDIARY_SECTION_ONLY_INCOMPATIBLE_ELEMENTS,
+      );
+    }
+
+    const missingVisibleElement = visibleSections.some(
+      (section) =>
+        !this.getSectionItems(section).some(
+          (item) => item.visibleForSubsidiary === true,
+        ),
+    );
+    if (missingVisibleElement) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.SUBSIDIARY_SECTION_REQUIRES_VISIBLE_ELEMENT,
+      );
+    }
   }
 
   /** The category types a template budget may use (legacy Operating excluded). */
@@ -1135,6 +1227,9 @@ export class OpPlanTemplateService {
       order: (section.order as number) ?? index + 1,
       // Serial number is render-time, always derived from position.
       serialNumber: index + 1,
+      // Docs written before AOP-6736 carry no flag — read as false until the
+      // backfill DCR stamps them.
+      visibleForSubsidiary: (section.visibleForSubsidiary as boolean) ?? false,
       items: this.toItemEntities(this.getSectionItems(section)),
     };
   }
@@ -1161,6 +1256,7 @@ export class OpPlanTemplateService {
         order: item.order ?? index + 1,
         label: item.label ?? '',
         required: item.required ?? false,
+        visibleForSubsidiary: item.visibleForSubsidiary ?? false,
       };
 
       switch (item.type) {
@@ -1183,6 +1279,8 @@ export class OpPlanTemplateService {
             ...base,
             type: item.type,
             required: true,
+            // Incompatible with Subsidiary OP Plans (AOP-6736).
+            visibleForSubsidiary: false,
             categories: item.categories,
           };
         case ETemplateItemType.KEY_PROCESSES:
@@ -1201,6 +1299,8 @@ export class OpPlanTemplateService {
             ...base,
             type: item.type,
             required: true,
+            // Incompatible with Subsidiary OP Plans (AOP-6736).
+            visibleForSubsidiary: false,
           };
         case ETemplateItemType.WORK_PROGRAMMES:
           // Never numbered and always mandatory; carries no payload — the work
@@ -1210,6 +1310,8 @@ export class OpPlanTemplateService {
             ...base,
             type: item.type,
             required: true,
+            // Subsidiaries always have access to Work Programmes (AOP-6736).
+            visibleForSubsidiary: true,
           };
         case ETemplateItemType.MANPOWER_TABLE:
           // Like tables, the Manpower Table is never numbered; it is always
@@ -1218,6 +1320,8 @@ export class OpPlanTemplateService {
             ...base,
             type: item.type,
             required: true,
+            // Incompatible with Subsidiary OP Plans (AOP-6736).
+            visibleForSubsidiary: false,
             columns: item.columns ?? [],
           };
         case ETemplateItemType.RISKS_MITIGANTS_TABLE:

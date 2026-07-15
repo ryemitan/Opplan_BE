@@ -141,4 +141,22 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     error_code: 242,
     message: 'Work Programmes element has already been added to this template.',
   },
+  SUBSIDIARY_INCOMPATIBLE_ELEMENT_VISIBLE: {
+    error_code: 243,
+    message:
+      'OP Plan Elements, Manpower Table and Budget elements are not ' +
+      'available for Subsidiary OP Plans.',
+  },
+  SUBSIDIARY_SECTION_REQUIRES_VISIBLE_ELEMENT: {
+    error_code: 244,
+    message:
+      'At least one element must be visible in a section enabled for ' +
+      'Subsidiaries. Disable the section toggle if you want to hide this ' +
+      'section entirely.',
+  },
+  SUBSIDIARY_SECTION_ONLY_INCOMPATIBLE_ELEMENTS: {
+    error_code: 245,
+    message:
+      'This section contains no elements compatible with Subsidiary OP Plans.',
+  },
 } as const satisfies IErrorVocabulary;

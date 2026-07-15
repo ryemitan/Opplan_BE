@@ -62,6 +62,16 @@ export class SubsectionItemDto {
   required: boolean;
 
   @ApiProperty({
+    required: false,
+    description:
+      'Whether the element is included in Subsidiary OP Plans. Defaults to ' +
+      'false when omitted. Does not affect Division/Department OP Plans.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  visibleForSubsidiary?: boolean;
+
+  @ApiProperty({
     type: 'array',
     items: TITLE_FORMAT_ITEMS_SCHEMA,
     description:
@@ -114,6 +124,16 @@ export class TextAreaItemDto {
   })
   @IsBoolean()
   required: boolean;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Whether the element is included in Subsidiary OP Plans. Defaults to ' +
+      'false when omitted. Does not affect Division/Department OP Plans.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  visibleForSubsidiary?: boolean;
 
   @ApiProperty({
     type: 'array',
@@ -192,6 +212,16 @@ export class TableItemDto {
   })
   @IsBoolean()
   required: boolean;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Whether the element is included in Subsidiary OP Plans. Defaults to ' +
+      'false when omitted. Does not affect Division/Department OP Plans.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  visibleForSubsidiary?: boolean;
 
   @ApiProperty({
     type: [TableColumnDto],
@@ -275,6 +305,16 @@ export class KeyProcessesTableItemDto {
   required: true;
 
   @ApiProperty({
+    required: false,
+    description:
+      'Whether the element is included in Subsidiary OP Plans. Defaults to ' +
+      'false when omitted. Does not affect Division/Department OP Plans.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  visibleForSubsidiary?: boolean;
+
+  @ApiProperty({
     type: [KeyProcessesTableColumnDto],
     description:
       'Columns in display order (array position = column order). Seeded with ' +
@@ -325,6 +365,16 @@ export class OpPlanElementsItemDto {
   })
   @Equals(true)
   required: true;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Must not be true — OP Plan Elements are incompatible with Subsidiary ' +
+      'OP Plans (rejected at save time).',
+  })
+  @IsOptional()
+  @IsBoolean()
+  visibleForSubsidiary?: boolean;
 }
 
 /**
@@ -363,6 +413,16 @@ export class WorkProgrammesItemDto {
   })
   @Equals(true)
   required: true;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Always true — Subsidiaries always have access to Work Programmes; ' +
+      'any sent value is silently forced to true server-side.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  visibleForSubsidiary?: boolean;
 }
 
 export class ManpowerTableColumnDto {
@@ -429,6 +489,16 @@ export class ManpowerTableItemDto {
   })
   @Equals(true)
   required: true;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Must not be true — the Manpower Table is incompatible with ' +
+      'Subsidiary OP Plans (rejected at save time).',
+  })
+  @IsOptional()
+  @IsBoolean()
+  visibleForSubsidiary?: boolean;
 
   @ApiProperty({
     type: [ManpowerTableColumnDto],
@@ -514,6 +584,16 @@ export class RisksMitigantsTableItemDto {
   })
   @IsBoolean()
   required: boolean;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Whether the element is included in Subsidiary OP Plans. Defaults to ' +
+      'false when omitted. Does not affect Division/Department OP Plans.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  visibleForSubsidiary?: boolean;
 
   @ApiProperty({
     type: [RisksMitigantsTableColumnDto],
