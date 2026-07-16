@@ -247,7 +247,7 @@ describe('Operation Plan from published template (e2e)', () => {
     expect(res.body.templateId).toBe(templateId);
   });
 
-  it('blocks creation with 180 when no template is published for the year', async () => {
+  it('blocks creation when no template is published for the year', async () => {
     const clusterId = await createCluster();
     const divisionId = await createDivision(clusterId);
     const departmentId = await createDepartment(divisionId);
@@ -262,7 +262,7 @@ describe('Operation Plan from published template (e2e)', () => {
     });
 
     expect(res.status).toBe(400);
-    expect(res.body.error_code).toBe(180);
+    expect(res.body.error_code).toBe(246);
   });
 
   it('materializes only subsidiary-visible sections for a Subsidiary', async () => {

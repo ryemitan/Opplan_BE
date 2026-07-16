@@ -119,7 +119,7 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
       'One or more mentioned user ids are invalid or cannot access this operation plan',
   },
   NO_PUBLISHED_TEMPLATE_FOR_YEAR: {
-    error_code: 180,
+    error_code: 246,
     message:
       'No template has been published for the selected year. Please contact a Platform Administrator.',
   },
