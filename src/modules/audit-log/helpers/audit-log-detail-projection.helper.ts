@@ -890,6 +890,9 @@ export function projectChanges(
     .filter((c) => !drop.has(c.field))
     .map((c) => ({
       field: labels[c.field] ?? (passthrough ? c.field : humanizeEnum(c.field)),
+      // "Change Type" (Area × Type producers, e.g. templates) is passed through
+      // verbatim; omitted entirely for producers that don't set it.
+      ...(c.changeType !== undefined ? { changeType: c.changeType } : {}),
       oldValue: formatChangeValue(c.oldValue),
       newValue: formatChangeValue(c.newValue),
     }));

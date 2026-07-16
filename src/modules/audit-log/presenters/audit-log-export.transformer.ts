@@ -106,7 +106,13 @@ export class AuditLogExportTransformer {
     change: IAuditLogChange,
   ): Record<AuditLogDetailChangesExportFields, string> {
     return {
-      [AuditLogDetailChangesExportFields.FIELD]: change.field,
+      // The export keeps a single "Field" column: re-join the "Change Area"
+      // and optional "Change Type" (templates) as `<Area> — <Type>` so the
+      // PDF/XLSX layout is unchanged and never gains a blank column for the
+      // producers that don't set a change type.
+      [AuditLogDetailChangesExportFields.FIELD]: change.changeType
+        ? `${change.field} — ${change.changeType}`
+        : change.field,
       [AuditLogDetailChangesExportFields.OLD_VALUE]: this.formatDetailValue(
         change.oldValue,
       ),

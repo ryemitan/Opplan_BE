@@ -16,7 +16,14 @@ export interface SeqEvent {
 }
 
 export interface IAuditLogChange {
+  /** The "Change Area" — what was changed (entity field, or `Section: <name>` / `Element: <name>`). */
   field: string;
+  /**
+   * The "Change Type" for producers (currently OP Plan Templates) that model a
+   * change as Area × Type (Add / Move / Rename / Delete / Update / …). Optional:
+   * producers that only track a flat field list leave it unset.
+   */
+  changeType?: string;
   oldValue: unknown;
   newValue: unknown;
 }

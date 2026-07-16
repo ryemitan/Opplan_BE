@@ -262,9 +262,12 @@ describe('OpPlanTemplateService — audit logging (AOP-6692)', () => {
       entityName: 'After Name',
       snapshot: { templateName: 'After Name' },
     });
-    const fields = payload.changes.map((c: { field: string }) => c.field);
-    expect(fields).toContain('Template Name — Update');
-    expect(fields).toContain('OP Plan Name Format — Update');
-    expect(fields).toContain('Section: Sec — Add');
+    const keys = payload.changes.map(
+      (c: { field: string; changeType?: string }) =>
+        `${c.field} — ${c.changeType}`,
+    );
+    expect(keys).toContain('Template Name — Update');
+    expect(keys).toContain('OP Plan Name Format — Update');
+    expect(keys).toContain('Section: Sec — Add');
   });
 });

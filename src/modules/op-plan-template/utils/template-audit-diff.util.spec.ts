@@ -7,7 +7,9 @@ import { ETemplateTitleToken } from '../enums/template-title-token.enum';
  * Phase 2). Verifies the BA change table: Template Name / OP Plan Name Format /
  * Section {Add·Move·Rename·Delete·Subsidiary-Visibility} / Element
  * {Add·Move·Rename·Delete·Update·Subsidiary-Visibility·Mandatory}, all matched
- * by uid so a rename is not misread as delete+add.
+ * by uid so a rename is not misread as delete+add. Each change is split into a
+ * "Change Area" (`field`) and a "Change Type" (`changeType`), matching the BA's
+ * 4-column table — so the assertions below check both.
  */
 describe('buildTemplateAuditChanges', () => {
   const text = (value: string) => ({ kind: 'text', value });
@@ -40,16 +42,22 @@ describe('buildTemplateAuditChanges', () => {
     ...over,
   });
 
-  const fieldsOf = (changes: { field: string }[]) =>
-    changes.map((c) => c.field);
+  /** Composite `Area — Type` key, for concise membership assertions. */
+  const keysOf = (changes: { field: string; changeType?: string }[]) =>
+    changes.map((c) => `${c.field} — ${c.changeType}`);
 
-  it('classifies a template name change', () => {
+  it('classifies a template name change with a separate change area and type', () => {
     const changes = buildTemplateAuditChanges(
       tpl({ name: 'Old' }),
       tpl({ name: 'New' }),
     );
     expect(changes).toEqual([
-      { field: 'Template Name — Update', oldValue: 'Old', newValue: 'New' },
+      {
+        field: 'Template Name',
+        changeType: 'Update',
+        oldValue: 'Old',
+        newValue: 'New',
+      },
     ]);
   });
 
@@ -68,10 +76,12 @@ describe('buildTemplateAuditChanges', () => {
         ],
       }),
     );
-    const fmt = changes.find((c) => c.field === 'OP Plan Name Format — Update');
-    expect(fmt).toBeDefined();
-    expect(fmt?.oldValue).toBe('Overview {Organisation Short Name}');
-    expect(fmt?.newValue).toBe('Plan for {Future Year}');
+    const fmt = changes.find((c) => c.field === 'OP Plan Name Format');
+    expect(fmt).toMatchObject({
+      changeType: 'Update',
+      oldValue: 'Overview {Organisation Short Name}',
+      newValue: 'Plan for {Future Year}',
+    });
   });
 
   it('classifies section add, move, rename, delete and visibility', () => {
@@ -97,22 +107,28 @@ describe('buildTemplateAuditChanges', () => {
     });
 
     const changes = buildTemplateAuditChanges(before, after);
-    const fields = fieldsOf(changes);
-    expect(fields).toContain('Section: Del — Delete');
-    expect(fields).toContain('Section: New — Add');
-    expect(fields).toContain('Section: A2 — Move');
-    expect(fields).toContain('Section: A2 — Rename');
-    expect(fields).toContain('Section: A2 — Subsidiary Visibility Update');
+    const keys = keysOf(changes);
+    expect(keys).toContain('Section: Del — Delete');
+    expect(keys).toContain('Section: New — Add');
+    expect(keys).toContain('Section: A2 — Move');
+    expect(keys).toContain('Section: A2 — Rename');
+    expect(keys).toContain('Section: A2 — Subsidiary Visibility Update');
 
-    const move = changes.find((c) => c.field === 'Section: A2 — Move');
+    const move = changes.find(
+      (c) => c.field === 'Section: A2' && c.changeType === 'Move',
+    );
     expect(move).toMatchObject({
       oldValue: 'Position: 1',
       newValue: 'Position: 2',
     });
-    const rename = changes.find((c) => c.field === 'Section: A2 — Rename');
+    const rename = changes.find(
+      (c) => c.field === 'Section: A2' && c.changeType === 'Rename',
+    );
     expect(rename).toMatchObject({ oldValue: 'A', newValue: 'A2' });
     const vis = changes.find(
-      (c) => c.field === 'Section: A2 — Subsidiary Visibility Update',
+      (c) =>
+        c.field === 'Section: A2' &&
+        c.changeType === 'Subsidiary Visibility Update',
     );
     expect(vis).toMatchObject({ oldValue: false, newValue: true });
   });
@@ -164,17 +180,20 @@ describe('buildTemplateAuditChanges', () => {
       ],
     });
 
-    const fields = fieldsOf(buildTemplateAuditChanges(before, after));
-    expect(fields).toContain('Element: Bar — Move');
-    expect(fields).toContain('Element: Bar — Rename');
-    expect(fields).toContain('Element: Bar — Subsidiary Visibility Update');
-    expect(fields).toContain('Element: Bar — Mandatory/Optional Update');
-    expect(fields).toContain('Element: Bar — Update');
-    expect(fields).toContain('Element: Gone — Delete');
-    expect(fields).toContain('Element: Budget — Add');
+    const changes = buildTemplateAuditChanges(before, after);
+    const keys = keysOf(changes);
+    expect(keys).toContain('Element: Bar — Move');
+    expect(keys).toContain('Element: Bar — Rename');
+    expect(keys).toContain('Element: Bar — Subsidiary Visibility Update');
+    expect(keys).toContain('Element: Bar — Mandatory/Optional Update');
+    expect(keys).toContain('Element: Bar — Update');
+    expect(keys).toContain('Element: Gone — Delete');
+    expect(keys).toContain('Element: Budget — Add');
 
-    const mandatory = buildTemplateAuditChanges(before, after).find(
-      (c) => c.field === 'Element: Bar — Mandatory/Optional Update',
+    const mandatory = changes.find(
+      (c) =>
+        c.field === 'Element: Bar' &&
+        c.changeType === 'Mandatory/Optional Update',
     );
     expect(mandatory).toMatchObject({
       oldValue: 'Optional',
@@ -206,9 +225,9 @@ describe('buildTemplateAuditChanges', () => {
       ],
     });
 
-    const fields = fieldsOf(buildTemplateAuditChanges(before, after));
-    expect(fields).toContain('Element: A — Delete');
-    expect(fields.some((f) => f.includes('— Move'))).toBe(false);
+    const changes = buildTemplateAuditChanges(before, after);
+    expect(keysOf(changes)).toContain('Element: A — Delete');
+    expect(changes.some((c) => c.changeType === 'Move')).toBe(false);
   });
 
   it('treats a same-uid label change as Rename, not delete+add', () => {
@@ -227,10 +246,176 @@ describe('buildTemplateAuditChanges', () => {
       ],
     });
 
-    const fields = fieldsOf(buildTemplateAuditChanges(before, after));
-    expect(fields).toContain('Element: New — Rename');
-    expect(fields.some((f) => f.includes('Delete'))).toBe(false);
-    expect(fields.some((f) => f.includes('Add'))).toBe(false);
+    const changes = buildTemplateAuditChanges(before, after);
+    expect(keysOf(changes)).toContain('Element: New — Rename');
+    expect(changes.some((c) => c.changeType === 'Delete')).toBe(false);
+    expect(changes.some((c) => c.changeType === 'Add')).toBe(false);
+  });
+
+  it('renders a first-time OP Plan Name Format set with a dash old value, not a blank cell', () => {
+    // Regression (AOP-6692): the format was never set before, so the old side
+    // is empty — it must render as "-", consistent with the Add/Delete rows.
+    const changes = buildTemplateAuditChanges(
+      tpl({ opPlanTitleFormat: [] }),
+      tpl({
+        opPlanTitleFormat: [
+          text('OP plan test log format '),
+          token(ETemplateTitleToken.CURRENT_YEAR),
+        ],
+      }),
+    );
+    const fmt = changes.find((c) => c.field === 'OP Plan Name Format');
+    expect(fmt).toMatchObject({
+      changeType: 'Update',
+      oldValue: '-',
+      newValue: 'OP plan test log format {Current Year}',
+    });
+  });
+
+  it('reports a section Add with dash old and new values (name lives in the change area; no position per BA spec)', () => {
+    const changes = buildTemplateAuditChanges(
+      tpl({ sections: [] }),
+      tpl({
+        sections: [
+          section('s-new', { titleFormat: [text('New Section')], order: 1 }),
+        ],
+      }),
+    );
+    const add = changes.find((c) => c.field === 'Section: New Section');
+    expect(add).toMatchObject({
+      changeType: 'Add',
+      oldValue: '-',
+      newValue: '-',
+    });
+  });
+
+  it('reports a section Delete with dash old and new values (no position per BA spec)', () => {
+    const changes = buildTemplateAuditChanges(
+      tpl({
+        sections: [
+          section('s-gone', { titleFormat: [text('Gone')], order: 2 }),
+        ],
+      }),
+      tpl({ sections: [] }),
+    );
+    const del = changes.find((c) => c.field === 'Section: Gone');
+    expect(del).toMatchObject({
+      changeType: 'Delete',
+      oldValue: '-',
+      newValue: '-',
+    });
+  });
+
+  it('reports an element Add with its parent section and position as the new value (name stays in the change area)', () => {
+    // The element's own name lives in the change area ("Element: text area 1");
+    // the new value is its LOCATION, not its name.
+    const changes = buildTemplateAuditChanges(
+      tpl({
+        sections: [section('s2', { titleFormat: [text('section 2')] })],
+      }),
+      tpl({
+        sections: [
+          section('s2', {
+            titleFormat: [text('section 2')],
+            items: [
+              item('e1', ETemplateItemType.TEXT_AREA, {
+                order: 1,
+                label: 'text area 1',
+              }),
+            ],
+          }),
+        ],
+      }),
+    );
+    const add = changes.find((c) => c.field === 'Element: text area 1');
+    expect(add).toMatchObject({
+      changeType: 'Add',
+      oldValue: '-',
+      newValue: 'Section: section 2, Position: 1',
+    });
+  });
+
+  it('classifies the full "rename + set format + add sections + add elements" edit like the live log', () => {
+    // Mirrors the reported scenario: rename the template, set the OP Plan Name
+    // Format for the first time, add two sections, add two text areas into one.
+    const before = tpl({
+      name: 'Copy of test log 2',
+      opPlanTitleFormat: [],
+      sections: [],
+    });
+    const after = tpl({
+      name: 'Test log 2.0',
+      opPlanTitleFormat: [
+        text('OP plan test log format '),
+        token(ETemplateTitleToken.CURRENT_YEAR),
+      ],
+      sections: [
+        section('s-bla', {
+          titleFormat: [
+            text('bla bla section '),
+            token(ETemplateTitleToken.CURRENT_YEAR),
+          ],
+          order: 1,
+        }),
+        section('s-2', {
+          titleFormat: [
+            text('section 2 '),
+            token(ETemplateTitleToken.ENTITY_TYPE),
+          ],
+          order: 2,
+          items: [
+            item('ta-1', ETemplateItemType.TEXT_AREA, {
+              order: 1,
+              label: 'text area 1',
+            }),
+            item('ta-2', ETemplateItemType.TEXT_AREA, {
+              order: 2,
+              label: 'text area 2',
+            }),
+          ],
+        }),
+      ],
+    });
+
+    const changes = buildTemplateAuditChanges(before, after);
+    expect(changes).toEqual([
+      {
+        field: 'Template Name',
+        changeType: 'Update',
+        oldValue: 'Copy of test log 2',
+        newValue: 'Test log 2.0',
+      },
+      {
+        field: 'OP Plan Name Format',
+        changeType: 'Update',
+        oldValue: '-',
+        newValue: 'OP plan test log format {Current Year}',
+      },
+      {
+        field: 'Section: bla bla section {Current Year}',
+        changeType: 'Add',
+        oldValue: '-',
+        newValue: '-',
+      },
+      {
+        field: 'Section: section 2 {Entity Type}',
+        changeType: 'Add',
+        oldValue: '-',
+        newValue: '-',
+      },
+      {
+        field: 'Element: text area 1',
+        changeType: 'Add',
+        oldValue: '-',
+        newValue: 'Section: section 2 {Entity Type}, Position: 1',
+      },
+      {
+        field: 'Element: text area 2',
+        changeType: 'Add',
+        oldValue: '-',
+        newValue: 'Section: section 2 {Entity Type}, Position: 2',
+      },
+    ]);
   });
 
   it('returns [] when nothing changed', () => {

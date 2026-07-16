@@ -26,6 +26,14 @@ const bool = (v: unknown): boolean => v === true;
 const asArray = (v: unknown): Loose[] =>
   Array.isArray(v) ? (v as Loose[]) : [];
 
+/**
+ * Value-cell placeholder. An empty/absent side of a value change renders as
+ * `-`, matching the placeholder Add/Delete rows already use — so a "was empty
+ * → now set" row (e.g. an OP Plan Name Format set for the first time) never
+ * shows a blank cell next to `-` placeholders elsewhere in the same table.
+ */
+const orDash = (v: string): string => (v.trim() === '' ? '-' : v);
+
 /** Human labels for the title-format variable tokens. */
 const TITLE_TOKEN_LABELS: Record<ETemplateTitleToken, string> = {
   [ETemplateTitleToken.CURRENT_YEAR]: 'Current Year',
@@ -142,30 +150,56 @@ const elementInternallyChanged = (before: Loose, after: Loose): boolean => {
   return compareObjects(strip(before), strip(after)).length > 0;
 };
 
+/**
+ * Change types, matching the BA "Change Type" column verbatim. Emitted on the
+ * `IAuditLogChange.changeType` field, kept separate from the "Change Area"
+ * (`field`) so the FE renders a 4-column table (Area | Type | Old | New)
+ * without parsing a composite string.
+ */
+const ChangeType = {
+  UPDATE: 'Update',
+  ADD: 'Add',
+  MOVE: 'Move',
+  RENAME: 'Rename',
+  DELETE: 'Delete',
+  SUBSIDIARY_VISIBILITY: 'Subsidiary Visibility Update',
+  MANDATORY_OPTIONAL: 'Mandatory/Optional Update',
+} as const;
+
 export const buildTemplateAuditChanges = (
   before: TemplateAuditSnapshot,
   after: TemplateAuditSnapshot,
 ): IAuditLogChange[] => {
   const changes: IAuditLogChange[] = [];
+  const push = (
+    field: string,
+    changeType: string,
+    oldValue: unknown,
+    newValue: unknown,
+  ): void => {
+    changes.push({ field, changeType, oldValue, newValue });
+  };
 
   // Template Name
   if (str(before.name) !== str(after.name)) {
-    changes.push({
-      field: 'Template Name — Update',
-      oldValue: str(before.name),
-      newValue: str(after.name),
-    });
+    push(
+      'Template Name',
+      ChangeType.UPDATE,
+      orDash(str(before.name)),
+      orDash(str(after.name)),
+    );
   }
 
   // OP Plan Name Format
   const beforeFormat = renderTitleFormat(before.opPlanTitleFormat);
   const afterFormat = renderTitleFormat(after.opPlanTitleFormat);
   if (beforeFormat !== afterFormat) {
-    changes.push({
-      field: 'OP Plan Name Format — Update',
-      oldValue: beforeFormat,
-      newValue: afterFormat,
-    });
+    push(
+      'OP Plan Name Format',
+      ChangeType.UPDATE,
+      orDash(beforeFormat),
+      orDash(afterFormat),
+    );
   }
 
   // Sections (matched by uid)
@@ -174,45 +208,37 @@ export const buildTemplateAuditChanges = (
 
   for (const [uid, section] of beforeSections) {
     if (!afterSections.has(uid)) {
-      changes.push({
-        field: `Section: ${sectionName(section)} — Delete`,
-        oldValue: '-',
-        newValue: '-',
-      });
+      // Per the BA spec, a section Delete carries no position — only Move does.
+      push(`Section: ${sectionName(section)}`, ChangeType.DELETE, '-', '-');
     }
   }
   for (const [uid, aSec] of afterSections) {
     const bSec = beforeSections.get(uid);
     if (!bSec) {
-      changes.push({
-        field: `Section: ${sectionName(aSec)} — Add`,
-        oldValue: '-',
-        newValue: '-',
-      });
+      // Per the BA spec, a section Add carries no position — only Move does.
+      push(`Section: ${sectionName(aSec)}`, ChangeType.ADD, '-', '-');
       continue;
     }
     const aName = sectionName(aSec);
     if (num(bSec.order) !== num(aSec.order)) {
-      changes.push({
-        field: `Section: ${aName} — Move`,
-        oldValue: `Position: ${num(bSec.order)}`,
-        newValue: `Position: ${num(aSec.order)}`,
-      });
+      push(
+        `Section: ${aName}`,
+        ChangeType.MOVE,
+        `Position: ${num(bSec.order)}`,
+        `Position: ${num(aSec.order)}`,
+      );
     }
     const bName = sectionName(bSec);
     if (bName !== aName) {
-      changes.push({
-        field: `Section: ${aName} — Rename`,
-        oldValue: bName,
-        newValue: aName,
-      });
+      push(`Section: ${aName}`, ChangeType.RENAME, bName, aName);
     }
     if (bool(bSec.visibleForSubsidiary) !== bool(aSec.visibleForSubsidiary)) {
-      changes.push({
-        field: `Section: ${aName} — Subsidiary Visibility Update`,
-        oldValue: bool(bSec.visibleForSubsidiary),
-        newValue: bool(aSec.visibleForSubsidiary),
-      });
+      push(
+        `Section: ${aName}`,
+        ChangeType.SUBSIDIARY_VISIBILITY,
+        bool(bSec.visibleForSubsidiary),
+        bool(aSec.visibleForSubsidiary),
+      );
     }
   }
 
@@ -227,21 +253,23 @@ export const buildTemplateAuditChanges = (
 
   for (const [uid, { item, section }] of beforeItems) {
     if (!afterItems.has(uid)) {
-      changes.push({
-        field: `Element: ${elementName(item)} — Delete`,
-        oldValue: `Section: ${sectionName(section)}`,
-        newValue: '-',
-      });
+      push(
+        `Element: ${elementName(item)}`,
+        ChangeType.DELETE,
+        `Section: ${sectionName(section)}`,
+        '-',
+      );
     }
   }
   for (const [uid, { item: aItem, section: aSec }] of afterItems) {
     const prev = beforeItems.get(uid);
     if (!prev) {
-      changes.push({
-        field: `Element: ${elementName(aItem)} — Add`,
-        oldValue: '-',
-        newValue: `Section: ${sectionName(aSec)}, Position: ${num(aItem.order)}`,
-      });
+      push(
+        `Element: ${elementName(aItem)}`,
+        ChangeType.ADD,
+        '-',
+        `Section: ${sectionName(aSec)}, Position: ${num(aItem.order)}`,
+      );
       continue;
     }
     const { item: bItem, section: bSec } = prev;
@@ -255,40 +283,35 @@ export const buildTemplateAuditChanges = (
       (beforeRank.sectionUid !== afterRank.sectionUid ||
         beforeRank.rank !== afterRank.rank);
     if (moved) {
-      changes.push({
-        field: `Element: ${aLabel} — Move`,
-        oldValue: `Section: ${sectionName(bSec)}, Position: ${num(bItem.order)}`,
-        newValue: `Section: ${sectionName(aSec)}, Position: ${num(aItem.order)}`,
-      });
+      push(
+        `Element: ${aLabel}`,
+        ChangeType.MOVE,
+        `Section: ${sectionName(bSec)}, Position: ${num(bItem.order)}`,
+        `Section: ${sectionName(aSec)}, Position: ${num(aItem.order)}`,
+      );
     }
     const bLabel = elementName(bItem);
     if (bLabel !== aLabel) {
-      changes.push({
-        field: `Element: ${aLabel} — Rename`,
-        oldValue: bLabel,
-        newValue: aLabel,
-      });
+      push(`Element: ${aLabel}`, ChangeType.RENAME, bLabel, aLabel);
     }
     if (bool(bItem.visibleForSubsidiary) !== bool(aItem.visibleForSubsidiary)) {
-      changes.push({
-        field: `Element: ${aLabel} — Subsidiary Visibility Update`,
-        oldValue: bool(bItem.visibleForSubsidiary),
-        newValue: bool(aItem.visibleForSubsidiary),
-      });
+      push(
+        `Element: ${aLabel}`,
+        ChangeType.SUBSIDIARY_VISIBILITY,
+        bool(bItem.visibleForSubsidiary),
+        bool(aItem.visibleForSubsidiary),
+      );
     }
     if (bool(bItem.required) !== bool(aItem.required)) {
-      changes.push({
-        field: `Element: ${aLabel} — Mandatory/Optional Update`,
-        oldValue: bool(bItem.required) ? 'Mandatory' : 'Optional',
-        newValue: bool(aItem.required) ? 'Mandatory' : 'Optional',
-      });
+      push(
+        `Element: ${aLabel}`,
+        ChangeType.MANDATORY_OPTIONAL,
+        bool(bItem.required) ? 'Mandatory' : 'Optional',
+        bool(aItem.required) ? 'Mandatory' : 'Optional',
+      );
     }
     if (elementInternallyChanged(bItem, aItem)) {
-      changes.push({
-        field: `Element: ${aLabel} — Update`,
-        oldValue: '-',
-        newValue: '-',
-      });
+      push(`Element: ${aLabel}`, ChangeType.UPDATE, '-', '-');
     }
   }
 

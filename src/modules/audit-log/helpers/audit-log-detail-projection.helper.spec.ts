@@ -104,6 +104,52 @@ describe('audit-log-detail-projection.helper', () => {
     });
   });
 
+  describe('op plan template change area/type', () => {
+    it('passes the change area (field) and change type through verbatim', () => {
+      const props: ISeqAuditLogProperties = {
+        entityType: EAuditEntity.OP_PLAN_TEMPLATE,
+        actionType: EAuditAction.UPDATE,
+        snapshot: { templateName: 'T' },
+        changes: [
+          {
+            field: 'Section: bla bla section {Current Year}',
+            changeType: 'Add',
+            oldValue: '-',
+            newValue: '-',
+          },
+          {
+            field: 'Template Name',
+            changeType: 'Update',
+            oldValue: 'Old',
+            newValue: 'New',
+          },
+        ],
+      };
+      const details = projectAuditLogDetails({ props, actor });
+      const changes = (details.changes ?? []) as Array<{
+        field: string;
+        changeType?: string;
+        oldValue: unknown;
+        newValue: unknown;
+      }>;
+      // Not humanized/mangled, and the change type survives as its own field.
+      expect(changes).toEqual([
+        {
+          field: 'Section: bla bla section {Current Year}',
+          changeType: 'Add',
+          oldValue: '-',
+          newValue: '-',
+        },
+        {
+          field: 'Template Name',
+          changeType: 'Update',
+          oldValue: 'Old',
+          newValue: 'New',
+        },
+      ]);
+    });
+  });
+
   describe('boolean change values', () => {
     it('maps true/false to Yes/No in the changes table', () => {
       const props: ISeqAuditLogProperties = {
