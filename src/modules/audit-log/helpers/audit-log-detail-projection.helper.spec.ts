@@ -2,6 +2,7 @@ import { EDepartmentType } from '../../../common/enums/department';
 import { EAuditAction } from '../enums/audit-action.enum';
 import { EAuditEntity } from '../enums/audit-entity.enum';
 import {
+  formatAffectedAreaLabelForExport,
   projectAuditLogDetails,
   resolveAuditAffectedArea,
 } from './audit-log-detail-projection.helper';
@@ -47,6 +48,18 @@ describe('audit-log-detail-projection.helper', () => {
         snapshot: { type: EDepartmentType.DEPARTMENT },
       };
       expect(resolveAuditAffectedArea(props)).toBe('department');
+    });
+
+    it('labels op_plan_template as Operational Plan Template', () => {
+      const props: ISeqAuditLogProperties = {
+        entityType: EAuditEntity.OP_PLAN_TEMPLATE,
+        actionType: EAuditAction.CREATE,
+      };
+      const slug = resolveAuditAffectedArea(props);
+      expect(slug).toBe('operational plan template');
+      expect(formatAffectedAreaLabelForExport(slug)).toBe(
+        'Operational Plan Template',
+      );
     });
   });
 

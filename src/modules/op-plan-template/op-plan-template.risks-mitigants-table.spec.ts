@@ -12,7 +12,12 @@ import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op
  * `required`) is DTO-enforced and covered by the e2e suite.
  */
 describe('OpPlanTemplateService — risks and mitigants table element validation', () => {
-  const service = new OpPlanTemplateService({} as never, {} as never);
+  const service = new OpPlanTemplateService(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
 
   // The two predefined columns (both mandatory). Typed loosely so tests can
   // mutate columns freely.

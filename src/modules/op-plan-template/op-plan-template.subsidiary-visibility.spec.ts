@@ -19,7 +19,12 @@ import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op
  * below; the HTTP envelope is e2e-owned.
  */
 describe('OpPlanTemplateService — subsidiary visibility', () => {
-  const service = new OpPlanTemplateService({} as never, {} as never);
+  const service = new OpPlanTemplateService(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
 
   const item = (
     type: ETemplateItemType,

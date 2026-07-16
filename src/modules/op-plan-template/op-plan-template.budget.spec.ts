@@ -11,7 +11,12 @@ import { EBudgetCategoryKind } from '../../common/enums/budget-category-kind.enu
  * publish-time content minimums.
  */
 describe('OpPlanTemplateService — budget element validation', () => {
-  const service = new OpPlanTemplateService({} as never, {} as never);
+  const service = new OpPlanTemplateService(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
 
   const field = (uid: string, order: number) => ({ uid, label: 'F', order });
 

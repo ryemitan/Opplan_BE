@@ -28,6 +28,7 @@ import {
   PUBLISH_YEAR_HORIZON,
 } from '@modules/op-plan-template/op-plan-template.constants';
 import { buildDefaultTemplateBudget } from '@modules/op-plan-template/utils/default-template-budget.util';
+import { buildTemplateAuditChanges } from '@modules/op-plan-template/utils/template-audit-diff.util';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
 import { ESectionMoveDirection } from '@modules/op-plan-template/enums/section-move-direction.enum';
 import {
@@ -54,6 +55,10 @@ import {
   TitleSegment,
 } from '@modules/op-plan-template/types/title-format.type';
 import { RedisService, TemplateEditLock } from '@modules/redis/redis.service';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 
 type StoredSection = Record<string, unknown>;
 
@@ -62,6 +67,8 @@ export class OpPlanTemplateService {
   constructor(
     private readonly opPlanTemplateRepository: OpPlanTemplateRepository,
     private readonly redisService: RedisService,
+    private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
 
   async findAll(
@@ -94,7 +101,19 @@ export class OpPlanTemplateService {
       },
     });
 
-    return this.toEntity(created);
+    const entity = this.toEntity(created);
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx) {
+      this.auditLogService.logCreate({
+        entityType: EAuditEntity.OP_PLAN_TEMPLATE,
+        entityId: entity.id,
+        entityName: entity.name,
+        actor: actorCtx.actor,
+        actorRoles: actorCtx.actorRoles,
+        snapshot: { templateName: entity.name },
+      });
+    }
+    return entity;
   }
 
   async findOne(id: string): Promise<OpPlanTemplateDetailsEntity> {
@@ -109,7 +128,7 @@ export class OpPlanTemplateService {
     dto: UpdateOpPlanTemplateDto,
     user: User,
   ): Promise<OpPlanTemplateDetailsEntity> {
-    await this.assertEditableOrThrow(id, user);
+    const before = await this.assertEditableOrThrow(id, user);
 
     await this.validateUniqueName(dto.name, id);
 
@@ -154,6 +173,33 @@ export class OpPlanTemplateService {
 
     const entity = this.toDetailsEntity(updated!);
     entity.editingUser = holder;
+
+    const changes = buildTemplateAuditChanges(
+      {
+        name: before.name,
+        opPlanTitleFormat: before.opPlanTitleFormat,
+        sections: before.sections,
+      },
+      {
+        name: updated!.name,
+        opPlanTitleFormat: updated!.opPlanTitleFormat,
+        sections: updated!.sections,
+      },
+    );
+    const actorCtx = await this.auditActorContext.forUser(user);
+    // Skip the audit entry for a no-op save (e.g. a dirty-but-immaterial
+    // autosave) so the log isn't padded with empty "Updated" rows.
+    if (actorCtx && changes.length) {
+      this.auditLogService.logUpdate({
+        entityType: EAuditEntity.OP_PLAN_TEMPLATE,
+        entityId: entity.id,
+        entityName: entity.name,
+        actor: actorCtx.actor,
+        actorRoles: actorCtx.actorRoles,
+        changes,
+        snapshot: { templateName: entity.name },
+      });
+    }
     return entity;
   }
 
@@ -329,6 +375,18 @@ export class OpPlanTemplateService {
 
     await this.opPlanTemplateRepository.deleteById(id);
     await this.redisService.deleteTemplateEditLock(id);
+
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx) {
+      this.auditLogService.logDelete({
+        entityType: EAuditEntity.OP_PLAN_TEMPLATE,
+        entityId: id,
+        entityName: doc.name,
+        actor: actorCtx.actor,
+        actorRoles: actorCtx.actorRoles,
+        snapshot: { templateName: doc.name },
+      });
+    }
   }
 
   async duplicate(
@@ -361,7 +419,24 @@ export class OpPlanTemplateService {
       changedByUser: null,
     });
 
-    return this.toEntity(created);
+    const entity = this.toEntity(created);
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx) {
+      this.auditLogService.logAction({
+        entityType: EAuditEntity.OP_PLAN_TEMPLATE,
+        entityId: entity.id,
+        entityName: entity.name,
+        actor: actorCtx.actor,
+        actorRoles: actorCtx.actorRoles,
+        actionType: EAuditAction.DUPLICATE,
+        snapshot: {
+          sourceTemplateName: source.name,
+          status: source.status,
+          createdTemplateName: entity.name,
+        },
+      });
+    }
+    return entity;
   }
 
   /**
@@ -420,8 +495,30 @@ export class OpPlanTemplateService {
       },
     });
 
-    return this.toDetailsEntity(updated!);
+    const detailsEntity = this.toDetailsEntity(updated!);
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx) {
+      this.auditLogService.logAction({
+        entityType: EAuditEntity.OP_PLAN_TEMPLATE,
+        entityId: detailsEntity.id,
+        entityName: detailsEntity.name,
+        actor: actorCtx.actor,
+        actorRoles: actorCtx.actorRoles,
+        actionType: EAuditAction.PUBLISH,
+        snapshot: { templateName: detailsEntity.name },
+      });
+    }
+    return detailsEntity;
   }
+
+  // TODO(AOP-6678): when the Unpublish operation is implemented, emit an
+  // OP_PLAN_TEMPLATE UNPUBLISH audit log at its site (the UNPUBLISH enum +
+  // detail projection are already registered by AOP-6692):
+  //   this.auditLogService.logAction({
+  //     entityType: EAuditEntity.OP_PLAN_TEMPLATE, entityId, entityName,
+  //     actor, actorRoles, actionType: EAuditAction.UNPUBLISH,
+  //     snapshot: { templateName },
+  //   });
 
   /**
    * Dry-run of the publish gate (AOP-567): runs the exact same publishability

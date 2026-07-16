@@ -18,4 +18,5 @@ export enum EAuditEntity {
   CRR = 'crr',
   PROGRESS_REPORTING = 'progress_reporting',
   ARCHIVING_SETTINGS = 'archiving_settings',
+  OP_PLAN_TEMPLATE = 'op_plan_template',
 }

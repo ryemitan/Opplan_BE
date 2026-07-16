@@ -23,7 +23,12 @@ describe('OpPlanTemplateService — publish (AOP-567)', () => {
       findPublishedYears: jest.fn().mockResolvedValue([]),
     };
     redis = { getTemplateEditLock: jest.fn().mockResolvedValue(null) };
-    service = new OpPlanTemplateService(repo, redis);
+    service = new OpPlanTemplateService(
+      repo,
+      redis,
+      {} as never,
+      { forUser: jest.fn().mockResolvedValue(null) } as never,
+    );
   });
 
   const item = (type: ETemplateItemType, extra: Record<string, unknown> = {}) =>

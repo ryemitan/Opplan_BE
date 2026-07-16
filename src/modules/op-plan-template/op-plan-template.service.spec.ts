@@ -17,6 +17,8 @@ import { ETemplateItemType } from './enums/template-item-type.enum';
 import { IdDtoMongo } from '../../common/validation/common.dto';
 import { User } from '../../common/database/models/user.model';
 import { RedisService } from '../redis/redis.service';
+import { AuditLogService } from '../audit-log/audit-log.service';
+import { AuditActorContextService } from '../audit-log/audit-actor-context.service';
 
 describe('OpPlanTemplateService', () => {
   let service: OpPlanTemplateService;
@@ -79,6 +81,19 @@ describe('OpPlanTemplateService', () => {
         OpPlanTemplateService,
         { provide: OpPlanTemplateRepository, useValue: repository },
         { provide: RedisService, useValue: redis },
+        {
+          provide: AuditLogService,
+          useValue: {
+            logCreate: jest.fn(),
+            logAction: jest.fn(),
+            logDelete: jest.fn(),
+            logUpdate: jest.fn(),
+          },
+        },
+        {
+          provide: AuditActorContextService,
+          useValue: { forUser: jest.fn().mockResolvedValue(null) },
+        },
       ],
     }).compile();
 

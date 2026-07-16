@@ -12,7 +12,12 @@ import { ETemplateItemType } from './enums/template-item-type.enum';
  * with a bare service (no repo/redis needed).
  */
 describe('OpPlanTemplateService — OP Plan Elements element', () => {
-  const service = new OpPlanTemplateService({} as never, {} as never);
+  const service = new OpPlanTemplateService(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
 
   const validOpPlanElements = (
     overrides: Record<string, unknown> = {},

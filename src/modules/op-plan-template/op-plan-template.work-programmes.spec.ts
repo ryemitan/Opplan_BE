@@ -14,7 +14,12 @@ import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op
  * service (no repo/redis needed).
  */
 describe('OpPlanTemplateService — Work Programmes element', () => {
-  const service = new OpPlanTemplateService({} as never, {} as never);
+  const service = new OpPlanTemplateService(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
 
   const validWorkProgrammes = (
     overrides: Record<string, unknown> = {},

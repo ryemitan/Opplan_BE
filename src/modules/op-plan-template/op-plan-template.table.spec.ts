@@ -14,7 +14,12 @@ import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op
  * `validateTableLabels`. Both are covered by the e2e suite.
  */
 describe('OpPlanTemplateService — table element validation', () => {
-  const service = new OpPlanTemplateService({} as never, {} as never);
+  const service = new OpPlanTemplateService(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
 
   const validTable = (overrides: Record<string, unknown> = {}): any => ({
     uid: 't1',

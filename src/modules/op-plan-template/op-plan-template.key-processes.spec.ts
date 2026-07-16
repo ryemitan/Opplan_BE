@@ -11,7 +11,12 @@ import { ETemplateItemType } from './enums/template-item-type.enum';
  * pinned true) is DTO-enforced and covered by the e2e suite.
  */
 describe('OpPlanTemplateService — key processes element validation', () => {
-  const service = new OpPlanTemplateService({} as never, {} as never);
+  const service = new OpPlanTemplateService(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
 
   // The four predefined columns (one non-mandatory: Outcomes). Typed loosely
   // so tests can mutate columns freely.

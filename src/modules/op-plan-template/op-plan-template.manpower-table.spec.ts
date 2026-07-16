@@ -12,7 +12,12 @@ import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op
  * pinned true) is DTO-enforced and covered by the e2e suite.
  */
 describe('OpPlanTemplateService — manpower table element validation', () => {
-  const service = new OpPlanTemplateService({} as never, {} as never);
+  const service = new OpPlanTemplateService(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
 
   // The six predefined columns (all mandatory). Typed loosely so tests can
   // mutate columns freely.
