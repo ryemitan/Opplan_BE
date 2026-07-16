@@ -19,6 +19,7 @@ describe('OpPlanTemplateService — table element validation', () => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 
   const validTable = (overrides: Record<string, unknown> = {}): any => ({

@@ -52,7 +52,13 @@ describe('OpPlanTemplateService — audit logging (AOP-6692)', () => {
     auditActor = {
       forUser: jest.fn().mockResolvedValue({ actor, actorRoles }),
     };
-    service = new OpPlanTemplateService(repo, redis, auditLog, auditActor);
+    service = new OpPlanTemplateService(
+      repo,
+      redis,
+      auditLog,
+      auditActor,
+      {} as never,
+    );
   });
 
   it('logs Template Created with name snapshot', async () => {

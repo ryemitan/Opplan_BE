@@ -173,7 +173,7 @@ import { OpPlanTemplateModule } from '@modules/op-plan-template/op-plan-template
     WorkProgramModule,
     WorkEntityModule,
     SubsidiaryModule,
-    OpPlanTemplateModule,
+    forwardRef(() => OpPlanTemplateModule),
   ],
   providers: [
     OperationPlanRepository,

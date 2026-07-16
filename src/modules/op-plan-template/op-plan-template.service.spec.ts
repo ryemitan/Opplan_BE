@@ -19,6 +19,7 @@ import { User } from '../../common/database/models/user.model';
 import { RedisService } from '../redis/redis.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { AuditActorContextService } from '../audit-log/audit-actor-context.service';
+import { OperationPlanService } from '../operation-plan/operation-plan.service';
 
 describe('OpPlanTemplateService', () => {
   let service: OpPlanTemplateService;
@@ -94,6 +95,15 @@ describe('OpPlanTemplateService', () => {
           provide: AuditActorContextService,
           useValue: { forUser: jest.fn().mockResolvedValue(null) },
         },
+        {
+          provide: OperationPlanService,
+          useValue: {
+            countOpPlansByTemplateId: jest.fn().mockResolvedValue(0),
+            getTemplateIdsWithOpPlans: jest
+              .fn()
+              .mockResolvedValue(new Set<string>()),
+          },
+        },
       ],
     }).compile();
 
@@ -147,6 +157,7 @@ describe('OpPlanTemplateService', () => {
         createdByUser: { id: 7, firstName: 'Ada', lastName: 'Lovelace' },
         editingUser: null,
         opPlanTitleFormat: null,
+        hasCreatedOpPlans: false,
       });
     });
   });
@@ -231,6 +242,7 @@ describe('OpPlanTemplateService', () => {
         createdByUser: { id: 7, firstName: 'Ada', lastName: 'Lovelace' },
         editingUser: null,
         opPlanTitleFormat: null,
+        hasCreatedOpPlans: false,
       });
     });
   });

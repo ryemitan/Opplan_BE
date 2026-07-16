@@ -179,6 +179,29 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     return { rows, count };
   }
 
+  /**
+   * How many OP Plans were created from a given template (`templateId`).
+   * Feeds the Unpublish freeze guard (AOP-6678). Indexed on `templateId`.
+   */
+  async countOpPlansByTemplateId(templateId: string): Promise<number> {
+    return this.operationPlanModel.countDocuments({ templateId }).exec();
+  }
+
+  /**
+   * The subset of the given template ids that have ≥1 OP Plan created from
+   * them, resolved in a single indexed `distinct` query. Feeds the template
+   * list's `hasCreatedOpPlans` flag (AOP-6678) without a per-row count.
+   */
+  async getTemplateIdsWithOpPlans(templateIds: string[]): Promise<Set<string>> {
+    if (templateIds.length === 0) {
+      return new Set();
+    }
+    const found = (await this.operationPlanModel
+      .distinct('templateId', { templateId: { $in: templateIds } })
+      .exec()) as (string | null)[];
+    return new Set(found.filter((id): id is string => id != null));
+  }
+
   // Intentionally includes archived plans: archived plans with status
   // CLEARED/EXECUTIVE_REVIEW/APPROVED remain copyable when creating a new
   // OP plan for a future year.

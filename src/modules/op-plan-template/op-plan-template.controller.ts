@@ -233,6 +233,31 @@ export class OpPlanTemplateController {
     return this.opPlanTemplateService.publish(id, dto, user);
   }
 
+  @Post('/:id/unpublish')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.PUBLISH_OP_PLAN_TEMPLATE,
+    OpPlanTemplatePermissionEntity,
+  )
+  @ApiHttpExceptionRes(ForbiddenException)
+  @ApiOkResponse({ type: OpPlanTemplateDetailsEntity })
+  @ApiTemplateErrorResponse(400, [
+    { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_PUBLISHED },
+  ])
+  @ApiTemplateErrorResponse(404, [
+    { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_FOUND },
+  ])
+  @ApiTemplateErrorResponse(409, [
+    { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_HAS_OP_PLANS },
+  ])
+  unpublish(
+    @Param() { id }: IdDtoMongo,
+    @GetUser() user: User,
+  ): Promise<OpPlanTemplateDetailsEntity> {
+    return this.opPlanTemplateService.unpublish(id, user);
+  }
+
   @Post('/:id/publish/validate')
   @HttpCode(HttpStatus.OK)
   @UseGuards(OktaAuthGuard)

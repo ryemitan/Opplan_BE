@@ -159,4 +159,16 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     message:
       'This section contains no elements compatible with Subsidiary OP Plans.',
   },
+  // ── Unpublish (AOP-6678) ────────────────────────────────────────────────────
+  // (246 is taken by NO_PUBLISHED_TEMPLATE_FOR_YEAR in the operation-plan vocab.)
+  TEMPLATE_NOT_PUBLISHED: {
+    error_code: 247,
+    message: 'Only a published template can be unpublished.',
+  },
+  TEMPLATE_HAS_OP_PLANS: {
+    error_code: 248,
+    message:
+      'This template cannot be unpublished because one or more OP Plans have ' +
+      'been created based on it.',
+  },
 } as const satisfies IErrorVocabulary;

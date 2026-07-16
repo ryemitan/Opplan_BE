@@ -73,6 +73,9 @@ export class OpPlanTemplateRepository {
       // Editing lock lives in Redis; the service enriches rows after this query.
       editingUser: null,
       opPlanTitleFormat: doc.opPlanTitleFormat ?? null,
+      // OP-plan count lives in the operation-plan module; the service enriches
+      // rows after this query (AOP-6678).
+      hasCreatedOpPlans: false,
     }));
 
     return {

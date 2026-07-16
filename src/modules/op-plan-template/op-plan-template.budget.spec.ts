@@ -16,6 +16,7 @@ describe('OpPlanTemplateService — budget element validation', () => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 
   const field = (uid: string, order: number) => ({ uid, label: 'F', order });

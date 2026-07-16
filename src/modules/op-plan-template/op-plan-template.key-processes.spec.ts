@@ -16,6 +16,7 @@ describe('OpPlanTemplateService — key processes element validation', () => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 
   // The four predefined columns (one non-mandatory: Outcomes). Typed loosely

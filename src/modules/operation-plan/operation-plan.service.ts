@@ -5369,4 +5369,22 @@ export class OperationPlanService {
     const taken = new Set((existing ?? []).map(Number));
     return allowed.filter((year) => !taken.has(year));
   }
+
+  /**
+   * Count of OP Plans created from a template (`templateId`). Consumed by the
+   * op-plan-template Unpublish freeze guard (AOP-6678) across the module
+   * boundary — see the forwardRef wiring in both modules.
+   */
+  async countOpPlansByTemplateId(templateId: string): Promise<number> {
+    return this.operationPlanRepository.countOpPlansByTemplateId(templateId);
+  }
+
+  /**
+   * The subset of the given template ids that have ≥1 OP Plan created from
+   * them. Consumed by the op-plan-template list to flag `hasCreatedOpPlans`
+   * (AOP-6678) across the module boundary — see the forwardRef wiring.
+   */
+  async getTemplateIdsWithOpPlans(templateIds: string[]): Promise<Set<string>> {
+    return this.operationPlanRepository.getTemplateIdsWithOpPlans(templateIds);
+  }
 }

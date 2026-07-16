@@ -24,6 +24,7 @@ describe('OpPlanTemplateService — subsidiary visibility', () => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 
   const item = (

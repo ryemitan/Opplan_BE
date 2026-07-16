@@ -17,6 +17,7 @@ describe('OpPlanTemplateService — OP Plan Elements element', () => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 
   const validOpPlanElements = (

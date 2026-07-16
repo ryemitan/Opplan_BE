@@ -17,6 +17,7 @@ describe('OpPlanTemplateService — risks and mitigants table element validation
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 
   // The two predefined columns (both mandatory). Typed loosely so tests can

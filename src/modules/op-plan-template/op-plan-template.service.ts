@@ -2,10 +2,13 @@ import { randomUUID } from 'crypto';
 import {
   BadRequestException,
   ConflictException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { OpPlanTemplateRepository } from '@modules/op-plan-template/repositories/op-plan-template.repository';
+import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import { GetOpPlanTemplateListDto } from '@modules/op-plan-template/dto/get-op-plan-template-list.dto';
 import { CreateOpPlanTemplateDto } from '@modules/op-plan-template/dto/create-op-plan-template.dto';
 import { UpdateOpPlanTemplateDto } from '@modules/op-plan-template/dto/update-op-plan-template.dto';
@@ -69,17 +72,21 @@ export class OpPlanTemplateService {
     private readonly redisService: RedisService,
     private readonly auditLogService: AuditLogService,
     private readonly auditActorContext: AuditActorContextService,
+    @Inject(forwardRef(() => OperationPlanService))
+    private readonly operationPlanService: OperationPlanService,
   ) {}
 
   async findAll(
     dto: GetOpPlanTemplateListDto,
   ): Promise<PaginationOutputEntity<OpPlanTemplateEntity>> {
     const result = await this.opPlanTemplateRepository.findAll(dto);
-    const locks = await this.redisService.getTemplateEditLocks(
-      result.rows.map((row) => row.id),
-    );
+    const ids = result.rows.map((row) => row.id);
+    const locks = await this.redisService.getTemplateEditLocks(ids);
+    const templateIdsWithOpPlans =
+      await this.operationPlanService.getTemplateIdsWithOpPlans(ids);
     result.rows.forEach((row) => {
       row.editingUser = locks.get(row.id) ?? null;
+      row.hasCreatedOpPlans = templateIdsWithOpPlans.has(row.id);
     });
     return result;
   }
@@ -120,6 +127,8 @@ export class OpPlanTemplateService {
     const doc = await this.getTemplateOrThrow(id);
     const entity = this.toDetailsEntity(doc);
     entity.editingUser = await this.redisService.getTemplateEditLock(id);
+    entity.hasCreatedOpPlans =
+      (await this.operationPlanService.countOpPlansByTemplateId(id)) > 0;
     return entity;
   }
 
@@ -511,14 +520,58 @@ export class OpPlanTemplateService {
     return detailsEntity;
   }
 
-  // TODO(AOP-6678): when the Unpublish operation is implemented, emit an
-  // OP_PLAN_TEMPLATE UNPUBLISH audit log at its site (the UNPUBLISH enum +
-  // detail projection are already registered by AOP-6692):
-  //   this.auditLogService.logAction({
-  //     entityType: EAuditEntity.OP_PLAN_TEMPLATE, entityId, entityName,
-  //     actor, actorRoles, actionType: EAuditAction.UNPUBLISH,
-  //     snapshot: { templateName },
-  //   });
+  /**
+   * Unpublish a Published template (AOP-6678): flips status → Unpublished and
+   * clears the year, so it can be edited or deleted again and is no longer
+   * available for OP-Plan creation. Blocked once ≥1 OP Plan has been created
+   * from the template (the frozen-template rule) — such a template stays
+   * frozen. Emits the OP_PLAN_TEMPLATE UNPUBLISH audit log.
+   */
+  async unpublish(
+    id: string,
+    user: User,
+  ): Promise<OpPlanTemplateDetailsEntity> {
+    const doc = await this.getTemplateOrThrow(id);
+
+    if (doc.status !== EOpPlanTemplateStatus.PUBLISHED) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_PUBLISHED,
+      );
+    }
+
+    const createdOpPlans =
+      await this.operationPlanService.countOpPlansByTemplateId(id);
+    if (createdOpPlans > 0) {
+      throw new ConflictException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_HAS_OP_PLANS,
+      );
+    }
+
+    const updated = await this.opPlanTemplateRepository.updateById(id, {
+      status: EOpPlanTemplateStatus.UNPUBLISHED,
+      year: null,
+      changedByUser: {
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      },
+    });
+
+    const detailsEntity = this.toDetailsEntity(updated!);
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx) {
+      this.auditLogService.logAction({
+        entityType: EAuditEntity.OP_PLAN_TEMPLATE,
+        entityId: detailsEntity.id,
+        entityName: detailsEntity.name,
+        actor: actorCtx.actor,
+        actorRoles: actorCtx.actorRoles,
+        actionType: EAuditAction.UNPUBLISH,
+        snapshot: { templateName: detailsEntity.name },
+      });
+    }
+    return detailsEntity;
+  }
 
   /**
    * Dry-run of the publish gate (AOP-567): runs the exact same publishability
@@ -1268,6 +1321,8 @@ export class OpPlanTemplateService {
       editingUser: null,
       opPlanTitleFormat:
         (doc.opPlanTitleFormat as unknown as TitleFormat) ?? null,
+      // Populated from the OP-plan count by the calling method; false until then.
+      hasCreatedOpPlans: false,
     };
   }
 

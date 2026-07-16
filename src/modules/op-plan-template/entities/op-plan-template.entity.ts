@@ -55,6 +55,13 @@ export class OpPlanTemplateEntity {
     items: TITLE_FORMAT_ITEMS_SCHEMA,
   })
   opPlanTitleFormat: TitleFormat | null;
+
+  @ApiProperty({
+    description:
+      'True when ≥1 OP Plan has been created from this template — the ' +
+      'template is then frozen and cannot be unpublished (AOP-6678).',
+  })
+  hasCreatedOpPlans: boolean;
 }
 
 @ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)

@@ -19,6 +19,7 @@ describe('OpPlanTemplateService — Work Programmes element', () => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 
   const validWorkProgrammes = (

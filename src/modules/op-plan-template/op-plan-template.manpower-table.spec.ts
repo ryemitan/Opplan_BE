@@ -17,6 +17,7 @@ describe('OpPlanTemplateService — manpower table element validation', () => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 
   // The six predefined columns (all mandatory). Typed loosely so tests can

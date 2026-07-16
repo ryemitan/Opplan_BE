@@ -28,6 +28,7 @@ describe('OpPlanTemplateService — publish (AOP-567)', () => {
       redis,
       {} as never,
       { forUser: jest.fn().mockResolvedValue(null) } as never,
+      {} as never,
     );
   });
 
