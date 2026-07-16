@@ -1,8 +1,10 @@
+import { BadRequestException } from '@nestjs/common';
 import { OperationPlanService } from './operation-plan.service';
 import { EOperationPlanStatus } from './enums/operation-plan-status.enum';
 import { EOperationPlanEntityType } from '../../common/enums/operation-plan.enum';
 import { EArchiveReason } from './enums/archive-reason.enum';
 import { User } from '../../common/database/models/user.model';
+import { OPERATION_PLAN_ERROR_VOCABULARY } from '../../common/error-vocabularies/operation-plan.error.vocabulary';
 
 /**
  * Slim unit tests for `createOpPlanFromCopy`.
@@ -123,5 +125,50 @@ describe('OperationPlanService.createOpPlanFromCopy', () => {
     expect(created.title).toBe('New Title');
     expect(created.createdByUser).toBe(user.id);
     expect(created._id).toBeUndefined();
+  });
+});
+
+describe('OperationPlanService.create — template resolution', () => {
+  const YEAR = new Date().getFullYear() + 1;
+
+  const buildService = (publishedTemplate: unknown) => {
+    const service = Object.create(
+      OperationPlanService.prototype,
+    ) as OperationPlanService;
+    (service as any).getOpPlanEntity = jest.fn().mockResolvedValue({
+      canHasAnOpPlan: true,
+      fullName: 'Treasury and Markets',
+      shortName: 'TRME',
+    });
+    (service as any).getAllowedOpYears = jest.fn().mockReturnValue([YEAR]);
+    (service as any).checkOPermissions = jest.fn().mockResolvedValue(undefined);
+    (service as any).operationPlanRepository = {
+      getOPYearsByEntity: jest.fn().mockResolvedValue([]),
+      create: jest.fn().mockResolvedValue({ _id: 'newId' }),
+    };
+    (service as any).opPlanTemplateRepository = {
+      findPublishedByYear: jest.fn().mockResolvedValue(publishedTemplate),
+    };
+    return service;
+  };
+
+  it('throws NO_PUBLISHED_TEMPLATE_FOR_YEAR when no published template exists', async () => {
+    const service = buildService(null);
+    const user = { id: 1 } as User;
+
+    await expect(
+      service.create(
+        {
+          entityType: EOperationPlanEntityType.DEPARTMENT,
+          entityId: 1,
+          year: YEAR,
+        },
+        user,
+      ),
+    ).rejects.toThrow(
+      new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.NO_PUBLISHED_TEMPLATE_FOR_YEAR,
+      ),
+    );
   });
 });

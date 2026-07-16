@@ -118,4 +118,9 @@ export const OPERATION_PLAN_ERROR_VOCABULARY = {
     message:
       'One or more mentioned user ids are invalid or cannot access this operation plan',
   },
+  NO_PUBLISHED_TEMPLATE_FOR_YEAR: {
+    error_code: 180,
+    message:
+      'No template has been published for the selected year. Please contact a Platform Administrator.',
+  },
 } as const satisfies IErrorVocabulary;

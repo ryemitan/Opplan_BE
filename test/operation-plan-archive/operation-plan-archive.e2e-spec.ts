@@ -107,31 +107,24 @@ describe('Operation Plan Archive (e2e)', () => {
     } as unknown as typeof activeTestUser.value;
   }
 
-  async function createOP(departmentId: number, year: number): Promise<string> {
-    const res = await request(httpServer)
-      .post('/v1/operation-plan')
-      .send({
-        entityType: EOperationPlanEntityType.DEPARTMENT,
-        entityId: departmentId,
-        year,
-      })
-      .expect(201);
-    return String(res.body.id);
-  }
-
   /**
-   * Creates an OP for PREVIOUS_YEAR by bypassing the year-window validation:
-   * insert directly into the Mongo collection.
+   * Inserts an OP directly into Mongo, bypassing the template-driven create()
+   * flow (AOP-6612) and the year-window validation. OP creation now requires a
+   * Published template for the year, which cannot exist for the current/previous
+   * year (publish floors at 2027); these archive tests only need an OP document
+   * to exist, not the full creation path.
    */
-  async function createOPForPreviousYear(
+  async function insertOP(
     departmentId: number,
+    year: number,
+    status = 'approved',
   ): Promise<string> {
     const doc: any = await operationPlanModel.create({
       entityType: EOperationPlanEntityType.DEPARTMENT,
       entityId: departmentId,
-      year: PREVIOUS_YEAR,
-      title: 'Previous OP',
-      status: 'approved',
+      year,
+      title: 'Test OP',
+      status,
       sections: {},
       copies: [],
       isArchived: false,
@@ -140,6 +133,9 @@ describe('Operation Plan Archive (e2e)', () => {
     });
     return String(doc._id);
   }
+
+  const createOPForPreviousYear = (departmentId: number): Promise<string> =>
+    insertOP(departmentId, PREVIOUS_YEAR);
 
   // ─── Tests ────────────────────────────────────────────────────────────────
 
@@ -198,7 +194,7 @@ describe('Operation Plan Archive (e2e)', () => {
     });
 
     it('returns 400 when archiving an OP plan for the current year', async () => {
-      const opId = await createOP(departmentId, CURRENT_YEAR);
+      const opId = await insertOP(departmentId, CURRENT_YEAR);
 
       await request(httpServer)
         .post(`/v1/operation-plan/${opId}/archive`)

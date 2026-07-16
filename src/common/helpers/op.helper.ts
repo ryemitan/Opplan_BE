@@ -54,20 +54,51 @@ export const createSubsectionObject = (
   },
 });
 
-export const createDescriptionObject = () => {
+export const createDescriptionObject = (text?: string) => {
+  const innerParagraph = {
+    ...createSubsectionChildrenStyles(),
+    ...(text
+      ? { children: [{ ...createIncludedChildrenStyles(), text }] }
+      : {}),
+  };
+
   return {
     root: {
       children: [
         {
           ...createSubsectionChildrenStyles(),
-          children: [
-            {
-              ...createSubsectionChildrenStyles(),
-            },
-          ],
+          children: [innerParagraph],
         },
       ],
       ...createSubsectionRootStyles(),
     },
   };
 };
+
+/**
+ * An empty Lexical rich-text value (a single empty paragraph). Used to seed
+ * empty table cells when an OP Plan is prefilled or materialized from a
+ * template. Lifted verbatim from `OperationPlanService.emptyRichText` so the
+ * materialization utils can share it without depending on the service.
+ */
+export const createEmptyRichText = (): object => ({
+  root: {
+    children: [
+      {
+        children: [],
+        direction: null,
+        format: '',
+        indent: 0,
+        type: 'paragraph',
+        version: 1,
+        textFormat: 0,
+        textStyle: '',
+      },
+    ],
+    direction: null,
+    format: '',
+    indent: 0,
+    type: 'root',
+    version: 1,
+  },
+});

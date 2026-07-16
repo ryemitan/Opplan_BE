@@ -164,4 +164,16 @@ export class OpPlanTemplateRepository {
       .exec();
     return years as number[];
   }
+
+  /**
+   * The single Published template for a planning year, or `null` if none exists.
+   * The publish flow enforces at most one Published template per year, so this
+   * is a single-or-none lookup — the source of truth for template-driven OP
+   * creation.
+   */
+  async findPublishedByYear(year: number): Promise<OpPlanTemplate | null> {
+    return this.opPlanTemplateModel
+      .findOne({ status: EOpPlanTemplateStatus.PUBLISHED, year })
+      .exec();
+  }
 }
