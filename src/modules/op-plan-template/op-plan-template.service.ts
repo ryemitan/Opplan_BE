@@ -157,6 +157,7 @@ export class OpPlanTemplateService {
     this.validateManpowerTableElement(sections);
     this.validateRisksMitigantsTableElement(sections);
     this.validateWorkProgrammesElement(sections);
+    this.validateAddFieldElement(sections);
     this.validateSubsidiaryVisibility(sections);
 
     const updateData: Record<string, unknown> = {
@@ -969,6 +970,25 @@ export class OpPlanTemplateService {
     }
   }
 
+  /**
+   * Hard "+ Add Field" invariant — enforced on every save: at most one Add
+   * Field element *per section* (AOP-6768). Unlike the Work Programmes / Budget
+   * / etc. singletons, multiple Add Field elements may exist across different
+   * sections, so the count is scoped to each section rather than the template.
+   */
+  private validateAddFieldElement(sections: StoredSection[]): void {
+    for (const section of sections) {
+      const count = this.getSectionItems(section).filter(
+        (item) => item.type === ETemplateItemType.ADD_FIELD,
+      ).length;
+      if (count > 1) {
+        throw new ConflictException(
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.ADD_FIELD_ALREADY_EXISTS,
+        );
+      }
+    }
+  }
+
   /** All Manpower Table elements across every section (at most one). */
   private collectManpowerTableItems(
     sections: StoredSection[],
@@ -1406,8 +1426,12 @@ export class OpPlanTemplateService {
       const base = {
         uid: item.uid,
         order: item.order ?? index + 1,
-        label: item.label ?? '',
-        required: item.required ?? false,
+        // `label`/`required` are absent on the Add Field element (AOP-6768);
+        // the `in` guards keep this shared base compiling across the union
+        // while preserving the prior `?? default` behaviour for every element
+        // that does carry them.
+        label: 'label' in item ? item.label ?? '' : '',
+        required: 'required' in item ? item.required ?? false : false,
         visibleForSubsidiary: item.visibleForSubsidiary ?? false,
       };
 
@@ -1492,6 +1516,14 @@ export class OpPlanTemplateService {
             type: item.type,
             predefinedText: item.predefinedText ?? [],
             serialNumber: subsectionCount,
+          };
+        case ETemplateItemType.ADD_FIELD:
+          // Carries no configuration — never numbered, no label/required.
+          return {
+            uid: base.uid,
+            order: base.order,
+            type: item.type,
+            visibleForSubsidiary: base.visibleForSubsidiary,
           };
       }
     });

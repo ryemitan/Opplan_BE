@@ -247,4 +247,87 @@ describe('materializeTemplate', () => {
     // assignSectionIdentity stamps a fresh section uid.
     expect(mandatory.uid).toMatch(UUID_V4);
   });
+
+  // A template whose single section holds the given items, for Add Field cases.
+  const templateWithItems = (items: unknown[]): MaterializationTemplate => ({
+    opPlanTitleFormat: [{ kind: 'text', value: 'Plan' }],
+    sections: [
+      {
+        uid: 'sec-af',
+        order: 1,
+        visibleForSubsidiary: false,
+        titleFormat: [{ kind: 'text', value: 'Overview' }],
+        items: items as MaterializationTemplate['sections'][number]['items'],
+      },
+    ],
+  });
+
+  it('materializes an + Add Field item into an addField content marker', () => {
+    const plan = materializeTemplate(
+      templateWithItems([
+        {
+          uid: 'it-af',
+          type: ETemplateItemType.ADD_FIELD,
+          order: 1,
+          visibleForSubsidiary: false,
+        },
+      ]),
+      ENTITY,
+      YEAR,
+      EOperationPlanEntityType.DEPARTMENT,
+      'Department',
+      workProgrammes(),
+    );
+
+    const content = plan.sections['sec-af'].content;
+    expect(content?.map((c) => c.type)).toEqual([
+      ESectionContentType.ADD_FIELD,
+    ]);
+    // Positional marker — a stable non-empty value (Content.value is required
+    // and an empty {} does not survive the copy-save round-trip).
+    expect(content?.[0].value).toEqual({ addField: true });
+  });
+
+  it('places the + Add Field marker at its template-defined position', () => {
+    const plan = materializeTemplate(
+      templateWithItems([
+        {
+          uid: 'it-sub',
+          type: ETemplateItemType.SUBSECTION,
+          order: 1,
+          required: false,
+          visibleForSubsidiary: false,
+          predefinedText: [{ kind: 'text', value: 'Mission' }],
+        },
+        {
+          uid: 'it-af',
+          type: ETemplateItemType.ADD_FIELD,
+          order: 2,
+          visibleForSubsidiary: false,
+        },
+        {
+          uid: 'it-text',
+          type: ETemplateItemType.TEXT_AREA,
+          order: 3,
+          label: 'Body',
+          required: false,
+          visibleForSubsidiary: false,
+          predefinedText: [{ kind: 'text', value: 'Body' }],
+        },
+      ]),
+      ENTITY,
+      YEAR,
+      EOperationPlanEntityType.DEPARTMENT,
+      'Department',
+      workProgrammes(),
+    );
+
+    // The marker keeps its template order (2) between the subsection and the
+    // description in the ordered content[].
+    expect(plan.sections['sec-af'].content?.map((c) => c.type)).toEqual([
+      ESectionContentType.SUBSECTION,
+      ESectionContentType.ADD_FIELD,
+      ESectionContentType.DESCRIPTION,
+    ]);
+  });
 });

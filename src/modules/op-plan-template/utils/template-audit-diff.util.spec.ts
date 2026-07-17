@@ -201,6 +201,24 @@ describe('buildTemplateAuditChanges', () => {
     });
   });
 
+  it('names a label-less Add Field element by its display name, not the slug', () => {
+    // The Add Field element (AOP-6768) carries no `label`, so the audit name
+    // falls back to TEMPLATE_ELEMENT_LABELS — it must read '+ Add Field', never
+    // the raw 'addField' slug (logs are read by bank staff).
+    const before = tpl({ sections: [section('s1', { items: [] })] });
+    const after = tpl({
+      sections: [
+        section('s1', {
+          items: [item('af1', ETemplateItemType.ADD_FIELD, { order: 1 })],
+        }),
+      ],
+    });
+
+    const keys = keysOf(buildTemplateAuditChanges(before, after));
+    expect(keys).toContain('Element: + Add Field — Add');
+    expect(keys).not.toContain('Element: addField — Add');
+  });
+
   it('does not report a Move for siblings shifted by a delete (index-based order re-compaction)', () => {
     const before = tpl({
       sections: [

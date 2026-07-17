@@ -192,6 +192,20 @@ export const materializeTemplate = (
         case ETemplateItemType.RISKS_MITIGANTS_TABLE:
           section.table = buildTableFromColumns(item.columns);
           break;
+        case ETemplateItemType.ADD_FIELD:
+          // A positional button marker (AOP-6768): it holds the "+ Add Field"
+          // button's slot in the ordered content[], so user-added
+          // Subsection/Description entries land directly above it in the OP
+          // builder. Carries no real payload, but `Content.value` is a required
+          // Mixed field and an empty `{}` does not survive the copy-save
+          // round-trip (Mongoose `.set()` treats it as absent → required
+          // fails), so a stable non-empty marker value is used. A `uid` is
+          // stamped by the assignSectionUids pass.
+          content.push({
+            type: ESectionContentType.ADD_FIELD,
+            value: { addField: true },
+          });
+          break;
         default:
           // Tolerant reader: an unrecognised (future-catalog) item type is
           // skipped rather than throwing, matching the template module's

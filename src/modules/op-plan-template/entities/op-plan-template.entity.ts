@@ -439,11 +439,33 @@ export class WorkProgrammesItemEntity {
 }
 
 /**
+ * The "+ Add Field" element read model (AOP-6768). Carries no `label`,
+ * `required` or `serialNumber` — it is a positional marker only.
+ */
+export class AddFieldItemEntity {
+  @ApiProperty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.ADD_FIELD] })
+  type: ETemplateItemType.ADD_FIELD;
+
+  @ApiProperty({ description: 'Stored position within the section (1-based).' })
+  order: number;
+
+  @ApiProperty({
+    description:
+      'Whether the element is included in Subsidiary OP Plans. Defaults to ' +
+      'false. Does not affect Division/Department OP Plans.',
+  })
+  visibleForSubsidiary: boolean;
+}
+
+/**
  * Union of per-type item entities. Text Area (`textArea`), Budget (`budget`),
  * Key Processes Table (`keyProcesses`), OP Plan Elements (`opPlanElements`),
- * Manpower Table (`manpowerTable`) and Work Programmes (`workProgrammes`) items
- * carry no `serialNumber` — only Subsection Name elements are numbered in
- * previews.
+ * Manpower Table (`manpowerTable`), Work Programmes (`workProgrammes`) and Add
+ * Field (`addField`) items carry no `serialNumber` — only Subsection Name
+ * elements are numbered in previews.
  */
 export type TemplateItemEntity =
   | SubsectionItemEntity
@@ -454,7 +476,8 @@ export type TemplateItemEntity =
   | OpPlanElementsItemEntity
   | ManpowerTableItemEntity
   | RisksMitigantsTableItemEntity
-  | WorkProgrammesItemEntity;
+  | WorkProgrammesItemEntity
+  | AddFieldItemEntity;
 
 /**
  * Swagger `items` schema for the template-item entity union. Pair with
@@ -474,6 +497,7 @@ export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
     { $ref: getSchemaPath(ManpowerTableItemEntity) },
     { $ref: getSchemaPath(RisksMitigantsTableItemEntity) },
     { $ref: getSchemaPath(WorkProgrammesItemEntity) },
+    { $ref: getSchemaPath(AddFieldItemEntity) },
   ],
 };
 
@@ -487,6 +511,7 @@ export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
   ManpowerTableItemEntity,
   RisksMitigantsTableItemEntity,
   WorkProgrammesItemEntity,
+  AddFieldItemEntity,
 )
 export class TemplateSectionEntity {
   @ApiProperty()
