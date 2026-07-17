@@ -219,6 +219,20 @@ export type WorkProgrammesItem = {
 };
 
 /**
+ * The "+ Add Field" content element (AOP-6768). Carries no configuration: it is
+ * a positional marker that renders in the OP builder as a button letting users
+ * add Subsection/Description elements above it. Cannot be marked
+ * mandatory/optional (no `required`) and has no `label` — the leanest member of
+ * the union. At most one may exist per section (enforced at the service layer).
+ */
+export type AddFieldItem = {
+  uid: string;
+  type: ETemplateItemType.ADD_FIELD;
+  order: number;
+  visibleForSubsidiary: boolean;
+};
+
+/**
  * Discriminated union of template content elements, keyed by `type`. Future
  * element tickets (free fields) extend this union with their own members.
  */
@@ -231,4 +245,5 @@ export type TemplateItem =
   | OpPlanElementsItem
   | ManpowerTableItem
   | RisksMitigantsTableItem
-  | WorkProgrammesItem;
+  | WorkProgrammesItem
+  | AddFieldItem;

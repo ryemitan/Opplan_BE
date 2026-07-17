@@ -64,16 +64,33 @@ export class OpPlanTemplateEntity {
   hasCreatedOpPlans: boolean;
 }
 
-@ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)
-export class SubsectionItemEntity {
+/**
+ * Identity + position fields shared by every template item entity. Each item
+ * type extends this and adds its own `type` discriminator plus its
+ * element-specific fields (label/required/visibleForSubsidiary vary per element,
+ * so they stay on the concrete classes as documentation).
+ */
+export class BaseTemplateItemEntity {
   @ApiProperty()
   uid: string;
 
-  @ApiProperty({ enum: [ETemplateItemType.SUBSECTION] })
-  type: ETemplateItemType.SUBSECTION;
-
   @ApiProperty({ description: 'Stored position within the section (1-based).' })
   order: number;
+}
+
+/** `uid` + `label` shared by every template column entity. */
+export class TemplateColumnEntity {
+  @ApiProperty({ description: 'Stable column identity.' })
+  uid: string;
+
+  @ApiProperty({ description: 'Column header. Plain text, non-empty.' })
+  label: string;
+}
+
+@ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)
+export class SubsectionItemEntity extends BaseTemplateItemEntity {
+  @ApiProperty({ enum: [ETemplateItemType.SUBSECTION] })
+  type: ETemplateItemType.SUBSECTION;
 
   @ApiProperty({
     description:
@@ -114,15 +131,9 @@ export class SubsectionItemEntity {
 }
 
 @ApiExtraModels(TitleSegmentTextDto)
-export class TextAreaItemEntity {
-  @ApiProperty()
-  uid: string;
-
+export class TextAreaItemEntity extends BaseTemplateItemEntity {
   @ApiProperty({ enum: [ETemplateItemType.TEXT_AREA] })
   type: ETemplateItemType.TEXT_AREA;
-
-  @ApiProperty({ description: 'Stored position within the section (1-based).' })
-  order: number;
 
   @ApiProperty({
     description: 'Admin-entered field label. Non-empty at save time.',
@@ -152,23 +163,11 @@ export class TextAreaItemEntity {
   predefinedText: TitleFormat;
 }
 
-export class TableColumnEntity {
-  @ApiProperty({ description: 'Stable column identity.' })
-  uid: string;
+export class TableColumnEntity extends TemplateColumnEntity {}
 
-  @ApiProperty({ description: 'Column header. Plain text, non-empty.' })
-  label: string;
-}
-
-export class TableItemEntity {
-  @ApiProperty()
-  uid: string;
-
+export class TableItemEntity extends BaseTemplateItemEntity {
   @ApiProperty({ enum: [ETemplateItemType.TABLE] })
   type: ETemplateItemType.TABLE;
-
-  @ApiProperty({ description: 'Stored position within the section (1-based).' })
-  order: number;
 
   @ApiProperty({
     description:
@@ -200,15 +199,9 @@ export class TableItemEntity {
   columns: TableColumnEntity[];
 }
 
-export class BudgetItemEntity {
-  @ApiProperty()
-  uid: string;
-
+export class BudgetItemEntity extends BaseTemplateItemEntity {
   @ApiProperty({ enum: [ETemplateItemType.BUDGET] })
   type: ETemplateItemType.BUDGET;
-
-  @ApiProperty({ description: 'Stored position within the section (1-based).' })
-  order: number;
 
   @ApiProperty({ description: 'Optional element label. Empty string = none.' })
   label: string;
@@ -235,13 +228,7 @@ export class BudgetItemEntity {
   categories: TemplateBudgetCategory[];
 }
 
-export class KeyProcessesTableColumnEntity {
-  @ApiProperty({ description: 'Stable column identity.' })
-  uid: string;
-
-  @ApiProperty({ description: 'Column header. Plain text, non-empty.' })
-  label: string;
-
+export class KeyProcessesTableColumnEntity extends TemplateColumnEntity {
   @ApiProperty({
     description:
       'Whether the column is locked against rename/delete in the builder.',
@@ -249,15 +236,9 @@ export class KeyProcessesTableColumnEntity {
   mandatory: boolean;
 }
 
-export class KeyProcessesTableItemEntity {
-  @ApiProperty()
-  uid: string;
-
+export class KeyProcessesTableItemEntity extends BaseTemplateItemEntity {
   @ApiProperty({ enum: [ETemplateItemType.KEY_PROCESSES] })
   type: ETemplateItemType.KEY_PROCESSES;
-
-  @ApiProperty({ description: 'Stored position within the section (1-based).' })
-  order: number;
 
   @ApiProperty({ description: 'Optional element label. Empty string = none.' })
   label: string;
@@ -283,15 +264,9 @@ export class KeyProcessesTableItemEntity {
   columns: KeyProcessesTableColumnEntity[];
 }
 
-export class OpPlanElementsItemEntity {
-  @ApiProperty()
-  uid: string;
-
+export class OpPlanElementsItemEntity extends BaseTemplateItemEntity {
   @ApiProperty({ enum: [ETemplateItemType.OP_PLAN_ELEMENTS] })
   type: ETemplateItemType.OP_PLAN_ELEMENTS;
-
-  @ApiProperty({ description: 'Stored position within the section (1-based).' })
-  order: number;
 
   @ApiProperty({ description: 'Optional element label. Empty string = none.' })
   label: string;
@@ -310,13 +285,7 @@ export class OpPlanElementsItemEntity {
   visibleForSubsidiary: boolean;
 }
 
-export class ManpowerTableColumnEntity {
-  @ApiProperty({ description: 'Stable column identity.' })
-  uid: string;
-
-  @ApiProperty({ description: 'Column header. Plain text, non-empty.' })
-  label: string;
-
+export class ManpowerTableColumnEntity extends TemplateColumnEntity {
   @ApiProperty({
     description:
       'Whether the column is locked against rename/reorder/delete in the ' +
@@ -325,15 +294,9 @@ export class ManpowerTableColumnEntity {
   mandatory: boolean;
 }
 
-export class ManpowerTableItemEntity {
-  @ApiProperty()
-  uid: string;
-
+export class ManpowerTableItemEntity extends BaseTemplateItemEntity {
   @ApiProperty({ enum: [ETemplateItemType.MANPOWER_TABLE] })
   type: ETemplateItemType.MANPOWER_TABLE;
-
-  @ApiProperty({ description: 'Stored position within the section (1-based).' })
-  order: number;
 
   @ApiProperty({ description: 'Optional element label. Empty string = none.' })
   label: string;
@@ -360,13 +323,7 @@ export class ManpowerTableItemEntity {
   columns: ManpowerTableColumnEntity[];
 }
 
-export class RisksMitigantsTableColumnEntity {
-  @ApiProperty({ description: 'Stable column identity.' })
-  uid: string;
-
-  @ApiProperty({ description: 'Column header. Plain text, non-empty.' })
-  label: string;
-
+export class RisksMitigantsTableColumnEntity extends TemplateColumnEntity {
   @ApiProperty({
     description:
       'Whether the column is locked against rename/reorder/delete in the ' +
@@ -375,15 +332,9 @@ export class RisksMitigantsTableColumnEntity {
   mandatory: boolean;
 }
 
-export class RisksMitigantsTableItemEntity {
-  @ApiProperty()
-  uid: string;
-
+export class RisksMitigantsTableItemEntity extends BaseTemplateItemEntity {
   @ApiProperty({ enum: [ETemplateItemType.RISKS_MITIGANTS_TABLE] })
   type: ETemplateItemType.RISKS_MITIGANTS_TABLE;
-
-  @ApiProperty({ description: 'Stored position within the section (1-based).' })
-  order: number;
 
   @ApiProperty({ description: 'Optional element label. Empty string = none.' })
   label: string;
@@ -411,15 +362,9 @@ export class RisksMitigantsTableItemEntity {
   columns: RisksMitigantsTableColumnEntity[];
 }
 
-export class WorkProgrammesItemEntity {
-  @ApiProperty()
-  uid: string;
-
+export class WorkProgrammesItemEntity extends BaseTemplateItemEntity {
   @ApiProperty({ enum: [ETemplateItemType.WORK_PROGRAMMES] })
   type: ETemplateItemType.WORK_PROGRAMMES;
-
-  @ApiProperty({ description: 'Stored position within the section (1-based).' })
-  order: number;
 
   @ApiProperty({ description: 'Optional element label. Empty string = none.' })
   label: string;
@@ -439,11 +384,27 @@ export class WorkProgrammesItemEntity {
 }
 
 /**
+ * The "+ Add Field" element read model (AOP-6768). Carries no `label`,
+ * `required` or `serialNumber` — it is a positional marker only.
+ */
+export class AddFieldItemEntity extends BaseTemplateItemEntity {
+  @ApiProperty({ enum: [ETemplateItemType.ADD_FIELD] })
+  type: ETemplateItemType.ADD_FIELD;
+
+  @ApiProperty({
+    description:
+      'Whether the element is included in Subsidiary OP Plans. Defaults to ' +
+      'false. Does not affect Division/Department OP Plans.',
+  })
+  visibleForSubsidiary: boolean;
+}
+
+/**
  * Union of per-type item entities. Text Area (`textArea`), Budget (`budget`),
  * Key Processes Table (`keyProcesses`), OP Plan Elements (`opPlanElements`),
- * Manpower Table (`manpowerTable`) and Work Programmes (`workProgrammes`) items
- * carry no `serialNumber` — only Subsection Name elements are numbered in
- * previews.
+ * Manpower Table (`manpowerTable`), Work Programmes (`workProgrammes`) and Add
+ * Field (`addField`) items carry no `serialNumber` — only Subsection Name
+ * elements are numbered in previews.
  */
 export type TemplateItemEntity =
   | SubsectionItemEntity
@@ -454,7 +415,8 @@ export type TemplateItemEntity =
   | OpPlanElementsItemEntity
   | ManpowerTableItemEntity
   | RisksMitigantsTableItemEntity
-  | WorkProgrammesItemEntity;
+  | WorkProgrammesItemEntity
+  | AddFieldItemEntity;
 
 /**
  * Swagger `items` schema for the template-item entity union. Pair with
@@ -474,6 +436,7 @@ export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
     { $ref: getSchemaPath(ManpowerTableItemEntity) },
     { $ref: getSchemaPath(RisksMitigantsTableItemEntity) },
     { $ref: getSchemaPath(WorkProgrammesItemEntity) },
+    { $ref: getSchemaPath(AddFieldItemEntity) },
   ],
 };
 
@@ -487,6 +450,7 @@ export const TEMPLATE_ITEM_ITEMS_SCHEMA = {
   ManpowerTableItemEntity,
   RisksMitigantsTableItemEntity,
   WorkProgrammesItemEntity,
+  AddFieldItemEntity,
 )
 export class TemplateSectionEntity {
   @ApiProperty()

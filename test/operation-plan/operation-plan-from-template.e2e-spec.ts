@@ -8,6 +8,7 @@ import {
   createAuthenticatedTestApp,
 } from '../app-test.factory';
 import { OperationPlan } from '../../src/common/database/schemas/operation-plan.schema';
+import { OperationPlanCopy } from '../../src/common/database/schemas/operation-plan-copy.schema';
 import {
   PLATFORM_ADMIN_USER,
   STANDARD_USER_FIXTURE,
@@ -22,7 +23,11 @@ import {
   standardMandatorySection,
   workProgrammesItem,
 } from '../fixtures/op-template.helper';
-import { EOperationPlanEntityType } from '../../src/common/enums/operation-plan.enum';
+import {
+  EOperationPlanEntityType,
+  ESectionContentType,
+} from '../../src/common/enums/operation-plan.enum';
+import { ETemplateItemType } from '../../src/modules/op-plan-template/enums/template-item-type.enum';
 import { EUserAssignment } from '../../src/modules/user/enums/user-assignment.enum';
 
 /**
@@ -49,6 +54,7 @@ describe('Operation Plan from published template (e2e)', () => {
   let app: INestApplication;
   let httpServer: any;
   let operationPlanModel: Model<OperationPlan>;
+  let operationPlanCopyModel: Model<OperationPlanCopy>;
 
   const TEMPLATE_YEAR = Math.max(new Date().getFullYear(), 2027);
   const CURRENT_YEAR = new Date().getFullYear();
@@ -59,6 +65,9 @@ describe('Operation Plan from published template (e2e)', () => {
     httpServer = app.getHttpServer();
     operationPlanModel = app.get<Model<OperationPlan>>(
       getModelToken(OperationPlan.name),
+    );
+    operationPlanCopyModel = app.get<Model<OperationPlanCopy>>(
+      getModelToken(OperationPlanCopy.name),
     );
     await cleanTestDatabase(app);
   });
@@ -73,6 +82,14 @@ describe('Operation Plan from published template (e2e)', () => {
     opId: string,
   ): Promise<Record<string, unknown>[]> {
     const doc: any = await operationPlanModel.findById(opId).lean();
+    return Object.values(doc?.sections ?? {});
+  }
+
+  /** Reads the persisted edit-copy's section objects (source of truth). */
+  async function readCopySections(
+    copyId: string,
+  ): Promise<Record<string, unknown>[]> {
+    const doc: any = await operationPlanCopyModel.findById(copyId).lean();
     return Object.values(doc?.sections ?? {});
   }
 
@@ -317,5 +334,123 @@ describe('Operation Plan from published template (e2e)', () => {
     );
 
     expect(res.status).toBe(403);
+  });
+
+  // ─── + Add Field element (AOP-6768) ─────────────────────────────────────────
+
+  /**
+   * A narrative section holding a Subsection followed by a "+ Add Field"
+   * element; paired with the mandatory section so the template can publish.
+   */
+  const addFieldSections = () => [
+    standardMandatorySection(),
+    {
+      uid: 'sec-narrative',
+      titleFormat: [{ kind: 'text', value: 'Overview' }],
+      order: 2,
+      items: [
+        {
+          uid: 'sub1',
+          type: ETemplateItemType.SUBSECTION,
+          order: 1,
+          required: false,
+          visibleForSubsidiary: false,
+          predefinedText: [{ kind: 'text', value: 'Mission' }],
+        },
+        {
+          uid: 'af1',
+          type: ETemplateItemType.ADD_FIELD,
+          order: 2,
+          visibleForSubsidiary: false,
+        },
+      ],
+    },
+  ];
+
+  it('materializes the + Add Field marker into the created OP', async () => {
+    await publishTemplate(httpServer, addFieldSections(), TEMPLATE_YEAR);
+
+    const clusterId = await createCluster();
+    const divisionId = await createDivision(clusterId);
+    const departmentId = await createDepartment(divisionId);
+    asDeptUser(departmentId);
+
+    const res = await request(httpServer).post('/v1/operation-plan').send({
+      entityType: EOperationPlanEntityType.DEPARTMENT,
+      entityId: departmentId,
+      year: TEMPLATE_YEAR,
+    });
+    expect(res.status).toBe(201);
+
+    const sections = await readSections(res.body.id);
+    const narrative = sections.find(
+      (s: any) =>
+        Array.isArray(s.content) &&
+        s.content.some((c: any) => c.type === ESectionContentType.ADD_FIELD),
+    ) as { content: { type: string; value: unknown }[] } | undefined;
+    expect(narrative).toBeDefined();
+    // The marker sits after the subsection, at its template-defined position.
+    expect(narrative!.content.map((c) => c.type)).toEqual([
+      ESectionContentType.SUBSECTION,
+      ESectionContentType.ADD_FIELD,
+    ]);
+  });
+
+  it('round-trips the + Add Field content marker on OP update', async () => {
+    await publishTemplate(httpServer, addFieldSections(), TEMPLATE_YEAR);
+
+    const clusterId = await createCluster();
+    const divisionId = await createDivision(clusterId);
+    const departmentId = await createDepartment(divisionId);
+    asDeptUser(departmentId);
+
+    const created = await request(httpServer).post('/v1/operation-plan').send({
+      entityType: EOperationPlanEntityType.DEPARTMENT,
+      entityId: departmentId,
+      year: TEMPLATE_YEAR,
+    });
+    expect(created.status).toBe(201);
+
+    const start = await request(httpServer).post(
+      `/v1/operation-plan/${created.body.id}/edit/start`,
+    );
+    expect(start.status).toBe(201);
+    const copyId = start.body.id;
+
+    // Saving an edit copy whose section content includes the + Add Field marker
+    // succeeds: the copy's SectionSchema enum-validates the content type on
+    // `.save()`, so a missing ESectionContentType.ADD_FIELD would reject it.
+    // Both sections are sent (the mandatory section is kept, not dropped).
+    const update = await request(httpServer)
+      .put(`/v1/operation-plan/${copyId}`)
+      .send({
+        entityType: EOperationPlanEntityType.DEPARTMENT,
+        entityId: departmentId,
+        year: TEMPLATE_YEAR,
+        opPlanHTML: '<p>Body</p>',
+        sections: {
+          'sec-a': { title: 'Plan' },
+          'sec-narrative': {
+            title: 'Overview',
+            content: [
+              { type: ESectionContentType.SUBSECTION, value: { text: 'M' } },
+              {
+                type: ESectionContentType.ADD_FIELD,
+                value: { addField: true },
+              },
+            ],
+          },
+        },
+      });
+    expect(update.status).toBe(200);
+
+    // The marker persisted on the copy (not silently dropped on save).
+    const copySections = await readCopySections(copyId);
+    const narrative = copySections.find(
+      (s: any) =>
+        Array.isArray(s.content) &&
+        s.content.some((c: any) => c.type === ESectionContentType.ADD_FIELD),
+    );
+    expect(narrative).toBeDefined();
   });
 });

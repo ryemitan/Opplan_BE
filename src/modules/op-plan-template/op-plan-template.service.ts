@@ -157,6 +157,7 @@ export class OpPlanTemplateService {
     this.validateManpowerTableElement(sections);
     this.validateRisksMitigantsTableElement(sections);
     this.validateWorkProgrammesElement(sections);
+    this.validateAddFieldElement(sections);
     this.validateSubsidiaryVisibility(sections);
 
     const updateData: Record<string, unknown> = {
@@ -786,11 +787,14 @@ export class OpPlanTemplateService {
     EBudgetCategoryKind.CAPITAL_EXPENDITURE,
   ];
 
-  /** All budget elements across every section (there must be at most one). */
-  private collectBudgetItems(sections: StoredSection[]): BudgetItem[] {
+  /** All items of a given element type across every section, in section order. */
+  private collectItemsOfType<T extends TemplateItem>(
+    sections: StoredSection[],
+    type: T['type'],
+  ): T[] {
     return sections.flatMap((section) =>
       this.getSectionItems(section).filter(
-        (item): item is BudgetItem => item.type === ETemplateItemType.BUDGET,
+        (item): item is T => item.type === type,
       ),
     );
   }
@@ -825,7 +829,10 @@ export class OpPlanTemplateService {
    * {@link validateBudgetElementForPublish}.)
    */
   private validateBudgetElement(sections: StoredSection[]): void {
-    const budgets = this.collectBudgetItems(sections);
+    const budgets = this.collectItemsOfType<BudgetItem>(
+      sections,
+      ETemplateItemType.BUDGET,
+    );
     if (budgets.length === 0) {
       return;
     }
@@ -874,18 +881,6 @@ export class OpPlanTemplateService {
     }
   }
 
-  /** All Key Processes Table elements across every section (at most one). */
-  private collectKeyProcessesItems(
-    sections: StoredSection[],
-  ): KeyProcessesTableItem[] {
-    return sections.flatMap((section) =>
-      this.getSectionItems(section).filter(
-        (item): item is KeyProcessesTableItem =>
-          item.type === ETemplateItemType.KEY_PROCESSES,
-      ),
-    );
-  }
-
   /**
    * Hard Key Processes Table invariants — enforced on every save:
    *  - at most one Key Processes Table across the whole template (singleton),
@@ -895,7 +890,10 @@ export class OpPlanTemplateService {
    * faithfully; column lock semantics are FE-driven.)
    */
   private validateKeyProcessesElement(sections: StoredSection[]): void {
-    const items = this.collectKeyProcessesItems(sections);
+    const items = this.collectItemsOfType<KeyProcessesTableItem>(
+      sections,
+      ETemplateItemType.KEY_PROCESSES,
+    );
     if (items.length === 0) {
       return;
     }
@@ -914,18 +912,6 @@ export class OpPlanTemplateService {
     }
   }
 
-  /** All OP Plan Elements elements across every section (at most one). */
-  private collectOpPlanElementsItems(
-    sections: StoredSection[],
-  ): OpPlanElementsItem[] {
-    return sections.flatMap((section) =>
-      this.getSectionItems(section).filter(
-        (item): item is OpPlanElementsItem =>
-          item.type === ETemplateItemType.OP_PLAN_ELEMENTS,
-      ),
-    );
-  }
-
   /**
    * Hard OP Plan Elements invariant — enforced on every save: at most one OP
    * Plan Elements element across the whole template (singleton). The element
@@ -933,24 +919,15 @@ export class OpPlanTemplateService {
    * else to validate here; `required` pinned true is DTO-enforced.
    */
   private validateOpPlanElementsElement(sections: StoredSection[]): void {
-    const items = this.collectOpPlanElementsItems(sections);
+    const items = this.collectItemsOfType<OpPlanElementsItem>(
+      sections,
+      ETemplateItemType.OP_PLAN_ELEMENTS,
+    );
     if (items.length > 1) {
       throw new ConflictException(
         OP_PLAN_TEMPLATE_ERROR_VOCABULARY.OP_PLAN_ELEMENTS_ALREADY_EXISTS,
       );
     }
-  }
-
-  /** All Work Programmes elements across every section (at most one). */
-  private collectWorkProgrammesItems(
-    sections: StoredSection[],
-  ): WorkProgrammesItem[] {
-    return sections.flatMap((section) =>
-      this.getSectionItems(section).filter(
-        (item): item is WorkProgrammesItem =>
-          item.type === ETemplateItemType.WORK_PROGRAMMES,
-      ),
-    );
   }
 
   /**
@@ -961,7 +938,10 @@ export class OpPlanTemplateService {
    * `required` pinned true is DTO-enforced.
    */
   private validateWorkProgrammesElement(sections: StoredSection[]): void {
-    const items = this.collectWorkProgrammesItems(sections);
+    const items = this.collectItemsOfType<WorkProgrammesItem>(
+      sections,
+      ETemplateItemType.WORK_PROGRAMMES,
+    );
     if (items.length > 1) {
       throw new ConflictException(
         OP_PLAN_TEMPLATE_ERROR_VOCABULARY.WORK_PROGRAMMES_ALREADY_EXISTS,
@@ -969,16 +949,23 @@ export class OpPlanTemplateService {
     }
   }
 
-  /** All Manpower Table elements across every section (at most one). */
-  private collectManpowerTableItems(
-    sections: StoredSection[],
-  ): ManpowerTableItem[] {
-    return sections.flatMap((section) =>
-      this.getSectionItems(section).filter(
-        (item): item is ManpowerTableItem =>
-          item.type === ETemplateItemType.MANPOWER_TABLE,
-      ),
-    );
+  /**
+   * Hard "+ Add Field" invariant — enforced on every save: at most one Add
+   * Field element *per section* (AOP-6768). Unlike the Work Programmes / Budget
+   * / etc. singletons, multiple Add Field elements may exist across different
+   * sections, so the count is scoped to each section rather than the template.
+   */
+  private validateAddFieldElement(sections: StoredSection[]): void {
+    for (const section of sections) {
+      const count = this.getSectionItems(section).filter(
+        (item) => item.type === ETemplateItemType.ADD_FIELD,
+      ).length;
+      if (count > 1) {
+        throw new ConflictException(
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.ADD_FIELD_ALREADY_EXISTS,
+        );
+      }
+    }
   }
 
   /**
@@ -990,7 +977,10 @@ export class OpPlanTemplateService {
    * faithfully; column lock semantics are FE-driven.)
    */
   private validateManpowerTableElement(sections: StoredSection[]): void {
-    const items = this.collectManpowerTableItems(sections);
+    const items = this.collectItemsOfType<ManpowerTableItem>(
+      sections,
+      ETemplateItemType.MANPOWER_TABLE,
+    );
     if (items.length === 0) {
       return;
     }
@@ -1009,18 +999,6 @@ export class OpPlanTemplateService {
     }
   }
 
-  /** All Risks and Mitigants Table elements across every section (at most one). */
-  private collectRisksMitigantsTableItems(
-    sections: StoredSection[],
-  ): RisksMitigantsTableItem[] {
-    return sections.flatMap((section) =>
-      this.getSectionItems(section).filter(
-        (item): item is RisksMitigantsTableItem =>
-          item.type === ETemplateItemType.RISKS_MITIGANTS_TABLE,
-      ),
-    );
-  }
-
   /**
    * Hard Risks and Mitigants Table invariants — enforced on every save:
    *  - at most one Risks and Mitigants Table across the whole template
@@ -1032,7 +1010,10 @@ export class OpPlanTemplateService {
    * column lock semantics are FE-driven.)
    */
   private validateRisksMitigantsTableElement(sections: StoredSection[]): void {
-    const items = this.collectRisksMitigantsTableItems(sections);
+    const items = this.collectItemsOfType<RisksMitigantsTableItem>(
+      sections,
+      ETemplateItemType.RISKS_MITIGANTS_TABLE,
+    );
     if (items.length === 0) {
       return;
     }
@@ -1057,7 +1038,10 @@ export class OpPlanTemplateService {
    * for the (future) publish flow to call — there is no publish endpoint yet.
    */
   validateBudgetElementForPublish(sections: StoredSection[]): void {
-    const [budget] = this.collectBudgetItems(sections);
+    const [budget] = this.collectItemsOfType<BudgetItem>(
+      sections,
+      ETemplateItemType.BUDGET,
+    );
     if (!budget) {
       return;
     }
@@ -1247,15 +1231,6 @@ export class OpPlanTemplateService {
     }
   }
 
-  /** All Table elements across every section (a template may hold many). */
-  private collectTableItems(sections: StoredSection[]): TableItem[] {
-    return sections.flatMap((section) =>
-      this.getSectionItems(section).filter(
-        (item): item is TableItem => item.type === ETemplateItemType.TABLE,
-      ),
-    );
-  }
-
   /**
    * Hard Table invariant — enforced on every save: unique column uids within
    * each Table element. (Structural shape — 1..11 columns — is DTO-enforced,
@@ -1264,7 +1239,10 @@ export class OpPlanTemplateService {
    * scoped per table and may repeat across different tables.
    */
   private validateTableElement(sections: StoredSection[]): void {
-    for (const item of this.collectTableItems(sections)) {
+    for (const item of this.collectItemsOfType<TableItem>(
+      sections,
+      ETemplateItemType.TABLE,
+    )) {
       const columnUids = item.columns.map((column) => column.uid);
       if (new Set(columnUids).size !== columnUids.length) {
         throw new BadRequestException(
@@ -1406,8 +1384,12 @@ export class OpPlanTemplateService {
       const base = {
         uid: item.uid,
         order: item.order ?? index + 1,
-        label: item.label ?? '',
-        required: item.required ?? false,
+        // `label`/`required` are absent on the Add Field element (AOP-6768);
+        // the `in` guards keep this shared base compiling across the union
+        // while preserving the prior `?? default` behaviour for every element
+        // that does carry them.
+        label: 'label' in item ? item.label ?? '' : '',
+        required: 'required' in item ? item.required ?? false : false,
         visibleForSubsidiary: item.visibleForSubsidiary ?? false,
       };
 
@@ -1492,6 +1474,14 @@ export class OpPlanTemplateService {
             type: item.type,
             predefinedText: item.predefinedText ?? [],
             serialNumber: subsectionCount,
+          };
+        case ETemplateItemType.ADD_FIELD:
+          // Carries no configuration — never numbered, no label/required.
+          return {
+            uid: base.uid,
+            order: base.order,
+            type: item.type,
+            visibleForSubsidiary: base.visibleForSubsidiary,
           };
       }
     });

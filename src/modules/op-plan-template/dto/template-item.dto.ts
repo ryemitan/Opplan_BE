@@ -611,6 +611,38 @@ export class RisksMitigantsTableItemDto {
 }
 
 /**
+ * A "+ Add Field" element inside a template section's `items[]` (AOP-6768).
+ * Carries no configuration — no `label`, no `required` (it is never
+ * mandatory/optional) — only its identity and position. Validated on the bulk
+ * `PUT /op-plan-templates/:id` path; at most one per section (service layer).
+ */
+export class AddFieldItemDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({ enum: [ETemplateItemType.ADD_FIELD] })
+  @IsIn([ETemplateItemType.ADD_FIELD])
+  type: ETemplateItemType.ADD_FIELD;
+
+  @ApiProperty({ description: 'Position within the section (1-based).' })
+  @IsInt()
+  @Min(1)
+  order: number;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Whether the element is included in Subsidiary OP Plans. Defaults to ' +
+      'false when omitted. Does not affect Division/Department OP Plans.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  visibleForSubsidiary?: boolean;
+}
+
+/**
  * Shared `@Type` options for the `type`-discriminated `items[]` union on
  * template sections. An entry whose `type` matches no subtype falls back to a
  * plain object, which class-validator rejects (`forbidUnknownValues`) — so an
@@ -644,6 +676,7 @@ export const TEMPLATE_ITEM_TYPE_OPTIONS: TypeOptions = {
         value: WorkProgrammesItemDto,
         name: ETemplateItemType.WORK_PROGRAMMES,
       },
+      { value: AddFieldItemDto, name: ETemplateItemType.ADD_FIELD },
     ],
   },
   keepDiscriminatorProperty: true,
@@ -666,5 +699,6 @@ export const TEMPLATE_ITEM_DTO_ITEMS_SCHEMA = {
     { $ref: getSchemaPath(ManpowerTableItemDto) },
     { $ref: getSchemaPath(RisksMitigantsTableItemDto) },
     { $ref: getSchemaPath(WorkProgrammesItemDto) },
+    { $ref: getSchemaPath(AddFieldItemDto) },
   ],
 };
