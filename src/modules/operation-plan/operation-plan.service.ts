@@ -4693,25 +4693,6 @@ export class OperationPlanService {
         } else if (i.entity_type === EOperationPlanEntityType.DEPARTMENT) {
           departmentId = i.department_id || i.entity_id;
         }
-        // map types
-        let mappedType: 'INITIATIVE' | 'PROGRAMME' | 'PROJECT' | 'ACTIVITY';
-        switch (i.type) {
-          case 1:
-            mappedType = 'INITIATIVE';
-            break;
-          case 2:
-            mappedType = 'PROGRAMME';
-            break;
-          case 3:
-            mappedType = 'PROJECT';
-            break;
-          case 4:
-            mappedType = 'ACTIVITY';
-            break;
-          default:
-            mappedType = i.type;
-        }
-
         return {
           status: i.status,
           opplan_id: i.opplan_id.toString(),
@@ -4727,7 +4708,9 @@ export class OperationPlanService {
           object_budget: i.object_budget,
           object_status: i.object_status,
           step_count: i.step_count,
-          type: mappedType,
+          // The collector already emits the string label (INITIATIVE/…); the
+          // former numeric $switch was dead once the projection stringified it.
+          type: i.type,
           tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
           tier_25: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2_5),
           tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
