@@ -61,6 +61,14 @@ export class DashboardDataModel extends Model {
   @Column(DataType.DECIMAL)
   step_budget?: number;
 
+  @Default(null)
+  @Column(DataType.INTEGER)
+  step_id?: number;
+
+  @Default(null)
+  @Column(DataType.DECIMAL)
+  budget_spent?: number;
+
   @Column(DataType.TEXT)
   step_status?: string;
 

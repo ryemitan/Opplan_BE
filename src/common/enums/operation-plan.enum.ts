@@ -36,6 +36,7 @@ export enum StepEntityTargetType {
 export enum ESectionContentType {
   SUBSECTION = 'subsection',
   DESCRIPTION = 'description',
+  ADD_FIELD = 'addField',
 }
 
 export enum EOpPlanObjectivesType {

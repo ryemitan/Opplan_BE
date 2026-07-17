@@ -27,6 +27,13 @@ export type TAuditLogDetailSchema = {
   changeFieldLabels?: Record<string, string>;
   /** Drop these change fields from the API response. */
   dropChangeFields?: Set<string>;
+  /**
+   * When true, `changes[].field` is passed through verbatim (only the
+   * `changeFieldLabels` override applies) instead of being humanized — for
+   * entities whose change fields are already human-readable, pre-composed
+   * strings (e.g. OP Plan Template's "<Area> — <Type>").
+   */
+  passthroughChangeFields?: boolean;
 };
 
 export type TProjectionContext = {
@@ -787,6 +794,35 @@ register(
   ARCHIVING_SETTINGS_SCHEMA,
 );
 
+// OP Plan Templates (AOP-6692). Snapshot keys are template-name based. The
+// Update event's change fields are the composite "<Area> — <Type>" strings the
+// template diff classifier emits, so its projection passes them through
+// verbatim (no humanize) via `passthroughChangeFields`.
+register(EAuditEntity.OP_PLAN_TEMPLATE, EAuditAction.CREATE, {
+  snapshotFields: [field('templateName')],
+});
+register(EAuditEntity.OP_PLAN_TEMPLATE, EAuditAction.UPDATE, {
+  snapshotFields: [field('templateName')],
+  passthroughChangeFields: true,
+  dropChangeFields: new Set(),
+});
+register(EAuditEntity.OP_PLAN_TEMPLATE, EAuditAction.DELETE, {
+  snapshotFields: [field('templateName')],
+});
+register(EAuditEntity.OP_PLAN_TEMPLATE, EAuditAction.PUBLISH, {
+  snapshotFields: [field('templateName')],
+});
+register(EAuditEntity.OP_PLAN_TEMPLATE, EAuditAction.UNPUBLISH, {
+  snapshotFields: [field('templateName')],
+});
+register(EAuditEntity.OP_PLAN_TEMPLATE, EAuditAction.DUPLICATE, {
+  snapshotFields: [
+    field('sourceTemplateName'),
+    field('status'),
+    field('createdTemplateName'),
+  ],
+});
+
 export function getExtrasFromProps(
   props: ISeqAuditLogProperties,
 ): Record<string, unknown> {
@@ -845,6 +881,7 @@ export function projectChanges(
 
   const drop = schema?.dropChangeFields ?? INTERNAL_CHANGE_FIELDS;
   const labels = schema?.changeFieldLabels ?? USER_CHANGE_LABELS;
+  const passthrough = schema?.passthroughChangeFields ?? false;
 
   const formatChangeValue = (value: unknown): unknown =>
     typeof value === 'boolean' ? (value ? 'Yes' : 'No') : value;
@@ -852,7 +889,10 @@ export function projectChanges(
   const projected = changes
     .filter((c) => !drop.has(c.field))
     .map((c) => ({
-      field: labels[c.field] ?? humanizeEnum(c.field),
+      field: labels[c.field] ?? (passthrough ? c.field : humanizeEnum(c.field)),
+      // "Change Type" (Area × Type producers, e.g. templates) is passed through
+      // verbatim; omitted entirely for producers that don't set it.
+      ...(c.changeType !== undefined ? { changeType: c.changeType } : {}),
       oldValue: formatChangeValue(c.oldValue),
       newValue: formatChangeValue(c.newValue),
     }));
@@ -1005,6 +1045,9 @@ export function resolveAuditAffectedArea(
     if (snapshot.type === EDepartmentType.MANAGEMENT_UNIT) {
       return 'management unit';
     }
+  }
+  if (entityType === EAuditEntity.OP_PLAN_TEMPLATE) {
+    return 'operational plan template';
   }
   return entityType;
 }

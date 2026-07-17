@@ -26,6 +26,7 @@ import {
 } from '@nestjs/swagger';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import { ManipulateOperationPlanDto } from '@modules/operation-plan/dto/manipulate-operation-plan.dto';
+import { CreatableYearsEntity } from '@modules/operation-plan/entities/creatable-years.entity';
 import {
   departmentNotFoundResponse,
   getDepartmentListResponse,
@@ -145,6 +146,16 @@ export class OperationPlanController {
   @ApiResponse(getYearsFilterResponse)
   async getYearsForFilter(@Query() dto: GetYearsForFilterQueryDto) {
     return this.operationPlanService.getYearsForFilter(dto);
+  }
+
+  @Get('/creatable-years')
+  @CheckPermission(
+    EPermissionAction.CREATE_OP_PLAN,
+    OperationPlanPermissionEntity,
+  )
+  @ApiResponse({ status: 200, type: CreatableYearsEntity })
+  async getCreatableYears(): Promise<CreatableYearsEntity> {
+    return { years: await this.operationPlanService.getCreatableYears() };
   }
 
   @Get('/copy')

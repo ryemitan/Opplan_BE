@@ -2,6 +2,7 @@ import { EDepartmentType } from '../../../common/enums/department';
 import { EAuditAction } from '../enums/audit-action.enum';
 import { EAuditEntity } from '../enums/audit-entity.enum';
 import {
+  formatAffectedAreaLabelForExport,
   projectAuditLogDetails,
   resolveAuditAffectedArea,
 } from './audit-log-detail-projection.helper';
@@ -48,6 +49,18 @@ describe('audit-log-detail-projection.helper', () => {
       };
       expect(resolveAuditAffectedArea(props)).toBe('department');
     });
+
+    it('labels op_plan_template as Operational Plan Template', () => {
+      const props: ISeqAuditLogProperties = {
+        entityType: EAuditEntity.OP_PLAN_TEMPLATE,
+        actionType: EAuditAction.CREATE,
+      };
+      const slug = resolveAuditAffectedArea(props);
+      expect(slug).toBe('operational plan template');
+      expect(formatAffectedAreaLabelForExport(slug)).toBe(
+        'Operational Plan Template',
+      );
+    });
   });
 
   describe('division/department change labels', () => {
@@ -88,6 +101,52 @@ describe('audit-log-detail-projection.helper', () => {
       expect(
         findChange(details, 'Does this department have an OP Plan?'),
       ).toBeDefined();
+    });
+  });
+
+  describe('op plan template change area/type', () => {
+    it('passes the change area (field) and change type through verbatim', () => {
+      const props: ISeqAuditLogProperties = {
+        entityType: EAuditEntity.OP_PLAN_TEMPLATE,
+        actionType: EAuditAction.UPDATE,
+        snapshot: { templateName: 'T' },
+        changes: [
+          {
+            field: 'Section: bla bla section {Current Year}',
+            changeType: 'Add',
+            oldValue: '-',
+            newValue: '-',
+          },
+          {
+            field: 'Template Name',
+            changeType: 'Update',
+            oldValue: 'Old',
+            newValue: 'New',
+          },
+        ],
+      };
+      const details = projectAuditLogDetails({ props, actor });
+      const changes = (details.changes ?? []) as Array<{
+        field: string;
+        changeType?: string;
+        oldValue: unknown;
+        newValue: unknown;
+      }>;
+      // Not humanized/mangled, and the change type survives as its own field.
+      expect(changes).toEqual([
+        {
+          field: 'Section: bla bla section {Current Year}',
+          changeType: 'Add',
+          oldValue: '-',
+          newValue: '-',
+        },
+        {
+          field: 'Template Name',
+          changeType: 'Update',
+          oldValue: 'Old',
+          newValue: 'New',
+        },
+      ]);
     });
   });
 

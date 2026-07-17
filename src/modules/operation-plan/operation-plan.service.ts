@@ -34,6 +34,7 @@ import { OperationPlanImage } from '@common/database/schemas/operation-plan-imag
 import { Table } from '@common/database/schemas/table.schema';
 import {
   createDescriptionObject,
+  createEmptyRichText,
   createIncludedChildrenStyles,
   createSubsectionObject,
 } from '@common/helpers/op.helper';
@@ -134,6 +135,13 @@ import {
   assignSectionUids,
   assignSectionIdentity,
 } from '@modules/operation-plan/utils/section-uids.util';
+import { buildDefaultBudgetTree } from '@modules/operation-plan/utils/default-budget-tree.util';
+import { buildWorkProgrammesSection } from '@modules/operation-plan/utils/work-programmes-section.util';
+import {
+  materializeTemplate,
+  MaterializationTemplate,
+} from '@modules/operation-plan/utils/materialize-template.util';
+import { OpPlanTemplateRepository } from '@modules/op-plan-template/repositories/op-plan-template.repository';
 import {
   getEntitiesSection,
   getManpowerSection,
@@ -218,6 +226,7 @@ export class OperationPlanService {
     private readonly hdObjectiveRepository: HdObjectiveRepository,
     private readonly mdObjectiveRepository: MdObjectiveRepository,
     private readonly workProgramService: WorkProgramService,
+    private readonly opPlanTemplateRepository: OpPlanTemplateRepository,
     @Inject(forwardRef(() => OperationalPlanReviewService))
     private readonly operationalPlanReviewService: OperationalPlanReviewService,
     private readonly appConfigService: AppConfigService,
@@ -2034,6 +2043,38 @@ export class OperationPlanService {
     }
   }
 
+  /**
+   * The `ENTITY_TYPE`-token display label for a materialized OP title. Mirrors
+   * the legacy title logic: a management-unit department renders as "Unit"
+   * (which the coarse `EOperationPlanEntityType` enum can't express), otherwise
+   * the entity-type name.
+   */
+  private resolveEntityTypeLabel(
+    opPlanEntity: TDepartmentResponse | TDivisionResponse | TSubsidiaryResponse,
+    entityType: EOperationPlanEntityType,
+  ): string {
+    switch (entityType) {
+      case EOperationPlanEntityType.DEPARTMENT:
+        return (opPlanEntity as TDepartmentResponse).type ===
+          EDepartmentType.MANAGEMENT_UNIT
+          ? 'Unit'
+          : 'Department';
+      case EOperationPlanEntityType.DIVISION:
+        return 'Division';
+      case EOperationPlanEntityType.SUBSIDIARY:
+        return 'Subsidiary';
+      default:
+        return '';
+    }
+  }
+
+  /**
+   * The legacy hardcoded-structure prefill. AOP-6612 replaced OP creation with
+   * template materialization, so this is **unreachable from `create()`** — it is
+   * retained (not deleted) for the Phase 9 retrofit-deletion story. Its WP guard
+   * + `buildWorkProgrammesSection` call intentionally mirror the live path in
+   * `create()`; keep them in sync if either changes before deletion.
+   */
   async getOpPlanPreFilledFields(
     opPlanEntity: TDepartmentResponse | TDivisionResponse | TSubsidiaryResponse,
     opPlanYear: number,
@@ -2151,135 +2192,11 @@ export class OperationPlanService {
         );
       }
     });
-    const strategicTableTitleMain = 'Strategic Initiatives and Activities';
-    const strategicTableTitlePillar4 =
-      'Strategic Initiatives, Activities, Funding strategies, Equity mobilisation plan';
-    const workProgramStrategicTable: Table = {
-      columns: [],
-      data: [
-        {
-          activityToBeImplemented: this.emptyRichText(),
-          detailedDescription: this.emptyRichText(),
-          specificActivitiesInvolved: this.emptyRichText(),
-          measurableTargets: this.emptyRichText(),
-          timeline: this.emptyRichText(),
-        },
-      ],
-    };
-    const workProgramFundingStrategiesTable: Table = {
-      columns: [],
-      data: [
-        {
-          fundingStrategies: this.emptyRichText(),
-          detailedDescription: this.emptyRichText(),
-          specificActivitiesInvolved: this.emptyRichText(),
-          measurableTargets: this.emptyRichText(),
-          timeline: this.emptyRichText(),
-        },
-      ],
-    };
-    const workProgramNewProductsTable: Table = {
-      columns: [],
-      data: [
-        {
-          proposedProduct: this.emptyRichText(),
-          briefDescription: this.emptyRichText(),
-          implementationTimeline: this.emptyRichText(),
-        },
-      ],
-    };
-
     const workProgramSection = {
       title: 'Work Programmes',
       subtitle:
         'KEY STRATEGIC INITIATIVES & ACTIVITIES (AT THE CORPORATE LEVEL) UNDER THE RELEVANT STRATEGIC PILLARS/OBJECTIVES : TIER 1',
-      workPrograms: [
-        {
-          id: workPrograms[0].id,
-          name: workPrograms[0].name,
-          strategicTableTitle: strategicTableTitleMain,
-          strategicTable: workProgramStrategicTable,
-          newProductsTable: workProgramNewProductsTable,
-        },
-        {
-          id: workPrograms[1].id,
-          name: workPrograms[1].name,
-          strategicTableTitle: strategicTableTitleMain,
-          strategicTable: workProgramStrategicTable,
-          newProductsTable: workProgramNewProductsTable,
-        },
-        {
-          id: workPrograms[2].id,
-          name: workPrograms[2].name,
-          strategicTableTitle: strategicTableTitleMain,
-          strategicTable: workProgramStrategicTable,
-          newProductsTable: workProgramNewProductsTable,
-        },
-        {
-          id: workPrograms[3].id,
-          name: workPrograms[3].name,
-          strategicTableTitle: strategicTableTitlePillar4,
-          strategicTable: workProgramStrategicTable,
-          fundingStrategiesTable: workProgramFundingStrategiesTable,
-          newProductsTable: workProgramNewProductsTable,
-        },
-        {
-          id: workPrograms[4].id,
-          name: workPrograms[4].name,
-          strategicTableTitle: strategicTableTitleMain,
-          strategicTable: workProgramStrategicTable,
-          newProductsTable: workProgramNewProductsTable,
-        },
-        {
-          id: workPrograms[5].id,
-          name: workPrograms[5].name,
-          strategicTableTitle: strategicTableTitleMain,
-          strategicTable: workProgramStrategicTable,
-          newProductsTable: workProgramNewProductsTable,
-        },
-        {
-          id: workPrograms[6].id,
-          name: workPrograms[6].name,
-          strategicTableTitle: strategicTableTitleMain,
-          strategicTable: workProgramStrategicTable,
-          newProductsTable: workProgramNewProductsTable,
-        },
-        {
-          id: workPrograms[7].id,
-          name: workPrograms[7].name,
-          strategicTableTitle: strategicTableTitleMain,
-          strategicTable: workProgramStrategicTable,
-          newProductsTable: workProgramNewProductsTable,
-        },
-        {
-          id: workPrograms[8].id,
-          name: workPrograms[8].name,
-          strategicTableTitle: strategicTableTitleMain,
-          strategicTable: workProgramStrategicTable,
-          newProductsTable: workProgramNewProductsTable,
-        },
-        {
-          id: workPrograms[9].id,
-          name: workPrograms[9].name,
-          strategicTableTitle: strategicTableTitleMain,
-          strategicTable: workProgramStrategicTable,
-          newProductsTable: workProgramNewProductsTable,
-        },
-        {
-          id: workPrograms[10].id,
-          name: workPrograms[10].name,
-          strategicTableTitle: strategicTableTitleMain,
-          strategicTable: workProgramStrategicTable,
-          newProductsTable: workProgramNewProductsTable,
-        },
-        {
-          id: workPrograms[11].id,
-          name: workPrograms[11].name,
-          strategicTableTitle: strategicTableTitleMain,
-          strategicTable: workProgramStrategicTable,
-          newProductsTable: workProgramNewProductsTable,
-        },
-      ],
+      workPrograms: buildWorkProgrammesSection(workPrograms),
       content: null,
       entities: null,
       objectives: null,
@@ -2287,6 +2204,12 @@ export class OperationPlanService {
       objectviesActivitiesHierarchy: null,
     };
 
+    // TODO(AOP-6736): once template->OP materialization is wired (currently a
+    // legacy-only, hardcoded path), a Subsidiary OP must be built from the
+    // published template's sections/items filtered by their
+    // `visibleForSubsidiary` flag (persisted on the template by AOP-6736)
+    // instead of this hardcoded { section2 } literal. Until then Subsidiaries
+    // keep the Work Programmes-only structure.
     const subsidiaryOpSections = {
       section2: workProgramSection,
     };
@@ -2383,55 +2306,7 @@ export class OperationPlanService {
                 title: 'Budget',
                 content: [],
                 budget: '',
-                budgetData: {
-                  revenue: {
-                    interest: null,
-                    fees: null,
-                    other: null,
-                  },
-                  expenditure: {
-                    capital: {
-                      vehicle: null,
-                      it: null,
-                      equipment: null,
-                      software: null,
-                    },
-                    operating: {
-                      salaries: null,
-                      pension: null,
-                      education: null,
-                      insurance: null,
-                      recruitment: null,
-                      housing: null,
-                      leave: null,
-                      staff: null,
-                      other: null,
-                    },
-                    serviceFee: {
-                      subscription: null,
-                      audit: null,
-                      itMaintenance: null,
-                      itSoftware: null,
-                      translation: null,
-                      legal: null,
-                      launching: null,
-                      consulting: null,
-                    },
-                    general: {
-                      office: null,
-                      books: null,
-                      printing: null,
-                      contingencies: null,
-                      other: null,
-                      transportation: null,
-                    },
-                    travel: {
-                      conferences: null,
-                      business: null,
-                      forums: null,
-                    },
-                  },
-                },
+                budgetData: buildDefaultBudgetTree(),
                 entities: null,
                 objectives: null,
                 manpower: null,
@@ -2862,10 +2737,42 @@ export class OperationPlanService {
       year,
     );
 
-    const opPlanPreFieldData = await this.getOpPlanPreFilledFields(
-      opPlanEntity,
+    const template =
+      await this.opPlanTemplateRepository.findPublishedByYear(year);
+    if (!template) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.NO_PUBLISHED_TEMPLATE_FOR_YEAR,
+      );
+    }
+
+    const workPrograms = await this.workProgramService.findMany();
+    if (!workPrograms || workPrograms.length < 12) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.WORK_PROGRAMS_NOT_FOUND,
+      );
+    }
+    workPrograms.forEach((workProgram) => {
+      if (!workProgram.name || !workProgram.id) {
+        throw new BadRequestException(
+          OPERATION_PLAN_ERROR_VOCABULARY.WORK_PROGRAMS_NOT_FOUND,
+        );
+      }
+    });
+
+    // The stored template shape is loose (`sections`/`opPlanTitleFormat` are
+    // untyped Mongo objects); the double-cast to the util's typed view is
+    // deliberate — materialization tolerates the loose storage by design.
+    const opPlanPreFieldData = materializeTemplate(
+      template as unknown as MaterializationTemplate,
+      {
+        id: entityId,
+        fullName: opPlanEntity.fullName,
+        shortName: opPlanEntity.shortName,
+      },
       year,
       entityType,
+      this.resolveEntityTypeLabel(opPlanEntity, entityType),
+      workPrograms,
     );
 
     const result = await this.operationPlanRepository.create({
@@ -2874,6 +2781,7 @@ export class OperationPlanService {
       year,
       status: EOperationPlanStatus.DRAFT,
       createdByUser: user.id,
+      templateId: template.id,
       ...opPlanPreFieldData,
     });
 
@@ -3877,27 +3785,7 @@ export class OperationPlanService {
   }
 
   private emptyRichText(): object {
-    return {
-      root: {
-        children: [
-          {
-            children: [],
-            direction: null,
-            format: '',
-            indent: 0,
-            type: 'paragraph',
-            version: 1,
-            textFormat: 0,
-            textStyle: '',
-          },
-        ],
-        direction: null,
-        format: '',
-        indent: 0,
-        type: 'root',
-        version: 1,
-      },
-    };
+    return createEmptyRichText();
   }
 
   private findStepsIds(entity: any) {
@@ -4772,8 +4660,10 @@ export class OperationPlanService {
           division_id: divisionId,
           department_id: departmentId,
           activity_id: d.activity_id,
+          step_id: d.step_id,
           step_name: d.step_name,
           step_budget: d.step_budget,
+          budget_spent: d.budget_spent,
           step_status: d.step_status,
           manpower_ids: manPower,
           tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
@@ -4803,25 +4693,6 @@ export class OperationPlanService {
         } else if (i.entity_type === EOperationPlanEntityType.DEPARTMENT) {
           departmentId = i.department_id || i.entity_id;
         }
-        // map types
-        let mappedType: 'INITIATIVE' | 'PROGRAMME' | 'PROJECT' | 'ACTIVITY';
-        switch (i.type) {
-          case 1:
-            mappedType = 'INITIATIVE';
-            break;
-          case 2:
-            mappedType = 'PROGRAMME';
-            break;
-          case 3:
-            mappedType = 'PROJECT';
-            break;
-          case 4:
-            mappedType = 'ACTIVITY';
-            break;
-          default:
-            mappedType = i.type;
-        }
-
         return {
           status: i.status,
           opplan_id: i.opplan_id.toString(),
@@ -4831,12 +4702,15 @@ export class OperationPlanService {
           entity_id: i.entity_id,
           division_id: divisionId,
           department_id: departmentId,
+          parent_object_id: i.parent_object_id,
           object_id: i.object_id,
           object_name: i.object_name,
           object_budget: i.object_budget,
           object_status: i.object_status,
           step_count: i.step_count,
-          type: mappedType,
+          // The collector already emits the string label (INITIATIVE/…); the
+          // former numeric $switch was dead once the projection stringified it.
+          type: i.type,
           tier_1: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_1),
           tier_25: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2_5),
           tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
@@ -5449,6 +5323,20 @@ export class OperationPlanService {
     return Array.from({ length }, (_, i) => start + i);
   }
 
+  /**
+   * The years within the OP creation window that have a Published template —
+   * the years for which OP creation can succeed (AOP-6612). Powers the FE's
+   * proactive "Create" enable/disable (AC 2.3); the create-time 180 block stays
+   * the hard guarantee.
+   */
+  async getCreatableYears(): Promise<number[]> {
+    const allowedYears = this.getAllowedOpYears();
+    const publishedYears = new Set(
+      await this.opPlanTemplateRepository.findPublishedYears(),
+    );
+    return allowedYears.filter((year) => publishedYears.has(year));
+  }
+
   async getAllowedOpYearsByEntityIdAndType(
     getAllowedYearsParamsDto: GetAllowedYearsParamsDto,
     getAllowedYearsDto: GetAllowedYearsQueryDto,
@@ -5463,5 +5351,23 @@ export class OperationPlanService {
 
     const taken = new Set((existing ?? []).map(Number));
     return allowed.filter((year) => !taken.has(year));
+  }
+
+  /**
+   * Count of OP Plans created from a template (`templateId`). Consumed by the
+   * op-plan-template Unpublish freeze guard (AOP-6678) across the module
+   * boundary — see the forwardRef wiring in both modules.
+   */
+  async countOpPlansByTemplateId(templateId: string): Promise<number> {
+    return this.operationPlanRepository.countOpPlansByTemplateId(templateId);
+  }
+
+  /**
+   * The subset of the given template ids that have ≥1 OP Plan created from
+   * them. Consumed by the op-plan-template list to flag `hasCreatedOpPlans`
+   * (AOP-6678) across the module boundary — see the forwardRef wiring.
+   */
+  async getTemplateIdsWithOpPlans(templateIds: string[]): Promise<Set<string>> {
+    return this.operationPlanRepository.getTemplateIdsWithOpPlans(templateIds);
   }
 }

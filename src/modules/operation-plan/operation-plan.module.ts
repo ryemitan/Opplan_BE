@@ -109,6 +109,7 @@ import { WorkProgramModule } from '@modules/work-program/work-program.module';
 import { WorkProgramToSubsidiary } from '@common/database/models/work-programs-to-subsidiaries.model';
 import { WorkEntityModule } from '@modules/work-entity/work-entity.module';
 import { SubsidiaryModule } from '@modules/subsidiary/subsidiary.module';
+import { OpPlanTemplateModule } from '@modules/op-plan-template/op-plan-template.module';
 
 @Module({
   imports: [
@@ -172,6 +173,7 @@ import { SubsidiaryModule } from '@modules/subsidiary/subsidiary.module';
     WorkProgramModule,
     WorkEntityModule,
     SubsidiaryModule,
+    forwardRef(() => OpPlanTemplateModule),
   ],
   providers: [
     OperationPlanRepository,
