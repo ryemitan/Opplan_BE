@@ -1,48 +1,75 @@
 import {
   dashboardAllExpendituresExpression,
   dashboardAllValuesExpression,
-  dashboardExpenditureInnerValuesExpression,
 } from './dashboard-expenditure-aggregation.util';
+import { EBudgetCategoryKind } from '../../../common/enums/budget-category-kind.enum';
 
 describe('dashboard-expenditure-aggregation.util', () => {
-  it('filters uid from outer expenditure $objectToArray', () => {
+  it('selects every non-Revenue category (all expenditure + Capital), null-safe', () => {
     expect(dashboardAllExpendituresExpression).toEqual({
       $filter: {
-        input: { $objectToArray: '$sections.section7.budgetData.expenditure' },
-        as: 'e',
-        cond: { $ne: ['$$e.k', 'uid'] },
-      },
-    });
-  });
-
-  it('filters uid from inner expenditure cells before $map', () => {
-    expect(dashboardExpenditureInnerValuesExpression).toEqual({
-      $map: {
+        // resolved by presence over the whole section map (location-independent)
         input: {
-          $filter: {
-            input: { $objectToArray: '$$this.v' },
-            as: 'i',
-            cond: { $ne: ['$$i.k', 'uid'] },
+          $reduce: {
+            input: { $ifNull: [{ $objectToArray: '$sections' }, []] },
+            initialValue: [],
+            in: {
+              $concatArrays: [
+                '$$value',
+                { $ifNull: ['$$this.v.budgetData.categories', []] },
+              ],
+            },
           },
         },
-        as: 'item',
-        in: '$$item.v',
+        as: 'c',
+        cond: { $ne: ['$$c.kind', EBudgetCategoryKind.REVENUE] },
       },
     });
   });
 
-  it('builds allValues $reduce without legacy $isArray guard on $objectToArray', () => {
-    expect(dashboardAllValuesExpression).toEqual({
-      $reduce: {
-        input: '$allExpenditures',
-        initialValue: [],
-        in: {
-          $concatArrays: ['$$value', dashboardExpenditureInnerValuesExpression],
-        },
+  it('does not hardcode the budget section key (works for dynamic plans)', () => {
+    expect(JSON.stringify(dashboardAllExpendituresExpression)).not.toContain(
+      'section7',
+    );
+  });
+
+  it('excludes the Revenue category (filters by != revenue)', () => {
+    const cond = dashboardAllExpendituresExpression.$filter.cond as {
+      $ne: [string, EBudgetCategoryKind];
+    };
+    expect(cond.$ne).toEqual(['$$c.kind', EBudgetCategoryKind.REVENUE]);
+  });
+
+  it('flattens field values across category, group and sub-group depth', () => {
+    // reduces over the filtered categories
+    expect(dashboardAllValuesExpression.$reduce.input).toBe('$allExpenditures');
+    expect(dashboardAllValuesExpression.$reduce.initialValue).toEqual([]);
+
+    const concat = (dashboardAllValuesExpression.$reduce.in as any)
+      .$concatArrays;
+    // [ accumulator, category.fields values, group/sub-group values ]
+    expect(concat[0]).toBe('$$value');
+    expect(concat[1]).toEqual({
+      $map: {
+        input: { $ifNull: ['$$this.fields', []] },
+        as: 'f',
+        in: '$$f.value',
       },
     });
-    expect(JSON.stringify(dashboardAllValuesExpression)).not.toContain(
-      '$isArray',
-    );
+
+    // The nested reduce descends one more level (group → sub-group).
+    const groupReduce = concat[2].$reduce;
+    expect(groupReduce.input).toEqual({ $ifNull: ['$$this.groups', []] });
+    const subConcat = groupReduce.in.$concatArrays;
+    expect(subConcat[1]).toEqual({
+      $map: {
+        input: { $ifNull: ['$$this.fields', []] },
+        as: 'f',
+        in: '$$f.value',
+      },
+    });
+    expect(subConcat[2].$reduce.input).toEqual({
+      $ifNull: ['$$this.groups', []],
+    });
   });
 });

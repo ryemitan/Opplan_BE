@@ -4,6 +4,7 @@ import {
   IsString,
   IsNotEmpty,
   IsArray,
+  IsBoolean,
   ValidateNested,
   IsOptional,
   IsInt,
@@ -16,8 +17,33 @@ import {
   TitleSegmentTextDto,
   TitleSegmentTokenDto,
 } from '@modules/op-plan-template/dto/title-format.dto';
+import {
+  SubsectionItemDto,
+  TextAreaItemDto,
+  TableItemDto,
+  KeyProcessesTableItemDto,
+  OpPlanElementsItemDto,
+  ManpowerTableItemDto,
+  RisksMitigantsTableItemDto,
+  WorkProgrammesItemDto,
+  TEMPLATE_ITEM_DTO_ITEMS_SCHEMA,
+  TEMPLATE_ITEM_TYPE_OPTIONS,
+} from '@modules/op-plan-template/dto/template-item.dto';
+import { BudgetItemDto } from '@modules/op-plan-template/dto/budget-item.dto';
 
-@ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)
+@ApiExtraModels(
+  TitleSegmentTextDto,
+  TitleSegmentTokenDto,
+  SubsectionItemDto,
+  TextAreaItemDto,
+  TableItemDto,
+  BudgetItemDto,
+  KeyProcessesTableItemDto,
+  OpPlanElementsItemDto,
+  ManpowerTableItemDto,
+  RisksMitigantsTableItemDto,
+  WorkProgrammesItemDto,
+)
 class OpPlanTemplateSectionDto {
   @ApiProperty()
   @IsString()
@@ -36,13 +62,35 @@ class OpPlanTemplateSectionDto {
   @Min(1)
   order: number;
 
-  // TODO(templates): type as TemplateItem[] with @ValidateNested once the
-  // element tickets define item structure (Budget/Manpower/OP Plan Elements/
-  // Key Processes/Work Programmes + free fields). Currently accepted as-is with
-  // no per-item validation. See template-structure-proposal.md §3.2–3.3.
-  @ApiProperty({ type: [Object] })
+  @ApiProperty({
+    required: false,
+    description:
+      'Whether the section is included in Subsidiary OP Plans. Defaults to ' +
+      'false when omitted; forced true server-side when the section contains ' +
+      'the Work Programmes element. Does not affect Division/Department OP ' +
+      'Plans.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  visibleForSubsidiary?: boolean;
+
+  // Discriminated union keyed by `type`. Future element tickets
+  // (free fields) add their subtypes to TEMPLATE_ITEM_TYPE_OPTIONS.
+  @ApiProperty({ type: 'array', items: TEMPLATE_ITEM_DTO_ITEMS_SCHEMA })
   @IsArray()
-  items: Record<string, unknown>[];
+  @ValidateNested({ each: true })
+  @Type(() => Object, TEMPLATE_ITEM_TYPE_OPTIONS)
+  items: (
+    | SubsectionItemDto
+    | TextAreaItemDto
+    | TableItemDto
+    | BudgetItemDto
+    | KeyProcessesTableItemDto
+    | OpPlanElementsItemDto
+    | ManpowerTableItemDto
+    | RisksMitigantsTableItemDto
+    | WorkProgrammesItemDto
+  )[];
 }
 
 @ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)

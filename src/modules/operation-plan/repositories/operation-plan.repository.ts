@@ -179,6 +179,29 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     return { rows, count };
   }
 
+  /**
+   * How many OP Plans were created from a given template (`templateId`).
+   * Feeds the Unpublish freeze guard (AOP-6678). Indexed on `templateId`.
+   */
+  async countOpPlansByTemplateId(templateId: string): Promise<number> {
+    return this.operationPlanModel.countDocuments({ templateId }).exec();
+  }
+
+  /**
+   * The subset of the given template ids that have ≥1 OP Plan created from
+   * them, resolved in a single indexed `distinct` query. Feeds the template
+   * list's `hasCreatedOpPlans` flag (AOP-6678) without a per-row count.
+   */
+  async getTemplateIdsWithOpPlans(templateIds: string[]): Promise<Set<string>> {
+    if (templateIds.length === 0) {
+      return new Set();
+    }
+    const found = (await this.operationPlanModel
+      .distinct('templateId', { templateId: { $in: templateIds } })
+      .exec()) as (string | null)[];
+    return new Set(found.filter((id): id is string => id != null));
+  }
+
   // Intentionally includes archived plans: archived plans with status
   // CLEARED/EXECUTIVE_REVIEW/APPROVED remain copyable when creating a new
   // OP plan for a future year.
@@ -493,6 +516,15 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           step_budget: {
             $ifNull: ['$sections.section4.entities.children.budget', null],
           },
+          step_id: {
+            $ifNull: ['$sections.section4.entities.children.item.id', null],
+          },
+          budget_spent: {
+            $ifNull: [
+              '$sections.section4.entities.children.info.budgetSpent',
+              0,
+            ],
+          },
           manpower: {
             $ifNull: ['$sections.section4.entities.children.manpower', []],
           },
@@ -595,6 +627,18 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             $ifNull: [
               '$sections.section4.entities.children.children.budget',
               null,
+            ],
+          },
+          step_id: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.item.id',
+              null,
+            ],
+          },
+          budget_spent: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.info.budgetSpent',
+              0,
             ],
           },
           manpower: {
@@ -717,6 +761,18 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             $ifNull: [
               '$sections.section4.entities.children.children.children.budget',
               null,
+            ],
+          },
+          step_id: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.item.id',
+              null,
+            ],
+          },
+          budget_spent: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.info.budgetSpent',
+              0,
             ],
           },
           manpower: {
@@ -848,6 +904,18 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
               null,
             ],
           },
+          step_id: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.children.item.id',
+              null,
+            ],
+          },
+          budget_spent: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.children.children.info.budgetSpent',
+              0,
+            ],
+          },
           manpower: {
             $ifNull: [
               '$sections.section4.entities.children.children.children.children.manpower',
@@ -964,6 +1032,8 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          // Top-level object — no parent object above it.
+          parent_object_id: null,
           object_id: {
             $ifNull: ['$sections.section4.entities.item.id', null],
           },
@@ -996,6 +1066,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             entity_type: '$entity_type',
             entity_id: '$entity_id',
             department_id: '$department_id',
+            parent_object_id: '$parent_object_id',
             object_id: '$object_id',
             object_name: '$object_name',
             object_budget: '$object_budget',
@@ -1017,6 +1088,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$_id.entity_type',
           entity_id: '$_id.entity_id',
           department_id: '$_id.department_id',
+          parent_object_id: '$_id.parent_object_id',
           object_id: '$_id.object_id',
           object_name: '$_id.object_name',
           object_budget: '$_id.object_budget',
@@ -1137,6 +1209,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          parent_object_id: {
+            $ifNull: ['$sections.section4.entities.item.id', null],
+          },
           object_id: {
             $ifNull: ['$sections.section4.entities.children.item.id', null],
           },
@@ -1175,6 +1250,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             entity_type: '$entity_type',
             entity_id: '$entity_id',
             department_id: '$department_id',
+            parent_object_id: '$parent_object_id',
             object_id: '$object_id',
             object_name: '$object_name',
             object_budget: '$object_budget',
@@ -1196,6 +1272,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$_id.entity_type',
           entity_id: '$_id.entity_id',
           department_id: '$_id.department_id',
+          parent_object_id: '$_id.parent_object_id',
           object_id: '$_id.object_id',
           object_name: '$_id.object_name',
           object_budget: '$_id.object_budget',
@@ -1336,6 +1413,9 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          parent_object_id: {
+            $ifNull: ['$sections.section4.entities.children.item.id', null],
+          },
           object_id: {
             $ifNull: [
               '$sections.section4.entities.children.children.item.id',
@@ -1388,6 +1468,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             entity_type: '$entity_type',
             entity_id: '$entity_id',
             department_id: '$department_id',
+            parent_object_id: '$parent_object_id',
             object_id: '$object_id',
             object_name: '$object_name',
             object_budget: '$object_budget',
@@ -1409,6 +1490,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$_id.entity_type',
           entity_id: '$_id.entity_id',
           department_id: '$_id.department_id',
+          parent_object_id: '$_id.parent_object_id',
           object_id: '$_id.object_id',
           object_name: '$_id.object_name',
           object_budget: '$_id.object_budget',
@@ -1558,6 +1640,12 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$entityType',
           entity_id: '$entityId',
           department_id: '$department_id',
+          parent_object_id: {
+            $ifNull: [
+              '$sections.section4.entities.children.children.item.id',
+              null,
+            ],
+          },
           object_id: {
             $ifNull: [
               '$sections.section4.entities.children.children.children.item.id',
@@ -1605,6 +1693,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
             entity_type: '$entity_type',
             entity_id: '$entity_id',
             department_id: '$department_id',
+            parent_object_id: '$parent_object_id',
             object_id: '$object_id',
             object_name: '$object_name',
             object_budget: '$object_budget',
@@ -1626,6 +1715,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           entity_type: '$_id.entity_type',
           entity_id: '$_id.entity_id',
           department_id: '$_id.department_id',
+          parent_object_id: '$_id.parent_object_id',
           object_id: '$_id.object_id',
           object_name: '$_id.object_name',
           object_budget: '$_id.object_budget',

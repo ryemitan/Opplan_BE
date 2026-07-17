@@ -114,6 +114,13 @@ export const loadConfigMigration = async (): Promise<Config> => {
     ].includes(process.env.NODE_ENV as ENodeEnv)
   ) {
     return await loadAwsSecrets();
+  } else if (process.env.NODE_ENV === 'test') {
+    // Mirror loadConfig: the e2e harness runs migrations with NODE_ENV=test
+    // and expects config.test.json. Resolve from __dirname (not cwd) — the
+    // sequelize-cli migration process runs with cwd at src/common/database.
+    return await loadLocalConfig(
+      path.join(__dirname, '../../../config.test.json'),
+    );
   } else {
     return await loadLocalConfig(
       path.join(__dirname, '../../../config.local.json'),

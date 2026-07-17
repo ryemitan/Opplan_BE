@@ -48,6 +48,10 @@ export class DashboardItemsDataModel extends Model {
 
   @Default(null)
   @Column(DataType.INTEGER)
+  parent_object_id: number;
+
+  @Default(null)
+  @Column(DataType.INTEGER)
   object_id: number;
 
   @Column(DataType.TEXT)

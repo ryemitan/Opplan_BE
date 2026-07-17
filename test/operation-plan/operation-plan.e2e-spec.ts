@@ -10,6 +10,7 @@ import {
   STANDARD_USER_FIXTURE,
 } from '../fixtures/user.fixtures';
 import { seedTestUsers } from '../fixtures/db-seed';
+import { publishStandardTemplate } from '../fixtures/op-template.helper';
 import {
   EOperationPlanEntityType,
   EOperationPlanFilter,
@@ -50,8 +51,9 @@ describe('Operation Plan (e2e)', () => {
   let app: INestApplication;
   let httpServer: any;
 
-  // Current year is always within the allowed window
-  const OP_YEAR = new Date().getFullYear();
+  // The single year that is both PA-publishable (>= 2027) and inside the OP
+  // creatable window (<= currentYear + 1), so a template can back OP creation.
+  const OP_YEAR = Math.max(new Date().getFullYear(), 2027);
   // A syntactically valid but non-existent MongoDB ObjectId
   const NONEXISTENT_MONGO_ID = '64a99f2e4f3b2c1a8e7d6f5a';
 
@@ -70,6 +72,9 @@ describe('Operation Plan (e2e)', () => {
   beforeEach(async () => {
     activeTestUser.value = PLATFORM_ADMIN_USER;
     await seedTestUsers(app);
+    // OP creation is now template-driven (AOP-6612): publish the template that
+    // backs every createOP in this suite.
+    await publishStandardTemplate(httpServer, OP_YEAR);
   });
 
   afterEach(async () => {

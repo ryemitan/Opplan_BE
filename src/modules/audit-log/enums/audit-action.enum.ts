@@ -27,4 +27,7 @@ export enum EAuditAction {
   SET_NEW_ACTUAL_VERSION = 'set_new_actual_version',
   DOWNLOAD_VERSION = 'download_version',
   FAILED_UPLOAD_VERSION = 'failed_upload_version',
+  PUBLISH = 'publish',
+  UNPUBLISH = 'unpublish',
+  DUPLICATE = 'duplicate',
 }

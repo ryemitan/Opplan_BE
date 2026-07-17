@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import {
   OpPlanTemplate,
@@ -9,6 +9,7 @@ import { OpPlanTemplateService } from '@modules/op-plan-template/op-plan-templat
 import { OpPlanTemplateController } from '@modules/op-plan-template/op-plan-template.controller';
 import { UserModule } from '@modules/user/user.module';
 import { OPRedisModule } from '@modules/redis/redis.module';
+import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { OPRedisModule } from '@modules/redis/redis.module';
     ]),
     UserModule,
     OPRedisModule,
+    forwardRef(() => OperationPlanModule),
   ],
   providers: [OpPlanTemplateRepository, OpPlanTemplateService],
   controllers: [OpPlanTemplateController],

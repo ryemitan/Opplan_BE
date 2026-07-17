@@ -59,8 +59,9 @@ export function collectChangedOpPlanSectionLabels(
 /**
  * Derives changed section labels from structural diff paths (as produced by
  * `compareObjects`, which already ignores volatile keys like `_id`/`uid`).
- * Paths look like `sections.section4.entities.0.name`; only the top-level
- * section key is extracted and mapped to its display title.
+ * Paths look like `sections.<key>.entities.0.name` — `<key>` is `section4` for
+ * legacy plans, an opaque uid for template-driven ones; only the top-level
+ * section key is extracted (key-agnostic) and mapped to its display title.
  */
 export function collectChangedSectionLabelsFromDiffs(
   diffs: { path?: string }[] | undefined,

@@ -73,6 +73,9 @@ export class OpPlanTemplateRepository {
       // Editing lock lives in Redis; the service enriches rows after this query.
       editingUser: null,
       opPlanTitleFormat: doc.opPlanTitleFormat ?? null,
+      // OP-plan count lives in the operation-plan module; the service enriches
+      // rows after this query (AOP-6678).
+      hasCreatedOpPlans: false,
     }));
 
     return {
@@ -132,5 +135,48 @@ export class OpPlanTemplateRepository {
       _id: { $ne: new Types.ObjectId(excludeId) },
     });
     return count > 0;
+  }
+
+  /**
+   * True if another Published template already claims `year`. Each planning
+   * year may have at most one published template (AOP-567). `excludeId` skips
+   * the template being published (defensive; publish only runs on Unpublished).
+   */
+  async existsPublishedByYear(
+    year: number,
+    excludeId?: string,
+  ): Promise<boolean> {
+    const filter: Record<string, unknown> = {
+      status: EOpPlanTemplateStatus.PUBLISHED,
+      year,
+    };
+    if (excludeId) {
+      filter._id = { $ne: new Types.ObjectId(excludeId) };
+    }
+    const count = await this.opPlanTemplateModel.countDocuments(filter);
+    return count > 0;
+  }
+
+  /** The distinct years that already have a Published template. */
+  async findPublishedYears(): Promise<number[]> {
+    const years = await this.opPlanTemplateModel
+      .distinct('year', {
+        status: EOpPlanTemplateStatus.PUBLISHED,
+        year: { $ne: null },
+      })
+      .exec();
+    return years as number[];
+  }
+
+  /**
+   * The single Published template for a planning year, or `null` if none exists.
+   * The publish flow enforces at most one Published template per year, so this
+   * is a single-or-none lookup — the source of truth for template-driven OP
+   * creation.
+   */
+  async findPublishedByYear(year: number): Promise<OpPlanTemplate | null> {
+    return this.opPlanTemplateModel
+      .findOne({ status: EOpPlanTemplateStatus.PUBLISHED, year })
+      .exec();
   }
 }
