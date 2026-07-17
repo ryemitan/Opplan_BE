@@ -8,6 +8,7 @@ import {
   materializeTemplate,
 } from './materialize-template.util';
 import { WorkProgrammeInput } from './work-programmes-section.util';
+import { buildDefaultTemplateStructure } from '../../op-plan-template/utils/default-template-structure.util';
 
 const UUID_V4 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -329,5 +330,138 @@ describe('materializeTemplate', () => {
       ESectionContentType.ADD_FIELD,
       ESectionContentType.DESCRIPTION,
     ]);
+  });
+});
+
+describe('materializeTemplate with the default template structure', () => {
+  const sectionByOrder = (
+    plan: ReturnType<typeof materializeTemplate>,
+    order: number,
+  ) => Object.values(plan.sections).find((section) => section.order === order);
+
+  it('default structure reproduces the legacy Department OP structure', () => {
+    const plan = materializeTemplate(
+      buildDefaultTemplateStructure(),
+      ENTITY,
+      YEAR,
+      EOperationPlanEntityType.DEPARTMENT,
+      'Department',
+      workProgrammes(),
+    );
+
+    expect(plan.title).toBe(
+      'Treasury and Markets Department (TRME) 2027 Operational Plan',
+    );
+
+    // Seven sections, in legacy order, with the legacy titles.
+    expect(Object.values(plan.sections)).toHaveLength(7);
+    expect(
+      [1, 2, 3, 4, 5, 6, 7].map((o) => sectionByOrder(plan, o)?.title),
+    ).toEqual([
+      'Overview of the TRME Department',
+      'Work Programmes',
+      'TRME Collaboration and Synergies across the Bank',
+      "TRME's Operational Plan for 2027",
+      "Manpower Resources needed to support TRME's 2027 Operational Plan",
+      'Budget',
+      'Risks and Mitigants',
+    ]);
+
+    // §1 Overview — three subsection/description pairs, first heading resolved.
+    const overview = sectionByOrder(plan, 1);
+    expect(overview?.content?.map((c) => c.type)).toEqual([
+      ESectionContentType.SUBSECTION,
+      ESectionContentType.DESCRIPTION,
+      ESectionContentType.SUBSECTION,
+      ESectionContentType.DESCRIPTION,
+      ESectionContentType.SUBSECTION,
+      ESectionContentType.DESCRIPTION,
+    ]);
+    expect(JSON.stringify(overview?.content?.[0].value)).toContain(
+      'TRME Mission',
+    );
+
+    // §2 Work Programmes.
+    expect(sectionByOrder(plan, 2)?.workPrograms).toHaveLength(12);
+
+    // §3 Collaboration — Key Processes table columns.
+    expect(
+      sectionByOrder(plan, 3)?.keyProcessesTable?.columns.map((c) => c.header),
+    ).toEqual([
+      'Key Processes',
+      'Outcomes',
+      'Deliverables',
+      'Primary Customers',
+    ]);
+
+    // §4 Operational Plan — OP Plan Elements placeholder.
+    expect(sectionByOrder(plan, 4)?.entities).toEqual([]);
+
+    // §5 Manpower — subsection/description pair + empty manpower placeholder.
+    const manpower = sectionByOrder(plan, 5);
+    expect(manpower?.manpower).toEqual([]);
+    expect(manpower?.content?.map((c) => c.type)).toEqual([
+      ESectionContentType.SUBSECTION,
+      ESectionContentType.DESCRIPTION,
+    ]);
+    expect(JSON.stringify(manpower?.content?.[0].value)).toContain(
+      'Required Manpower',
+    );
+
+    // §6 Budget — seeded from the template budget spec.
+    expect(
+      sectionByOrder(plan, 6)?.budgetData?.categories.length,
+    ).toBeGreaterThan(0);
+
+    // §7 Risks and Mitigants — table columns.
+    expect(
+      sectionByOrder(plan, 7)?.table?.columns.map((c) => c.header),
+    ).toEqual(['Risks', 'Mitigants']);
+  });
+
+  it('resolves the Goal subsection from the ENTITY_TYPE token', () => {
+    const goalHeading = (
+      entityType: EOperationPlanEntityType,
+      label: string,
+    ): string => {
+      const plan = materializeTemplate(
+        buildDefaultTemplateStructure(),
+        ENTITY,
+        YEAR,
+        entityType,
+        label,
+        workProgrammes(),
+      );
+      // Goal is the third subsection (content index 4) of the Overview section.
+      return JSON.stringify(sectionByOrder(plan, 1)?.content?.[4].value);
+    };
+
+    // Accepted deviation from the legacy adjectival "Departmental / Management
+    // Unit / Division Goal" — the ENTITY_TYPE token drives the wording.
+    expect(
+      goalHeading(EOperationPlanEntityType.DEPARTMENT, 'Department'),
+    ).toContain('Department Goal');
+    expect(goalHeading(EOperationPlanEntityType.DEPARTMENT, 'Unit')).toContain(
+      'Unit Goal',
+    );
+    expect(
+      goalHeading(EOperationPlanEntityType.DIVISION, 'Division'),
+    ).toContain('Division Goal');
+  });
+
+  it('default structure yields Work-Programmes-only for a Subsidiary', () => {
+    const plan = materializeTemplate(
+      buildDefaultTemplateStructure(),
+      ENTITY,
+      YEAR,
+      EOperationPlanEntityType.SUBSIDIARY,
+      'Subsidiary',
+      workProgrammes(),
+    );
+
+    const sections = Object.values(plan.sections);
+    expect(sections).toHaveLength(1);
+    expect(sections[0].title).toBe('Work Programmes');
+    expect(sections[0].workPrograms).toHaveLength(12);
   });
 });
