@@ -1354,4 +1354,95 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       expect(res.status).toBe(403);
     });
   });
+
+  describe('PUT /:id with + Add Field elements (AOP-6768)', () => {
+    const makeAddFieldItem = (
+      uid: string,
+      order: number,
+      overrides: Record<string, unknown> = {},
+    ) => ({
+      uid,
+      type: ETemplateItemType.ADD_FIELD,
+      order,
+      ...overrides,
+    });
+
+    it('accepts a section with a single + Add Field element', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeItem('s1', 1, { label: 'Objectives' }),
+        makeAddFieldItem('af1', 2),
+      ]);
+
+      expect(res.status).toBe(200);
+      const items = sectionItems(res.body, sectionUid);
+      const addField = items.find(
+        (it) => it.type === ETemplateItemType.ADD_FIELD,
+      );
+      expect(addField).toMatchObject({
+        uid: 'af1',
+        type: ETemplateItemType.ADD_FIELD,
+        order: 2,
+      });
+      expect(addField).not.toHaveProperty('label');
+      expect(addField).not.toHaveProperty('required');
+      expect(addField).not.toHaveProperty('serialNumber');
+    });
+
+    it('rejects a second + Add Field element in the same section', async () => {
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeAddFieldItem('af1', 1),
+        makeAddFieldItem('af2', 2),
+      ]);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({
+        error_code:
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.ADD_FIELD_ALREADY_EXISTS.error_code,
+      });
+    });
+
+    it('rejects a + Add Field element carrying a required/mandatory flag (400)', async () => {
+      // AC 2.1: the element is never mandatory/optional — `required` is not a
+      // whitelisted field on the Add Field DTO, so the global pipe rejects it.
+      const { templateId, name, sectionUid } = await setup();
+
+      const res = await putTemplateItems(templateId, name, sectionUid, [
+        makeAddFieldItem('af1', 1, { required: true }),
+      ]);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('accepts + Add Field elements in different sections', async () => {
+      const { templateId, name, sectionUid } = await setup();
+      const sectionB = await addSection(templateId, 'Section B');
+
+      const res = await putTemplateSections(templateId, name, [
+        {
+          uid: sectionUid,
+          titleFormat: [{ kind: 'text', value: 'Section A' }],
+          order: 1,
+          items: [makeAddFieldItem('af1', 1)],
+        },
+        {
+          uid: sectionB,
+          titleFormat: [{ kind: 'text', value: 'Section B' }],
+          order: 2,
+          items: [makeAddFieldItem('af2', 1)],
+        },
+      ]);
+
+      expect(res.status).toBe(200);
+      expect(sectionItems(res.body, sectionUid).map((it) => it.type)).toContain(
+        ETemplateItemType.ADD_FIELD,
+      );
+      expect(sectionItems(res.body, sectionB).map((it) => it.type)).toContain(
+        ETemplateItemType.ADD_FIELD,
+      );
+    });
+  });
 });

@@ -54,6 +54,7 @@ export const TEMPLATE_ELEMENT_LABELS: Record<string, string> = {
   [ETemplateItemType.MANPOWER_TABLE]: 'Manpower Table',
   [ETemplateItemType.RISKS_MITIGANTS_TABLE]: 'Risks and Mitigants Table',
   [ETemplateItemType.WORK_PROGRAMMES]: 'Work Programmes',
+  [ETemplateItemType.ADD_FIELD]: '+ Add Field',
 };
 
 /** Renders a `titleFormat` segment array to a readable string with `{Token}` variables. */

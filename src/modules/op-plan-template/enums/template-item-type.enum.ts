@@ -8,6 +8,7 @@ export enum ETemplateItemType {
   MANPOWER_TABLE = 'manpowerTable',
   RISKS_MITIGANTS_TABLE = 'risksMitigantsTable',
   WORK_PROGRAMMES = 'workProgrammes',
+  ADD_FIELD = 'addField',
 }
 
 /**
@@ -25,4 +26,5 @@ export const SUBSIDIARY_COMPATIBLE_ITEM_TYPES: ReadonlySet<ETemplateItemType> =
     ETemplateItemType.KEY_PROCESSES,
     ETemplateItemType.WORK_PROGRAMMES,
     ETemplateItemType.RISKS_MITIGANTS_TABLE,
+    ETemplateItemType.ADD_FIELD,
   ]);

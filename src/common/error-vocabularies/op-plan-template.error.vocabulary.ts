@@ -171,4 +171,9 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
       'This template cannot be unpublished because one or more OP Plans have ' +
       'been created based on it.',
   },
+  // ── Add Field element (AOP-6768) ────────────────────────────────────────────
+  ADD_FIELD_ALREADY_EXISTS: {
+    error_code: 249,
+    message: 'A + Add Field element has already been added to this section.',
+  },
 } as const satisfies IErrorVocabulary;
