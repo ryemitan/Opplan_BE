@@ -1,0 +1,301 @@
+import { INestApplication } from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import * as request from 'supertest';
+import {
+  activeTestUser,
+  cleanTestDatabase,
+  createAuthenticatedTestApp,
+} from '../app-test.factory';
+import { OperationPlan } from '../../src/common/database/schemas/operation-plan.schema';
+import { PLATFORM_ADMIN_USER } from '../fixtures/user.fixtures';
+import { seedTestUsers } from '../fixtures/db-seed';
+import { EOperationPlanEntityType } from '../../src/common/enums/operation-plan.enum';
+import { ESectionContentType } from '../../src/common/enums/operation-plan.enum';
+import { EUserAssignment } from '../../src/modules/user/enums/user-assignment.enum';
+import { buildDefaultTemplateStructure } from '../../src/modules/op-plan-template/utils/default-template-structure.util';
+
+/**
+ * End-to-end tests for the AOP-6534 default template structure.
+ *
+ * Routes (all /v1):
+ *   POST /v1/op-plan-templates(/:id/publish), PUT /v1/op-plan-templates/:id
+ *                                              – publish a template whose title
+ *                                                format + sections come straight
+ *                                                from `buildDefaultTemplateStructure`
+ *                                                (the shape the migration DCR seeds)
+ *   POST /v1/operation-plan                    – create OP, materializing that
+ *                                                template for the year
+ *
+ * Contract under test (AOP-6534 AC 1/2/4, AOP-6612 create path):
+ *   - A Department OP created from the default template reproduces the legacy
+ *     structure: the resolved title, the 7 sections in order, the Overview
+ *     subsection/description pairs (incl. the ENTITY_TYPE-token "Goal" heading),
+ *     the Key Processes / Risks table columns, and the Budget / Work Programmes
+ *     elements.
+ *   - A Subsidiary OP materializes only the (subsidiary-visible) Work Programmes
+ *     section — every other section is filtered out.
+ *
+ * Determinism: the OP year is `Math.max(currentYear, 2027)` — the only value that
+ * is both PA-publishable (publish window floors at 2027) and inside the OP
+ * creatable window (`end = currentYear + 1`), matching op-template.helper.
+ */
+describe('Operation Plan from the default template structure (e2e)', () => {
+  let app: INestApplication;
+  let httpServer: any;
+  let operationPlanModel: Model<OperationPlan>;
+
+  const YEAR = Math.max(new Date().getFullYear(), 2027);
+
+  beforeAll(async () => {
+    app = await createAuthenticatedTestApp();
+    await app.init();
+    httpServer = app.getHttpServer();
+    operationPlanModel = app.get<Model<OperationPlan>>(
+      getModelToken(OperationPlan.name),
+    );
+    await cleanTestDatabase(app);
+  });
+
+  afterAll(async () => {
+    await cleanTestDatabase(app);
+    await app.close();
+  });
+
+  beforeEach(async () => {
+    activeTestUser.value = PLATFORM_ADMIN_USER;
+    await seedTestUsers(app);
+  });
+
+  afterEach(async () => {
+    await cleanTestDatabase(app);
+  });
+
+  /** Reads the persisted OP document (source of truth for the materialized structure). */
+  async function readPlan(opId: string): Promise<{
+    title: string;
+    legacyOpPlan: boolean;
+    sections: Record<string, any>[];
+  }> {
+    const doc: any = await operationPlanModel.findById(opId).lean();
+    return {
+      title: doc?.title,
+      legacyOpPlan: doc?.legacyOpPlan,
+      sections: Object.values(doc?.sections ?? {}),
+    };
+  }
+
+  const sortByOrder = (sections: Record<string, any>[]) =>
+    [...sections].sort((a, b) => a.order - b.order);
+
+  /**
+   * Publishes a template whose title format + sections are the canonical default
+   * structure (what the DCR seeds) — via the same create → bulk-update → publish
+   * flow the DCR bypasses, so the API's own validation vets the shape.
+   */
+  async function publishDefaultTemplate(year: number): Promise<string> {
+    const structure = buildDefaultTemplateStructure();
+    const name = `Default Tpl ${year}-${Date.now()}`;
+
+    const created = await request(httpServer)
+      .post('/v1/op-plan-templates')
+      .send({ name });
+    expect(created.status).toBe(201);
+    const id = created.body.id as string;
+
+    const put = await request(httpServer)
+      .put(`/v1/op-plan-templates/${id}`)
+      .send({
+        name,
+        opPlanTitleFormat: structure.opPlanTitleFormat,
+        sections: structure.sections,
+      });
+    expect(put.status).toBe(200);
+
+    const published = await request(httpServer)
+      .post(`/v1/op-plan-templates/${id}/publish`)
+      .send({ year });
+    expect(published.status).toBe(200);
+
+    return id;
+  }
+
+  // ─── Org-entity helpers ─────────────────────────────────────────────────────
+
+  async function createCluster(): Promise<number> {
+    const res = await request(httpServer)
+      .post('/v1/cluster')
+      .send({ shortName: 'CL-DEF', fullName: 'Default Tpl Cluster' });
+    expect(res.status).toBe(201);
+    return res.body.id as number;
+  }
+
+  async function createDivision(clusterId: number): Promise<number> {
+    const res = await request(httpServer).post('/v1/division').send({
+      shortName: 'DIV-DEF',
+      fullName: 'Default Tpl Division',
+      clusterId,
+    });
+    expect(res.status).toBe(201);
+    return res.body.id as number;
+  }
+
+  async function createDepartment(divisionId: number): Promise<number> {
+    const res = await request(httpServer).post('/v1/department').send({
+      shortName: 'DEPT-DEF',
+      fullName: 'Default Tpl Department',
+      divisionId,
+    });
+    expect(res.status).toBe(201);
+    return res.body.id as number;
+  }
+
+  async function createSubsidiary(clusterId: number): Promise<number> {
+    const res = await request(httpServer).post('/v1/subsidiary').send({
+      shortName: 'SUB-DEF',
+      fullName: 'Default Tpl Subsidiary',
+      clusterId,
+      canHasAnOpPlan: true,
+    });
+    expect(res.status).toBe(201);
+    return res.body.id as number;
+  }
+
+  function asDeptUser(departmentId: number) {
+    activeTestUser.value = {
+      ...PLATFORM_ADMIN_USER,
+      roles: [
+        {
+          role: 'platform_administrator',
+          roleAssignments: [
+            {
+              entityType: EUserAssignment.DEPARTMENT,
+              entityId: departmentId,
+              isMainAssignment: true,
+            },
+          ],
+        },
+      ],
+    } as unknown as typeof activeTestUser.value;
+  }
+
+  function asSubsidiaryUser(subsidiaryId: number) {
+    activeTestUser.value = {
+      ...PLATFORM_ADMIN_USER,
+      roles: [
+        {
+          role: 'platform_administrator',
+          roleAssignments: [
+            {
+              entityType: EUserAssignment.SUBSIDIARY,
+              entityId: subsidiaryId,
+              isMainAssignment: true,
+            },
+          ],
+        },
+      ],
+    } as unknown as typeof activeTestUser.value;
+  }
+
+  // ─── Tests ──────────────────────────────────────────────────────────────────
+
+  it('creates a Department OP whose structure matches the legacy default', async () => {
+    await publishDefaultTemplate(YEAR);
+
+    const clusterId = await createCluster();
+    const divisionId = await createDivision(clusterId);
+    const departmentId = await createDepartment(divisionId);
+    asDeptUser(departmentId);
+
+    const res = await request(httpServer).post('/v1/operation-plan').send({
+      entityType: EOperationPlanEntityType.DEPARTMENT,
+      entityId: departmentId,
+      year: YEAR,
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('draft');
+
+    const plan = await readPlan(res.body.id);
+
+    // Created from a published template → flagged non-legacy (AOP-6534).
+    expect(plan.legacyOpPlan).toBe(false);
+
+    // Title tokens resolved against the department (fullName / shortName / year).
+    expect(plan.title).toBe(
+      `Default Tpl Department Department (DEPT-DEF) ${YEAR} Operational Plan`,
+    );
+
+    // Seven sections, in the legacy order, with the resolved legacy titles.
+    const sections = sortByOrder(plan.sections);
+    expect(sections).toHaveLength(7);
+    expect(sections.map((s) => s.title)).toEqual([
+      'Overview of the DEPT-DEF Department',
+      'Work Programmes',
+      'DEPT-DEF Collaboration and Synergies across the Bank',
+      `DEPT-DEF's Operational Plan for ${YEAR}`,
+      `Manpower Resources needed to support DEPT-DEF's ${YEAR} Operational Plan`,
+      'Budget',
+      'Risks and Mitigants',
+    ]);
+
+    // §1 Overview — three subsection/description pairs; the Goal heading resolves
+    // from the ENTITY_TYPE token ("Department Goal").
+    const overview = sections[0];
+    expect(overview.content.map((c: any) => c.type)).toEqual([
+      ESectionContentType.SUBSECTION,
+      ESectionContentType.DESCRIPTION,
+      ESectionContentType.SUBSECTION,
+      ESectionContentType.DESCRIPTION,
+      ESectionContentType.SUBSECTION,
+      ESectionContentType.DESCRIPTION,
+    ]);
+    expect(JSON.stringify(overview.content[0].value)).toContain(
+      'DEPT-DEF Mission',
+    );
+    expect(JSON.stringify(overview.content[4].value)).toContain(
+      'Department Goal',
+    );
+
+    // §3 Key Processes columns, §7 Risks columns.
+    expect(
+      sections[2].keyProcessesTable.columns.map((c: any) => c.header),
+    ).toEqual([
+      'Key Processes',
+      'Outcomes',
+      'Deliverables',
+      'Primary Customers',
+    ]);
+    expect(sections[6].table.columns.map((c: any) => c.header)).toEqual([
+      'Risks',
+      'Mitigants',
+    ]);
+
+    // §6 Budget materialized, §2 Work Programmes populated.
+    expect(sections[5].budgetData).toBeTruthy();
+    expect(Array.isArray(sections[1].workPrograms)).toBe(true);
+    expect(sections[1].workPrograms.length).toBeGreaterThan(0);
+  });
+
+  it('materializes only the Work Programmes section for a Subsidiary', async () => {
+    await publishDefaultTemplate(YEAR);
+
+    const clusterId = await createCluster();
+    const subsidiaryId = await createSubsidiary(clusterId);
+    asSubsidiaryUser(subsidiaryId);
+
+    const res = await request(httpServer).post('/v1/operation-plan').send({
+      entityType: EOperationPlanEntityType.SUBSIDIARY,
+      entityId: subsidiaryId,
+      year: YEAR,
+    });
+    expect(res.status).toBe(201);
+
+    const plan = await readPlan(res.body.id);
+    expect(plan.sections).toHaveLength(1);
+    expect(plan.sections[0].title).toBe('Work Programmes');
+    expect(Array.isArray(plan.sections[0].workPrograms)).toBe(true);
+    // The subsidiary-incompatible sections (Budget / Key Processes) are gone.
+    expect(plan.sections.some((s) => s.budgetData != null)).toBe(false);
+    expect(plan.sections.some((s) => s.keyProcessesTable != null)).toBe(false);
+  });
+});

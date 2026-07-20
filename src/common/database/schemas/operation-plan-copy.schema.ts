@@ -51,6 +51,10 @@ export class OperationPlanCopy extends Document {
   @Prop({ type: String, required: false, default: null })
   templateId?: string | null;
 
+  /** Mirrors `OperationPlan.legacyOpPlan` — copied from the source plan. */
+  @Prop({ required: true, default: true })
+  legacyOpPlan: boolean;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

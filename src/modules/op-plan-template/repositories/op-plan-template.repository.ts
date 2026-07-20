@@ -100,11 +100,17 @@ export class OpPlanTemplateRepository {
       year: number | null;
       changedByUser: CreatedByUser | null;
       sections: Record<string, unknown>[];
+      opPlanTitleFormat: Record<string, unknown>[] | null;
     }>,
   ): Promise<OpPlanTemplate | null> {
     return this.opPlanTemplateModel
       .findByIdAndUpdate(id, { $set: data }, { new: true })
       .exec();
+  }
+
+  /** The template with an exact-match name, or `null`. Used by the default-template migration to locate the seeded Standard Template for backfill. */
+  async findByName(name: string): Promise<OpPlanTemplate | null> {
+    return this.opPlanTemplateModel.findOne({ name }).exec();
   }
 
   /**

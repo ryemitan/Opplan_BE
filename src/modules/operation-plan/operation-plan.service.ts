@@ -2786,6 +2786,7 @@ export class OperationPlanService {
       status: EOperationPlanStatus.DRAFT,
       createdByUser: user.id,
       templateId: template.id,
+      legacyOpPlan: false,
       ...opPlanPreFieldData,
     });
 
@@ -4124,8 +4125,16 @@ export class OperationPlanService {
     }
 
     const operationPlan = await this.getOPById(id, true);
-    const { entityType, entityId, year, title, status, sections, templateId } =
-      operationPlan;
+    const {
+      entityType,
+      entityId,
+      year,
+      title,
+      status,
+      sections,
+      templateId,
+      legacyOpPlan,
+    } = operationPlan;
 
     await this.operationPlanCopyRepository.create({
       entityType,
@@ -4137,6 +4146,7 @@ export class OperationPlanService {
       createdByUser: user.id,
       mainOpPlanId: new Types.ObjectId(id),
       templateId,
+      legacyOpPlan,
     });
 
     await this.operationPlanEventService.addUserToEditList(id, user.id);
