@@ -19,6 +19,10 @@ import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { EProgressReportingType } from '@modules/progress-reporting/enums/progress-reporting-type.enum';
 import { IActivityEntity } from '@modules/operation-plan/interfaces/activity-entity.interface';
 import { getEntitiesSection } from '@modules/operation-plan/utils/section-access.util';
+import {
+  resolveDashboardOrgIds,
+  collectDashboardDepartmentIds,
+} from '@modules/operation-plan/utils/dashboard-org-ids.util';
 import { MarkAsCompleteDto } from '@modules/progress-reporting/dto/mark-as-complete.dto';
 import { PROGRESS_REPORTING_ERROR_VOCABULARY } from '@common/error-vocabularies/progress-reporting.error';
 import { PROGRESS_REPORTING_ALLOWED_STATUSES } from '@modules/operation-plan/enums/operation-plan-status.enum';
@@ -876,8 +880,40 @@ export class ProgressReportingService {
       });
   }
 
+  /**
+   * Fetches the `departmentId → divisionId` map for the department-scoped rows
+   * across the collected dashboard datasets, in a single query, to backfill the
+   * parent `division_id` on department rows (AOP-6797). Departments missing a
+   * division (or absent from the DB) are omitted.
+   */
+  private async buildDepartmentDivisionMap(
+    rows: {
+      entity_type?: string;
+      entity_id?: number;
+      department_id?: number | null;
+    }[],
+  ): Promise<Map<number, number>> {
+    const departmentIds = collectDashboardDepartmentIds(rows);
+    if (!departmentIds.length) {
+      return new Map();
+    }
+    const departments = await this.departmentService.getAllByIds(departmentIds);
+    return new Map(
+      departments
+        .filter((d) => typeof d.divisionId === 'number')
+        .map((d) => [d.id, d.divisionId]),
+    );
+  }
+
   private async updateDashBoardData() {
     const data = await this.operationPlanRepository.collectDashboardData();
+    const itemsData =
+      await this.operationPlanRepository.collectDashboardItemsData();
+    const deptDivisionMap = await this.buildDepartmentDivisionMap([
+      ...data,
+      ...itemsData,
+    ]);
+
     await this.dashboardDataRepository.clearCollection();
     await this.dashboardDataRepository.bulkCreate(
       data.map((d) => {
@@ -886,15 +922,12 @@ export class ProgressReportingService {
           d.manpower?.map((m) => m.id)?.filter((m) => typeof m === 'number') ??
           [];
 
-        let divisionId: number;
-        let departmentId: number;
-
-        if (d.entity_type === EOperationPlanEntityType.DIVISION) {
-          divisionId = d.entity_id;
-          departmentId = d.department_id;
-        } else if (d.entity_type === EOperationPlanEntityType.DEPARTMENT) {
-          departmentId = d.department_id || d.entity_id;
-        }
+        const { departmentId, divisionId } = resolveDashboardOrgIds(
+          d.entity_type,
+          d.entity_id,
+          d.department_id,
+          deptDivisionMap,
+        );
         return {
           opplan_id: d.opplan_id.toString(),
           created_at: d.created_at ? new Date(d.created_at) : undefined,
@@ -923,22 +956,17 @@ export class ProgressReportingService {
       }),
     );
 
-    const itemsData =
-      await this.operationPlanRepository.collectDashboardItemsData();
     await this.dashboardItemsDataRepository.clearCollection();
     await this.dashboardItemsDataRepository.bulkCreate(
       itemsData.map((i) => {
         const tiers = i.tier ?? [];
 
-        let divisionId: number;
-        let departmentId: number;
-
-        if (i.entity_type === EOperationPlanEntityType.DIVISION) {
-          divisionId = i.entity_id;
-          departmentId = i.department_id;
-        } else if (i.entity_type === EOperationPlanEntityType.DEPARTMENT) {
-          departmentId = i.department_id || i.entity_id;
-        }
+        const { departmentId, divisionId } = resolveDashboardOrgIds(
+          i.entity_type,
+          i.entity_id,
+          i.department_id,
+          deptDivisionMap,
+        );
 
         return {
           status: i.status,

@@ -141,6 +141,10 @@ import {
   materializeTemplate,
   MaterializationTemplate,
 } from '@modules/operation-plan/utils/materialize-template.util';
+import {
+  resolveDashboardOrgIds,
+  collectDashboardDepartmentIds,
+} from '@modules/operation-plan/utils/dashboard-org-ids.util';
 import { OpPlanTemplateRepository } from '@modules/op-plan-template/repositories/op-plan-template.repository';
 import {
   getEntitiesSection,
@@ -4630,8 +4634,45 @@ export class OperationPlanService {
     return opPlans.map((op) => op.title);
   }
 
+  /**
+   * Fetches the `departmentId → divisionId` map for the department-scoped rows
+   * across the collected dashboard datasets, in a single query, to backfill the
+   * parent `division_id` on department rows (AOP-6797). Departments missing a
+   * division (or absent from the DB) are omitted.
+   */
+  private async buildDepartmentDivisionMap(
+    rows: {
+      entity_type?: string;
+      entity_id?: number;
+      department_id?: number | null;
+    }[],
+  ): Promise<Map<number, number>> {
+    const departmentIds = collectDashboardDepartmentIds(rows);
+    if (!departmentIds.length) {
+      return new Map();
+    }
+    const departments = await this.departmentService.getAllByIds(departmentIds);
+    return new Map(
+      departments
+        .filter((d) => typeof d.divisionId === 'number')
+        .map((d) => [d.id, d.divisionId]),
+    );
+  }
+
   private async updateDashBoardData() {
     const data = await this.operationPlanRepository.collectDashboardData();
+    const itemsData =
+      await this.operationPlanRepository.collectDashboardItemsData();
+    const objectivesData =
+      await this.operationPlanRepository.collectDashboardObjectivesData();
+    // Resolve each department's parent division once, so department-scoped rows
+    // carry both department_id and division_id (AOP-6797 downstream-BI fix).
+    const deptDivisionMap = await this.buildDepartmentDivisionMap([
+      ...data,
+      ...itemsData,
+      ...objectivesData,
+    ]);
+
     await this.dashboardDataRepository.clearCollection();
     await this.dashboardDataRepository.bulkCreate(
       data.map((d) => {
@@ -4640,15 +4681,12 @@ export class OperationPlanService {
           d.manpower?.map((m) => m.id)?.filter((m) => typeof m === 'number') ??
           [];
 
-        let divisionId: number;
-        let departmentId: number;
-
-        if (d.entity_type === EOperationPlanEntityType.DIVISION) {
-          divisionId = d.entity_id;
-          departmentId = d.department_id;
-        } else if (d.entity_type === EOperationPlanEntityType.DEPARTMENT) {
-          departmentId = d.department_id || d.entity_id;
-        }
+        const { departmentId, divisionId } = resolveDashboardOrgIds(
+          d.entity_type,
+          d.entity_id,
+          d.department_id,
+          deptDivisionMap,
+        );
         return {
           opplan_id: d.opplan_id.toString(),
           created_at: d.created_at ? new Date(d.created_at) : undefined,
@@ -4677,22 +4715,17 @@ export class OperationPlanService {
       }),
     );
 
-    const itemsData =
-      await this.operationPlanRepository.collectDashboardItemsData();
     await this.dashboardItemsDataRepository.clearCollection();
     await this.dashboardItemsDataRepository.bulkCreate(
       itemsData.map((i) => {
         const tiers = i.tier ?? [];
 
-        let divisionId: number;
-        let departmentId: number;
-
-        if (i.entity_type === EOperationPlanEntityType.DIVISION) {
-          divisionId = i.entity_id;
-          departmentId = i.department_id;
-        } else if (i.entity_type === EOperationPlanEntityType.DEPARTMENT) {
-          departmentId = i.department_id || i.entity_id;
-        }
+        const { departmentId, divisionId } = resolveDashboardOrgIds(
+          i.entity_type,
+          i.entity_id,
+          i.department_id,
+          deptDivisionMap,
+        );
         return {
           status: i.status,
           opplan_id: i.opplan_id.toString(),
@@ -4719,20 +4752,15 @@ export class OperationPlanService {
       }),
     );
 
-    const objectivesData =
-      await this.operationPlanRepository.collectDashboardObjectivesData();
     await this.dashboardObjectiveDataRepository.clearCollection();
     await this.dashboardObjectiveDataRepository.bulkCreate(
       objectivesData.map((o) => {
-        let divisionId: number;
-        let departmentId: number;
-
-        if (o.entity_type === EOperationPlanEntityType.DIVISION) {
-          divisionId = o.entity_id;
-          departmentId = o.department_id;
-        } else if (o.entity_type === EOperationPlanEntityType.DEPARTMENT) {
-          departmentId = o.department_id || o.entity_id;
-        }
+        const { departmentId, divisionId } = resolveDashboardOrgIds(
+          o.entity_type,
+          o.entity_id,
+          o.department_id,
+          deptDivisionMap,
+        );
 
         return {
           opplan_id: o.opplan_id.toString(),
