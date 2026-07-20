@@ -49,6 +49,7 @@ import {
   WorkProgrammesItem,
 } from '@modules/op-plan-template/types/template-item.type';
 import { EBudgetCategoryKind } from '@common/enums/budget-category-kind.enum';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
 import { OpPlanTemplate } from '@common/database/schemas/op-plan-template.schema';
 import { User } from '@common/database/models/user.model';
@@ -130,6 +131,19 @@ export class OpPlanTemplateService {
     entity.hasCreatedOpPlans =
       (await this.operationPlanService.countOpPlansByTemplateId(id)) > 0;
     return entity;
+  }
+
+  /**
+   * Read-only preview (AOP-6614) — thin delegate to the materialization owner.
+   * The materialize machinery lives in OperationPlanService (already injected
+   * here via forwardRef for countOpPlansByTemplateId).
+   */
+  previewTemplate(
+    id: string,
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ) {
+    return this.operationPlanService.previewTemplate(id, entityType, entityId);
   }
 
   async update(

@@ -146,6 +146,8 @@ import {
   collectDashboardDepartmentIds,
 } from '@modules/operation-plan/utils/dashboard-org-ids.util';
 import { OpPlanTemplateRepository } from '@modules/op-plan-template/repositories/op-plan-template.repository';
+import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-template.error.vocabulary';
+import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
 import {
   getEntitiesSection,
   getManpowerSection,
@@ -2020,6 +2022,64 @@ export class OperationPlanService {
           OPERATION_PLAN_ERROR_VOCABULARY.WRONG_OPERATION_PLAN_ENTITY_TYPE,
         );
     }
+  }
+
+  /**
+   * Read-only template preview (AOP-6614): materializes a template into an
+   * OP-Plan body `{ title, sections }` for a selected entity, WITHOUT persisting
+   * anything. Works for Published and Unpublished templates. Reuses the exact
+   * chain the create flow runs (getOpPlanEntity → resolveEntityTypeLabel →
+   * work programmes → materializeTemplate), minus the repository write — so the
+   * FE renders it with the same OP-Plan-builder renderer.
+   */
+  async previewTemplate(
+    templateId: string,
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ): Promise<{
+    title: string;
+    sections: Record<string, unknown>;
+    template: {
+      name: string;
+      status: EOpPlanTemplateStatus;
+      year: number | null;
+    };
+  }> {
+    const template = await this.opPlanTemplateRepository.findById(templateId);
+    if (!template) {
+      throw new NotFoundException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_FOUND,
+      );
+    }
+
+    const opPlanEntity = await this.getOpPlanEntity(entityType, entityId);
+    const workPrograms = await this.workProgramService.findMany();
+    // Published templates carry a year; unpublished ones do not, so the preview
+    // falls back to the current calendar year for CURRENT_YEAR/FUTURE_YEAR tokens.
+    const year = template.year ?? new Date().getFullYear();
+
+    const { title, sections } = materializeTemplate(
+      template as unknown as MaterializationTemplate,
+      {
+        id: entityId,
+        fullName: opPlanEntity.fullName,
+        shortName: opPlanEntity.shortName,
+      },
+      year,
+      entityType,
+      this.resolveEntityTypeLabel(opPlanEntity, entityType),
+      workPrograms,
+    );
+
+    return {
+      title,
+      sections,
+      template: {
+        name: template.name,
+        status: template.status,
+        year: template.year,
+      },
+    };
   }
 
   async changeHasOpFlag(

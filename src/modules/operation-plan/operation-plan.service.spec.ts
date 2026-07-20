@@ -1,10 +1,13 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { OperationPlanService } from './operation-plan.service';
 import { EOperationPlanStatus } from './enums/operation-plan-status.enum';
 import { EOperationPlanEntityType } from '../../common/enums/operation-plan.enum';
 import { EArchiveReason } from './enums/archive-reason.enum';
 import { User } from '../../common/database/models/user.model';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '../../common/error-vocabularies/operation-plan.error.vocabulary';
+import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '../../common/error-vocabularies/op-plan-template.error.vocabulary';
+import { EOpPlanTemplateStatus } from '../op-plan-template/enums/op-plan-template-status.enum';
+import { ETemplateTitleToken } from '../op-plan-template/enums/template-title-token.enum';
 
 /**
  * Slim unit tests for `createOpPlanFromCopy`.
@@ -170,5 +173,95 @@ describe('OperationPlanService.create — template resolution', () => {
         OPERATION_PLAN_ERROR_VOCABULARY.NO_PUBLISHED_TEMPLATE_FOR_YEAR,
       ),
     );
+  });
+});
+
+describe('OperationPlanService.previewTemplate', () => {
+  const YEAR = new Date().getFullYear() + 1;
+
+  const buildService = (template: unknown) => {
+    const service = Object.create(
+      OperationPlanService.prototype,
+    ) as OperationPlanService;
+    const createMock = jest.fn();
+    (service as any).opPlanTemplateRepository = {
+      findById: jest.fn().mockResolvedValue(template),
+    };
+    (service as any).getOpPlanEntity = jest.fn().mockResolvedValue({
+      fullName: 'Treasury and Markets',
+      shortName: 'TRME',
+    });
+    (service as any).workProgramService = {
+      findMany: jest.fn().mockResolvedValue([]),
+    };
+    // Attached only to prove the read-only invariant (never called).
+    (service as any).operationPlanRepository = { create: createMock };
+    return { service, createMock };
+  };
+
+  it('previewTemplate materializes without persisting', async () => {
+    const { service, createMock } = buildService({
+      name: 'Trade Finance FY',
+      status: EOpPlanTemplateStatus.PUBLISHED,
+      year: YEAR,
+      opPlanTitleFormat: [{ kind: 'text', value: 'OP Plan' }],
+      sections: [],
+    });
+
+    const result = await service.previewTemplate(
+      'templateId',
+      EOperationPlanEntityType.DEPARTMENT,
+      1,
+    );
+
+    expect(result.title).toBe('OP Plan');
+    expect(result.sections).toEqual({});
+    expect(result.template).toEqual({
+      name: 'Trade Finance FY',
+      status: EOpPlanTemplateStatus.PUBLISHED,
+      year: YEAR,
+    });
+    // read-only: the preview never writes an OP Plan
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it('previewTemplate throws TEMPLATE_NOT_FOUND for a missing template', async () => {
+    const { service } = buildService(null);
+
+    await expect(
+      service.previewTemplate(
+        'missing',
+        EOperationPlanEntityType.DEPARTMENT,
+        1,
+      ),
+    ).rejects.toThrow(
+      new NotFoundException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_FOUND,
+      ),
+    );
+  });
+
+  it('previewTemplate falls back to current year for an unpublished template', async () => {
+    const currentYear = new Date().getFullYear();
+    const { service } = buildService({
+      name: 'Draft T',
+      status: EOpPlanTemplateStatus.UNPUBLISHED,
+      year: null,
+      // A CURRENT_YEAR token so the resolved title reflects the fallback year.
+      opPlanTitleFormat: [
+        { kind: 'token', token: ETemplateTitleToken.CURRENT_YEAR },
+      ],
+      sections: [],
+    });
+
+    const result = await service.previewTemplate(
+      'templateId',
+      EOperationPlanEntityType.DEPARTMENT,
+      1,
+    );
+
+    expect(result.title).toBe(String(currentYear));
+    expect(result.template.year).toBeNull();
+    expect(result.template.status).toBe(EOpPlanTemplateStatus.UNPUBLISHED);
   });
 });
