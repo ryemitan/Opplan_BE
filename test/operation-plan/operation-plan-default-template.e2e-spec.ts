@@ -72,11 +72,17 @@ describe('Operation Plan from the default template structure (e2e)', () => {
   });
 
   /** Reads the persisted OP document (source of truth for the materialized structure). */
-  async function readPlan(
-    opId: string,
-  ): Promise<{ title: string; sections: Record<string, any>[] }> {
+  async function readPlan(opId: string): Promise<{
+    title: string;
+    legacyOpPlan: boolean;
+    sections: Record<string, any>[];
+  }> {
     const doc: any = await operationPlanModel.findById(opId).lean();
-    return { title: doc?.title, sections: Object.values(doc?.sections ?? {}) };
+    return {
+      title: doc?.title,
+      legacyOpPlan: doc?.legacyOpPlan,
+      sections: Object.values(doc?.sections ?? {}),
+    };
   }
 
   const sortByOrder = (sections: Record<string, any>[]) =>
@@ -210,6 +216,9 @@ describe('Operation Plan from the default template structure (e2e)', () => {
     expect(res.body.status).toBe('draft');
 
     const plan = await readPlan(res.body.id);
+
+    // Created from a published template → flagged non-legacy (AOP-6534).
+    expect(plan.legacyOpPlan).toBe(false);
 
     // Title tokens resolved against the department (fullName / shortName / year).
     expect(plan.title).toBe(
