@@ -331,6 +331,78 @@ describe('materializeTemplate', () => {
       ESectionContentType.DESCRIPTION,
     ]);
   });
+
+  it('stamps required onto subsection/text-area content', () => {
+    const plan = materializeTemplate(
+      templateWithItems([
+        {
+          uid: 'it-sub',
+          type: ETemplateItemType.SUBSECTION,
+          order: 1,
+          required: true,
+          visibleForSubsidiary: false,
+          predefinedText: [{ kind: 'text', value: 'Heading' }],
+        },
+        {
+          uid: 'it-text',
+          type: ETemplateItemType.TEXT_AREA,
+          order: 2,
+          label: 'Body',
+          required: false,
+          visibleForSubsidiary: false,
+          predefinedText: [{ kind: 'text', value: 'Body' }],
+        },
+      ]),
+      ENTITY,
+      YEAR,
+      EOperationPlanEntityType.DEPARTMENT,
+      'Department',
+      workProgrammes(),
+    );
+
+    const content = plan.sections['sec-af'].content;
+    expect(content?.[0].required).toBe(true);
+    expect(content?.[1].required).toBe(false);
+  });
+
+  it('records required named elements in section.requiredParts', () => {
+    const plan = materializeTemplate(
+      template(),
+      ENTITY,
+      YEAR,
+      EOperationPlanEntityType.DEPARTMENT,
+      'Department',
+      workProgrammes(),
+    );
+
+    // sec-mandatory: OP Plan Elements + Budget + Key Processes + Manpower, all required.
+    expect(plan.sections['sec-mandatory'].requiredParts).toEqual([
+      ETemplateItemType.OP_PLAN_ELEMENTS,
+      ETemplateItemType.BUDGET,
+      ETemplateItemType.KEY_PROCESSES,
+      ETemplateItemType.MANPOWER_TABLE,
+    ]);
+    // sec-wp: a single required Work Programmes element.
+    expect(plan.sections['sec-wp'].requiredParts).toEqual([
+      ETemplateItemType.WORK_PROGRAMMES,
+    ]);
+  });
+
+  it('omits non-required elements from requiredParts', () => {
+    const plan = materializeTemplate(
+      template(),
+      ENTITY,
+      YEAR,
+      EOperationPlanEntityType.DEPARTMENT,
+      'Department',
+      workProgrammes(),
+    );
+
+    // Risks table is required:false → the section carries no requiredParts.
+    expect(plan.sections['sec-risks'].requiredParts).toBeUndefined();
+    // A content-only narrative section has no named required elements.
+    expect(plan.sections['sec-narrative'].requiredParts).toBeUndefined();
+  });
 });
 
 describe('materializeTemplate with the default template structure', () => {

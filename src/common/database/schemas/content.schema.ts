@@ -11,6 +11,14 @@ export class Content {
 
   @Prop({ type: Object, required: true })
   value: object;
+
+  /**
+   * Whether this content item (Subsection / Text Area) is mandatory — stamped
+   * from the template element's `required` flag at materialization (AOP-6708).
+   * Absent on legacy plans and non-required items → treated as not-required.
+   */
+  @Prop({ type: Boolean, required: false })
+  required?: boolean;
 }
 
 export const ContentSchema = SchemaFactory.createForClass(Content);
