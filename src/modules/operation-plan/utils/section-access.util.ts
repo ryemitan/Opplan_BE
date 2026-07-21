@@ -22,7 +22,7 @@ export interface ResolvedSection {
 // Input is intentionally permissive: a plan's `sections` is variously a
 // Mongoose `Map`, a lean plain object, or an `any`-valued map in this codebase.
 // Values are narrowed to `Section` on output.
-type SectionsLike =
+export type SectionsLike =
   | Map<string, unknown>
   | Record<string, unknown>
   | null

@@ -141,6 +141,12 @@ import {
   materializeTemplate,
   MaterializationTemplate,
 } from '@modules/operation-plan/utils/materialize-template.util';
+import { mapCopiedPlanData } from '@modules/operation-plan/utils/map-copied-plan-data.util';
+import {
+  buildTemplateStructureReference,
+  LEGACY_STRUCTURE_REFERENCE,
+  TStructureReference,
+} from '@modules/operation-plan/utils/source-structure-reference.util';
 import {
   resolveDashboardOrgIds,
   collectDashboardDepartmentIds,
@@ -386,6 +392,19 @@ export class OperationPlanService {
     };
   }
 
+  /**
+   * Creates a new OP Plan for `year` by copying data from an existing plan
+   * (AOP-6775). Unlike the legacy 1:1 clone, the new plan's **structure and
+   * title always come from the target year's published template** — identical
+   * to from-scratch creation (`create`) — and the source plan's data is then
+   * mapped in element-by-element (unique elements by presence, non-unique by
+   * position, tabular data by column label). This lets users copy across
+   * template generations, including from legacy pre-template plans.
+   *
+   * Runs the same pre-checks and side effects as `create` (entity resolution,
+   * creatability, entity-scope permission, `has_an_op_plan` flag, dashboard
+   * refresh, audit log) — the legacy clone path ran none of these.
+   */
   async createOpPlanFromCopy(id: string, year: number, user: User) {
     const opOriginal = await this.getOPById(id);
     if (!opOriginal) {
@@ -412,141 +431,213 @@ export class OperationPlanService {
       );
     }
 
-    const opCopyData = {
-      ...(opOriginal.toObject?.() ?? opOriginal),
-      sections: new Map(Object.entries(opOriginal.sections || {})),
-    };
-
-    // Clear specific sections
-
-    // `section5` is the legacy free-text "Alignment of Strategic Objectives"
-    // section, dropped by its literal key when copying a previous-year plan.
-    // Guarded to LEGACY plans only (`templateId == null`): a template-based plan
-    // has no such deprecated section, and its section keys are opaque — so this
-    // must never run against one, or it could delete an unrelated section that
-    // merely happens to be keyed `section5`. Generalizing copy-from-previous
-    // (reset/drop driven by the template, not hardcoded keys) belongs to the
-    // future "Create OP Plan from copy based on a different template" feature.
-    if (!opOriginal.templateId) {
-      opCopyData.sections.delete('section5');
+    // Parity with create(): resolve the entity, enforce creatability and the
+    // service-layer entity-scope permission (guard-level CASL alone is not
+    // sufficient for OP mutations).
+    const opPlanEntity = await this.getOpPlanEntity(entityType, entityId);
+    if (!opPlanEntity.canHasAnOpPlan) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_CAN_NOT_BE_CREATED,
+      );
     }
-    delete opCopyData.pdfFilename;
-
-    const { result, sectionFourTitle } = await this.getTitleForOP(
-      opOriginal,
+    await this.checkOPermissions(
+      user,
+      entityId,
+      entityType,
+      EPermissionAction.CREATE_OP_PLAN,
       year,
     );
 
-    opCopyData._id = undefined;
-    opCopyData.status = EOperationPlanStatus.DRAFT;
-    opCopyData.year = year;
-    opCopyData.createdAt = new Date();
-    opCopyData.title = result;
-    opCopyData.approvalDates = undefined;
-    opCopyData.approvedByUser = undefined;
-    opCopyData.createdByUser = user.id;
-    opCopyData.isArchived = false;
-    opCopyData.archivedAt = null;
-    opCopyData.archivedByUserId = null;
-    opCopyData.archiveReason = null;
-    opCopyData.exemptFromAutoArchive = false;
-    opCopyData.copies = [];
-    opCopyData.publishedAt = undefined;
+    // Target structure always comes from the target year's published template.
+    const template =
+      await this.opPlanTemplateRepository.findPublishedByYear(year);
+    if (!template) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.NO_PUBLISHED_TEMPLATE_FOR_YEAR,
+      );
+    }
 
-    if (entityType !== EOperationPlanEntityType.SUBSIDIARY) {
-      // Reset the entities (OP Plan Elements) part for the new year. Resolved by
-      // presence (not by hardcoded key) and rebuilt via spread so the section
-      // identity (uid/order/templateSectionUid) is preserved — consistent with
-      // every other copied section.
-      const entitiesResolved = getEntitiesSection(opCopyData.sections);
-      if (entitiesResolved) {
-        opCopyData.sections.set(entitiesResolved.key, {
-          ...entitiesResolved.section,
-          title: sectionFourTitle,
-          entities: [],
-          objectives: null,
-          manpower: null,
-          objectviesActivitiesHierarchy: null,
-          workPrograms: null,
+    const workPrograms = await this.workProgramService.findMany();
+    if (!workPrograms || workPrograms.length < 12) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.WORK_PROGRAMS_NOT_FOUND,
+      );
+    }
+    workPrograms.forEach((workProgram) => {
+      if (!workProgram.name || !workProgram.id) {
+        throw new BadRequestException(
+          OPERATION_PLAN_ERROR_VOCABULARY.WORK_PROGRAMS_NOT_FOUND,
+        );
+      }
+    });
+
+    const isSubsidiary = entityType === EOperationPlanEntityType.SUBSIDIARY;
+
+    // Materialize the target template — same chain as create() — then map the
+    // source data into the materialized sections.
+    const materialized = materializeTemplate(
+      template as unknown as MaterializationTemplate,
+      {
+        id: entityId,
+        fullName: opPlanEntity.fullName,
+        shortName: opPlanEntity.shortName,
+      },
+      year,
+      entityType,
+      this.resolveEntityTypeLabel(opPlanEntity, entityType),
+      workPrograms,
+    );
+
+    const targetRef = buildTemplateStructureReference(
+      template as unknown as MaterializationTemplate,
+      isSubsidiary,
+    );
+
+    // Source structure reference: the source's own template (any status), the
+    // frozen legacy structure for pre-template plans, or null when a
+    // template-era source's template document is missing (defensive — a
+    // referenced template can be neither deleted nor unpublished).
+    const sourceObject = opOriginal.toObject?.() ?? opOriginal;
+    const sourceSections = sourceObject.sections ?? {};
+    let sourceRef: TStructureReference | null;
+    if (opOriginal.templateId) {
+      const sourceTemplate = await this.opPlanTemplateRepository.findById(
+        opOriginal.templateId,
+      );
+      if (sourceTemplate) {
+        sourceRef = buildTemplateStructureReference(
+          sourceTemplate as unknown as MaterializationTemplate,
+          isSubsidiary,
+        );
+      } else {
+        sourceRef = null;
+        this.logger.warn('COPY_SOURCE_TEMPLATE_MISSING', {
+          sourceOpId: id,
+          sourceTemplateId: opOriginal.templateId,
         });
       }
+    } else {
+      sourceRef = LEGACY_STRUCTURE_REFERENCE;
+    }
 
-      // Actualize manpower (units + job titles) on the manpower part. Resolved by
-      // presence and mutated in place, so changes persist without re-setting a key.
-      const manpowerSection: any = getManpowerSection(
-        opCopyData.sections,
-      )?.section;
+    // Actualize the source manpower rows (drop dead units / job titles) before
+    // mapping them into the target manpower section.
+    const sourceManpower =
+      (getManpowerSection(sourceSections)?.section?.manpower as
+        | Manpower[]
+        | undefined) ?? [];
+    const actualizedManpower = await this.actualizeManpowerRows(sourceManpower);
 
-      //unit actualization section
-      if (manpowerSection?.manpower?.length) {
-        const originalManpower = manpowerSection.manpower;
+    mapCopiedPlanData({
+      targetSections: materialized.sections,
+      targetRef,
+      sourceSections,
+      sourceRef,
+      actualizedManpower: actualizedManpower as unknown as Record<
+        string,
+        unknown
+      >[],
+    });
 
-        const cleanedManpower: Manpower[] = [];
+    // Re-stamp uids: the mapper recreates user-added content entries and copies
+    // table/manpower rows with their uids stripped (idempotent for the
+    // already-stamped materialized structure).
+    assignSectionUids(materialized.sections);
+    assignSectionIdentity(materialized.sections);
 
-        for (const manpower of originalManpower) {
-          const unitId = manpower.unit.id;
-          const isPresent = await this.isUnitPresent(unitId);
-          if (isPresent) {
-            cleanedManpower.push(manpower);
-          } else {
-            console.log('Removing manpower with unit ID:', unitId);
-          }
-        }
+    const result = await this.operationPlanRepository.create({
+      entityType,
+      entityId,
+      year,
+      status: EOperationPlanStatus.DRAFT,
+      createdByUser: user.id,
+      templateId: template.id,
+      legacyOpPlan: false,
+      title: materialized.title,
+      sections: materialized.sections,
+    });
 
-        manpowerSection.manpower = cleanedManpower;
-      }
+    await this.changeHasOpFlag(entityType, entityId, true);
 
-      // job title actualization section
-      if (manpowerSection?.manpower?.length) {
-        const updatedManpower: Manpower[] = [];
+    try {
+      await this.updateDashBoardData();
+    } catch (error) {
+      this.logger.error('Error updating dashboard data:', error);
+    }
 
-        for (const manpower of manpowerSection.manpower) {
-          const filteredCurrentStaff: ManpowerStaff[] = [];
-          const filteredRequiredStaff: ManpowerStaff[] = [];
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx) {
+      this.auditLogService.logCreate({
+        entityType: EAuditEntity.OP_PLAN,
+        entityId: result._id?.toString?.() ?? '',
+        entityName: result.title ?? `OP Plan ${year}`,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: this.opAuditMetadata({
+          entityType,
+          entityId,
+          _id: result._id,
+        }),
+        snapshot: {
+          entityType,
+          entityId,
+          year,
+          status: EOperationPlanStatus.DRAFT,
+          opPlanTitle: result.title ?? `OP Plan ${year}`,
+        },
+      });
+    }
 
-          // Handle currentStaff
-          for (const staff of manpower.currentStaff) {
-            const isPresent = await this.isJobTitlePresent(staff.jobTitle.id);
-            if (isPresent) {
-              filteredCurrentStaff.push(staff);
-            } else {
-              console.log(
-                'Removing currentStaff with job title ID:',
-                staff.jobTitle.id,
-              );
-            }
-          }
+    const fullOPCopy = await this.getOPById(result._id);
+    return fullOPCopy;
+  }
 
-          // Handle requiredStaff
-          for (const staff of manpower.requiredStaff) {
-            const isPresent = await this.isJobTitlePresent(staff.jobTitle.id);
-            if (isPresent) {
-              filteredRequiredStaff.push(staff);
-            } else {
-              console.log(
-                'Removing requiredStaff with job title ID:',
-                staff.jobTitle.id,
-              );
-            }
-          }
+  /**
+   * Drops manpower rows whose Unit no longer exists, and — on surviving rows —
+   * staff entries whose job title no longer exists, keeping a row only if some
+   * staff remain (AOP-1214 behaviour, preserved for the copy flow). Extracted
+   * from the legacy clone path so the pure copy mapper stays free of I/O.
+   */
+  private async actualizeManpowerRows(rows: Manpower[]): Promise<Manpower[]> {
+    if (!rows?.length) {
+      return [];
+    }
 
-          // Only keep manpower if at least one of the staff arrays is not empty
-          if (filteredCurrentStaff.length || filteredRequiredStaff.length) {
-            updatedManpower.push({
-              ...manpower,
-              currentStaff: filteredCurrentStaff,
-              requiredStaff: filteredRequiredStaff,
-            });
-          }
-        }
-
-        manpowerSection.manpower = updatedManpower;
+    const withLiveUnits: Manpower[] = [];
+    for (const manpower of rows) {
+      if (await this.isUnitPresent(manpower.unit.id)) {
+        withLiveUnits.push(manpower);
       }
     }
 
-    const opCopy = await this.operationPlanRepository.create(opCopyData);
-    const fullOPCopy = await this.getOPById(opCopy._id);
-    return fullOPCopy;
+    const actualized: Manpower[] = [];
+    for (const manpower of withLiveUnits) {
+      const filteredCurrentStaff: ManpowerStaff[] = [];
+      for (const staff of manpower.currentStaff) {
+        if (await this.isJobTitlePresent(staff.jobTitle.id)) {
+          filteredCurrentStaff.push(staff);
+        }
+      }
+
+      const filteredRequiredStaff: ManpowerStaff[] = [];
+      for (const staff of manpower.requiredStaff) {
+        if (await this.isJobTitlePresent(staff.jobTitle.id)) {
+          filteredRequiredStaff.push(staff);
+        }
+      }
+
+      if (filteredCurrentStaff.length || filteredRequiredStaff.length) {
+        actualized.push({
+          ...manpower,
+          currentStaff: filteredCurrentStaff as Manpower['currentStaff'],
+          requiredStaff: filteredRequiredStaff as Manpower['requiredStaff'],
+        });
+      }
+    }
+
+    return actualized;
   }
 
   async isUnitPresent(id: number): Promise<boolean> {
@@ -565,6 +656,12 @@ export class OperationPlanService {
     return true;
   }
 
+  /**
+   * The legacy hardcoded copy-title builder. AOP-6775 made copy template-driven
+   * (title now comes from `materializeTemplate`), so this is **unreachable from
+   * `createOpPlanFromCopy`** — retained (not deleted) for the Phase 9
+   * retrofit-deletion story, mirroring `getOpPlanPreFilledFields`.
+   */
   async getTitleForOP(op: OperationPlan, year: number) {
     const entityType = op.entityType;
     let shortName = '';

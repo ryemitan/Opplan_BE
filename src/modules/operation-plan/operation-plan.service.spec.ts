@@ -3,6 +3,7 @@ import { OperationPlanService } from './operation-plan.service';
 import { EOperationPlanStatus } from './enums/operation-plan-status.enum';
 import { EOperationPlanEntityType } from '../../common/enums/operation-plan.enum';
 import { EArchiveReason } from './enums/archive-reason.enum';
+import { EPermissionAction } from '../../common/enums/permission-action.enum';
 import { User } from '../../common/database/models/user.model';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '../../common/error-vocabularies/operation-plan.error.vocabulary';
 import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '../../common/error-vocabularies/op-plan-template.error.vocabulary';
@@ -10,124 +11,273 @@ import { EOpPlanTemplateStatus } from '../op-plan-template/enums/op-plan-templat
 import { ETemplateTitleToken } from '../op-plan-template/enums/template-title-token.enum';
 
 /**
- * Slim unit tests for `createOpPlanFromCopy`.
+ * Slim unit tests for `createOpPlanFromCopy` (template-aware copy, AOP-6775).
  *
- * The service has 50+ constructor deps, but `createOpPlanFromCopy` for a
- * SUBSIDIARY source touches only a handful. We instantiate the service via
- * `Object.create(prototype)` and attach the mocks the method actually calls,
- * avoiding a 50-provider TestingModule that would dwarf the test logic.
+ * The service has 50+ constructor deps; the copy path touches only a handful.
+ * We instantiate via `Object.create(prototype)` (so pure helpers like
+ * `resolveEntityTypeLabel` / `actualizeManpowerRows` run for real) and attach
+ * the mocks the method actually calls, avoiding a 50-provider TestingModule.
  *
- * Test scope: Bug 3 (regression from the April archive feature). Copying an
- * archived OP plan must produce a non-archived copy.
+ * Scope split (per .claude/rules/testing.md): this unit spec pins the copy
+ * path's domain-error vocabulary, the entity-scope permission call and the
+ * create-parity side effects. The HTTP envelope + full mapping behaviour live
+ * in `test/operation-plan/operation-plan-from-copy.e2e-spec.ts`.
  */
 describe('OperationPlanService.createOpPlanFromCopy', () => {
   const TARGET_YEAR = new Date().getFullYear() + 1;
 
-  const buildArchivedSource = () => ({
-    _id: 'sourceId',
-    entityType: EOperationPlanEntityType.SUBSIDIARY,
-    entityId: 1,
-    isArchived: true,
-    archivedAt: new Date('2025-01-01'),
-    archivedByUserId: 99,
-    archiveReason: EArchiveReason.MANUAL,
-    exemptFromAutoArchive: true,
-    status: EOperationPlanStatus.CLEARED,
-    year: TARGET_YEAR - 2,
-    title: 'Original Title',
-    sections: { section1: { title: 'foo' } },
-    copies: ['copyOne', 'copyTwo'],
-    publishedAt: new Date('2025-06-01'),
-    approvalDates: { approvedAt: new Date('2025-07-01') },
-    approvedByUser: { id: 42 },
-    pdfFilename: 'original.pdf',
-    toObject() {
-      return {
-        _id: this._id,
-        entityType: this.entityType,
-        entityId: this.entityId,
-        isArchived: this.isArchived,
-        archivedAt: this.archivedAt,
-        archivedByUserId: this.archivedByUserId,
-        archiveReason: this.archiveReason,
-        exemptFromAutoArchive: this.exemptFromAutoArchive,
-        status: this.status,
-        year: this.year,
-        title: this.title,
-        copies: this.copies,
-        publishedAt: this.publishedAt,
-        approvalDates: this.approvalDates,
-        approvedByUser: this.approvedByUser,
-        pdfFilename: this.pdfFilename,
-      };
-    },
+  const twelveWorkProgrammes = () =>
+    Array.from({ length: 12 }, (_, index) => ({
+      id: index + 1,
+      name: `Programme ${index + 1}`,
+    }));
+
+  const publishedTemplate = () => ({
+    id: 'target-template-id',
+    status: EOpPlanTemplateStatus.PUBLISHED,
+    year: TARGET_YEAR,
+    opPlanTitleFormat: [{ kind: 'text', value: 'Target Plan Title' }],
+    sections: [],
   });
 
-  const buildService = (source: ReturnType<typeof buildArchivedSource>) => {
+  const buildSource = (overrides: Record<string, unknown> = {}) => {
+    const base = {
+      _id: 'sourceId',
+      entityType: EOperationPlanEntityType.SUBSIDIARY,
+      entityId: 1,
+      templateId: null,
+      isArchived: true,
+      archivedAt: new Date('2025-01-01'),
+      archivedByUserId: 99,
+      archiveReason: EArchiveReason.MANUAL,
+      exemptFromAutoArchive: true,
+      status: EOperationPlanStatus.CLEARED,
+      year: TARGET_YEAR - 2,
+      title: 'Original Title',
+      sections: {},
+      copies: ['copyOne', 'copyTwo'],
+      publishedAt: new Date('2025-06-01'),
+      ...overrides,
+    };
+    return { ...base, toObject: () => ({ ...base }) };
+  };
+
+  const buildService = (opts: {
+    source?: ReturnType<typeof buildSource>;
+    template?: unknown;
+    canHasAnOpPlan?: boolean;
+  }) => {
+    const source = opts.source ?? buildSource();
     const service = Object.create(
       OperationPlanService.prototype,
     ) as OperationPlanService;
-    const createMock = jest.fn().mockResolvedValue({ _id: 'newId' });
+
+    const createMock = jest
+      .fn()
+      .mockResolvedValue({ _id: 'newId', title: 'Target Plan Title' });
+    const changeHasOpFlagMock = jest.fn().mockResolvedValue(undefined);
+    const updateDashboardMock = jest.fn().mockResolvedValue(undefined);
+    const logCreateMock = jest.fn();
+    const checkOPermissionsMock = jest.fn().mockResolvedValue(undefined);
+
     (service as any).operationPlanRepository = {
       create: createMock,
       getOPYearsByEntity: jest.fn().mockResolvedValue([]),
     };
+    (service as any).opPlanTemplateRepository = {
+      findPublishedByYear: jest
+        .fn()
+        .mockResolvedValue(
+          'template' in opts ? opts.template : publishedTemplate(),
+        ),
+      findById: jest.fn().mockResolvedValue(null),
+    };
+    (service as any).workProgramService = {
+      findMany: jest.fn().mockResolvedValue(twelveWorkProgrammes()),
+    };
     (service as any).getOPById = jest
       .fn()
       .mockResolvedValueOnce(source)
-      .mockResolvedValueOnce({ _id: 'newId' });
+      .mockResolvedValueOnce({ _id: 'newId', title: 'Target Plan Title' });
     (service as any).getAllowedOpYears = jest
       .fn()
       .mockReturnValue([TARGET_YEAR]);
-    (service as any).getTitleForOP = jest.fn().mockResolvedValue({
-      result: 'New Title',
-      sectionFourTitle: 'Section 4',
+    (service as any).getOpPlanEntity = jest.fn().mockResolvedValue({
+      canHasAnOpPlan: opts.canHasAnOpPlan ?? true,
+      fullName: 'Test Entity',
+      shortName: 'TEST',
     });
-    return { service, createMock };
+    (service as any).checkOPermissions = checkOPermissionsMock;
+    (service as any).changeHasOpFlag = changeHasOpFlagMock;
+    (service as any).updateDashBoardData = updateDashboardMock;
+    (service as any).opAuditMetadata = jest.fn().mockReturnValue({});
+    (service as any).auditActorContext = {
+      forUser: jest
+        .fn()
+        .mockResolvedValue({ actor: { id: 1 }, actorRoles: [] }),
+    };
+    (service as any).auditLogService = { logCreate: logCreateMock };
+
+    return {
+      service,
+      createMock,
+      changeHasOpFlagMock,
+      updateDashboardMock,
+      logCreateMock,
+      checkOPermissionsMock,
+    };
   };
 
-  it('produces a non-archived copy with all archive fields reset (Bug 3)', async () => {
-    const source = buildArchivedSource();
-    const { service, createMock } = buildService(source);
-    const user = { id: 1 } as User;
+  const user = { id: 1 } as User;
+
+  it('creates a fresh DRAFT from the target template, carrying no archive/copies/publish state from the source (Bug 3)', async () => {
+    // Bug 3 (archive-regression) can no longer recur: the copy is built from
+    // the target template, not by spreading the source document, so archive
+    // and publish state simply never transfer.
+    const { service, createMock } = buildService({
+      source: buildSource({ isArchived: true }),
+    });
 
     await service.createOpPlanFromCopy('sourceId', TARGET_YEAR, user);
 
     expect(createMock).toHaveBeenCalledTimes(1);
     const created = createMock.mock.calls[0][0];
-
-    expect(created.isArchived).toBe(false);
-    expect(created.archivedAt).toBeNull();
-    expect(created.archivedByUserId).toBeNull();
-    expect(created.archiveReason).toBeNull();
-    expect(created.exemptFromAutoArchive).toBe(false);
-  });
-
-  it('clears `copies` and `publishedAt` on the copy', async () => {
-    const source = buildArchivedSource();
-    const { service, createMock } = buildService(source);
-    const user = { id: 1 } as User;
-
-    await service.createOpPlanFromCopy('sourceId', TARGET_YEAR, user);
-
-    const created = createMock.mock.calls[0][0];
-    expect(created.copies).toEqual([]);
-    expect(created.publishedAt).toBeUndefined();
-  });
-
-  it('resets status to DRAFT and applies new year/title (existing behavior preserved)', async () => {
-    const source = buildArchivedSource();
-    const { service, createMock } = buildService(source);
-    const user = { id: 1 } as User;
-
-    await service.createOpPlanFromCopy('sourceId', TARGET_YEAR, user);
-
-    const created = createMock.mock.calls[0][0];
     expect(created.status).toBe(EOperationPlanStatus.DRAFT);
     expect(created.year).toBe(TARGET_YEAR);
-    expect(created.title).toBe('New Title');
     expect(created.createdByUser).toBe(user.id);
+    expect(created.templateId).toBe('target-template-id');
+    expect(created.legacyOpPlan).toBe(false);
+    expect(created.title).toBe('Target Plan Title');
+    // No source archive/copies/publish state leaks onto the new document.
+    expect(created.isArchived).toBeUndefined();
+    expect(created.archivedAt).toBeUndefined();
+    expect(created.copies).toBeUndefined();
+    expect(created.publishedAt).toBeUndefined();
     expect(created._id).toBeUndefined();
+  });
+
+  it('createOpPlanFromCopy throws NO_PUBLISHED_TEMPLATE_FOR_YEAR when the target year has no published template', async () => {
+    const { service } = buildService({ template: null });
+
+    await expect(
+      service.createOpPlanFromCopy('sourceId', TARGET_YEAR, user),
+    ).rejects.toThrow(
+      new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.NO_PUBLISHED_TEMPLATE_FOR_YEAR,
+      ),
+    );
+  });
+
+  it('throws OPERATION_PLAN_CAN_NOT_BE_CREATED when the entity cannot hold an OP plan', async () => {
+    const { service } = buildService({ canHasAnOpPlan: false });
+
+    await expect(
+      service.createOpPlanFromCopy('sourceId', TARGET_YEAR, user),
+    ).rejects.toThrow(
+      new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_CAN_NOT_BE_CREATED,
+      ),
+    );
+  });
+
+  it('enforces the entity-scope permission with CREATE_OP_PLAN and the target year', async () => {
+    const { service, checkOPermissionsMock } = buildService({});
+
+    await service.createOpPlanFromCopy('sourceId', TARGET_YEAR, user);
+
+    expect(checkOPermissionsMock).toHaveBeenCalledWith(
+      user,
+      1,
+      EOperationPlanEntityType.SUBSIDIARY,
+      EPermissionAction.CREATE_OP_PLAN,
+      TARGET_YEAR,
+    );
+  });
+
+  it('createOpPlanFromCopy runs create-parity side effects', async () => {
+    const { service, changeHasOpFlagMock, updateDashboardMock, logCreateMock } =
+      buildService({});
+
+    await service.createOpPlanFromCopy('sourceId', TARGET_YEAR, user);
+
+    expect(changeHasOpFlagMock).toHaveBeenCalledWith(
+      EOperationPlanEntityType.SUBSIDIARY,
+      1,
+      true,
+    );
+    expect(updateDashboardMock).toHaveBeenCalledTimes(1);
+    expect(logCreateMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('OperationPlanService.actualizeManpowerRows', () => {
+  const buildService = (opts: {
+    liveUnitIds: number[];
+    liveJobTitleIds: number[];
+  }) => {
+    const service = Object.create(
+      OperationPlanService.prototype,
+    ) as OperationPlanService;
+    (service as any).isUnitPresent = jest
+      .fn()
+      .mockImplementation((unitId: number) =>
+        Promise.resolve(opts.liveUnitIds.includes(unitId)),
+      );
+    (service as any).isJobTitlePresent = jest
+      .fn()
+      .mockImplementation((jobTitleId: number) =>
+        Promise.resolve(opts.liveJobTitleIds.includes(jobTitleId)),
+      );
+    return service;
+  };
+
+  const row = (
+    unitId: number,
+    currentJobTitleIds: number[],
+    requiredJobTitleIds: number[],
+  ) => ({
+    unit: { id: unitId },
+    currentStaff: currentJobTitleIds.map((id) => ({ jobTitle: { id } })),
+    requiredStaff: requiredJobTitleIds.map((id) => ({ jobTitle: { id } })),
+  });
+
+  const actualize = (service: OperationPlanService, rows: unknown[]) =>
+    (service as any).actualizeManpowerRows(rows) as Promise<any[]>;
+
+  it('drops an entire row whose unit no longer exists', async () => {
+    const service = buildService({ liveUnitIds: [1], liveJobTitleIds: [10] });
+
+    const result = await actualize(service, [
+      row(1, [10], []),
+      row(2, [10], []), // unit 2 gone → whole row dropped
+    ]);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].unit.id).toBe(1);
+  });
+
+  it('drops staff whose job title no longer exists but keeps the row', async () => {
+    const service = buildService({ liveUnitIds: [1], liveJobTitleIds: [10] });
+
+    const result = await actualize(service, [row(1, [10, 99], [99])]);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].currentStaff.map((s: any) => s.jobTitle.id)).toEqual([10]);
+    expect(result[0].requiredStaff).toEqual([]);
+  });
+
+  it('drops a row left with no staff after job-title filtering', async () => {
+    const service = buildService({ liveUnitIds: [1], liveJobTitleIds: [] });
+
+    const result = await actualize(service, [row(1, [99], [98])]);
+
+    expect(result).toEqual([]);
+  });
+
+  it('returns an empty array for empty input', async () => {
+    const service = buildService({ liveUnitIds: [], liveJobTitleIds: [] });
+
+    expect(await actualize(service, [])).toEqual([]);
   });
 });
 
