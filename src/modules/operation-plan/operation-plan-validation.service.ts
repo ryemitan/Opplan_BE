@@ -8,10 +8,8 @@ import {
 import {
   EOperationPlanEntityType,
   EOperationPlanSubsectionEntityType,
+  ESectionContentType,
 } from '@common/enums/operation-plan.enum';
-import { DepartmentService } from '@modules/department/department.service';
-import { EOperationPlanValidationEntityType } from './enums/operation-plan-validation.enum';
-import { DivisionService } from '@modules/division/division.service';
 import {
   ItemWithValue,
   RichTextElementItem,
@@ -21,20 +19,42 @@ import {
 } from '@common/interfaces/operation-plan.interface';
 import { InjectModel } from '@nestjs/sequelize';
 import { WorkProgramToSubsidiary } from '@common/database/models/work-programs-to-subsidiaries.model';
+import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
+
+/** Human labels for named-field elements, used in configurable-`required` errors. */
+const NAMED_PART_LABELS: Partial<Record<ETemplateItemType, string>> = {
+  [ETemplateItemType.OP_PLAN_ELEMENTS]: 'OP Plan Elements',
+  [ETemplateItemType.BUDGET]: 'Budget',
+  [ETemplateItemType.KEY_PROCESSES]: 'Key Processes',
+  [ETemplateItemType.MANPOWER_TABLE]: 'Manpower',
+  [ETemplateItemType.WORK_PROGRAMMES]: 'Work Programmes',
+  [ETemplateItemType.TABLE]: 'Table',
+  [ETemplateItemType.RISKS_MITIGANTS_TABLE]: 'Risks and Mitigants',
+};
+
+/** Human labels for content items (Subsection / Text Area). */
+const CONTENT_ELEMENT_LABELS: Partial<Record<ESectionContentType, string>> = {
+  [ESectionContentType.SUBSECTION]: 'Subsection',
+  [ESectionContentType.DESCRIPTION]: 'Text Area',
+};
 
 @Injectable()
 export class OperationPlanValidationService {
   constructor(
-    private readonly departmentService: DepartmentService,
-    private readonly divisionService: DivisionService,
     @InjectModel(WorkProgramToSubsidiary)
     private readonly workProgramToSubsidiary: typeof WorkProgramToSubsidiary,
   ) {}
 
   async validateOperationPlanForReview(document: any): Promise<void> {
     this.validateGeneralSection(document);
-    // NOTE: oPValidationEntity may be used to additionally check activity and objective ids relevance in Postgres
-    // const oPValidationEntity = await this.getOPEntity(document);
+
+    // Template-driven plans (legacyOpPlan === false) run the new part-resolving
+    // engine; legacy plans (true / absent) keep the untouched positional rules
+    // below — their submit-for-review verdicts stay byte-identical (AOP-6708).
+    if (document.legacyOpPlan === false) {
+      this.validateTemplatePlan(document);
+      return;
+    }
 
     if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
       const hasWorkProgram = !!(await this.workProgramToSubsidiary.findOne({
@@ -72,35 +92,205 @@ export class OperationPlanValidationService {
     }
   }
 
-  private async getOPEntity(
-    document: any,
-  ): Promise<EOperationPlanValidationEntityType> {
-    const entityType = document.entityType;
-    const entityId = document.entityId;
-    // @TODO: Introduce interface here
-    let entity: EOperationPlanValidationEntityType;
-    switch (entityType) {
-      case EOperationPlanEntityType.DEPARTMENT: {
-        const department = await this.departmentService.findById(
-          entityId,
-          true,
-        );
-        entity = department.divisionId
-          ? EOperationPlanValidationEntityType.DEPARTMENT
-          : EOperationPlanValidationEntityType.STANDALONE_DEPARTMENT;
-        break;
-      }
-      case EOperationPlanEntityType.DIVISION: {
-        const division = await this.divisionService.findById(entityId, true);
-        entity = EOperationPlanValidationEntityType.DIVISION;
-        break;
-      }
-      default:
+  /**
+   * The flag-driven engine for template plans (`legacyOpPlan === false`). Walks
+   * the sections and enforces the built-in mandatory "parts" by resolving each
+   * element off its populated named `Section` field (key- and
+   * position-independent) — never by a `sectionN` literal.
+   */
+  private validateTemplatePlan(document: any): void {
+    const sections = this.getSectionValues(document.sections);
+
+    if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
+      // Subsidiary OPs materialize to the Work Programmes part only; require it.
+      // Resolve by `Array.isArray`, not `!== undefined`: the shared Section
+      // schema defaults `workPrograms` to `null` on every section, so a bare
+      // `!== undefined` check matches all sections and never gates. Only the
+      // materialized WP section carries an actual `workPrograms` array.
+      const hasWorkProgrammes = sections.some((s) =>
+        Array.isArray(s?.workPrograms),
+      );
+      if (!hasWorkProgrammes) {
         throw new BadRequestException(
-          OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.GENERAL_SECTION_OP_ENTITY_NOT_FOUND,
+          OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.WORK_PROGRAMMES_REQUIRED_FOR_SUBSIDIARY,
         );
+      }
+      return;
     }
-    return entity;
+
+    this.validateOpPlanElementsPart(sections);
+    this.validateBudgetPart(sections);
+    this.validateManpowerPart(sections);
+    this.validateKeyProcessesPart(sections);
+    this.validateConfigurableRequired(sections);
+  }
+
+  /**
+   * Configurable per-element `required` enforcement (AOP-6708): beyond the
+   * built-in breakers, any element the template flagged `required` (stamped onto
+   * the plan at materialization — `content[].required` for Subsection/Text Area,
+   * `section.requiredParts` for named elements) must be present/filled.
+   * Visibility needs no separate handling: materialization omits
+   * `visibleForSubsidiary:false` elements from subsidiary plans, so a
+   * hidden-for-entity element is never stamped/present and cannot be enforced.
+   */
+  private validateConfigurableRequired(sections: any[]): void {
+    for (const section of sections) {
+      const sectionName: string = section?.title ?? '';
+      for (const item of section?.content ?? []) {
+        if (item?.required && !this.hasText(item)) {
+          this.throwRequiredNotFilled(
+            CONTENT_ELEMENT_LABELS[item.type as ESectionContentType] ??
+              'element',
+            sectionName,
+          );
+        }
+      }
+      for (const type of section?.requiredParts ?? []) {
+        if (!this.isNamedPartFilled(section, type)) {
+          this.throwRequiredNotFilled(
+            NAMED_PART_LABELS[type as ETemplateItemType] ?? 'element',
+            sectionName,
+          );
+        }
+      }
+    }
+  }
+
+  /**
+   * Throws the configurable-`required` failure, enriched so the client can tell
+   * the user *what* is missing and *where*: the static `error_code` (258) is
+   * kept, the message is made specific, and `elementType` / `sectionName` are
+   * added as machine-readable fields (spread pattern, so the code stays the
+   * stable contract while the copy is contextual).
+   */
+  private throwRequiredNotFilled(
+    elementType: string,
+    sectionName: string,
+  ): never {
+    throw new BadRequestException({
+      ...OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.REQUIRED_ELEMENT_NOT_FILLED,
+      message: sectionName
+        ? `Required "${elementType}" in section "${sectionName}" has not been filled.`
+        : `Required "${elementType}" has not been filled.`,
+      elementType,
+      sectionName,
+    });
+  }
+
+  private isNamedPartFilled(section: any, type: ETemplateItemType): boolean {
+    switch (type) {
+      case ETemplateItemType.OP_PLAN_ELEMENTS:
+        return !!section.entities?.length;
+      case ETemplateItemType.BUDGET:
+        return !!section.budgetData;
+      case ETemplateItemType.MANPOWER_TABLE:
+        return !!section.manpower?.length;
+      case ETemplateItemType.KEY_PROCESSES:
+        // Looser than the authoritative built-in `validateKeyProcessesPart`
+        // (which requires content in the "Key Processes" column specifically).
+        // Safe because that stricter check runs first and fail-fasts — this only
+        // sees an already-valid table. Keep the built-in as the KP source of truth.
+        return this.tableHasContentRow(section.keyProcessesTable);
+      case ETemplateItemType.WORK_PROGRAMMES:
+        // Presence — materialization pre-fills the programme rows.
+        return !!section.workPrograms?.length;
+      case ETemplateItemType.TABLE:
+      case ETemplateItemType.RISKS_MITIGANTS_TABLE:
+        return this.tableHasContentRow(section.table);
+      default:
+        return true;
+    }
+  }
+
+  private tableHasContentRow(table: any): boolean {
+    return !!table?.data?.some((row: Record<string, unknown>) =>
+      Object.values(row).some((v) => this.hasRichTextContent(v)),
+    );
+  }
+
+  /**
+   * Section values regardless of storage shape — a plain object (lean read) or
+   * a Mongoose `Map` (hydrated doc). Section keys are opaque (template uid) on
+   * template plans, so callers must never key off `sectionN`.
+   */
+  private getSectionValues(sections: unknown): any[] {
+    if (!sections) return [];
+    if (sections instanceof Map) return [...sections.values()];
+    return Object.values(sections);
+  }
+
+  private validateOpPlanElementsPart(sections: any[]): void {
+    // `entities` is an array Section field, which Mongoose auto-initializes to
+    // `[]` on EVERY section — so resolving by "first section where the field is
+    // defined" always matches the first section (e.g. Overview), not the one
+    // holding the elements. Aggregate the populated entities across all sections
+    // instead, and traverse the union.
+    const entities = sections.flatMap((s) => s?.entities ?? []);
+    if (!entities.length) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.OP_PLAN_ELEMENTS_MISSING,
+      );
+    }
+    const result = this.traverseEntities(entities);
+    if (!result.hasActivityStep) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.OP_PLAN_ELEMENTS_NO_ACTIVITY_STEP,
+      );
+    }
+    if (result.missingFields.length) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.OP_PLAN_ELEMENTS_MISSING_FIELDS,
+      );
+    }
+  }
+
+  private validateBudgetPart(sections: any[]): void {
+    const section = sections.find((s) => s?.budgetData !== undefined);
+    if (!section?.budgetData) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.BUDGET_MISSING,
+      );
+    }
+  }
+
+  private validateManpowerPart(sections: any[]): void {
+    // `manpower` is an array Section field auto-initialized to `[]` on every
+    // section (same trap as `entities`); resolve by "any section has rows",
+    // not "first section where the field is defined".
+    const hasManpower = sections.some((s) => s?.manpower?.length);
+    if (!hasManpower) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.MANPOWER_MISSING,
+      );
+    }
+  }
+
+  private validateKeyProcessesPart(sections: any[]): void {
+    const table = sections.find(
+      (s) => s?.keyProcessesTable !== undefined,
+    )?.keyProcessesTable;
+    if (!table) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.KEY_PROCESSES_MISSING,
+      );
+    }
+    // The Key-Processes column is resolved by header; its plan-side row accessor
+    // is the template column uid (materialize maps label→header, uid→accessorKey).
+    const accessorKey = table.columns?.find(
+      (c: { header?: string; accessorKey?: string }) =>
+        c.header === 'Key Processes',
+    )?.accessorKey;
+    const rows = accessorKey
+      ? table.data?.filter((r: Record<string, unknown>) =>
+          this.hasRichTextContent(r[accessorKey]),
+        )
+      : undefined;
+    if (!rows?.length) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.KEY_PROCESSES_INVALID,
+      );
+    }
   }
 
   private validateSection1(document: any): void {

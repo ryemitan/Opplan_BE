@@ -25,6 +25,7 @@ import {
   WorkProgramSectionSchema,
 } from './work-program-section.schema';
 import { Project } from './project.schema';
+import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 
 @Schema({ _id: false })
 export class Section {
@@ -108,6 +109,21 @@ export class Section {
    */
   @Prop({ type: String, required: false, default: null })
   templateSectionUid?: string | null;
+
+  /**
+   * The template element types on this section flagged `required` that have no
+   * per-item wrapper to carry the flag (Budget / OP Plan Elements / Key
+   * Processes / Manpower / Work Programmes / Risks / Table). Stamped from the
+   * template at materialization (AOP-6708); the flag-driven validation engine
+   * enforces presence/content of each listed part. Absent on legacy plans and
+   * sections with no required named elements → nothing extra enforced.
+   */
+  @Prop({
+    type: [String],
+    enum: Object.values(ETemplateItemType),
+    required: false,
+  })
+  requiredParts?: ETemplateItemType[];
 }
 
 export const SectionSchema = SchemaFactory.createForClass(Section);

@@ -53,6 +53,7 @@ export interface MaterializationEntity {
 interface SectionContentEntry {
   type: ESectionContentType;
   value: object;
+  required?: boolean;
 }
 
 /** A single OP section produced from a template section. */
@@ -67,6 +68,7 @@ export interface MaterializedSection {
   keyProcessesTable?: Table;
   table?: Table;
   workPrograms?: WorkProgrammeRow[];
+  requiredParts?: ETemplateItemType[];
 }
 
 export interface MaterializedPlan {
@@ -76,6 +78,22 @@ export interface MaterializedPlan {
 
 const byOrder = <T extends { order: number }>(a: T, b: T): number =>
   a.order - b.order;
+
+/**
+ * Named-field element types whose `required` flag has no per-item slot on the
+ * plan `Section` (they become `entities`/`budgetData`/`keyProcessesTable`/… ),
+ * so a section-level `requiredParts` list carries their requirement instead.
+ * Content items (Subsection/Text Area) carry their own `content[].required`.
+ */
+const NAMED_REQUIRED_ELEMENT_TYPES = new Set<ETemplateItemType>([
+  ETemplateItemType.OP_PLAN_ELEMENTS,
+  ETemplateItemType.BUDGET,
+  ETemplateItemType.KEY_PROCESSES,
+  ETemplateItemType.MANPOWER_TABLE,
+  ETemplateItemType.WORK_PROGRAMMES,
+  ETemplateItemType.TABLE,
+  ETemplateItemType.RISKS_MITIGANTS_TABLE,
+]);
 
 /**
  * Builds a plan-side table from a template element's columns: each column's
@@ -176,6 +194,7 @@ export const materializeTemplate = (
               ...createIncludedChildrenStyles(),
               text: resolveTitleFormat(item.predefinedText, ctx),
             }),
+            required: item.required,
           });
           break;
         case ETemplateItemType.TEXT_AREA:
@@ -186,6 +205,7 @@ export const materializeTemplate = (
             value: createDescriptionObject(
               resolveTitleFormat(item.predefinedText, ctx) || undefined,
             ),
+            required: item.required,
           });
           break;
         case ETemplateItemType.TABLE:
@@ -216,6 +236,22 @@ export const materializeTemplate = (
 
     if (content.length > 0) {
       section.content = content;
+    }
+
+    // Named-field elements have no per-item slot for `required`; record the
+    // required ones on the section so the validation engine (AOP-6708) can
+    // enforce them. `'required' in item` narrows away variants (e.g. Add Field)
+    // that carry no flag.
+    const requiredParts = items
+      .filter(
+        (item) =>
+          NAMED_REQUIRED_ELEMENT_TYPES.has(item.type) &&
+          'required' in item &&
+          item.required,
+      )
+      .map((item) => item.type);
+    if (requiredParts.length > 0) {
+      section.requiredParts = requiredParts;
     }
 
     sections[templateSection.uid] = section;
