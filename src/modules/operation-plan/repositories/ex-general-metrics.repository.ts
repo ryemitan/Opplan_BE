@@ -66,8 +66,8 @@ export class ExGeneralMetricsRepository extends PostgresAbstractRepository<ExGen
         m.tier_3,
         u.email,
         m.department_id,
-        m.division_id,
-        u.cluster_id,
+        COALESCE(m.division_id, dp."divisionId") as division_id,
+        COALESCE(u.cluster_id, d."clusterId", dp."clusterId") as cluster_id,
         dp."shortName" as department_name,
         d."shortName" as division_name,
         w.workdays,
@@ -75,10 +75,13 @@ export class ExGeneralMetricsRepository extends PostgresAbstractRepository<ExGen
         m.total_expenses
       from main_data m
       join working_days w on w.year = m.year
-      join cluster_structural_coverage u 
-        on (m.department_id = any(u.department_id) or m.division_id = any(u.division_id))
-      left join division d on d.id = m.division_id
       left join department dp on dp.id = m.department_id
+      left join division d on d.id = COALESCE(m.division_id, dp."divisionId")
+      join cluster_structural_coverage u
+        on (
+          m.department_id = any(u.department_id)
+          or COALESCE(m.division_id, dp."divisionId") = any(u.division_id)
+        )
     `);
   }
 }
