@@ -415,3 +415,212 @@ describe('OperationPlanService.previewTemplate', () => {
     expect(result.template.status).toBe(EOpPlanTemplateStatus.UNPUBLISHED);
   });
 });
+
+/**
+ * editStart must capture an immutable fork-time base snapshot on the copy
+ * (`baseSections`) — the common ancestor 3-way conflict detection needs
+ * (AOP-3677). Same slim `Object.create(prototype)` + hand-mocked-deps pattern
+ * as the blocks above.
+ */
+describe('OperationPlanService.editStart — base snapshot', () => {
+  // A valid ObjectId string: editStart wraps `id` in `new Types.ObjectId(id)`.
+  const MAIN_ID = '64a99f2e4f3b2c1a8e7d6f5a';
+  const user = { id: 7 } as User;
+
+  const buildService = () => {
+    const service = Object.create(
+      OperationPlanService.prototype,
+    ) as OperationPlanService;
+
+    const mainSections = {
+      section1: { title: 'Overview', content: [] },
+      section2: { title: 'Work Programmes', entities: [] },
+    };
+    const mainPlan = {
+      _id: MAIN_ID,
+      entityType: EOperationPlanEntityType.DEPARTMENT,
+      entityId: 3,
+      year: new Date().getFullYear(),
+      title: 'Dept Plan',
+      status: EOperationPlanStatus.DRAFT,
+      sections: mainSections,
+      templateId: null,
+      legacyOpPlan: true,
+    };
+    const newCopy = { _id: 'copyId', ...mainPlan };
+
+    const createMock = jest.fn().mockResolvedValue(newCopy);
+
+    (service as any).logger = { log: jest.fn() };
+    (service as any).assertMainNotArchivedById = jest
+      .fn()
+      .mockResolvedValue(undefined);
+    (service as any).getOPCopyByOPIdForEdit = jest
+      .fn()
+      .mockResolvedValueOnce(null) // no existing copy → create path
+      .mockResolvedValueOnce(newCopy); // re-read after create
+    (service as any).getOPById = jest.fn().mockResolvedValue(mainPlan);
+    (service as any).operationPlanCopyRepository = { create: createMock };
+    (service as any).operationPlanEventService = {
+      addUserToEditList: jest.fn().mockResolvedValue(undefined),
+    };
+    (service as any).operationPlanRepository = {
+      pushCopyIdToOPCopies: jest.fn().mockResolvedValue(undefined),
+    };
+    (service as any).getOpPlanEntity = jest
+      .fn()
+      .mockResolvedValue({ fullName: 'Dept', shortName: 'D' });
+    (service as any).fileService = {
+      processObjectAndDownloadImages: jest
+        .fn()
+        .mockResolvedValue({ updatedOpPlan: newCopy }),
+    };
+
+    return { service, createMock, mainSections };
+  };
+
+  it('editStart stores baseSections snapshot from the main plan', async () => {
+    const { service, createMock, mainSections } = buildService();
+
+    await service.editStart(MAIN_ID, user);
+
+    expect(createMock).toHaveBeenCalledTimes(1);
+    const payload = createMock.mock.calls[0][0];
+    // Base snapshot equals the source plan's sections at fork...
+    expect(payload.baseSections).toEqual(mainSections);
+    // ...captured from the same source the working `sections` came from.
+    expect(payload.baseSections).toBe(payload.sections);
+  });
+});
+
+/**
+ * getChanges must keep working for copies forked before `baseSections` shipped:
+ * with no base snapshot it falls back to the legacy 2-way whole-document diff
+ * (AOP-3677). The date/resolution preamble runs for real via the prototype.
+ */
+describe('OperationPlanService.getChanges — legacy fallback', () => {
+  const user = { id: 5 } as User;
+
+  it('getChanges falls back to 2-way diff for a legacy copy without baseSections', async () => {
+    const service = Object.create(
+      OperationPlanService.prototype,
+    ) as OperationPlanService;
+
+    // No `baseSections` → legacy copy. Forked before main's last publish so the
+    // date preamble does not short-circuit; not resolved so nothing suppresses.
+    const copy = {
+      mainOpPlanId: 'mainId',
+      createdAt: new Date('2026-01-01'),
+      isConflictsResolved: false,
+      sections: { s1: { title: 'B' } },
+    };
+    const main = {
+      publishedAt: new Date('2026-06-01'),
+      updatedAt: new Date('2026-06-01'),
+      sections: { s1: { title: 'A' } },
+    };
+
+    (service as any).getOpCopyById = jest.fn().mockResolvedValue(copy);
+    (service as any).getOPById = jest.fn().mockResolvedValue(main);
+
+    const result = await service.getChanges('copyId', user);
+
+    // Legacy whole-document 2-way diff still surfaces the section difference.
+    expect(result).toEqual([
+      { path: 'sections.s1.title', valueInMain: 'A', valueInCopy: 'B' },
+    ]);
+  });
+
+  it('falls back to 2-way diff when baseSections is present but empty', async () => {
+    const service = Object.create(
+      OperationPlanService.prototype,
+    ) as OperationPlanService;
+
+    // An empty base is not a trustworthy 3-way ancestor → 2-way fallback.
+    const copy = {
+      mainOpPlanId: 'mainId',
+      createdAt: new Date('2026-01-01'),
+      isConflictsResolved: false,
+      baseSections: {},
+      sections: { s1: { title: 'B' } },
+    };
+    const main = {
+      publishedAt: new Date('2026-06-01'),
+      updatedAt: new Date('2026-06-01'),
+      sections: { s1: { title: 'A' } },
+    };
+
+    (service as any).getOpCopyById = jest.fn().mockResolvedValue(copy);
+    (service as any).getOPById = jest.fn().mockResolvedValue(main);
+
+    const result = await service.getChanges('copyId', user);
+
+    expect(result).toEqual([
+      { path: 'sections.s1.title', valueInMain: 'A', valueInCopy: 'B' },
+    ]);
+  });
+});
+
+/**
+ * With a populated `baseSections`, getChanges routes through the 3-way
+ * section-keyed detector — NOT the legacy 2-way whole-document diff (AOP-3677).
+ * These lock the route: a 2-way diff would report every divergence, so the
+ * different-section case returning [] is what proves the 3-way path is live.
+ */
+describe('OperationPlanService.getChanges — 3-way routing', () => {
+  const user = { id: 5 } as User;
+
+  const buildService = (
+    baseSections: Record<string, unknown>,
+    mineSections: Record<string, unknown>,
+    theirsSections: Record<string, unknown>,
+  ) => {
+    const service = Object.create(
+      OperationPlanService.prototype,
+    ) as OperationPlanService;
+
+    const copy = {
+      mainOpPlanId: 'mainId',
+      createdAt: new Date('2026-01-01'),
+      isConflictsResolved: false,
+      baseSections,
+      sections: mineSections,
+    };
+    const main = {
+      publishedAt: new Date('2026-06-01'),
+      updatedAt: new Date('2026-06-01'),
+      sections: theirsSections,
+    };
+
+    (service as any).getOpCopyById = jest.fn().mockResolvedValue(copy);
+    (service as any).getOPById = jest.fn().mockResolvedValue(main);
+    return service;
+  };
+
+  it('returns no conflict when each side changed a different section', async () => {
+    const service = buildService(
+      { s1: { title: 'A' }, s2: { title: 'B' } }, // base
+      { s1: { title: 'A' }, s2: { title: 'B — mine' } }, // mine
+      { s1: { title: 'A — published' }, s2: { title: 'B' } }, // theirs
+    );
+
+    // 2-way would report BOTH s1 and s2; the 3-way route reports neither.
+    await expect(service.getChanges('copyId', user)).resolves.toEqual([]);
+  });
+
+  it('returns a conflict when both sides changed the same section', async () => {
+    const service = buildService(
+      { s1: { title: 'A' } },
+      { s1: { title: 'A — mine' } },
+      { s1: { title: 'A — theirs' } },
+    );
+
+    await expect(service.getChanges('copyId', user)).resolves.toEqual([
+      {
+        path: 'sections.s1.title',
+        valueInMain: 'A — theirs',
+        valueInCopy: 'A — mine',
+      },
+    ]);
+  });
+});

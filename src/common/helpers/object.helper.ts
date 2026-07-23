@@ -51,6 +51,9 @@ export const compareObjects = (
         'createdAt',
         'updatedAt',
         'mainOpPlanId',
+        // Copy-only fork-time snapshot (AOP-3677): never present on the main
+        // plan, so comparing it would spuriously flag every copy as differing.
+        'baseSections',
         'onEdit',
         'pdfFilename',
         'changedByUser',

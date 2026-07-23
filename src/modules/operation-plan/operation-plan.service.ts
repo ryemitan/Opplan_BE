@@ -92,6 +92,10 @@ import { RedisService } from '@modules/redis/redis.service';
 import { OperationPlanEventService } from '@modules/operation-plan/operation-plan-event.service';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 import { compareObjects } from '@common/helpers/object.helper';
+import {
+  detectSectionConflicts,
+  hasSections,
+} from '@modules/operation-plan/utils/detect-section-conflicts.util';
 import { TUserBase } from '@common/types/user.types';
 import { getOPOnEditEventKey } from '@modules/operation-plan/events/operation-plan.events';
 import { ProgressReportingService } from '@modules/progress-reporting/progress-reporting.service';
@@ -310,10 +314,17 @@ export class OperationPlanService {
     }
   }
 
-  private findDifferencesBetweenTwoOPsWithDateCheck(
+  /**
+   * True when conflict detection should short-circuit to "no differences"
+   * regardless of content: the main plan hasn't been published since the copy
+   * was forked, or the copy's conflicts were resolved after main's last
+   * publish. Shared by the legacy 2-way check and the 3-way section check so
+   * both honour the same resolution-suppression semantics.
+   */
+  private shouldSkipConflictCheck(
     mainOperationPlan: OperationPlan,
     operationPlanCopy: OperationPlanCopy,
-  ): DiffResult[] {
+  ): boolean {
     const updated =
       mainOperationPlan.publishedAt && dayjs(mainOperationPlan.publishedAt);
     const create = dayjs(operationPlanCopy.createdAt);
@@ -321,26 +332,70 @@ export class OperationPlanService {
       operationPlanCopy.lastTimeResolved &&
       dayjs(operationPlanCopy.lastTimeResolved);
     if (!updated || updated.isBefore(create) || updated.isSame(create)) {
-      return [];
+      return true;
     }
-
     if (lastTimeResolved && lastTimeResolved.isAfter(updated)) {
-      return [];
+      return true;
     }
+    return false;
+  }
 
-    const compareResult = compareObjects(mainOperationPlan, operationPlanCopy);
-
-    if (
-      compareResult.length &&
+  /**
+   * True when there are raw differences but the copy was already resolved at or
+   * after main's last update — so the differences are stale and must not
+   * re-surface as a conflict.
+   */
+  private conflictsSuppressedByResolution(
+    mainOperationPlan: OperationPlan,
+    operationPlanCopy: OperationPlanCopy,
+    hasDifferences: boolean,
+  ): boolean {
+    return (
+      hasDifferences &&
       operationPlanCopy.isConflictsResolved &&
-      operationPlanCopy.lastTimeResolved &&
+      !!operationPlanCopy.lastTimeResolved &&
       new Date(mainOperationPlan.updatedAt) <=
         new Date(operationPlanCopy.lastTimeResolved)
+    );
+  }
+
+  /**
+   * 3-way, section-keyed conflict detection (AOP-3677). Preserves the same
+   * date/resolution suppression as the legacy 2-way path, but only reports a
+   * section that diverged in BOTH the published main and this copy relative to
+   * the fork-time `baseSections`. Copies forked before `baseSections` shipped
+   * fall back to the legacy whole-document 2-way diff (safe: may over-report,
+   * never loses data).
+   */
+  private findSectionConflictsWithDateCheck(
+    mainOperationPlan: OperationPlan,
+    operationPlanCopy: OperationPlanCopy,
+  ): DiffResult[] {
+    if (this.shouldSkipConflictCheck(mainOperationPlan, operationPlanCopy)) {
+      return [];
+    }
+
+    // A present-but-empty `baseSections` is not a trustworthy ancestor, so it
+    // falls back to the legacy 2-way diff alongside genuinely-legacy copies.
+    const conflicts = hasSections(operationPlanCopy.baseSections)
+      ? detectSectionConflicts(
+          operationPlanCopy.baseSections,
+          mainOperationPlan.sections,
+          operationPlanCopy.sections,
+        ).conflicts
+      : compareObjects(mainOperationPlan, operationPlanCopy);
+
+    if (
+      this.conflictsSuppressedByResolution(
+        mainOperationPlan,
+        operationPlanCopy,
+        conflicts.length > 0,
+      )
     ) {
       return [];
     }
 
-    return compareResult;
+    return conflicts;
   }
 
   async getOPByStatusAndEntityId(
@@ -4300,6 +4355,10 @@ export class OperationPlanService {
       title,
       status,
       sections,
+      // Frozen fork-time ancestor for 3-way conflict detection (AOP-3677).
+      // Same source as `sections` at creation; the user edits `sections`
+      // afterwards while `baseSections` stays put.
+      baseSections: sections,
       createdByUser: user.id,
       mainOpPlanId: new Types.ObjectId(id),
       templateId,
@@ -4345,10 +4404,7 @@ export class OperationPlanService {
       true,
     );
 
-    return this.findDifferencesBetweenTwoOPsWithDateCheck(
-      mainOperationPlan,
-      opCopy,
-    );
+    return this.findSectionConflictsWithDateCheck(mainOperationPlan, opCopy);
   }
 
   async checkIfMainOpWasUpdated(operationPlanCopyId: string, user: User) {
@@ -4503,13 +4559,29 @@ export class OperationPlanService {
 
       const mainOp = await this.getOPById(mainOperationPlanId, true);
 
-      const diffBetweenTwoVersions =
-        this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
+      const diffBetweenTwoVersions = this.findSectionConflictsWithDateCheck(
+        mainOp,
+        copy,
+      );
 
       if (diffBetweenTwoVersions.length) {
         throw new BadRequestException(
           OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
         );
+      }
+
+      // Auto-merge sections only the published version changed into the copy,
+      // so this wholesale republish never reverts another user's
+      // untouched-by-me sections (AOP-3677). Only meaningful with a fork-time
+      // base; legacy copies without one are still gated by the 2-way check
+      // above, which blocks on any divergence and forces manual resolution.
+      if (hasSections(copy.baseSections)) {
+        const { merged } = detectSectionConflicts(
+          copy.baseSections,
+          mainOp.sections,
+          copy.sections,
+        );
+        copy.sections = merged as unknown as typeof copy.sections;
       }
 
       const changesInMainOp = compareObjects(mainOp, copy);

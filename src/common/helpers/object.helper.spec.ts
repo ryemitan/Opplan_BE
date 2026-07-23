@@ -27,6 +27,21 @@ describe('compareObjects', () => {
     expect(compareObjects(main, copy)).toEqual([]);
   });
 
+  it('ignores the copy-only baseSections field absent on the main plan', () => {
+    // The edit copy carries a fork-time `baseSections` snapshot (AOP-3677);
+    // the main plan never does. Without excluding it, every copy would diff
+    // against main on `baseSections` — breaking the publish gate and the
+    // "discard unchanged copy" paths that rely on an empty diff.
+    const main = { title: 'Plan', sections: { section1: { title: 'A' } } };
+    const copy = {
+      title: 'Plan',
+      sections: { section1: { title: 'A' } },
+      baseSections: { section1: { title: 'A' } },
+    };
+
+    expect(compareObjects(main, copy)).toEqual([]);
+  });
+
   it('ignores uid/rowId drift inside section table rows', () => {
     // Mirrors assignSectionUids: transformed side has `uid` and no `rowId`,
     // stale side still carries the legacy `rowId`.
