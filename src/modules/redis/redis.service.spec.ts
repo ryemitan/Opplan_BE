@@ -43,7 +43,7 @@ describe('RedisService — template edit lock', () => {
         key,
         JSON.stringify(holder),
         'EX',
-        60,
+        11 * 60,
         'NX',
       );
     });
@@ -67,7 +67,7 @@ describe('RedisService — template edit lock', () => {
         key,
         JSON.stringify(holder),
         'EX',
-        60,
+        11 * 60,
       );
     });
   });
