@@ -77,35 +77,48 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     }
 
     // ADMIN FLOW
-    let isPlatformAdministrator = false;
-    let entityType: string | null = null;
-    let entityId: number | null = null;
-
     const platformAdminRole = user.roles.find(
       (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
     );
-    if (platformAdminRole) {
-      isPlatformAdministrator = true;
-      const assignment = platformAdminRole.roleAssignments?.[0];
-      if (assignment) {
-        // Map EUserAssignment to capitalized string format
-        const entityTypeMap = {
-          [EUserAssignment.DIVISION]: 'Division',
-          [EUserAssignment.DEPARTMENT]: 'Department',
-          [EUserAssignment.SUBSIDIARY]: 'Subsidiary',
-        };
-        entityType = entityTypeMap[assignment.entityType];
-        entityId = assignment.entityId;
-      }
-    }
 
-    if (isPlatformAdministrator && entityId && entityType) {
+    if (platformAdminRole) {
+      // Map EUserAssignment to the capitalized entityType stored on OP plans.
+      // Cluster assignments are intentionally absent: OP plans only ever exist
+      // for Division / Department / Subsidiary, so a cluster assignment can
+      // never own an OP plan and is skipped below.
+      const entityTypeMap = {
+        [EUserAssignment.DIVISION]: EOperationPlanEntityType.DIVISION,
+        [EUserAssignment.DEPARTMENT]: EOperationPlanEntityType.DEPARTMENT,
+        [EUserAssignment.SUBSIDIARY]: EOperationPlanEntityType.SUBSIDIARY,
+      };
+
+      // "My OP Plans" must span EVERY entity the administrator is assigned to.
+      // Previously only `roleAssignments[0]` was used, so the tab returned an
+      // empty list whenever that arbitrary first assignment owned no active
+      // plan (or was an unmapped type such as Cluster) — the source of the
+      // "some admins see no plans" bug. Build one condition per mapped
+      // assignment instead.
+      const myEntityConditions = (platformAdminRole.roleAssignments ?? [])
+        .map((assignment) => ({
+          entityId: assignment.entityId,
+          entityType: entityTypeMap[assignment.entityType],
+        }))
+        .filter((condition) => condition.entityType && condition.entityId);
+
       let filterForTab: any = { ...filterObj };
 
       if (tab === EOperationPlanAdminTab.MY_OP_PLANS) {
-        filterForTab = { ...filterObj, entityId, entityType };
+        // No mapped assignments → nothing qualifies as "mine". Return early
+        // rather than building an invalid `$or: []`.
+        if (!myEntityConditions.length) {
+          return { rows: [], count: 0 };
+        }
+        filterForTab = { ...filterObj, $or: myEntityConditions };
       } else if (tab === EOperationPlanAdminTab.OTHER_OP_PLANS) {
-        filterForTab = { ...filterObj, $nor: [{ entityId, entityType }] };
+        // No mapped assignments → every plan is "other".
+        filterForTab = myEntityConditions.length
+          ? { ...filterObj, $nor: myEntityConditions }
+          : { ...filterObj };
       }
 
       const [rows, count] = await Promise.all([
