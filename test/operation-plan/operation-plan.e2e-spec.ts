@@ -503,6 +503,48 @@ describe('Operation Plan (e2e)', () => {
             .error_code,
         );
       });
+
+      it('resolve fast-forwards the other user section into the copy (no reload needed)', async () => {
+        const userA = opUser(1, departmentId);
+        const userB = opUser(2, departmentId);
+        const opId = await createOP(departmentId);
+
+        activeTestUser.value = userA;
+        const copyA = await startEdit(opId);
+        activeTestUser.value = userB;
+        const copyB = await startEdit(opId);
+
+        activeTestUser.value = userA;
+        const sectionsA = await getCopySections(copyA);
+        const [k1, k2] = Object.keys(sectionsA);
+
+        // User A changes k1 and publishes.
+        await editSectionTitle(copyA, sectionsA, k1, 'A changed k1');
+        await request(httpServer)
+          .post(`/v1/operation-plan/${copyA}/edit/publish`)
+          .expect(201);
+
+        // User B changes only k2, then clicks "Update from published version"
+        // (resolve) sending B's current copy sections (k1 still stale).
+        activeTestUser.value = userB;
+        await editSectionTitle(copyB, await getCopySections(copyB), k2, 'B k2');
+        const sectionsBAfterEdit = await getCopySections(copyB);
+        await request(httpServer)
+          .put(`/v1/operation-plan/${copyB}/conflicts/resolve`)
+          .send({
+            entityType: EOperationPlanEntityType.DEPARTMENT,
+            entityId: departmentId,
+            year: OP_YEAR,
+            sections: sectionsBAfterEdit,
+          })
+          .expect(200);
+
+        // B's copy now carries A's k1 change (fast-forwarded server-side) and
+        // keeps B's own k2 change — available immediately, without a reload.
+        const mergedCopy = await getCopySections(copyB);
+        expect(mergedCopy[k1].title).toBe('A changed k1');
+        expect(mergedCopy[k2].title).toBe('B k2');
+      });
     });
 
     // ── GET /v1/operation-plan/:id (findById) ────────────────────────────────

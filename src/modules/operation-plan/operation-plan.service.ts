@@ -3770,6 +3770,26 @@ export class OperationPlanService {
         EPermissionAction.UPDATE_OP_PLAN,
       );
 
+      // On an explicit "Update from published version" (resolve), fast-forward
+      // sections only the published version changed into the copy. The conflict
+      // list the FE resolves is narrowed to genuine conflicts, so non-conflicting
+      // updates aren't sent back by the FE and would otherwise be lost until a
+      // full reload (AOP-3677). Gated on `isConflictsResolved` so a plain
+      // autosave never silently pulls another user's changes mid-edit.
+      const opCopyForMerge = opDocument as OperationPlanCopy;
+      if (isConflictsResolved && hasSections(opCopyForMerge.baseSections)) {
+        const mainForMerge = await this.getOPById(
+          mainPlanIdForArchiveCheck,
+          true,
+        );
+        const { merged } = detectSectionConflicts(
+          opCopyForMerge.baseSections,
+          mainForMerge.sections,
+          data.sections,
+        );
+        data.sections = merged as unknown as typeof data.sections;
+      }
+
       this.cleanNullValuesFromContent(data);
 
       const processObjectAndUploadImagesResp =

@@ -624,3 +624,106 @@ describe('OperationPlanService.getChanges — 3-way routing', () => {
     ]);
   });
 });
+
+/**
+ * "Update from published version" (resolve) must fast-forward sections only the
+ * published main changed into the copy — because the FE's conflict list is now
+ * narrowed to genuine conflicts, non-conflicting updates aren't sent back and
+ * would otherwise be lost until a full reload (AOP-3677). A plain autosave
+ * (isConflictsResolved=false) must NOT pull the other user's changes.
+ */
+describe('OperationPlanService.updateOpPlan — merge-on-resolve', () => {
+  const user = { id: 9 } as User;
+
+  const buildService = () => {
+    const service = Object.create(
+      OperationPlanService.prototype,
+    ) as OperationPlanService;
+
+    // Copy (User B): forked with base = original; B changed k2 only, k1 stale.
+    const copy = {
+      mainOpPlanId: 'mainId',
+      createdAt: new Date('2026-01-01'),
+      baseSections: { k1: { title: 'orig' }, k2: { title: 'orig' } },
+    };
+    // Published main (User A changed k1).
+    const main = {
+      sections: { k1: { title: 'main k1' }, k2: { title: 'orig' } },
+    };
+
+    let capturedSections: Record<string, { title?: string }> | undefined;
+
+    (service as any).sequelize = {
+      transaction: jest
+        .fn()
+        .mockResolvedValue({ commit: jest.fn(), rollback: jest.fn() }),
+    };
+    (service as any).findOne = jest.fn().mockResolvedValue(copy);
+    (service as any).assertMainNotArchivedById = jest
+      .fn()
+      .mockResolvedValue(undefined);
+    (service as any).checkOPermissions = jest.fn().mockResolvedValue(undefined);
+    (service as any).getOPById = jest.fn().mockResolvedValue(main);
+    // Isolate the merge gate: no-op the content cleaner (uid stamping).
+    (service as any).cleanNullValuesFromContent = jest.fn();
+    (service as any).fileService = {
+      processObjectAndUploadImages: jest
+        .fn()
+        .mockImplementation((d: unknown) => ({
+          updatedOpPlan: d,
+          newImageUrls: [],
+        })),
+      processObjectAndDownloadImages: jest
+        .fn()
+        .mockImplementation((d: unknown) => ({ updatedOpPlan: d })),
+    };
+    (service as any).removeUnusedOpPlanImages = jest
+      .fn()
+      .mockResolvedValue(undefined);
+    (service as any).operationPlanImageRepository = {
+      insertMany: jest.fn().mockResolvedValue(undefined),
+    };
+    (service as any).updateOpAndRelatedEntity = jest
+      .fn()
+      .mockImplementation((_id: string, plan: { sections: never }) => {
+        capturedSections = plan.sections;
+        return plan;
+      });
+    (service as any).operationPlanCopyRepository = {
+      update: jest.fn().mockResolvedValue(undefined),
+    };
+    (service as any).auditActorContext = {
+      forUser: jest.fn().mockResolvedValue(null), // skip audit block
+    };
+
+    const data = {
+      entityType: EOperationPlanEntityType.DEPARTMENT,
+      entityId: 1,
+      sections: { k1: { title: 'orig' }, k2: { title: 'B' } },
+    } as unknown as Parameters<OperationPlanService['updateOpPlan']>[1];
+
+    return { service, data, get: () => capturedSections };
+  };
+
+  it('fast-forwards a published-only section into the copy on resolve', async () => {
+    const { service, data, get } = buildService();
+
+    await service.updateOpPlan('copyId', data, user, true);
+
+    const sections = get()!;
+    // k1 (changed only by the other user) fast-forwarded; k2 (mine) kept.
+    expect(sections.k1.title).toBe('main k1');
+    expect(sections.k2.title).toBe('B');
+  });
+
+  it('does not pull the published section on a plain autosave', async () => {
+    const { service, data, get } = buildService();
+
+    await service.updateOpPlan('copyId', data, user, false);
+
+    const sections = get()!;
+    // No merge: the copy keeps its own stale k1.
+    expect(sections.k1.title).toBe('orig');
+    expect(sections.k2.title).toBe('B');
+  });
+});
