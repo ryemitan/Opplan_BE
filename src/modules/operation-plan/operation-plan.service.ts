@@ -826,7 +826,7 @@ export class OperationPlanService {
 
             const divisionAllowedYearsToCreateOP =
               await this.getAllowedOpYearsByEntityIdAndType(
-                { entityId: assignment.entityId },
+                { entityId: divisionId },
                 { entityType: EOperationPlanEntityType.DIVISION },
               );
 

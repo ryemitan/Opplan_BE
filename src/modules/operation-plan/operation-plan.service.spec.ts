@@ -9,6 +9,7 @@ import { OPERATION_PLAN_ERROR_VOCABULARY } from '../../common/error-vocabularies
 import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '../../common/error-vocabularies/op-plan-template.error.vocabulary';
 import { EOpPlanTemplateStatus } from '../op-plan-template/enums/op-plan-template-status.enum';
 import { ETemplateTitleToken } from '../op-plan-template/enums/template-title-token.enum';
+import { EUserAssignment } from '../user/enums/user-assignment.enum';
 
 /**
  * Slim unit tests for `createOpPlanFromCopy` (template-aware copy, AOP-6775).
@@ -725,5 +726,111 @@ describe('OperationPlanService.updateOpPlan — merge-on-resolve', () => {
     // No merge: the copy keeps its own stale k1.
     expect(sections.k1.title).toBe('orig');
     expect(sections.k2.title).toBe('B');
+  });
+});
+
+/**
+ * Regression coverage for the CREATE_OP_PLAN department→division fallback.
+ *
+ * When a HoD's department cannot hold its own OP plan, `standardUserCreateOPLogic`
+ * falls back to the parent division and must offer it only if the DIVISION has
+ * free years. A bug computed the division's free years using the *department's*
+ * id (with entityType=Division), which never matches an existing plan → the
+ * division looked "empty" and was always offered, even when every one of its
+ * years was already taken (dev: HoD of dept 696 → division 344 offered despite
+ * 344 having no free years, which then dead-ended the "available years" call).
+ */
+describe('OperationPlanService.standardUserCreateOPLogic department fallback', () => {
+  const buildService = (opts: {
+    department: {
+      hasAnOpPlan: boolean;
+      divisionId: number;
+      canHasAnOpPlan: boolean;
+    };
+    division: { hasAnOpPlan: boolean; canHasAnOpPlan: boolean };
+    deptYears: number[];
+    divYearsById: Record<number, number[]>;
+  }) => {
+    const service = Object.create(
+      OperationPlanService.prototype,
+    ) as OperationPlanService;
+
+    (service as any).departmentService = {
+      getHasAnOpPlanColumnValue: jest.fn().mockResolvedValue(opts.department),
+    };
+    (service as any).divisionService = {
+      getHasAnOpPlanColumnValue: jest.fn().mockResolvedValue(opts.division),
+    };
+    (service as any).subsidiaryService = {
+      getHasAnOpPlanColumnValue: jest.fn(),
+    };
+
+    const allowedYearsSpy = jest
+      .fn()
+      .mockImplementation((params: any, query: any) =>
+        query.entityType === EOperationPlanEntityType.DEPARTMENT
+          ? opts.deptYears
+          : opts.divYearsById[params.entityId] ?? [],
+      );
+    (service as any).getAllowedOpYearsByEntityIdAndType = allowedYearsSpy;
+
+    return { service, allowedYearsSpy };
+  };
+
+  const hodRole = () =>
+    ({
+      roleAssignments: [
+        { entityType: EUserAssignment.DEPARTMENT, entityId: 696 },
+      ],
+    }) as any;
+
+  it('checks the parent division years by the DIVISION id, never the department id', async () => {
+    const { service, allowedYearsSpy } = buildService({
+      department: {
+        hasAnOpPlan: false,
+        divisionId: 344,
+        canHasAnOpPlan: false,
+      },
+      division: { hasAnOpPlan: true, canHasAnOpPlan: true },
+      deptYears: [2024, 2025, 2026, 2027],
+      divYearsById: { 344: [] }, // division 344: every year already taken
+    });
+
+    const result = await (service as any).standardUserCreateOPLogic(
+      hodRole(),
+      undefined,
+    );
+
+    expect(allowedYearsSpy).toHaveBeenCalledWith(
+      { entityId: 344 },
+      { entityType: EOperationPlanEntityType.DIVISION },
+    );
+    expect(allowedYearsSpy).not.toHaveBeenCalledWith(
+      { entityId: 696 },
+      { entityType: EOperationPlanEntityType.DIVISION },
+    );
+    // 344 has no free years → it must NOT be offered for creation.
+    expect(result.canManipulateDiv).toEqual([]);
+    expect(result.canManipulateDep).toEqual([]);
+  });
+
+  it('offers the parent division only when the division itself has free years', async () => {
+    const { service } = buildService({
+      department: {
+        hasAnOpPlan: false,
+        divisionId: 344,
+        canHasAnOpPlan: false,
+      },
+      division: { hasAnOpPlan: true, canHasAnOpPlan: true },
+      deptYears: [2024],
+      divYearsById: { 344: [2025] }, // division 344 has a free year
+    });
+
+    const result = await (service as any).standardUserCreateOPLogic(
+      hodRole(),
+      undefined,
+    );
+
+    expect(result.canManipulateDiv).toEqual([344]);
   });
 });
