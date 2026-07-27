@@ -17,6 +17,7 @@ import { DivisionService } from '@modules/division/division.service';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
 import { EXTENDED_DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
 import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
+import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '@common/error-vocabularies/entity-conversion.error.vocabulary';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { departmentMapper } from '@common/mappers/department.mapper';
@@ -400,6 +401,11 @@ export class DepartmentService {
 
   async deleteById(id: number, sessionUser?: User): Promise<number> {
     const department = await this.findById(id, true);
+    if (department?.isArchived) {
+      throw new BadRequestException(
+        ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
+      );
+    }
     await this.userRoleService.checkIsAnyRolesAssignedToEntity(
       id,
       EUserAssignment.DEPARTMENT,
@@ -498,6 +504,11 @@ export class DepartmentService {
       ...departmentRest
     } = changeDepartmentReq;
     const department = await this.findById(id, true);
+    if (department?.isArchived) {
+      throw new BadRequestException(
+        ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
+      );
+    }
     const before = {
       shortName: department.shortName,
       fullName: department.fullName,

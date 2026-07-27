@@ -5,6 +5,7 @@ import { UserService } from '../user/user.service';
 import { ClusterService } from '../cluster/cluster.service';
 import { DivisionService } from '../division/division.service';
 import { Sequelize } from 'sequelize-typescript';
+import { Op } from 'sequelize';
 import { faker } from '@faker-js/faker';
 import { GetAllDepartmentsDto } from './dto/department.dto';
 import { EXTENDED_DEPARTMENT_RELATIONS } from './constants/constants';
@@ -14,6 +15,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DEPARTMENT_ERROR_VOCABULARY } from '../../common/error-vocabularies/department.error.vocabulary';
+import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '../../common/error-vocabularies/entity-conversion.error.vocabulary';
 import { ManagementUnitService } from '../management-unit/management-unit.service';
 import { UserRoleService } from '../user-role/user-role.service';
 import { AssessmentLevelService } from '../assessment-level/assessment.level.service';
@@ -526,6 +528,64 @@ describe('DepartmentService', () => {
           DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_CAN_NOT_BE_DELETED,
         ),
       );
+    });
+
+    it('rejects delete of an archived department', async () => {
+      departmentService.findById = jest.fn().mockResolvedValue({
+        id: 1,
+        shortName: 'TEST-DEPT',
+        units: [],
+        hasAnOpPlan: false,
+        isArchived: true,
+      });
+
+      await expect(departmentService.deleteById(1)).rejects.toThrow(
+        new BadRequestException(
+          ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
+        ),
+      );
+      // Guard fires before the role/unit checks.
+      expect(
+        userRoleService.checkIsAnyRolesAssignedToEntity,
+      ).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateById()', () => {
+    it('rejects update of an archived department', async () => {
+      departmentService.findById = jest.fn().mockResolvedValue({
+        id: 1,
+        shortName: 'TEST-DEPT',
+        isArchived: true,
+      });
+
+      await expect(
+        departmentService.updateById(1, {
+          fullName: 'New name',
+        } as IManipulateDepartmentRequest),
+      ).rejects.toThrow(
+        new BadRequestException(
+          ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
+        ),
+      );
+      // Guard fires before any transaction is opened.
+      expect(sequelize.transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getAllByIds()', () => {
+    it('includes archived departments (dashboard org-map regression)', async () => {
+      departmentRepository.findAll.mockResolvedValue([]);
+
+      await departmentService.getAllByIds([1, 2]);
+
+      // Resolve-by-id path must NOT carry an isArchived filter, or historical
+      // department dashboards break after a conversion (AOP-4875 §2.7/§2.8).
+      expect(departmentRepository.findAll).toHaveBeenCalledWith(undefined, {
+        id: { [Op.in]: [1, 2] },
+      });
+      const [, whereArg] = departmentRepository.findAll.mock.calls[0];
+      expect(whereArg).not.toHaveProperty('isArchived');
     });
   });
 

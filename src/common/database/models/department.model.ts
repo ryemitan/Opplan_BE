@@ -24,7 +24,9 @@ export class Department extends Model {
   @Column({ allowNull: false, defaultValue: EDepartmentType.DEPARTMENT })
   type: EDepartmentType;
 
-  @Column({ allowNull: false, unique: true })
+  // Uniqueness is enforced by the partial unique index
+  // `department_short_name_active` (live rows only) — see AOP-4875 P1 migration.
+  @Column({ allowNull: false })
   shortName: string;
 
   @Column({ allowNull: true })
@@ -41,8 +43,25 @@ export class Department extends Model {
   @BelongsTo(() => Cluster)
   cluster: Cluster;
 
-  @BelongsTo(() => Division)
+  // Pinned FK — `department` now has two FKs to `division` (divisionId +
+  // convertedToDivisionId), so the parent-division association must be explicit.
+  @BelongsTo(() => Division, 'divisionId')
   division: Division;
+
+  // AOP-4875 archiving foundation: frozen once the department is converted to a
+  // division. `convertedToDivisionId` links the archived row to its successor.
+  @Column({ allowNull: false, defaultValue: false })
+  isArchived: boolean;
+
+  @Column({ allowNull: true })
+  archivedAt: Date;
+
+  @ForeignKey(() => Division)
+  @Column({ allowNull: true })
+  convertedToDivisionId: number;
+
+  @BelongsTo(() => Division, 'convertedToDivisionId')
+  convertedToDivision: Division;
 
   @Column({ allowNull: false, defaultValue: true })
   canHasAnOpPlan: boolean;

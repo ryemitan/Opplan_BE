@@ -20,7 +20,9 @@ import { CrrGlSubheadVersionRow } from './crr-gl-subhead-version-row.model';
 
 @Table({ tableName: 'division' })
 export class Division extends Model {
-  @Column({ allowNull: false, unique: true })
+  // Uniqueness is enforced by the partial unique index
+  // `division_short_name_active` (live rows only) — see AOP-4875 P1 migration.
+  @Column({ allowNull: false })
   shortName: string;
 
   @Column({ allowNull: true })
@@ -36,10 +38,27 @@ export class Division extends Model {
   @Column({ allowNull: false, defaultValue: false })
   hasAnOpPlan: boolean;
 
+  // AOP-4875 archiving foundation: frozen once the division is converted to a
+  // department. `convertedToDepartmentId` links the archived row to its successor.
+  @Column({ allowNull: false, defaultValue: false })
+  isArchived: boolean;
+
+  @Column({ allowNull: true })
+  archivedAt: Date;
+
+  @ForeignKey(() => Department)
+  @Column({ allowNull: true })
+  convertedToDepartmentId: number;
+
+  @BelongsTo(() => Department, 'convertedToDepartmentId')
+  convertedToDepartment: Department;
+
   @BelongsTo(() => Cluster)
   cluster: Cluster;
 
-  @HasMany(() => Department)
+  // Pinned FK — `department` has two FKs to `division` (divisionId +
+  // convertedToDivisionId); this reporting-children association uses divisionId.
+  @HasMany(() => Department, 'divisionId')
   departments: Department[];
 
   @HasMany(() => RoleAssignment, {

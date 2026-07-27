@@ -13,6 +13,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DIVISION_ERROR_VOCABULARY } from '../../common/error-vocabularies/division.error.vocabulary';
+import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '../../common/error-vocabularies/entity-conversion.error.vocabulary';
 import { ManagementUnitService } from '../management-unit/management-unit.service';
 import { UserRoleService } from '../user-role/user-role.service';
 import { AssessmentLevelService } from '../assessment-level/assessment.level.service';
@@ -419,6 +420,27 @@ describe('DivisionService', () => {
           DIVISION_ERROR_VOCABULARY.DIVISION_CAN_NOT_BE_DELETED,
         ),
       );
+    });
+
+    it('rejects delete of an archived division', async () => {
+      divisionRepository.getDivisionWithRelations.mockResolvedValue({
+        id: 1,
+        shortName: 'TEST-DIV',
+        departments: [],
+        units: [],
+        hasAnOpPlan: false,
+        isArchived: true,
+      });
+
+      await expect(divisionService.deleteById(1)).rejects.toThrow(
+        new BadRequestException(
+          ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
+        ),
+      );
+      // Guard fires before the role check.
+      expect(
+        userRoleService.checkIsAnyRolesAssignedToEntity,
+      ).not.toHaveBeenCalled();
     });
 
     it('should throw BadRequestException when division has units', async () => {

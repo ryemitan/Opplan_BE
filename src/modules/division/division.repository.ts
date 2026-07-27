@@ -150,6 +150,8 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
 
     // Build filters
     const and: WhereOptions[] = [];
+    // AOP-4875: archived divisions never appear in list surfaces.
+    and.push({ isArchived: false });
     if (idsArr?.length && !canGetAllDivisions) {
       and.push({ id: { [Op.in]: idsArr } });
     }
@@ -304,6 +306,8 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     const { transaction, search, idsArr, canGetAllDivisions } = params;
 
     const and: WhereOptions[] = [];
+    // AOP-4875: archived divisions never appear in list surfaces.
+    and.push({ isArchived: false });
     if (idsArr?.length && !canGetAllDivisions) {
       and.push({ id: { [Op.in]: idsArr } });
     }

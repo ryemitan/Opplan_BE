@@ -110,6 +110,9 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
     const and: WhereOptions[] = [];
     const orFilters: WhereOptions[] = [];
 
+    // AOP-4875: archived departments never appear in list surfaces.
+    and.push({ isArchived: false });
+
     if (search) {
       const additionalSearch = [];
 
@@ -208,6 +211,9 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       params;
     const and: WhereOptions[] = [];
     const orFilters: WhereOptions[] = [];
+
+    // AOP-4875: archived departments never appear in list surfaces.
+    and.push({ isArchived: false });
 
     if (search) {
       and.push({

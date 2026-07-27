@@ -11,6 +11,9 @@ import {
   STANDARD_USER_FIXTURE,
 } from '../fixtures/user.fixtures';
 import { seedTestUsers } from '../fixtures/db-seed';
+import { getModelToken } from '@nestjs/sequelize';
+import { Department } from '@common/database/models/department.model';
+import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '@common/error-vocabularies/entity-conversion.error.vocabulary';
 
 /**
  * End-to-end tests for the Department CRUD endpoints.
@@ -305,6 +308,91 @@ describe('Department (e2e)', () => {
       it('returns 404 for a non-existent id', async () => {
         await request(httpServer).delete('/v1/department/99999').expect(404);
       });
+    });
+  });
+
+  // ─── Archiving (AOP-4875) ───────────────────────────────────────────────────
+  // No API archives a department yet (that arrives with conversion in P3/P4), so
+  // archived state is set directly on the model — the sanctioned exception for
+  // behaviour the API cannot express.
+  describe('Archiving (AOP-4875)', () => {
+    let departmentModel: typeof Department;
+
+    beforeEach(() => {
+      departmentModel = app.get<typeof Department>(getModelToken(Department));
+    });
+
+    async function archive(id: number): Promise<void> {
+      await departmentModel.update(
+        { isArchived: true, archivedAt: new Date() },
+        { where: { id } },
+      );
+    }
+
+    it('archived department is hidden from list but resolvable by id', async () => {
+      const { id } = await createDepartment();
+      await archive(id);
+
+      const list = await request(httpServer).get('/v1/department').expect(200);
+      expect(
+        (list.body.rows as { id: number }[]).find((d) => d.id === id),
+      ).toBeUndefined();
+
+      const detail = await request(httpServer)
+        .get(`/v1/department/${id}`)
+        .expect(200);
+      expect(detail.body).toMatchObject({ id, isArchived: true });
+    });
+
+    it('update of archived department returns 400', async () => {
+      const { id } = await createDepartment();
+      await archive(id);
+
+      const res = await request(httpServer)
+        .put(`/v1/department/${id}`)
+        .send({ fullName: 'Updated' });
+      expect(res.status).toBe(400);
+      expect(res.body.error_code).toBe(
+        ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED.error_code,
+      );
+    });
+
+    it('delete of archived department returns 400', async () => {
+      const { id } = await createDepartment();
+      await archive(id);
+
+      const res = await request(httpServer).delete(`/v1/department/${id}`);
+      expect(res.status).toBe(400);
+      expect(res.body.error_code).toBe(
+        ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED.error_code,
+      );
+    });
+
+    it('partial unique index: an active department may reuse an archived department shortName', async () => {
+      const shortName = `DP-ARCH-${Math.random()
+        .toString(36)
+        .slice(2, 7)
+        .toUpperCase()}`;
+
+      const { id } = await createDepartment({ shortName });
+      await archive(id);
+
+      // A new LIVE row may take the archived row's name (partial index skips archived).
+      const reused = await departmentModel.create({
+        shortName,
+        fullName: 'Reuse',
+        isArchived: false,
+      });
+      expect(reused.id).toBeDefined();
+
+      // Two LIVE rows with the same name still violate the partial unique index.
+      await expect(
+        departmentModel.create({
+          shortName,
+          fullName: 'Conflict',
+          isArchived: false,
+        }),
+      ).rejects.toThrow();
     });
   });
 });

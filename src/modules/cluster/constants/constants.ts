@@ -41,11 +41,15 @@ export const CLUSTER_RELATIONS = [
     model: Division,
     as: 'divisions',
     required: false,
+    // AOP-4875: archived divisions are hidden from the cluster org tree.
+    where: { isArchived: false },
   },
   {
     model: Department,
     as: 'departments',
     required: false,
+    // AOP-4875: archived departments are hidden from the cluster org tree.
+    where: { isArchived: false },
   },
 ];
 
