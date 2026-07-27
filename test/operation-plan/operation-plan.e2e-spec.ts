@@ -10,7 +10,7 @@ import {
   STANDARD_USER_FIXTURE,
 } from '../fixtures/user.fixtures';
 import { seedTestUsers } from '../fixtures/db-seed';
-import { publishStandardTemplate } from '../fixtures/op-template.helper';
+import { publishTwoSectionTemplate } from '../fixtures/op-template.helper';
 import {
   EOperationPlanEntityType,
   EOperationPlanFilter,
@@ -74,8 +74,9 @@ describe('Operation Plan (e2e)', () => {
     activeTestUser.value = PLATFORM_ADMIN_USER;
     await seedTestUsers(app);
     // OP creation is now template-driven (AOP-6612): publish the template that
-    // backs every createOP in this suite.
-    await publishStandardTemplate(httpServer, OP_YEAR);
+    // backs every createOP in this suite. Two sections so the concurrent-edit
+    // tests (AOP-3677) have distinct sections k1/k2 to edit independently.
+    await publishTwoSectionTemplate(httpServer, OP_YEAR);
   });
 
   afterEach(async () => {
