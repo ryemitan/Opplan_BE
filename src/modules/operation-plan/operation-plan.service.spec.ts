@@ -834,3 +834,40 @@ describe('OperationPlanService.standardUserCreateOPLogic department fallback', (
     expect(result.canManipulateDiv).toEqual([344]);
   });
 });
+
+describe('OperationPlanService.getAllowedOpYears', () => {
+  const buildService = (opYears?: { earliest: number; window: number }) => {
+    const service = Object.create(
+      OperationPlanService.prototype,
+    ) as OperationPlanService;
+    (service as any).appConfigService = {
+      generalSettingsConfig: { opYears },
+    };
+    return service;
+  };
+
+  it('extends the creation window 50 years into the future while keeping the rolling lower bound', () => {
+    const currentYear = new Date().getFullYear();
+    const service = buildService({ earliest: 2023, window: 4 });
+
+    const years = (service as any).getAllowedOpYears() as number[];
+
+    // Lower bound unchanged: rolling look-back anchored at next year, floored
+    // at `earliest`.
+    expect(years[0]).toBe(Math.max(2023, currentYear + 1 - 3));
+    // Upper bound now reaches currentYear + 50 (template publish horizon).
+    expect(years[years.length - 1]).toBe(currentYear + 50);
+    expect(years).toContain(currentYear + 50);
+    expect(years).not.toContain(currentYear + 51);
+  });
+
+  it('throws OPERATION_PLAN_CONFIG_NOT_FOUND when the window config is missing', () => {
+    const service = buildService({ earliest: 0, window: 0 });
+
+    expect(() => (service as any).getAllowedOpYears()).toThrow(
+      new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_CONFIG_NOT_FOUND,
+      ),
+    );
+  });
+});
