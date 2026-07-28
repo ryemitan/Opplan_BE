@@ -10,12 +10,13 @@ import {
   STANDARD_USER_FIXTURE,
 } from '../fixtures/user.fixtures';
 import { seedTestUsers } from '../fixtures/db-seed';
-import { publishStandardTemplate } from '../fixtures/op-template.helper';
+import { publishTwoSectionTemplate } from '../fixtures/op-template.helper';
 import {
   EOperationPlanEntityType,
   EOperationPlanFilter,
 } from '../../src/common/enums/operation-plan.enum';
 import { EUserAssignment } from '../../src/modules/user/enums/user-assignment.enum';
+import { OPERATION_PLAN_ERROR_VOCABULARY } from '../../src/common/error-vocabularies/operation-plan.error.vocabulary';
 
 /**
  * End-to-end tests for the Operation Plan module.
@@ -73,8 +74,9 @@ describe('Operation Plan (e2e)', () => {
     activeTestUser.value = PLATFORM_ADMIN_USER;
     await seedTestUsers(app);
     // OP creation is now template-driven (AOP-6612): publish the template that
-    // backs every createOP in this suite.
-    await publishStandardTemplate(httpServer, OP_YEAR);
+    // backs every createOP in this suite. Two sections so the concurrent-edit
+    // tests (AOP-3677) have distinct sections k1/k2 to edit independently.
+    await publishTwoSectionTemplate(httpServer, OP_YEAR);
   });
 
   afterEach(async () => {
@@ -378,6 +380,171 @@ describe('Operation Plan (e2e)', () => {
         await request(httpServer)
           .post(`/v1/operation-plan/${NONEXISTENT_MONGO_ID}/edit/publish`)
           .expect(400);
+      });
+    });
+
+    // ── POST .../edit/publish — concurrent edits (AOP-3677) ──────────────────
+
+    describe('POST /v1/operation-plan/:id/edit/publish (concurrent edits)', () => {
+      // Two distinct users, both platform admins assigned to the same
+      // department, so each can hold their own edit copy of the same OP.
+      const opUser = (id: number, depId: number) =>
+        ({
+          ...PLATFORM_ADMIN_USER,
+          id,
+          email: `op-user-${id}@test.com`,
+          roles: [
+            {
+              role: 'platform_administrator',
+              roleAssignments: [
+                {
+                  entityType: EUserAssignment.DEPARTMENT,
+                  entityId: depId,
+                  isMainAssignment: true,
+                },
+              ],
+            },
+          ],
+        }) as unknown as typeof activeTestUser.value;
+
+      const getCopySections = async (copyId: string) =>
+        (
+          await request(httpServer)
+            .get(`/v1/operation-plan/${copyId}`)
+            .query({ isCopy: true })
+            .expect(200)
+        ).body.sections as Record<string, { title?: string }>;
+
+      const editSectionTitle = async (
+        copyId: string,
+        sections: Record<string, { title?: string }>,
+        key: string,
+        title: string,
+      ) => {
+        const next = { ...sections, [key]: { ...sections[key], title } };
+        await request(httpServer)
+          .put(`/v1/operation-plan/${copyId}`)
+          .send({
+            entityType: EOperationPlanEntityType.DEPARTMENT,
+            entityId: departmentId,
+            year: OP_YEAR,
+            sections: next,
+          })
+          .expect(200);
+      };
+
+      /**
+       * Forks two copies from the same base, has user A publish a change to
+       * section `k1`, then has user B change a section and attempt to publish.
+       * Returns the section keys and user B's publish response.
+       */
+      const runConcurrent = async (bEditsSameSection: boolean) => {
+        const userA = opUser(1, departmentId);
+        const userB = opUser(2, departmentId);
+        const opId = await createOP(departmentId);
+
+        // Both fork BEFORE anyone publishes → identical fork-time base.
+        activeTestUser.value = userA;
+        const copyA = await startEdit(opId);
+        activeTestUser.value = userB;
+        const copyB = await startEdit(opId);
+
+        activeTestUser.value = userA;
+        const sectionsA = await getCopySections(copyA);
+        const keys = Object.keys(sectionsA);
+        expect(keys.length).toBeGreaterThanOrEqual(2);
+        const [k1, k2] = keys;
+
+        // User A changes section k1 and publishes → main advances, base is bumped.
+        await editSectionTitle(copyA, sectionsA, k1, 'A changed k1');
+        await request(httpServer)
+          .post(`/v1/operation-plan/${copyA}/edit/publish`)
+          .expect(201);
+
+        // User B changes either the SAME section (k1) or a DIFFERENT one (k2).
+        activeTestUser.value = userB;
+        const sectionsB = await getCopySections(copyB);
+        const bKey = bEditsSameSection ? k1 : k2;
+        await editSectionTitle(copyB, sectionsB, bKey, 'B changed');
+
+        const publishB = await request(httpServer).post(
+          `/v1/operation-plan/${copyB}/edit/publish`,
+        );
+
+        return { opId, k1, k2, publishB, userA };
+      };
+
+      it('publishes without conflict when the other user changed a different section', async () => {
+        const { publishB } = await runConcurrent(false);
+        expect(publishB.status).toBe(201);
+      });
+
+      it('merges the published version other-section changes into the result', async () => {
+        const { opId, k1, k2, publishB, userA } = await runConcurrent(false);
+        expect(publishB.status).toBe(201);
+
+        activeTestUser.value = userA;
+        const main = (
+          await request(httpServer)
+            .get(`/v1/operation-plan/${opId}`)
+            .expect(200)
+        ).body;
+
+        // A's change to k1 survived (not reverted by B's publish) and B's
+        // change to k2 is present — both sections coexist.
+        expect(main.sections[k1].title).toBe('A changed k1');
+        expect(main.sections[k2].title).toBe('B changed');
+      });
+
+      it('blocks publish with a conflict when the same section changed on both sides', async () => {
+        const { publishB } = await runConcurrent(true);
+        expect(publishB.status).toBe(400);
+        expect(publishB.body.error_code).toBe(
+          OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY
+            .error_code,
+        );
+      });
+
+      it('resolve fast-forwards the other user section into the copy (no reload needed)', async () => {
+        const userA = opUser(1, departmentId);
+        const userB = opUser(2, departmentId);
+        const opId = await createOP(departmentId);
+
+        activeTestUser.value = userA;
+        const copyA = await startEdit(opId);
+        activeTestUser.value = userB;
+        const copyB = await startEdit(opId);
+
+        activeTestUser.value = userA;
+        const sectionsA = await getCopySections(copyA);
+        const [k1, k2] = Object.keys(sectionsA);
+
+        // User A changes k1 and publishes.
+        await editSectionTitle(copyA, sectionsA, k1, 'A changed k1');
+        await request(httpServer)
+          .post(`/v1/operation-plan/${copyA}/edit/publish`)
+          .expect(201);
+
+        // User B changes only k2, then clicks "Update from published version"
+        // (resolve) sending B's current copy sections (k1 still stale).
+        activeTestUser.value = userB;
+        await editSectionTitle(copyB, await getCopySections(copyB), k2, 'B k2');
+        const sectionsBAfterEdit = await getCopySections(copyB);
+        await request(httpServer)
+          .put(`/v1/operation-plan/${copyB}/conflicts/resolve`)
+          .send({
+            entityType: EOperationPlanEntityType.DEPARTMENT,
+            entityId: departmentId,
+            year: OP_YEAR,
+            sections: sectionsBAfterEdit,
+          })
+          .expect(200);
+
+        // B's copy now carries A's k1 change (fast-forwarded server-side) and
+        // keeps B's own k2 change — available immediately, without a reload.
+        const mergedCopy = await getCopySections(copyB);
+        expect(mergedCopy[k1].title).toBe('A changed k1');
+        expect(mergedCopy[k2].title).toBe('B k2');
       });
     });
 

@@ -94,6 +94,17 @@ export class OperationPlan extends Document {
    */
   @Prop({ type: String, required: false, default: null })
   templateId?: string | null;
+
+  /**
+   * True for plans using the legacy hardcoded structure (created before the
+   * template feature); false for plans materialized from a published template.
+   * Lets validation pick the old vs new rule set with an explicit flag instead
+   * of sniffing `templateId` (AOP-6534). Set to `false` on template-driven
+   * creation; backfilled on existing plans as `templateId == null`. Defaults to
+   * `true` so any untagged document is treated conservatively as legacy.
+   */
+  @Prop({ required: true, default: true })
+  legacyOpPlan: boolean;
 }
 
 export const OperationPlanSchema = SchemaFactory.createForClass(OperationPlan);

@@ -92,6 +92,10 @@ import { RedisService } from '@modules/redis/redis.service';
 import { OperationPlanEventService } from '@modules/operation-plan/operation-plan-event.service';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 import { compareObjects } from '@common/helpers/object.helper';
+import {
+  detectSectionConflicts,
+  hasSections,
+} from '@modules/operation-plan/utils/detect-section-conflicts.util';
 import { TUserBase } from '@common/types/user.types';
 import { getOPOnEditEventKey } from '@modules/operation-plan/events/operation-plan.events';
 import { ProgressReportingService } from '@modules/progress-reporting/progress-reporting.service';
@@ -141,7 +145,19 @@ import {
   materializeTemplate,
   MaterializationTemplate,
 } from '@modules/operation-plan/utils/materialize-template.util';
+import { mapCopiedPlanData } from '@modules/operation-plan/utils/map-copied-plan-data.util';
+import {
+  buildTemplateStructureReference,
+  LEGACY_STRUCTURE_REFERENCE,
+  TStructureReference,
+} from '@modules/operation-plan/utils/source-structure-reference.util';
+import {
+  resolveDashboardOrgIds,
+  collectDashboardDepartmentIds,
+} from '@modules/operation-plan/utils/dashboard-org-ids.util';
 import { OpPlanTemplateRepository } from '@modules/op-plan-template/repositories/op-plan-template.repository';
+import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-template.error.vocabulary';
+import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
 import {
   getEntitiesSection,
   getManpowerSection,
@@ -298,10 +314,17 @@ export class OperationPlanService {
     }
   }
 
-  private findDifferencesBetweenTwoOPsWithDateCheck(
+  /**
+   * True when conflict detection should short-circuit to "no differences"
+   * regardless of content: the main plan hasn't been published since the copy
+   * was forked, or the copy's conflicts were resolved after main's last
+   * publish. Shared by the legacy 2-way check and the 3-way section check so
+   * both honour the same resolution-suppression semantics.
+   */
+  private shouldSkipConflictCheck(
     mainOperationPlan: OperationPlan,
     operationPlanCopy: OperationPlanCopy,
-  ): DiffResult[] {
+  ): boolean {
     const updated =
       mainOperationPlan.publishedAt && dayjs(mainOperationPlan.publishedAt);
     const create = dayjs(operationPlanCopy.createdAt);
@@ -309,26 +332,70 @@ export class OperationPlanService {
       operationPlanCopy.lastTimeResolved &&
       dayjs(operationPlanCopy.lastTimeResolved);
     if (!updated || updated.isBefore(create) || updated.isSame(create)) {
-      return [];
+      return true;
     }
-
     if (lastTimeResolved && lastTimeResolved.isAfter(updated)) {
-      return [];
+      return true;
     }
+    return false;
+  }
 
-    const compareResult = compareObjects(mainOperationPlan, operationPlanCopy);
-
-    if (
-      compareResult.length &&
+  /**
+   * True when there are raw differences but the copy was already resolved at or
+   * after main's last update — so the differences are stale and must not
+   * re-surface as a conflict.
+   */
+  private conflictsSuppressedByResolution(
+    mainOperationPlan: OperationPlan,
+    operationPlanCopy: OperationPlanCopy,
+    hasDifferences: boolean,
+  ): boolean {
+    return (
+      hasDifferences &&
       operationPlanCopy.isConflictsResolved &&
-      operationPlanCopy.lastTimeResolved &&
+      !!operationPlanCopy.lastTimeResolved &&
       new Date(mainOperationPlan.updatedAt) <=
         new Date(operationPlanCopy.lastTimeResolved)
+    );
+  }
+
+  /**
+   * 3-way, section-keyed conflict detection (AOP-3677). Preserves the same
+   * date/resolution suppression as the legacy 2-way path, but only reports a
+   * section that diverged in BOTH the published main and this copy relative to
+   * the fork-time `baseSections`. Copies forked before `baseSections` shipped
+   * fall back to the legacy whole-document 2-way diff (safe: may over-report,
+   * never loses data).
+   */
+  private findSectionConflictsWithDateCheck(
+    mainOperationPlan: OperationPlan,
+    operationPlanCopy: OperationPlanCopy,
+  ): DiffResult[] {
+    if (this.shouldSkipConflictCheck(mainOperationPlan, operationPlanCopy)) {
+      return [];
+    }
+
+    // A present-but-empty `baseSections` is not a trustworthy ancestor, so it
+    // falls back to the legacy 2-way diff alongside genuinely-legacy copies.
+    const conflicts = hasSections(operationPlanCopy.baseSections)
+      ? detectSectionConflicts(
+          operationPlanCopy.baseSections,
+          mainOperationPlan.sections,
+          operationPlanCopy.sections,
+        ).conflicts
+      : compareObjects(mainOperationPlan, operationPlanCopy);
+
+    if (
+      this.conflictsSuppressedByResolution(
+        mainOperationPlan,
+        operationPlanCopy,
+        conflicts.length > 0,
+      )
     ) {
       return [];
     }
 
-    return compareResult;
+    return conflicts;
   }
 
   async getOPByStatusAndEntityId(
@@ -380,6 +447,19 @@ export class OperationPlanService {
     };
   }
 
+  /**
+   * Creates a new OP Plan for `year` by copying data from an existing plan
+   * (AOP-6775). Unlike the legacy 1:1 clone, the new plan's **structure and
+   * title always come from the target year's published template** — identical
+   * to from-scratch creation (`create`) — and the source plan's data is then
+   * mapped in element-by-element (unique elements by presence, non-unique by
+   * position, tabular data by column label). This lets users copy across
+   * template generations, including from legacy pre-template plans.
+   *
+   * Runs the same pre-checks and side effects as `create` (entity resolution,
+   * creatability, entity-scope permission, `has_an_op_plan` flag, dashboard
+   * refresh, audit log) — the legacy clone path ran none of these.
+   */
   async createOpPlanFromCopy(id: string, year: number, user: User) {
     const opOriginal = await this.getOPById(id);
     if (!opOriginal) {
@@ -406,141 +486,213 @@ export class OperationPlanService {
       );
     }
 
-    const opCopyData = {
-      ...(opOriginal.toObject?.() ?? opOriginal),
-      sections: new Map(Object.entries(opOriginal.sections || {})),
-    };
-
-    // Clear specific sections
-
-    // `section5` is the legacy free-text "Alignment of Strategic Objectives"
-    // section, dropped by its literal key when copying a previous-year plan.
-    // Guarded to LEGACY plans only (`templateId == null`): a template-based plan
-    // has no such deprecated section, and its section keys are opaque — so this
-    // must never run against one, or it could delete an unrelated section that
-    // merely happens to be keyed `section5`. Generalizing copy-from-previous
-    // (reset/drop driven by the template, not hardcoded keys) belongs to the
-    // future "Create OP Plan from copy based on a different template" feature.
-    if (!opOriginal.templateId) {
-      opCopyData.sections.delete('section5');
+    // Parity with create(): resolve the entity, enforce creatability and the
+    // service-layer entity-scope permission (guard-level CASL alone is not
+    // sufficient for OP mutations).
+    const opPlanEntity = await this.getOpPlanEntity(entityType, entityId);
+    if (!opPlanEntity.canHasAnOpPlan) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_CAN_NOT_BE_CREATED,
+      );
     }
-    delete opCopyData.pdfFilename;
-
-    const { result, sectionFourTitle } = await this.getTitleForOP(
-      opOriginal,
+    await this.checkOPermissions(
+      user,
+      entityId,
+      entityType,
+      EPermissionAction.CREATE_OP_PLAN,
       year,
     );
 
-    opCopyData._id = undefined;
-    opCopyData.status = EOperationPlanStatus.DRAFT;
-    opCopyData.year = year;
-    opCopyData.createdAt = new Date();
-    opCopyData.title = result;
-    opCopyData.approvalDates = undefined;
-    opCopyData.approvedByUser = undefined;
-    opCopyData.createdByUser = user.id;
-    opCopyData.isArchived = false;
-    opCopyData.archivedAt = null;
-    opCopyData.archivedByUserId = null;
-    opCopyData.archiveReason = null;
-    opCopyData.exemptFromAutoArchive = false;
-    opCopyData.copies = [];
-    opCopyData.publishedAt = undefined;
+    // Target structure always comes from the target year's published template.
+    const template =
+      await this.opPlanTemplateRepository.findPublishedByYear(year);
+    if (!template) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.NO_PUBLISHED_TEMPLATE_FOR_YEAR,
+      );
+    }
 
-    if (entityType !== EOperationPlanEntityType.SUBSIDIARY) {
-      // Reset the entities (OP Plan Elements) part for the new year. Resolved by
-      // presence (not by hardcoded key) and rebuilt via spread so the section
-      // identity (uid/order/templateSectionUid) is preserved — consistent with
-      // every other copied section.
-      const entitiesResolved = getEntitiesSection(opCopyData.sections);
-      if (entitiesResolved) {
-        opCopyData.sections.set(entitiesResolved.key, {
-          ...entitiesResolved.section,
-          title: sectionFourTitle,
-          entities: [],
-          objectives: null,
-          manpower: null,
-          objectviesActivitiesHierarchy: null,
-          workPrograms: null,
+    const workPrograms = await this.workProgramService.findMany();
+    if (!workPrograms || workPrograms.length < 12) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.WORK_PROGRAMS_NOT_FOUND,
+      );
+    }
+    workPrograms.forEach((workProgram) => {
+      if (!workProgram.name || !workProgram.id) {
+        throw new BadRequestException(
+          OPERATION_PLAN_ERROR_VOCABULARY.WORK_PROGRAMS_NOT_FOUND,
+        );
+      }
+    });
+
+    const isSubsidiary = entityType === EOperationPlanEntityType.SUBSIDIARY;
+
+    // Materialize the target template — same chain as create() — then map the
+    // source data into the materialized sections.
+    const materialized = materializeTemplate(
+      template as unknown as MaterializationTemplate,
+      {
+        id: entityId,
+        fullName: opPlanEntity.fullName,
+        shortName: opPlanEntity.shortName,
+      },
+      year,
+      entityType,
+      this.resolveEntityTypeLabel(opPlanEntity, entityType),
+      workPrograms,
+    );
+
+    const targetRef = buildTemplateStructureReference(
+      template as unknown as MaterializationTemplate,
+      isSubsidiary,
+    );
+
+    // Source structure reference: the source's own template (any status), the
+    // frozen legacy structure for pre-template plans, or null when a
+    // template-era source's template document is missing (defensive — a
+    // referenced template can be neither deleted nor unpublished).
+    const sourceObject = opOriginal.toObject?.() ?? opOriginal;
+    const sourceSections = sourceObject.sections ?? {};
+    let sourceRef: TStructureReference | null;
+    if (opOriginal.templateId) {
+      const sourceTemplate = await this.opPlanTemplateRepository.findById(
+        opOriginal.templateId,
+      );
+      if (sourceTemplate) {
+        sourceRef = buildTemplateStructureReference(
+          sourceTemplate as unknown as MaterializationTemplate,
+          isSubsidiary,
+        );
+      } else {
+        sourceRef = null;
+        this.logger.warn('COPY_SOURCE_TEMPLATE_MISSING', {
+          sourceOpId: id,
+          sourceTemplateId: opOriginal.templateId,
         });
       }
+    } else {
+      sourceRef = LEGACY_STRUCTURE_REFERENCE;
+    }
 
-      // Actualize manpower (units + job titles) on the manpower part. Resolved by
-      // presence and mutated in place, so changes persist without re-setting a key.
-      const manpowerSection: any = getManpowerSection(
-        opCopyData.sections,
-      )?.section;
+    // Actualize the source manpower rows (drop dead units / job titles) before
+    // mapping them into the target manpower section.
+    const sourceManpower =
+      (getManpowerSection(sourceSections)?.section?.manpower as
+        | Manpower[]
+        | undefined) ?? [];
+    const actualizedManpower = await this.actualizeManpowerRows(sourceManpower);
 
-      //unit actualization section
-      if (manpowerSection?.manpower?.length) {
-        const originalManpower = manpowerSection.manpower;
+    mapCopiedPlanData({
+      targetSections: materialized.sections,
+      targetRef,
+      sourceSections,
+      sourceRef,
+      actualizedManpower: actualizedManpower as unknown as Record<
+        string,
+        unknown
+      >[],
+    });
 
-        const cleanedManpower: Manpower[] = [];
+    // Re-stamp uids: the mapper recreates user-added content entries and copies
+    // table/manpower rows with their uids stripped (idempotent for the
+    // already-stamped materialized structure).
+    assignSectionUids(materialized.sections);
+    assignSectionIdentity(materialized.sections);
 
-        for (const manpower of originalManpower) {
-          const unitId = manpower.unit.id;
-          const isPresent = await this.isUnitPresent(unitId);
-          if (isPresent) {
-            cleanedManpower.push(manpower);
-          } else {
-            console.log('Removing manpower with unit ID:', unitId);
-          }
-        }
+    const result = await this.operationPlanRepository.create({
+      entityType,
+      entityId,
+      year,
+      status: EOperationPlanStatus.DRAFT,
+      createdByUser: user.id,
+      templateId: template.id,
+      legacyOpPlan: false,
+      title: materialized.title,
+      sections: materialized.sections,
+    });
 
-        manpowerSection.manpower = cleanedManpower;
-      }
+    await this.changeHasOpFlag(entityType, entityId, true);
 
-      // job title actualization section
-      if (manpowerSection?.manpower?.length) {
-        const updatedManpower: Manpower[] = [];
+    try {
+      await this.updateDashBoardData();
+    } catch (error) {
+      this.logger.error('Error updating dashboard data:', error);
+    }
 
-        for (const manpower of manpowerSection.manpower) {
-          const filteredCurrentStaff: ManpowerStaff[] = [];
-          const filteredRequiredStaff: ManpowerStaff[] = [];
+    const actorCtx = await this.auditActorContext.forUser(user);
+    if (actorCtx) {
+      this.auditLogService.logCreate({
+        entityType: EAuditEntity.OP_PLAN,
+        entityId: result._id?.toString?.() ?? '',
+        entityName: result.title ?? `OP Plan ${year}`,
+        actor: actorCtx.actor,
+        ...(actorCtx.actorRoles?.length
+          ? { actorRoles: actorCtx.actorRoles }
+          : {}),
+        metadata: this.opAuditMetadata({
+          entityType,
+          entityId,
+          _id: result._id,
+        }),
+        snapshot: {
+          entityType,
+          entityId,
+          year,
+          status: EOperationPlanStatus.DRAFT,
+          opPlanTitle: result.title ?? `OP Plan ${year}`,
+        },
+      });
+    }
 
-          // Handle currentStaff
-          for (const staff of manpower.currentStaff) {
-            const isPresent = await this.isJobTitlePresent(staff.jobTitle.id);
-            if (isPresent) {
-              filteredCurrentStaff.push(staff);
-            } else {
-              console.log(
-                'Removing currentStaff with job title ID:',
-                staff.jobTitle.id,
-              );
-            }
-          }
+    const fullOPCopy = await this.getOPById(result._id);
+    return fullOPCopy;
+  }
 
-          // Handle requiredStaff
-          for (const staff of manpower.requiredStaff) {
-            const isPresent = await this.isJobTitlePresent(staff.jobTitle.id);
-            if (isPresent) {
-              filteredRequiredStaff.push(staff);
-            } else {
-              console.log(
-                'Removing requiredStaff with job title ID:',
-                staff.jobTitle.id,
-              );
-            }
-          }
+  /**
+   * Drops manpower rows whose Unit no longer exists, and — on surviving rows —
+   * staff entries whose job title no longer exists, keeping a row only if some
+   * staff remain (AOP-1214 behaviour, preserved for the copy flow). Extracted
+   * from the legacy clone path so the pure copy mapper stays free of I/O.
+   */
+  private async actualizeManpowerRows(rows: Manpower[]): Promise<Manpower[]> {
+    if (!rows?.length) {
+      return [];
+    }
 
-          // Only keep manpower if at least one of the staff arrays is not empty
-          if (filteredCurrentStaff.length || filteredRequiredStaff.length) {
-            updatedManpower.push({
-              ...manpower,
-              currentStaff: filteredCurrentStaff,
-              requiredStaff: filteredRequiredStaff,
-            });
-          }
-        }
-
-        manpowerSection.manpower = updatedManpower;
+    const withLiveUnits: Manpower[] = [];
+    for (const manpower of rows) {
+      if (await this.isUnitPresent(manpower.unit.id)) {
+        withLiveUnits.push(manpower);
       }
     }
 
-    const opCopy = await this.operationPlanRepository.create(opCopyData);
-    const fullOPCopy = await this.getOPById(opCopy._id);
-    return fullOPCopy;
+    const actualized: Manpower[] = [];
+    for (const manpower of withLiveUnits) {
+      const filteredCurrentStaff: ManpowerStaff[] = [];
+      for (const staff of manpower.currentStaff) {
+        if (await this.isJobTitlePresent(staff.jobTitle.id)) {
+          filteredCurrentStaff.push(staff);
+        }
+      }
+
+      const filteredRequiredStaff: ManpowerStaff[] = [];
+      for (const staff of manpower.requiredStaff) {
+        if (await this.isJobTitlePresent(staff.jobTitle.id)) {
+          filteredRequiredStaff.push(staff);
+        }
+      }
+
+      if (filteredCurrentStaff.length || filteredRequiredStaff.length) {
+        actualized.push({
+          ...manpower,
+          currentStaff: filteredCurrentStaff as Manpower['currentStaff'],
+          requiredStaff: filteredRequiredStaff as Manpower['requiredStaff'],
+        });
+      }
+    }
+
+    return actualized;
   }
 
   async isUnitPresent(id: number): Promise<boolean> {
@@ -559,6 +711,12 @@ export class OperationPlanService {
     return true;
   }
 
+  /**
+   * The legacy hardcoded copy-title builder. AOP-6775 made copy template-driven
+   * (title now comes from `materializeTemplate`), so this is **unreachable from
+   * `createOpPlanFromCopy`** — retained (not deleted) for the Phase 9
+   * retrofit-deletion story, mirroring `getOpPlanPreFilledFields`.
+   */
   async getTitleForOP(op: OperationPlan, year: number) {
     const entityType = op.entityType;
     let shortName = '';
@@ -668,7 +826,7 @@ export class OperationPlanService {
 
             const divisionAllowedYearsToCreateOP =
               await this.getAllowedOpYearsByEntityIdAndType(
-                { entityId: assignment.entityId },
+                { entityId: divisionId },
                 { entityType: EOperationPlanEntityType.DIVISION },
               );
 
@@ -2018,6 +2176,64 @@ export class OperationPlanService {
     }
   }
 
+  /**
+   * Read-only template preview (AOP-6614): materializes a template into an
+   * OP-Plan body `{ title, sections }` for a selected entity, WITHOUT persisting
+   * anything. Works for Published and Unpublished templates. Reuses the exact
+   * chain the create flow runs (getOpPlanEntity → resolveEntityTypeLabel →
+   * work programmes → materializeTemplate), minus the repository write — so the
+   * FE renders it with the same OP-Plan-builder renderer.
+   */
+  async previewTemplate(
+    templateId: string,
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ): Promise<{
+    title: string;
+    sections: Record<string, unknown>;
+    template: {
+      name: string;
+      status: EOpPlanTemplateStatus;
+      year: number | null;
+    };
+  }> {
+    const template = await this.opPlanTemplateRepository.findById(templateId);
+    if (!template) {
+      throw new NotFoundException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_FOUND,
+      );
+    }
+
+    const opPlanEntity = await this.getOpPlanEntity(entityType, entityId);
+    const workPrograms = await this.workProgramService.findMany();
+    // Published templates carry a year; unpublished ones do not, so the preview
+    // falls back to the current calendar year for CURRENT_YEAR/FUTURE_YEAR tokens.
+    const year = template.year ?? new Date().getFullYear();
+
+    const { title, sections } = materializeTemplate(
+      template as unknown as MaterializationTemplate,
+      {
+        id: entityId,
+        fullName: opPlanEntity.fullName,
+        shortName: opPlanEntity.shortName,
+      },
+      year,
+      entityType,
+      this.resolveEntityTypeLabel(opPlanEntity, entityType),
+      workPrograms,
+    );
+
+    return {
+      title,
+      sections,
+      template: {
+        name: template.name,
+        status: template.status,
+        year: template.year,
+      },
+    };
+  }
+
   async changeHasOpFlag(
     entityType: EOperationPlanEntityType,
     entityId: number,
@@ -2782,6 +2998,7 @@ export class OperationPlanService {
       status: EOperationPlanStatus.DRAFT,
       createdByUser: user.id,
       templateId: template.id,
+      legacyOpPlan: false,
       ...opPlanPreFieldData,
     });
 
@@ -3553,6 +3770,26 @@ export class OperationPlanService {
         EPermissionAction.UPDATE_OP_PLAN,
       );
 
+      // On an explicit "Update from published version" (resolve), fast-forward
+      // sections only the published version changed into the copy. The conflict
+      // list the FE resolves is narrowed to genuine conflicts, so non-conflicting
+      // updates aren't sent back by the FE and would otherwise be lost until a
+      // full reload (AOP-3677). Gated on `isConflictsResolved` so a plain
+      // autosave never silently pulls another user's changes mid-edit.
+      const opCopyForMerge = opDocument as OperationPlanCopy;
+      if (isConflictsResolved && hasSections(opCopyForMerge.baseSections)) {
+        const mainForMerge = await this.getOPById(
+          mainPlanIdForArchiveCheck,
+          true,
+        );
+        const { merged } = detectSectionConflicts(
+          opCopyForMerge.baseSections,
+          mainForMerge.sections,
+          data.sections,
+        );
+        data.sections = merged as unknown as typeof data.sections;
+      }
+
       this.cleanNullValuesFromContent(data);
 
       const processObjectAndUploadImagesResp =
@@ -4120,8 +4357,16 @@ export class OperationPlanService {
     }
 
     const operationPlan = await this.getOPById(id, true);
-    const { entityType, entityId, year, title, status, sections, templateId } =
-      operationPlan;
+    const {
+      entityType,
+      entityId,
+      year,
+      title,
+      status,
+      sections,
+      templateId,
+      legacyOpPlan,
+    } = operationPlan;
 
     await this.operationPlanCopyRepository.create({
       entityType,
@@ -4130,9 +4375,14 @@ export class OperationPlanService {
       title,
       status,
       sections,
+      // Frozen fork-time ancestor for 3-way conflict detection (AOP-3677).
+      // Same source as `sections` at creation; the user edits `sections`
+      // afterwards while `baseSections` stays put.
+      baseSections: sections,
       createdByUser: user.id,
       mainOpPlanId: new Types.ObjectId(id),
       templateId,
+      legacyOpPlan,
     });
 
     await this.operationPlanEventService.addUserToEditList(id, user.id);
@@ -4174,10 +4424,7 @@ export class OperationPlanService {
       true,
     );
 
-    return this.findDifferencesBetweenTwoOPsWithDateCheck(
-      mainOperationPlan,
-      opCopy,
-    );
+    return this.findSectionConflictsWithDateCheck(mainOperationPlan, opCopy);
   }
 
   async checkIfMainOpWasUpdated(operationPlanCopyId: string, user: User) {
@@ -4332,13 +4579,29 @@ export class OperationPlanService {
 
       const mainOp = await this.getOPById(mainOperationPlanId, true);
 
-      const diffBetweenTwoVersions =
-        this.findDifferencesBetweenTwoOPsWithDateCheck(mainOp, copy);
+      const diffBetweenTwoVersions = this.findSectionConflictsWithDateCheck(
+        mainOp,
+        copy,
+      );
 
       if (diffBetweenTwoVersions.length) {
         throw new BadRequestException(
           OPERATION_PLAN_ERROR_VOCABULARY.OP_CAN_NOT_BE_PUBLISHED_AUTOMATICALLY,
         );
+      }
+
+      // Auto-merge sections only the published version changed into the copy,
+      // so this wholesale republish never reverts another user's
+      // untouched-by-me sections (AOP-3677). Only meaningful with a fork-time
+      // base; legacy copies without one are still gated by the 2-way check
+      // above, which blocks on any divergence and forces manual resolution.
+      if (hasSections(copy.baseSections)) {
+        const { merged } = detectSectionConflicts(
+          copy.baseSections,
+          mainOp.sections,
+          copy.sections,
+        );
+        copy.sections = merged as unknown as typeof copy.sections;
       }
 
       const changesInMainOp = compareObjects(mainOp, copy);
@@ -4630,8 +4893,45 @@ export class OperationPlanService {
     return opPlans.map((op) => op.title);
   }
 
+  /**
+   * Fetches the `departmentId → divisionId` map for the department-scoped rows
+   * across the collected dashboard datasets, in a single query, to backfill the
+   * parent `division_id` on department rows (AOP-6797). Departments missing a
+   * division (or absent from the DB) are omitted.
+   */
+  private async buildDepartmentDivisionMap(
+    rows: {
+      entity_type?: string;
+      entity_id?: number;
+      department_id?: number | null;
+    }[],
+  ): Promise<Map<number, number>> {
+    const departmentIds = collectDashboardDepartmentIds(rows);
+    if (!departmentIds.length) {
+      return new Map();
+    }
+    const departments = await this.departmentService.getAllByIds(departmentIds);
+    return new Map(
+      departments
+        .filter((d) => typeof d.divisionId === 'number')
+        .map((d) => [d.id, d.divisionId]),
+    );
+  }
+
   private async updateDashBoardData() {
     const data = await this.operationPlanRepository.collectDashboardData();
+    const itemsData =
+      await this.operationPlanRepository.collectDashboardItemsData();
+    const objectivesData =
+      await this.operationPlanRepository.collectDashboardObjectivesData();
+    // Resolve each department's parent division once, so department-scoped rows
+    // carry both department_id and division_id (AOP-6797 downstream-BI fix).
+    const deptDivisionMap = await this.buildDepartmentDivisionMap([
+      ...data,
+      ...itemsData,
+      ...objectivesData,
+    ]);
+
     await this.dashboardDataRepository.clearCollection();
     await this.dashboardDataRepository.bulkCreate(
       data.map((d) => {
@@ -4640,15 +4940,12 @@ export class OperationPlanService {
           d.manpower?.map((m) => m.id)?.filter((m) => typeof m === 'number') ??
           [];
 
-        let divisionId: number;
-        let departmentId: number;
-
-        if (d.entity_type === EOperationPlanEntityType.DIVISION) {
-          divisionId = d.entity_id;
-          departmentId = d.department_id;
-        } else if (d.entity_type === EOperationPlanEntityType.DEPARTMENT) {
-          departmentId = d.department_id || d.entity_id;
-        }
+        const { departmentId, divisionId } = resolveDashboardOrgIds(
+          d.entity_type,
+          d.entity_id,
+          d.department_id,
+          deptDivisionMap,
+        );
         return {
           opplan_id: d.opplan_id.toString(),
           created_at: d.created_at ? new Date(d.created_at) : undefined,
@@ -4677,22 +4974,17 @@ export class OperationPlanService {
       }),
     );
 
-    const itemsData =
-      await this.operationPlanRepository.collectDashboardItemsData();
     await this.dashboardItemsDataRepository.clearCollection();
     await this.dashboardItemsDataRepository.bulkCreate(
       itemsData.map((i) => {
         const tiers = i.tier ?? [];
 
-        let divisionId: number;
-        let departmentId: number;
-
-        if (i.entity_type === EOperationPlanEntityType.DIVISION) {
-          divisionId = i.entity_id;
-          departmentId = i.department_id;
-        } else if (i.entity_type === EOperationPlanEntityType.DEPARTMENT) {
-          departmentId = i.department_id || i.entity_id;
-        }
+        const { departmentId, divisionId } = resolveDashboardOrgIds(
+          i.entity_type,
+          i.entity_id,
+          i.department_id,
+          deptDivisionMap,
+        );
         return {
           status: i.status,
           opplan_id: i.opplan_id.toString(),
@@ -4719,20 +5011,15 @@ export class OperationPlanService {
       }),
     );
 
-    const objectivesData =
-      await this.operationPlanRepository.collectDashboardObjectivesData();
     await this.dashboardObjectiveDataRepository.clearCollection();
     await this.dashboardObjectiveDataRepository.bulkCreate(
       objectivesData.map((o) => {
-        let divisionId: number;
-        let departmentId: number;
-
-        if (o.entity_type === EOperationPlanEntityType.DIVISION) {
-          divisionId = o.entity_id;
-          departmentId = o.department_id;
-        } else if (o.entity_type === EOperationPlanEntityType.DEPARTMENT) {
-          departmentId = o.department_id || o.entity_id;
-        }
+        const { departmentId, divisionId } = resolveDashboardOrgIds(
+          o.entity_type,
+          o.entity_id,
+          o.department_id,
+          deptDivisionMap,
+        );
 
         return {
           opplan_id: o.opplan_id.toString(),

@@ -86,6 +86,35 @@ export const standardMandatorySection = () => ({
   ],
 });
 
+/**
+ * A second, narrative section (subsection + add-field). Carries no Budget /
+ * Work-Programmes element — those are template-scoped singletons, so they must
+ * not be duplicated across sections. Mirrors the proven `addFieldSections`
+ * shape in `operation-plan-from-template.e2e-spec.ts`. Used to give an OP two
+ * distinct sections (e.g. the AOP-3677 concurrent-edit tests need `k1`/`k2`).
+ */
+export const narrativeSection = (order: number) => ({
+  uid: 'sec-b',
+  titleFormat: [{ kind: 'text', value: 'Overview' }],
+  order,
+  items: [
+    {
+      uid: 'sec-b-sub',
+      type: ETemplateItemType.SUBSECTION,
+      order: 1,
+      required: false,
+      visibleForSubsidiary: false,
+      predefinedText: [{ kind: 'text', value: 'Mission' }],
+    },
+    {
+      uid: 'sec-b-af',
+      type: ETemplateItemType.ADD_FIELD,
+      order: 2,
+      visibleForSubsidiary: false,
+    },
+  ],
+});
+
 let templateSeq = 0;
 
 /**
@@ -129,4 +158,19 @@ export async function publishStandardTemplate(
   year: number,
 ): Promise<string> {
   return publishTemplate(httpServer, [standardMandatorySection()], year);
+}
+
+/**
+ * Publishes a two-section template (mandatory section + a narrative section)
+ * for `year`, so a created OP has two distinct sections.
+ */
+export async function publishTwoSectionTemplate(
+  httpServer: unknown,
+  year: number,
+): Promise<string> {
+  return publishTemplate(
+    httpServer,
+    [standardMandatorySection(), narrativeSection(2)],
+    year,
+  );
 }

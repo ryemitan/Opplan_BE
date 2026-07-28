@@ -90,4 +90,45 @@ export const OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY = {
     message:
       'Section 7 must have at least 1 row with risks and mitigants filled',
   },
+
+  // ── Flag-driven engine (template plans, AOP-6708): part-based messages ──
+  OP_PLAN_ELEMENTS_MISSING: {
+    error_code: 250,
+    message: 'OP Plan Elements element must have at least one entity.',
+  },
+  OP_PLAN_ELEMENTS_NO_ACTIVITY_STEP: {
+    error_code: 251,
+    message:
+      'OP Plan Elements must have at least one Key Activity with a Step inside.',
+  },
+  OP_PLAN_ELEMENTS_MISSING_FIELDS: {
+    error_code: 252,
+    message:
+      'OP Plan Elements: some mandatory fields are missing in the entities.',
+  },
+  BUDGET_MISSING: {
+    error_code: 253,
+    message: 'Budget element is required.',
+  },
+  MANPOWER_MISSING: {
+    error_code: 254,
+    message: 'Manpower table must have at least one entry.',
+  },
+  KEY_PROCESSES_MISSING: {
+    error_code: 255,
+    message: 'Key Processes table is required.',
+  },
+  KEY_PROCESSES_INVALID: {
+    error_code: 256,
+    message:
+      'Key Processes table must have at least one row with a Key Process filled.',
+  },
+  WORK_PROGRAMMES_REQUIRED_FOR_SUBSIDIARY: {
+    error_code: 257,
+    message: 'Work Programmes are required for a subsidiary operation plan.',
+  },
+  REQUIRED_ELEMENT_NOT_FILLED: {
+    error_code: 258,
+    message: 'A required element on the plan has not been filled.',
+  },
 } as const satisfies IErrorVocabulary;

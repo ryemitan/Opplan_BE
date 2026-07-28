@@ -12,7 +12,9 @@ export interface TemplateEditLock {
 }
 
 // Editing lock auto-releases when no auto-save refreshes it within this window.
-const TEMPLATE_EDIT_LOCK_TTL_SECONDS = 60;
+// FE auto-saves every 10 minutes; the 11-minute window leaves a 1-minute margin
+// for request latency so a live session never loses its lock between saves.
+const TEMPLATE_EDIT_LOCK_TTL_SECONDS = 11 * 60;
 
 @Injectable()
 export class RedisService implements OnModuleDestroy {

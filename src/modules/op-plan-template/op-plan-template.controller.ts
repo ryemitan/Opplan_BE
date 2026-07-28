@@ -50,6 +50,8 @@ import { PublishOpPlanTemplateDto } from '@modules/op-plan-template/dto/publish-
 import { ValidateOpPlanTemplatePublishDto } from '@modules/op-plan-template/dto/validate-op-plan-template-publish.dto';
 import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-template.error.vocabulary';
 import { ApiTemplateErrorResponse } from '@modules/op-plan-template/decorators/api-template-error.decorator';
+import { PreviewOpPlanTemplateQueryDto } from '@modules/op-plan-template/dto/preview-op-plan-template.dto';
+import { OpPlanTemplatePreviewEntity } from '@modules/op-plan-template/entities/op-plan-template-preview.entity';
 
 @ApiTags('Op Plan Templates')
 @Controller('op-plan-templates')
@@ -118,6 +120,29 @@ export class OpPlanTemplateController {
   ])
   findOne(@Param() { id }: IdDtoMongo): Promise<OpPlanTemplateDetailsEntity> {
     return this.opPlanTemplateService.findOne(id);
+  }
+
+  @Get('/:id/preview')
+  @UseGuards(OktaAuthGuard)
+  @CheckPermission(
+    EPermissionAction.VIEW_OP_PLAN_TEMPLATE,
+    OpPlanTemplatePermissionEntity,
+  )
+  @ApiHttpExceptionRes(ForbiddenException)
+  @ApiOkResponse({ type: OpPlanTemplatePreviewEntity })
+  @ApiTemplateErrorResponse(400, [], { withValidation: true })
+  @ApiTemplateErrorResponse(404, [
+    { vocab: OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_NOT_FOUND },
+  ])
+  previewTemplate(
+    @Param() { id }: IdDtoMongo,
+    @Query() query: PreviewOpPlanTemplateQueryDto,
+  ): Promise<OpPlanTemplatePreviewEntity> {
+    return this.opPlanTemplateService.previewTemplate(
+      id,
+      query.entityType,
+      query.entityId,
+    );
   }
 
   @Post('/')

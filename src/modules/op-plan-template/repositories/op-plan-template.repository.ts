@@ -22,6 +22,21 @@ export class OpPlanTemplateRepository {
     const limit = dto.limit ?? 10;
     const skip = (page - 1) * limit;
 
+    // Case-insensitive name search. The term is regex-escaped so special
+    // characters match literally (DocumentDB has no collation support)
+    const matchStage: PipelineStage[] = dto.search
+      ? [
+          {
+            $match: {
+              name: {
+                $regex: dto.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+                $options: 'i',
+              },
+            },
+          },
+        ]
+      : [];
+
     const sortStage: PipelineStage = {
       $sort: {
         // Published (0) before Unpublished (1)
@@ -33,6 +48,7 @@ export class OpPlanTemplateRepository {
     };
 
     const dataPipeline: PipelineStage[] = [
+      ...matchStage,
       {
         $addFields: {
           _sortGroup: {
@@ -54,7 +70,7 @@ export class OpPlanTemplateRepository {
       },
     ];
 
-    const countPipeline: PipelineStage[] = [{ $count: 'total' }];
+    const countPipeline: PipelineStage[] = [...matchStage, { $count: 'total' }];
 
     const [rawRows, countResult] = await Promise.all([
       this.opPlanTemplateModel.aggregate(dataPipeline),
@@ -100,11 +116,17 @@ export class OpPlanTemplateRepository {
       year: number | null;
       changedByUser: CreatedByUser | null;
       sections: Record<string, unknown>[];
+      opPlanTitleFormat: Record<string, unknown>[] | null;
     }>,
   ): Promise<OpPlanTemplate | null> {
     return this.opPlanTemplateModel
       .findByIdAndUpdate(id, { $set: data }, { new: true })
       .exec();
+  }
+
+  /** The template with an exact-match name, or `null`. Used by the default-template migration to locate the seeded Standard Template for backfill. */
+  async findByName(name: string): Promise<OpPlanTemplate | null> {
+    return this.opPlanTemplateModel.findOne({ name }).exec();
   }
 
   /**

@@ -67,6 +67,10 @@ export class OperationalPlanVersion extends Document {
   @Prop({ type: String, required: false, default: null })
   templateId?: string | null;
 
+  /** Mirrors `OperationPlan.legacyOpPlan` — snapshotted from the source plan. */
+  @Prop({ required: true, default: true })
+  legacyOpPlan: boolean;
+
   createdAt?: Date;
   updatedAt?: Date;
 }
