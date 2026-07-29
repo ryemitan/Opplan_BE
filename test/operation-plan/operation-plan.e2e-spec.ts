@@ -17,6 +17,10 @@ import {
 } from '../../src/common/enums/operation-plan.enum';
 import { EUserAssignment } from '../../src/modules/user/enums/user-assignment.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '../../src/common/error-vocabularies/operation-plan.error.vocabulary';
+import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '../../src/common/error-vocabularies/entity-conversion.error.vocabulary';
+import { getModelToken } from '@nestjs/sequelize';
+import { Department } from '../../src/common/database/models/department.model';
+import { Division } from '../../src/common/database/models/division.model';
 
 /**
  * End-to-end tests for the Operation Plan module.
@@ -545,6 +549,186 @@ describe('Operation Plan (e2e)', () => {
         const mergedCopy = await getCopySections(copyB);
         expect(mergedCopy[k1].title).toBe('A changed k1');
         expect(mergedCopy[k2].title).toBe('B k2');
+      });
+    });
+
+    // ── Historical OP visibility across a conversion link (AOP-4875) ─────────
+    // No conversion API exists yet (P3/P4), so the archive + conversion link is
+    // simulated directly on the model. `departmentId` is a reporting department
+    // under `divisionId`; here we archive it and point it at a *successor*
+    // division, then assert a user assigned to that successor still sees the
+    // department's historical plan (view-only) and cannot reuse its year.
+    describe('Conversion-link historical visibility (AOP-4875)', () => {
+      const divisionOpUser = (id: number, divId: number) =>
+        ({
+          ...PLATFORM_ADMIN_USER,
+          id,
+          email: `op-div-user-${id}@test.com`,
+          roles: [
+            {
+              role: 'platform_administrator',
+              roleAssignments: [
+                {
+                  entityType: EUserAssignment.DIVISION,
+                  entityId: divId,
+                  isMainAssignment: true,
+                },
+              ],
+            },
+          ],
+        }) as unknown as typeof activeTestUser.value;
+
+      /** Creates an OP for `departmentId`, then archives the department and
+       * links it to a freshly-created successor division. Returns both ids. */
+      const archiveDepartmentIntoSuccessor = async (): Promise<{
+        opId: string;
+        successorId: number;
+      }> => {
+        asOpUser(departmentId);
+        const opId = await createOP(departmentId);
+
+        const divisionModel = app.get<typeof Division>(getModelToken(Division));
+        const departmentModel = app.get<typeof Department>(
+          getModelToken(Department),
+        );
+        const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+        const successor = await divisionModel.create({
+          shortName: `SUCC-${suffix}`,
+          fullName: `Successor ${suffix}`,
+          canHasAnOpPlan: true,
+          hasAnOpPlan: false,
+          isArchived: false,
+        });
+        await departmentModel.update(
+          {
+            isArchived: true,
+            archivedAt: new Date(),
+            convertedToDivisionId: successor.id,
+          },
+          { where: { id: departmentId } },
+        );
+        return { opId, successorId: successor.id };
+      };
+
+      it('successor-division user still sees the archived department plan (view-only)', async () => {
+        const { opId, successorId } = await archiveDepartmentIntoSuccessor();
+
+        activeTestUser.value = divisionOpUser(901, successorId);
+
+        const res = await request(httpServer)
+          .get(`/v1/operation-plan/${opId}`)
+          .expect(200);
+        // Non-empty body resolving to the archived department proves the
+        // conversion-link expansion re-added it to the view scope.
+        expect(res.body.entityId).toBe(departmentId);
+        expect(res.body.entityType).toBe(EOperationPlanEntityType.DEPARTMENT);
+      });
+
+      it('year guard spans the chain: successor cannot create a plan for a year the archived predecessor covers', async () => {
+        const { successorId } = await archiveDepartmentIntoSuccessor();
+
+        activeTestUser.value = divisionOpUser(902, successorId);
+
+        const res = await request(httpServer).post('/v1/operation-plan').send({
+          entityType: EOperationPlanEntityType.DIVISION,
+          entityId: successorId,
+          year: OP_YEAR,
+        });
+        expect(res.status).toBe(400);
+        expect(res.body.error_code).toBe(
+          OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ALREADY_EXISTS
+            .error_code,
+        );
+      });
+
+      // A real Managing Director (not a Platform Admin, whose scope is "all OP
+      // entities") so the roleGroupTwoPermissions VIEW path — which resolves
+      // child departments via divisionService.getHasAnOpPlanColumnValue — is
+      // actually exercised. This is the resolver the AOP-6849 live run caught
+      // leaking archived children.
+      const divisionMdUser = (id: number, divId: number) =>
+        ({
+          ...PLATFORM_ADMIN_USER,
+          id,
+          email: `op-md-user-${id}@test.com`,
+          roles: [
+            {
+              role: 'managing_director',
+              roleAssignments: [
+                {
+                  entityType: EUserAssignment.DIVISION,
+                  entityId: divId,
+                  isMainAssignment: true,
+                },
+              ],
+            },
+          ],
+        }) as unknown as typeof activeTestUser.value;
+
+      it('archived department drops out of its ORIGINAL parent division MD live scope (Finding A)', async () => {
+        asOpUser(departmentId);
+        const opId = await createOP(departmentId);
+
+        // MD of the department's live parent division sees the child's plan.
+        activeTestUser.value = divisionMdUser(903, divisionId);
+        const before = await request(httpServer)
+          .get(`/v1/operation-plan/${opId}`)
+          .expect(200);
+        expect(before.body.entityId).toBe(departmentId);
+
+        // Archive + convert the department away to a successor the MD does NOT
+        // hold, so no conversion-link expansion can re-add it to this MD.
+        const divisionModel = app.get<typeof Division>(getModelToken(Division));
+        const departmentModel = app.get<typeof Department>(
+          getModelToken(Department),
+        );
+        const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+        const successor = await divisionModel.create({
+          shortName: `SUCC-${suffix}`,
+          fullName: `Successor ${suffix}`,
+          canHasAnOpPlan: true,
+          hasAnOpPlan: false,
+          isArchived: false,
+        });
+        await departmentModel.update(
+          {
+            isArchived: true,
+            archivedAt: new Date(),
+            convertedToDivisionId: successor.id,
+          },
+          { where: { id: departmentId } },
+        );
+
+        // Now gone from the parent MD's live scope (empty body, not the plan).
+        activeTestUser.value = divisionMdUser(903, divisionId);
+        const after = await request(httpServer)
+          .get(`/v1/operation-plan/${opId}`)
+          .expect(200);
+        expect(after.body.entityId).toBeUndefined();
+      });
+
+      it('rejects editStart on an archived-entity plan whose document is still live (Finding B)', async () => {
+        asOpUser(departmentId);
+        const opId = await createOP(departmentId);
+
+        // Archive the ENTITY only — the OP document keeps isArchived=false, so
+        // the plan-document guard (assertNotArchived) alone would let it pass.
+        const departmentModel = app.get<typeof Department>(
+          getModelToken(Department),
+        );
+        await departmentModel.update(
+          { isArchived: true, archivedAt: new Date() },
+          { where: { id: departmentId } },
+        );
+
+        asOpUser(departmentId);
+        const res = await request(httpServer).post(
+          `/v1/operation-plan/${opId}/edit/start`,
+        );
+        expect(res.status).toBe(403);
+        expect(res.body.error_code).toBe(
+          ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED.error_code,
+        );
       });
     });
 

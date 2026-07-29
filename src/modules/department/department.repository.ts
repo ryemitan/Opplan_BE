@@ -46,6 +46,9 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
         divisionId: {
           [Op.in]: divisionIds,
         },
+        // AOP-4875: archived (converted-away) departments are no longer live
+        // children of a division — keep them out of scope/permission resolution.
+        isArchived: false,
       },
       attributes: ['id'],
       transaction: tx,
@@ -314,6 +317,32 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       transaction: tx,
     });
     return result.map((item) => item.divisionId);
+  }
+
+  /**
+   * Archived departments that carry a conversion link to a successor division
+   * (AOP-4875 §2.6). Deliberately archived-inclusive — bypasses the default
+   * list filter so the OP permission expansion can follow the link.
+   */
+  async findArchivedConversionLinks(
+    transaction?: Transaction,
+  ): Promise<Array<{ id: number; convertedToDivisionId: number }>> {
+    return (await this.departmentModel.findAll({
+      where: {
+        isArchived: true,
+        convertedToDivisionId: { [Op.ne]: null },
+      },
+      attributes: ['id', 'convertedToDivisionId'],
+      transaction,
+    })) as unknown as Array<{ id: number; convertedToDivisionId: number }>;
+  }
+
+  /** Cheap archived-flag read for the OP view-only guard (AOP-4875). */
+  async isArchivedById(id: number): Promise<boolean> {
+    const row = await this.departmentModel.findByPk(id, {
+      attributes: ['isArchived'],
+    });
+    return Boolean(row?.isArchived);
   }
 
   async findStandAloneDepartmentsByIds(ids: number[]): Promise<Department[]> {

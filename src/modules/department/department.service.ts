@@ -824,6 +824,19 @@ export class DepartmentService {
     });
   }
 
+  /**
+   * Archived departments linked to a successor division (AOP-4875 §2.6),
+   * for the OP historical-visibility permission expansion.
+   */
+  async findArchivedConversionLinks(transaction?: Transaction) {
+    return this.departmentRepository.findArchivedConversionLinks(transaction);
+  }
+
+  /** Whether a department is archived (AOP-4875 OP view-only guard). */
+  async isArchivedById(id: number): Promise<boolean> {
+    return this.departmentRepository.isArchivedById(id);
+  }
+
   private async reassignObjectives(
     id: number,
     changeDepartmentReq: IManipulateDepartmentRequest,

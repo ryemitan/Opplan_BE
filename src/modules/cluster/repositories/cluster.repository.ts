@@ -261,12 +261,15 @@ export class ClusterRepository extends PostgresAbstractRepository<Cluster> {
           as: 'divisions',
           attributes: ['id'],
           required: false,
+          // AOP-4875: archived entities are excluded from live structural scope.
+          where: { isArchived: false },
         },
         {
           model: Department,
           as: 'departments',
           attributes: ['id'],
           required: false,
+          where: { isArchived: false },
         },
       ],
       transaction,
