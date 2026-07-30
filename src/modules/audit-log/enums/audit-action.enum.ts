@@ -30,4 +30,6 @@ export enum EAuditAction {
   PUBLISH = 'publish',
   UNPUBLISH = 'unpublish',
   DUPLICATE = 'duplicate',
+  // AOP-4875 — Department <-> Division conversion. DEMOTED lands with P5.
+  PROMOTED = 'promoted',
 }
