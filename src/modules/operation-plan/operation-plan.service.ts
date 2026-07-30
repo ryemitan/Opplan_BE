@@ -148,6 +148,7 @@ import {
 } from '@modules/operation-plan/utils/materialize-template.util';
 import { mapCopiedPlanData } from '@modules/operation-plan/utils/map-copied-plan-data.util';
 import { expandArchivedConversionLinks } from '@modules/operation-plan/utils/expand-archived-conversion-links.util';
+import { findBlockingConversionPlans } from '@modules/operation-plan/utils/conversion-approval-gate.util';
 import {
   buildTemplateStructureReference,
   LEGACY_STRUCTURE_REFERENCE,
@@ -1994,6 +1995,32 @@ export class OperationPlanService {
         departmentId: division.convertedToDepartmentId,
       })),
     });
+  }
+
+  /**
+   * AOP-4875 P4/P5 approval gate (OQ-9): reject a promote/demote while any OP
+   * plan for the current or a future year is not yet Cleared / Executive Review
+   * / Approved. Shared by both conversion directions (Department and Division);
+   * archived plans do not gate (see the repository query).
+   */
+  async assertEntityConvertible(
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ): Promise<void> {
+    const plans =
+      await this.operationPlanRepository.getPlanYearStatusesByEntity(
+        entityType,
+        entityId,
+      );
+    const blocking = findBlockingConversionPlans(
+      plans,
+      new Date().getFullYear(),
+    );
+    if (blocking.length) {
+      throw new BadRequestException(
+        ENTITY_CONVERSION_ERROR_VOCABULARY.CONVERSION_BLOCKED_UNAPPROVED_PLANS,
+      );
+    }
   }
 
   /**

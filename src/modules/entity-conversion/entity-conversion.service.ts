@@ -30,6 +30,8 @@ import {
   IEntityRoleAssignment,
 } from '@modules/entity-conversion/entity-conversion.repository';
 import { UPGRADE_ROLE_MAP } from '@modules/entity-conversion/constants/role-conversion-map';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 
 @Injectable()
 export class EntityConversionService {
@@ -42,6 +44,7 @@ export class EntityConversionService {
     private readonly userRoleService: UserRoleService,
     private readonly auditLogService: AuditLogService,
     private readonly auditActorContext: AuditActorContextService,
+    private readonly operationPlanService: OperationPlanService,
     private readonly logger: AppLogger,
   ) {}
 
@@ -77,6 +80,14 @@ export class EntityConversionService {
           ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
         );
       }
+
+      // Approval gate (AOP-4875 OQ-9): block while any current/future-year OP
+      // plan is not yet Cleared / Executive Review / Approved. Mongo read — not
+      // part of the PG transaction, but a throw here rolls back via the catch.
+      await this.operationPlanService.assertEntityConvertible(
+        EOperationPlanEntityType.DEPARTMENT,
+        id,
+      );
 
       // Read + validate the role remap before mutating anything.
       const assignments =

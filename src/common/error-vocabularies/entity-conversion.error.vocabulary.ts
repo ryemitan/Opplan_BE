@@ -24,4 +24,9 @@ export const ENTITY_CONVERSION_ERROR_VOCABULARY = {
     error_code: 263,
     message: 'The conversion could not be completed due to an unexpected error',
   },
+  CONVERSION_BLOCKED_UNAPPROVED_PLANS: {
+    error_code: 264,
+    message:
+      'Conversion is blocked: every operation plan for the current or a future year must be Cleared, in Executive Review, or Approved first',
+  },
 } as const satisfies IErrorVocabulary;

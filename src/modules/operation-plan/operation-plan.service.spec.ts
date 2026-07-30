@@ -1037,4 +1037,46 @@ describe('OperationPlanService — historical OP visibility (AOP-4875)', () => {
       );
     });
   });
+
+  describe('assertEntityConvertible — conversion approval gate (AOP-4875)', () => {
+    const CURRENT_YEAR = new Date().getFullYear();
+
+    const build = (
+      plans: { year: number; status: EOperationPlanStatus }[],
+    ): OperationPlanService => {
+      const service = Object.create(
+        OperationPlanService.prototype,
+      ) as OperationPlanService;
+      (service as any).operationPlanRepository = {
+        getPlanYearStatusesByEntity: jest.fn().mockResolvedValue(plans),
+      };
+      return service;
+    };
+
+    it('assertEntityConvertible rejects when a current-year plan is unapproved', async () => {
+      const service = build([
+        { year: CURRENT_YEAR, status: EOperationPlanStatus.DRAFT },
+      ]);
+
+      await expect(
+        service.assertEntityConvertible(EOperationPlanEntityType.DEPARTMENT, 1),
+      ).rejects.toThrow(
+        new BadRequestException(
+          ENTITY_CONVERSION_ERROR_VOCABULARY.CONVERSION_BLOCKED_UNAPPROVED_PLANS,
+        ),
+      );
+    });
+
+    it('passes when all current/future plans are cleared, executive-review or approved', async () => {
+      const service = build([
+        { year: CURRENT_YEAR - 1, status: EOperationPlanStatus.DRAFT }, // past — ignored
+        { year: CURRENT_YEAR, status: EOperationPlanStatus.CLEARED },
+        { year: CURRENT_YEAR + 1, status: EOperationPlanStatus.APPROVED },
+      ]);
+
+      await expect(
+        service.assertEntityConvertible(EOperationPlanEntityType.DEPARTMENT, 1),
+      ).resolves.toBeUndefined();
+    });
+  });
 });

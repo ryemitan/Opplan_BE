@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { HttpException } from '@nestjs/common';
+import { BadRequestException, HttpException } from '@nestjs/common';
 import { Sequelize } from 'sequelize-typescript';
 import { EntityConversionService } from './entity-conversion.service';
 import { EntityConversionRepository } from './entity-conversion.repository';
@@ -9,9 +9,11 @@ import { UserService } from '@modules/user/user.service';
 import { UserRoleService } from '@modules/user-role/user-role.service';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EDepartmentType } from '@common/enums/department';
 import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '@common/error-vocabularies/entity-conversion.error.vocabulary';
@@ -37,6 +39,7 @@ describe('EntityConversionService', () => {
   let userRoleService: Record<string, jest.Mock>;
   let auditLogService: Record<string, jest.Mock>;
   let auditActorContext: Record<string, jest.Mock>;
+  let operationPlanService: Record<string, jest.Mock>;
   let transaction: {
     commit: jest.Mock;
     rollback: jest.Mock;
@@ -101,6 +104,12 @@ describe('EntityConversionService', () => {
           useFactory: () => ({ forUser: jest.fn().mockResolvedValue(null) }),
         },
         {
+          provide: OperationPlanService,
+          useFactory: () => ({
+            assertEntityConvertible: jest.fn().mockResolvedValue(undefined),
+          }),
+        },
+        {
           provide: AppLogger,
           useFactory: () => ({ error: jest.fn(), log: jest.fn() }),
         },
@@ -115,6 +124,7 @@ describe('EntityConversionService', () => {
     userRoleService = module.get(UserRoleService);
     auditLogService = module.get(AuditLogService);
     auditActorContext = module.get(AuditActorContextService);
+    operationPlanService = module.get(OperationPlanService);
   });
 
   const expectVocabulary = async (
@@ -163,6 +173,29 @@ describe('EntityConversionService', () => {
     );
     expect(divisionRepository.create).not.toHaveBeenCalled();
     expect(transaction.rollback).toHaveBeenCalled();
+  });
+
+  it('aborts the conversion when the approval gate rejects', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+    operationPlanService.assertEntityConvertible.mockRejectedValue(
+      new BadRequestException(
+        ENTITY_CONVERSION_ERROR_VOCABULARY.CONVERSION_BLOCKED_UNAPPROVED_PLANS,
+      ),
+    );
+
+    await expectVocabulary(
+      service.convertDepartmentToDivision(1),
+      ENTITY_CONVERSION_ERROR_VOCABULARY.CONVERSION_BLOCKED_UNAPPROVED_PLANS,
+    );
+    expect(operationPlanService.assertEntityConvertible).toHaveBeenCalledWith(
+      EOperationPlanEntityType.DEPARTMENT,
+      1,
+    );
+    expect(divisionRepository.create).not.toHaveBeenCalled();
+    expect(transaction.rollback).toHaveBeenCalled();
+    expect(transaction.commit).not.toHaveBeenCalled();
   });
 
   it('maps department admin to division admin and carries global roles unchanged', async () => {

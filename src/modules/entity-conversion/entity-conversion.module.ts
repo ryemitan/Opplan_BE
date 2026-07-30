@@ -11,8 +11,10 @@ import { ObjectiveToDivision } from '@common/database/models/objectives-to-divis
 import { DivisionModule } from '@modules/division/division.module';
 import { UserModule } from '@modules/user/user.module';
 import { UserRoleModule } from '@modules/user-role/user-role.module';
+import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
 import { EntityConversionService } from '@modules/entity-conversion/entity-conversion.service';
 import { EntityConversionRepository } from '@modules/entity-conversion/entity-conversion.repository';
+import { EntityConversionController } from '@modules/entity-conversion/entity-conversion.controller';
 
 /**
  * AOP-4875 — Department <-> Division conversion (archive + recreate). Owns the
@@ -34,7 +36,9 @@ import { EntityConversionRepository } from '@modules/entity-conversion/entity-co
     DivisionModule,
     UserModule,
     UserRoleModule,
+    OperationPlanModule,
   ],
+  controllers: [EntityConversionController],
   providers: [EntityConversionService, EntityConversionRepository],
   exports: [EntityConversionService],
 })

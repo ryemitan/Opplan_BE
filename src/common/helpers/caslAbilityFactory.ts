@@ -286,6 +286,14 @@ export class CaslAbilityFactory {
           DepartmentPermissionEntity,
         );
 
+        // AOP-4875 P4: promote Department -> Division is Platform-Admin only.
+        this.definePlatformAdminPermissionsIfAdmin(
+          user,
+          can,
+          EPermissionAction.CONVERT,
+          DepartmentPermissionEntity,
+        );
+
         if (
           user.roles.some((el) =>
             [
