@@ -28,4 +28,6 @@ export interface IFindAndCountAllDepartmentsOptions {
   divisions?: number[];
   canHasAnOpPlan?: boolean;
   excludeRelations?: boolean;
+  /** AOP-4875: opt archived (converted) rows back into the list (admin screens). */
+  includeArchived?: boolean;
 }

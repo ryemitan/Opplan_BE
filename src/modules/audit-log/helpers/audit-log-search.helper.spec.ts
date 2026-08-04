@@ -48,6 +48,11 @@ describe('audit-log-search.helper', () => {
         'Send For Review',
       );
     });
+
+    it('renders the AOP-4875 conversion actions without overrides', () => {
+      expect(formatAuditActionLabel(EAuditAction.PROMOTED)).toBe('Promoted');
+      expect(formatAuditActionLabel(EAuditAction.DEMOTED)).toBe('Demoted');
+    });
   });
 
   describe('formatActorRoleDisplay', () => {

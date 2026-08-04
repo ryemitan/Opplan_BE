@@ -14,6 +14,10 @@ export interface IDepartmentBaseResponseWithoutJoins {
   headOfDepartmentOrManagementUnitId?: number;
   hasAnOpPlan: boolean;
   canHasAnOpPlan: boolean;
+  // AOP-4875 archiving/conversion state (set once the department is promoted).
+  isArchived?: boolean;
+  archivedAt?: Date | null;
+  convertedToDivisionId?: number | null;
   createdAt: Date;
   updatedAt: Date;
 }

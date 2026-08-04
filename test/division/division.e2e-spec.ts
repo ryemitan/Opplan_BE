@@ -15,6 +15,7 @@ import { getModelToken } from '@nestjs/sequelize';
 import { Division } from '@common/database/models/division.model';
 import { Department } from '@common/database/models/department.model';
 import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '@common/error-vocabularies/entity-conversion.error.vocabulary';
+import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
 
 /**
  * End-to-end tests for the Division CRUD endpoints.
@@ -442,6 +443,66 @@ describe('Division (e2e)', () => {
           (d) => d.id === deptRes.body.id,
         ),
       ).toBe(false);
+    });
+
+    it('returns archived divisions only when includeArchived=true', async () => {
+      const cluster = await createCluster();
+      const { id: liveId } = await createDivision(cluster.id);
+      const { id: archivedId } = await createDivision(cluster.id);
+      await archive(archivedId);
+
+      // Default list keeps hiding archived rows (behaviour unchanged).
+      const hidden = await request(httpServer).get('/v1/division').expect(200);
+      const hiddenIds = (hidden.body.rows as { id: number }[]).map((d) => d.id);
+      expect(hiddenIds).toContain(liveId);
+      expect(hiddenIds).not.toContain(archivedId);
+
+      // Opt-in flag surfaces the archived row, flagged for the FE badge.
+      const surfaced = await request(httpServer)
+        .get('/v1/division?includeArchived=true')
+        .expect(200);
+      const surfacedRows = surfaced.body.rows as {
+        id: number;
+        isArchived: boolean;
+      }[];
+      expect(surfacedRows.map((d) => d.id)).toEqual(
+        expect.arrayContaining([liveId, archivedId]),
+      );
+      expect(surfacedRows.find((d) => d.id === archivedId)?.isArchived).toBe(
+        true,
+      );
+      expect(surfacedRows.find((d) => d.id === liveId)?.isArchived).toBe(false);
+    });
+
+    // AOP-4875 P6 regression: the conversion feature must not weaken the
+    // pre-existing deletion guards for live org structure.
+    it('still blocks deletion of a division with child departments', async () => {
+      const cluster = await createCluster();
+      const { id: divisionId } = await createDivision(cluster.id);
+
+      const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+      await request(httpServer)
+        .post('/v1/department')
+        .send({
+          shortName: `DP-${suffix}`,
+          fullName: `Department ${suffix}`,
+          divisionId,
+        })
+        .expect(201);
+
+      const res = await request(httpServer).delete(
+        `/v1/division/${divisionId}`,
+      );
+      expect(res.status).toBe(400);
+      expect(res.body.error_code).toBe(
+        DIVISION_ERROR_VOCABULARY.DIVISION_CAN_NOT_BE_DELETED.error_code,
+      );
+
+      // The division is untouched — still live and listed.
+      const detail = await request(httpServer)
+        .get(`/v1/division/${divisionId}`)
+        .expect(200);
+      expect(detail.body.isArchived).toBe(false);
     });
   });
 });

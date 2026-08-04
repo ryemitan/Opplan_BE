@@ -140,6 +140,7 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     clusters?: number[];
     canHasAnOpPlan?: boolean;
     excludeRelations?: boolean;
+    includeArchived?: boolean;
   }): Promise<{ rows: Division[]; count: number }> {
     const {
       page = 1,
@@ -152,13 +153,17 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       clusters,
       canHasAnOpPlan,
       excludeRelations,
+      includeArchived,
     } = data;
     const offset = (page - 1) * limit;
 
     // Build filters
     const and: WhereOptions[] = [];
-    // AOP-4875: archived divisions never appear in list surfaces.
-    and.push({ isArchived: false });
+    // AOP-4875: archived divisions never appear in list surfaces unless an
+    // admin screen explicitly opts in via `includeArchived=true` (P6).
+    if (!includeArchived) {
+      and.push({ isArchived: false });
+    }
     if (idsArr?.length && !canGetAllDivisions) {
       and.push({ id: { [Op.in]: idsArr } });
     }

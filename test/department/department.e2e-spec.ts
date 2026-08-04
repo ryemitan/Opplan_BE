@@ -394,5 +394,35 @@ describe('Department (e2e)', () => {
         }),
       ).rejects.toThrow();
     });
+
+    it('returns archived departments only when includeArchived=true', async () => {
+      const { id: liveId } = await createDepartment();
+      const { id: archivedId } = await createDepartment();
+      await archive(archivedId);
+
+      // Default list keeps hiding archived rows (behaviour unchanged).
+      const hidden = await request(httpServer)
+        .get('/v1/department')
+        .expect(200);
+      const hiddenIds = (hidden.body.rows as { id: number }[]).map((d) => d.id);
+      expect(hiddenIds).toContain(liveId);
+      expect(hiddenIds).not.toContain(archivedId);
+
+      // Opt-in flag surfaces the archived row, flagged for the FE badge.
+      const surfaced = await request(httpServer)
+        .get('/v1/department?includeArchived=true')
+        .expect(200);
+      const surfacedRows = surfaced.body.rows as {
+        id: number;
+        isArchived: boolean;
+      }[];
+      expect(surfacedRows.map((d) => d.id)).toEqual(
+        expect.arrayContaining([liveId, archivedId]),
+      );
+      expect(surfacedRows.find((d) => d.id === archivedId)?.isArchived).toBe(
+        true,
+      );
+      expect(surfacedRows.find((d) => d.id === liveId)?.isArchived).toBe(false);
+    });
   });
 });

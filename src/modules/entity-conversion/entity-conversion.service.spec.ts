@@ -5,6 +5,9 @@ import { EntityConversionService } from './entity-conversion.service';
 import { EntityConversionRepository } from './entity-conversion.repository';
 import { DivisionRepository } from '@modules/division/division.repository';
 import { DivisionService } from '@modules/division/division.service';
+import { DepartmentRepository } from '@modules/department/department.repository';
+import { DepartmentService } from '@modules/department/department.service';
+import { ClusterService } from '@modules/cluster/cluster.service';
 import { UserService } from '@modules/user/user.service';
 import { UserRoleService } from '@modules/user-role/user-role.service';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
@@ -18,6 +21,7 @@ import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EDepartmentType } from '@common/enums/department';
 import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '@common/error-vocabularies/entity-conversion.error.vocabulary';
 import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
+import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
 
 const standaloneDepartment = () => ({
   id: 1,
@@ -30,11 +34,23 @@ const standaloneDepartment = () => ({
   canHasAnOpPlan: true,
 });
 
+const activeDivision = () => ({
+  id: 2,
+  isArchived: false,
+  clusterId: 5,
+  shortName: 'DIV',
+  fullName: 'Division Full Name',
+  canHasAnOpPlan: true,
+});
+
 describe('EntityConversionService', () => {
   let service: EntityConversionService;
   let conversionRepository: Record<string, jest.Mock>;
   let divisionRepository: Record<string, jest.Mock>;
   let divisionService: Record<string, jest.Mock>;
+  let departmentRepository: Record<string, jest.Mock>;
+  let departmentService: Record<string, jest.Mock>;
+  let clusterService: Record<string, jest.Mock>;
   let userService: Record<string, jest.Mock>;
   let userRoleService: Record<string, jest.Mock>;
   let auditLogService: Record<string, jest.Mock>;
@@ -72,6 +88,13 @@ describe('EntityConversionService', () => {
             moveWorkProgramsToDivision: jest.fn(),
             moveObjectivesToDivision: jest.fn(),
             archiveDepartment: jest.fn(),
+            lockDivisionForUpdate: jest.fn(),
+            countActiveChildDepartments: jest.fn().mockResolvedValue(0),
+            moveUnitsToDepartment: jest.fn(),
+            moveWorkEntitiesToDepartment: jest.fn(),
+            moveWorkProgramsToDepartment: jest.fn(),
+            moveObjectivesToDepartment: jest.fn(),
+            archiveDivision: jest.fn(),
           }),
         },
         {
@@ -85,6 +108,24 @@ describe('EntityConversionService', () => {
           provide: DivisionService,
           useFactory: () => ({
             findById: jest.fn().mockResolvedValue({ id: 100 }),
+          }),
+        },
+        {
+          provide: DepartmentRepository,
+          useFactory: () => ({
+            create: jest.fn().mockResolvedValue({ id: 200 }),
+          }),
+        },
+        {
+          provide: DepartmentService,
+          useFactory: () => ({
+            findById: jest.fn().mockResolvedValue({ id: 200 }),
+          }),
+        },
+        {
+          provide: ClusterService,
+          useFactory: () => ({
+            findById: jest.fn().mockResolvedValue({ id: 7 }),
           }),
         },
         {
@@ -120,6 +161,9 @@ describe('EntityConversionService', () => {
     conversionRepository = module.get(EntityConversionRepository);
     divisionRepository = module.get(DivisionRepository);
     divisionService = module.get(DivisionService);
+    departmentRepository = module.get(DepartmentRepository);
+    departmentService = module.get(DepartmentService);
+    clusterService = module.get(ClusterService);
     userService = module.get(UserService);
     userRoleService = module.get(UserRoleService);
     auditLogService = module.get(AuditLogService);
@@ -367,5 +411,276 @@ describe('EntityConversionService', () => {
       expect.objectContaining({ clusterId: 77 }),
       transaction,
     );
+  });
+
+  // Downgrade: Division -> Department (AOP-4875 P5)
+
+  describe('convertDivisionToDepartment', () => {
+    it('rejects when both clusterId and divisionId are provided (before any transaction)', async () => {
+      await expectVocabulary(
+        service.convertDivisionToDepartment(2, { clusterId: 7, divisionId: 8 }),
+        ENTITY_CONVERSION_ERROR_VOCABULARY.INVALID_TARGET_PLACEMENT,
+      );
+      expect(conversionRepository.lockDivisionForUpdate).not.toHaveBeenCalled();
+    });
+
+    it('rejects placing the department under the division being converted', async () => {
+      await expectVocabulary(
+        service.convertDivisionToDepartment(2, { divisionId: 2 }),
+        ENTITY_CONVERSION_ERROR_VOCABULARY.INVALID_TARGET_PLACEMENT,
+      );
+      expect(conversionRepository.lockDivisionForUpdate).not.toHaveBeenCalled();
+    });
+
+    it('throws when the source division is not found', async () => {
+      conversionRepository.lockDivisionForUpdate.mockResolvedValue(null);
+
+      await expectVocabulary(
+        service.convertDivisionToDepartment(2, { clusterId: 7 }),
+        DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND,
+      );
+      expect(departmentRepository.create).not.toHaveBeenCalled();
+      expect(transaction.rollback).toHaveBeenCalled();
+    });
+
+    it('rejects an archived source division', async () => {
+      conversionRepository.lockDivisionForUpdate.mockResolvedValue({
+        ...activeDivision(),
+        isArchived: true,
+      });
+
+      await expectVocabulary(
+        service.convertDivisionToDepartment(2, { clusterId: 7 }),
+        ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
+      );
+      expect(departmentRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('blocks demotion while the division has active child departments', async () => {
+      conversionRepository.lockDivisionForUpdate.mockResolvedValue(
+        activeDivision(),
+      );
+      conversionRepository.countActiveChildDepartments.mockResolvedValue(2);
+
+      await expectVocabulary(
+        service.convertDivisionToDepartment(2, { clusterId: 7 }),
+        ENTITY_CONVERSION_ERROR_VOCABULARY.DIVISION_HAS_CHILD_DEPARTMENTS,
+      );
+      expect(departmentRepository.create).not.toHaveBeenCalled();
+      expect(transaction.rollback).toHaveBeenCalled();
+    });
+
+    it('aborts when the approval gate rejects the division', async () => {
+      conversionRepository.lockDivisionForUpdate.mockResolvedValue(
+        activeDivision(),
+      );
+      operationPlanService.assertEntityConvertible.mockRejectedValue(
+        new BadRequestException(
+          ENTITY_CONVERSION_ERROR_VOCABULARY.CONVERSION_BLOCKED_UNAPPROVED_PLANS,
+        ),
+      );
+
+      await expectVocabulary(
+        service.convertDivisionToDepartment(2, { clusterId: 7 }),
+        ENTITY_CONVERSION_ERROR_VOCABULARY.CONVERSION_BLOCKED_UNAPPROVED_PLANS,
+      );
+      expect(operationPlanService.assertEntityConvertible).toHaveBeenCalledWith(
+        EOperationPlanEntityType.DIVISION,
+        2,
+      );
+      expect(departmentRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a reporting placement under an archived target division', async () => {
+      conversionRepository.lockDivisionForUpdate.mockResolvedValue(
+        activeDivision(),
+      );
+      divisionRepository.findOne.mockResolvedValue({
+        id: 8,
+        isArchived: true,
+      });
+
+      await expectVocabulary(
+        service.convertDivisionToDepartment(2, { divisionId: 8 }),
+        ENTITY_CONVERSION_ERROR_VOCABULARY.INVALID_TARGET_PLACEMENT,
+      );
+      expect(departmentRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a reporting placement under a nonexistent target division', async () => {
+      conversionRepository.lockDivisionForUpdate.mockResolvedValue(
+        activeDivision(),
+      );
+      divisionRepository.findOne.mockResolvedValue(null);
+
+      await expectVocabulary(
+        service.convertDivisionToDepartment(2, { divisionId: 999 }),
+        DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND,
+      );
+      expect(departmentRepository.create).not.toHaveBeenCalled();
+      expect(transaction.rollback).toHaveBeenCalled();
+    });
+
+    it('demotes to a standalone department with the reversed role map', async () => {
+      conversionRepository.lockDivisionForUpdate.mockResolvedValue(
+        activeDivision(),
+      );
+      conversionRepository.getEntityRoleAssignments.mockResolvedValue([
+        { userId: 1, role: ERole.MANAGING_DIRECTOR },
+        { userId: 4, role: ERole.DIVISION_ADMINISTRATOR },
+        { userId: 5, role: ERole.STANDARD_USER },
+      ]);
+
+      const result = await service.convertDivisionToDepartment(
+        2,
+        { clusterId: 7 },
+        { id: 9 } as never,
+      );
+
+      expect(clusterService.findById).toHaveBeenCalledWith(
+        7,
+        true,
+        transaction,
+      );
+      expect(departmentRepository.create).toHaveBeenCalledWith(
+        {
+          type: EDepartmentType.DEPARTMENT,
+          shortName: 'DIV',
+          fullName: 'Division Full Name',
+          canHasAnOpPlan: true,
+          clusterId: 7,
+          divisionId: null,
+        },
+        transaction,
+      );
+      expect(userService.addRolesAndAssignment).toHaveBeenCalledWith(
+        [1],
+        ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+        EUserAssignment.DEPARTMENT,
+        200,
+        transaction,
+      );
+      expect(userService.addRolesAndAssignment).toHaveBeenCalledWith(
+        [4],
+        ERole.DEPARTMENT_ADMINISTRATOR,
+        EUserAssignment.DEPARTMENT,
+        200,
+        transaction,
+      );
+      expect(userService.addRolesAndAssignment).toHaveBeenCalledWith(
+        [5],
+        ERole.STANDARD_USER,
+        EUserAssignment.DEPARTMENT,
+        200,
+        transaction,
+      );
+      expect(userRoleService.removeRoleAssignment).toHaveBeenCalledWith(
+        2,
+        EUserAssignment.DIVISION,
+        ERole.MANAGING_DIRECTOR,
+        transaction,
+      );
+      expect(conversionRepository.moveUnitsToDepartment).toHaveBeenCalledWith(
+        2,
+        200,
+        transaction,
+      );
+      expect(
+        conversionRepository.moveWorkEntitiesToDepartment,
+      ).toHaveBeenCalledWith(2, 200, transaction);
+      expect(
+        conversionRepository.moveWorkProgramsToDepartment,
+      ).toHaveBeenCalledWith(2, 200, transaction);
+      expect(
+        conversionRepository.moveObjectivesToDepartment,
+      ).toHaveBeenCalledWith(2, 200, transaction);
+      expect(conversionRepository.archiveDivision).toHaveBeenCalledWith(
+        2,
+        200,
+        transaction,
+      );
+      expect(transaction.commit).toHaveBeenCalled();
+      expect(result).toEqual({ id: 200 });
+    });
+
+    it('demotes to a reporting department under an active target division', async () => {
+      conversionRepository.lockDivisionForUpdate.mockResolvedValue(
+        activeDivision(),
+      );
+      divisionRepository.findOne.mockResolvedValue({
+        id: 8,
+        isArchived: false,
+      });
+
+      await service.convertDivisionToDepartment(2, { divisionId: 8 }, {
+        id: 9,
+      } as never);
+
+      expect(departmentRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ clusterId: null, divisionId: 8 }),
+        transaction,
+      );
+      expect(clusterService.findById).not.toHaveBeenCalled();
+    });
+
+    it('aborts when the division carries a role outside the downgrade map', async () => {
+      conversionRepository.lockDivisionForUpdate.mockResolvedValue(
+        activeDivision(),
+      );
+      conversionRepository.getEntityRoleAssignments.mockResolvedValue([
+        { userId: 3, role: ERole.EXECUTIVE },
+      ]);
+
+      await expectVocabulary(
+        service.convertDivisionToDepartment(2, { clusterId: 7 }),
+        ENTITY_CONVERSION_ERROR_VOCABULARY.UNMAPPED_ROLE_ON_CONVERSION,
+      );
+      expect(departmentRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('rolls back the demotion when a junction move fails', async () => {
+      conversionRepository.lockDivisionForUpdate.mockResolvedValue(
+        activeDivision(),
+      );
+      conversionRepository.moveWorkProgramsToDepartment.mockRejectedValue(
+        new Error('boom'),
+      );
+
+      await expect(
+        service.convertDivisionToDepartment(2, { clusterId: 7 }),
+      ).rejects.toThrow();
+      expect(transaction.rollback).toHaveBeenCalled();
+      expect(transaction.commit).not.toHaveBeenCalled();
+    });
+
+    it('emits DEMOTED and department-created audit entries after commit', async () => {
+      conversionRepository.lockDivisionForUpdate.mockResolvedValue(
+        activeDivision(),
+      );
+      auditActorContext.forUser.mockResolvedValue({
+        actor: { id: 9 },
+        actorRoles: [ERole.PLATFORM_ADMINISTRATOR],
+      });
+
+      await service.convertDivisionToDepartment(2, { clusterId: 7 }, {
+        id: 9,
+      } as never);
+
+      expect(auditLogService.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: EAuditAction.DEMOTED,
+          entityId: 2,
+        }),
+      );
+      expect(auditLogService.logCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entityId: 200,
+          metadata: expect.objectContaining({ convertedFromDivisionId: 2 }),
+        }),
+      );
+      expect(transaction.commit.mock.invocationCallOrder[0]).toBeLessThan(
+        auditLogService.logAction.mock.invocationCallOrder[0],
+      );
+    });
   });
 });

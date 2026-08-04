@@ -1,5 +1,6 @@
 import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
 import { divisionBase } from '@common/response-samples/division.response';
+import { departmentBase } from '@common/response-samples/department.response';
 import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '@common/error-vocabularies/entity-conversion.error.vocabulary';
 
 export const convertDepartmentToDivisionResponse: IBaseResponseSample = {
@@ -8,6 +9,15 @@ export const convertDepartmentToDivisionResponse: IBaseResponseSample = {
     'Department promoted to a division; the new division is returned',
   schema: {
     example: divisionBase,
+  },
+};
+
+export const convertDivisionToDepartmentResponse: IBaseResponseSample = {
+  status: 201,
+  description:
+    'Division demoted to a department; the new department is returned',
+  schema: {
+    example: departmentBase,
   },
 };
 

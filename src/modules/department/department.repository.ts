@@ -108,13 +108,17 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       canHasAnOpPlan,
       tierId,
       excludeRelations,
+      includeArchived,
     } = params;
     const offset = (page - 1) * limit;
     const and: WhereOptions[] = [];
     const orFilters: WhereOptions[] = [];
 
-    // AOP-4875: archived departments never appear in list surfaces.
-    and.push({ isArchived: false });
+    // AOP-4875: archived departments never appear in list surfaces unless an
+    // admin screen explicitly opts in via `includeArchived=true` (P6).
+    if (!includeArchived) {
+      and.push({ isArchived: false });
+    }
 
     if (search) {
       const additionalSearch = [];

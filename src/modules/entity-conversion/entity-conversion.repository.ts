@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Transaction } from 'sequelize';
 import { Department } from '@common/database/models/department.model';
+import { Division } from '@common/database/models/division.model';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { UserRole } from '@common/database/models/user-role.model';
 import { Unit } from '@common/database/models/unit.model';
@@ -30,6 +31,8 @@ export class EntityConversionRepository {
   constructor(
     @InjectModel(Department)
     private readonly departmentModel: typeof Department,
+    @InjectModel(Division)
+    private readonly divisionModel: typeof Division,
     @InjectModel(RoleAssignment)
     private readonly roleAssignmentModel: typeof RoleAssignment,
     @InjectModel(Unit) private readonly unitModel: typeof Unit,
@@ -167,6 +170,125 @@ export class EntityConversionRepository {
     await this.departmentModel.update(
       { isArchived: true, archivedAt: new Date(), convertedToDivisionId },
       { where: { id: departmentId }, transaction },
+    );
+  }
+
+  // Downgrade direction (AOP-4875 P5): Division -> Department
+
+  /** Row-lock the source division — mirrors `lockDepartmentForUpdate`. */
+  async lockDivisionForUpdate(
+    id: number,
+    transaction: Transaction,
+  ): Promise<Division | null> {
+    return this.divisionModel.findByPk(id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+  }
+
+  /**
+   * Live reporting departments still attached to the division. Archived rows
+   * keep their historical `divisionId` (they are frozen predecessors), so they
+   * must NOT block a demotion — only active children do.
+   */
+  async countActiveChildDepartments(
+    divisionId: number,
+    transaction: Transaction,
+  ): Promise<number> {
+    return this.departmentModel.count({
+      where: { divisionId, isArchived: false },
+      transaction,
+    });
+  }
+
+  /** Re-home every unit of the division onto the department. */
+  async moveUnitsToDepartment(
+    divisionId: number,
+    departmentId: number,
+    transaction: Transaction,
+  ): Promise<void> {
+    await this.unitModel.update(
+      { divisionId: null, departmentId } as unknown as Partial<Unit>,
+      { where: { divisionId }, transaction },
+    );
+  }
+
+  /** Re-point every work entity whose responsible is the division. */
+  async moveWorkEntitiesToDepartment(
+    divisionId: number,
+    departmentId: number,
+    transaction: Transaction,
+  ): Promise<void> {
+    await this.workEntityModel.update(
+      { responsibleDivisionId: null, responsibleDepartmentId: departmentId },
+      { where: { responsibleDivisionId: divisionId }, transaction },
+    );
+  }
+
+  /** Move work-programme junction rows from the division to the department. */
+  async moveWorkProgramsToDepartment(
+    divisionId: number,
+    departmentId: number,
+    transaction: Transaction,
+  ): Promise<void> {
+    const links = await this.workProgramToDivisionModel.findAll({
+      where: { divisionId },
+      transaction,
+    });
+
+    if (links.length) {
+      await this.workProgramToDepartmentModel.bulkCreate(
+        links.map((link) => ({
+          workProgramId: link.workProgramId,
+          departmentId,
+        })),
+        { transaction, ignoreDuplicates: true },
+      );
+      await this.workProgramToDivisionModel.destroy({
+        where: { divisionId },
+        transaction,
+      });
+    }
+  }
+
+  /**
+   * Move the division's objective junction rows to the department. Same BA
+   * rule as the upgrade (28 Jul 2026): objectives stay unchanged — tier ids
+   * and `objectives_edges` are NOT touched; only ownership moves.
+   */
+  async moveObjectivesToDepartment(
+    divisionId: number,
+    departmentId: number,
+    transaction: Transaction,
+  ): Promise<void> {
+    const links = await this.objectiveToDivisionModel.findAll({
+      where: { divisionId },
+      attributes: ['objectiveId'],
+      transaction,
+    });
+    if (!links.length) {
+      return;
+    }
+
+    await this.objectiveToDepartmentModel.bulkCreate(
+      links.map((link) => ({ objectiveId: link.objectiveId, departmentId })),
+      { transaction, ignoreDuplicates: true },
+    );
+    await this.objectiveToDivisionModel.destroy({
+      where: { divisionId },
+      transaction,
+    });
+  }
+
+  /** Freeze the source division and link it to its successor department. */
+  async archiveDivision(
+    divisionId: number,
+    convertedToDepartmentId: number,
+    transaction: Transaction,
+  ): Promise<void> {
+    await this.divisionModel.update(
+      { isArchived: true, archivedAt: new Date(), convertedToDepartmentId },
+      { where: { id: divisionId }, transaction },
     );
   }
 }

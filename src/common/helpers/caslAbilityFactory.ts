@@ -319,6 +319,14 @@ export class CaslAbilityFactory {
           DivisionPermissionEntity,
         );
 
+        // AOP-4875 — demote Division -> Department (Platform Admin only).
+        this.definePlatformAdminPermissionsIfAdmin(
+          user,
+          can,
+          EPermissionAction.CONVERT,
+          DivisionPermissionEntity,
+        );
+
         if (
           user.roles.some((el) =>
             [

@@ -29,4 +29,14 @@ export const ENTITY_CONVERSION_ERROR_VOCABULARY = {
     message:
       'Conversion is blocked: every operation plan for the current or a future year must be Cleared, in Executive Review, or Approved first',
   },
+  DIVISION_HAS_CHILD_DEPARTMENTS: {
+    error_code: 265,
+    message:
+      'The division still has reporting departments; re-home them before converting it to a department',
+  },
+  INVALID_TARGET_PLACEMENT: {
+    error_code: 266,
+    message:
+      'Exactly one of clusterId (standalone) or divisionId (reporting) must be provided, and it must reference an active entity',
+  },
 } as const satisfies IErrorVocabulary;
