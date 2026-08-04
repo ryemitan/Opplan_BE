@@ -37,6 +37,8 @@ export const DIVISION_RELATIONS = [
     model: Department,
     as: 'departments',
     required: false,
+    // AOP-4875: archived departments are hidden from division detail/list views.
+    where: { isArchived: false },
   },
   {
     model: WorkProgram,

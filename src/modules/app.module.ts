@@ -15,6 +15,7 @@ import { SequelizeModule } from '@nestjs/sequelize';
 import { ClusterModule } from '@modules/cluster/cluster.module';
 import { DivisionModule } from '@modules/division/division.module';
 import { DepartmentModule } from '@modules/department/department.module';
+import { EntityConversionModule } from '@modules/entity-conversion/entity-conversion.module';
 import { loadConfig } from '@modules/app-config/configuration-loader';
 import * as fs from 'fs';
 import { ENodeEnv } from '@common/enums/node-env.enum';
@@ -149,6 +150,7 @@ import { OpPlanTemplateModule } from '@modules/op-plan-template/op-plan-template
     ClusterModule,
     DivisionModule,
     DepartmentModule,
+    EntityConversionModule,
     JobTitleModule,
     OperationPlanModule,
     OperationPlanArchiveModule,

@@ -152,6 +152,17 @@ export class GetAllDepartmentsDto extends GetAllClustersDto {
   @IsBoolean()
   @Transform(({ value }) => value === 'true' || value === true)
   canHasAnOpPlan?: boolean;
+
+  @ApiProperty({
+    example: true,
+    description:
+      'AOP-4875: include archived (converted) departments in the list; hidden by default',
+    required: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  @Transform(({ value }) => value === 'true' || value === true)
+  includeArchived?: boolean;
 }
 
 export class UpdateDepartmentDto {

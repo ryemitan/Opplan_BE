@@ -99,6 +99,11 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
           model: Department,
           as: 'departments',
           required: false,
+          // AOP-4875: exclude archived (converted-away) departments — they are
+          // no longer live children of the division and must not re-enter live
+          // OP scope through this VIEW resolver (their historical plans are
+          // reached via the conversion-link expansion instead).
+          where: { isArchived: false },
           attributes: ['id'],
         },
       ],
@@ -108,8 +113,10 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
   async findAllDepartmentIdsForDivisions(
     divisionIds: number[],
   ): Promise<number[]> {
+    // AOP-4875: exclude archived (converted-away) departments — they are no
+    // longer live children of the division.
     const result: { departmentId: number }[] = await this.sequelize.query(
-      `select d.id as "departmentId" from division right join department d on division.id = d."divisionId" where division.id in (${divisionIds.join(', ')})`,
+      `select d.id as "departmentId" from division right join department d on division.id = d."divisionId" where division.id in (${divisionIds.join(', ')}) and d."isArchived" = false`,
       { type: QueryTypes.SELECT },
     );
 
@@ -133,6 +140,7 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     clusters?: number[];
     canHasAnOpPlan?: boolean;
     excludeRelations?: boolean;
+    includeArchived?: boolean;
   }): Promise<{ rows: Division[]; count: number }> {
     const {
       page = 1,
@@ -145,11 +153,17 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       clusters,
       canHasAnOpPlan,
       excludeRelations,
+      includeArchived,
     } = data;
     const offset = (page - 1) * limit;
 
     // Build filters
     const and: WhereOptions[] = [];
+    // AOP-4875: archived divisions never appear in list surfaces unless an
+    // admin screen explicitly opts in via `includeArchived=true` (P6).
+    if (!includeArchived) {
+      and.push({ isArchived: false });
+    }
     if (idsArr?.length && !canGetAllDivisions) {
       and.push({ id: { [Op.in]: idsArr } });
     }
@@ -300,10 +314,38 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     return { rows, count: total };
   }
 
+  /**
+   * Archived divisions that carry a conversion link to a successor department
+   * (AOP-4875 §2.6). Deliberately archived-inclusive — bypasses the default
+   * list filter so the OP permission expansion can follow the link.
+   */
+  async findArchivedConversionLinks(
+    transaction?: Transaction,
+  ): Promise<Array<{ id: number; convertedToDepartmentId: number }>> {
+    return (await this.divisionModel.findAll({
+      where: {
+        isArchived: true,
+        convertedToDepartmentId: { [Op.ne]: null },
+      },
+      attributes: ['id', 'convertedToDepartmentId'],
+      transaction,
+    })) as unknown as Array<{ id: number; convertedToDepartmentId: number }>;
+  }
+
+  /** Cheap archived-flag read for the OP view-only guard (AOP-4875). */
+  async isArchivedById(id: number): Promise<boolean> {
+    const row = await this.divisionModel.findByPk(id, {
+      attributes: ['isArchived'],
+    });
+    return Boolean(row?.isArchived);
+  }
+
   async countAllDivisions(params: ICountAllDivisionsOptions): Promise<number> {
     const { transaction, search, idsArr, canGetAllDivisions } = params;
 
     const and: WhereOptions[] = [];
+    // AOP-4875: archived divisions never appear in list surfaces.
+    and.push({ isArchived: false });
     if (idsArr?.length && !canGetAllDivisions) {
       and.push({ id: { [Op.in]: idsArr } });
     }

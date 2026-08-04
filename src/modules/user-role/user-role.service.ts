@@ -220,8 +220,16 @@ export class UserRoleService {
       const { roleAssignments, id } = role;
 
       if (roleAssignments && roleAssignments.length > 1) {
+        // Match on entityType as well: department and division ids come from
+        // independent sequences, so a bare entityId match could delete an
+        // assignment of the same numeric id on the other entity type
+        // (AOP-4875 conversion flows add-then-remove within one transaction).
         roleAssignmentToDelete.push(
-          roleAssignments.find((role) => role.entityId === entityId).id,
+          roleAssignments.find(
+            (assignment) =>
+              assignment.entityId === entityId &&
+              assignment.entityType === entityType,
+          ).id,
         );
       } else {
         userRolesToDelete.push(id);

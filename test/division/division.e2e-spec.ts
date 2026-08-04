@@ -11,6 +11,11 @@ import {
   STANDARD_USER_FIXTURE,
 } from '../fixtures/user.fixtures';
 import { seedTestUsers } from '../fixtures/db-seed';
+import { getModelToken } from '@nestjs/sequelize';
+import { Division } from '@common/database/models/division.model';
+import { Department } from '@common/database/models/department.model';
+import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '@common/error-vocabularies/entity-conversion.error.vocabulary';
+import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
 
 /**
  * End-to-end tests for the Division CRUD endpoints.
@@ -338,6 +343,166 @@ describe('Division (e2e)', () => {
       it('returns 404 for a non-existent id', async () => {
         await request(httpServer).delete('/v1/division/99999').expect(404);
       });
+    });
+  });
+
+  // ─── Archiving (AOP-4875) ───────────────────────────────────────────────────
+  // Mirrors the department archiving behaviour. Archived state is set directly
+  // on the model — no API archives a division until conversion (P3/P5).
+  describe('Archiving (AOP-4875)', () => {
+    let divisionModel: typeof Division;
+    let departmentModel: typeof Department;
+
+    beforeEach(() => {
+      divisionModel = app.get<typeof Division>(getModelToken(Division));
+      departmentModel = app.get<typeof Department>(getModelToken(Department));
+    });
+
+    async function archive(id: number): Promise<void> {
+      await divisionModel.update(
+        { isArchived: true, archivedAt: new Date() },
+        { where: { id } },
+      );
+    }
+
+    it('archived division is hidden from list but resolvable by id', async () => {
+      const cluster = await createCluster();
+      const { id } = await createDivision(cluster.id);
+      await archive(id);
+
+      const list = await request(httpServer).get('/v1/division').expect(200);
+      expect(
+        (list.body.rows as { id: number }[]).find((d) => d.id === id),
+      ).toBeUndefined();
+
+      const detail = await request(httpServer)
+        .get(`/v1/division/${id}`)
+        .expect(200);
+      expect(detail.body).toMatchObject({ id, isArchived: true });
+    });
+
+    it('update of archived division returns 400', async () => {
+      const cluster = await createCluster();
+      const { id } = await createDivision(cluster.id);
+      await archive(id);
+
+      const res = await request(httpServer)
+        .put(`/v1/division/${id}`)
+        .send({ fullName: 'Updated' });
+      expect(res.status).toBe(400);
+      expect(res.body.error_code).toBe(
+        ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED.error_code,
+      );
+    });
+
+    it('delete of archived division returns 400', async () => {
+      const cluster = await createCluster();
+      const { id } = await createDivision(cluster.id);
+      await archive(id);
+
+      const res = await request(httpServer).delete(`/v1/division/${id}`);
+      expect(res.status).toBe(400);
+      expect(res.body.error_code).toBe(
+        ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED.error_code,
+      );
+    });
+
+    it('excludes an archived child department from division detail while the division stays listed', async () => {
+      const cluster = await createCluster();
+      const { id: divisionId } = await createDivision(cluster.id);
+
+      const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+      const deptRes = await request(httpServer)
+        .post('/v1/department')
+        .send({
+          shortName: `DP-${suffix}`,
+          fullName: `Department ${suffix}`,
+          divisionId,
+        });
+      expect(deptRes.status).toBe(201);
+
+      // Archive the division's only child department.
+      await departmentModel.update(
+        { isArchived: true, archivedAt: new Date() },
+        { where: { id: deptRes.body.id } },
+      );
+
+      // The `where: { isArchived: false }` include is required:false, so the
+      // division must survive (LEFT JOIN, not promoted to INNER) with 0 children.
+      const list = await request(httpServer).get('/v1/division').expect(200);
+      const listed = (list.body.rows as { id: number }[]).find(
+        (d) => d.id === divisionId,
+      );
+      expect(listed).toBeDefined();
+
+      const detail = await request(httpServer)
+        .get(`/v1/division/${divisionId}`)
+        .expect(200);
+      expect(
+        (detail.body.departments as { id: number }[]).some(
+          (d) => d.id === deptRes.body.id,
+        ),
+      ).toBe(false);
+    });
+
+    it('returns archived divisions only when includeArchived=true', async () => {
+      const cluster = await createCluster();
+      const { id: liveId } = await createDivision(cluster.id);
+      const { id: archivedId } = await createDivision(cluster.id);
+      await archive(archivedId);
+
+      // Default list keeps hiding archived rows (behaviour unchanged).
+      const hidden = await request(httpServer).get('/v1/division').expect(200);
+      const hiddenIds = (hidden.body.rows as { id: number }[]).map((d) => d.id);
+      expect(hiddenIds).toContain(liveId);
+      expect(hiddenIds).not.toContain(archivedId);
+
+      // Opt-in flag surfaces the archived row, flagged for the FE badge.
+      const surfaced = await request(httpServer)
+        .get('/v1/division?includeArchived=true')
+        .expect(200);
+      const surfacedRows = surfaced.body.rows as {
+        id: number;
+        isArchived: boolean;
+      }[];
+      expect(surfacedRows.map((d) => d.id)).toEqual(
+        expect.arrayContaining([liveId, archivedId]),
+      );
+      expect(surfacedRows.find((d) => d.id === archivedId)?.isArchived).toBe(
+        true,
+      );
+      expect(surfacedRows.find((d) => d.id === liveId)?.isArchived).toBe(false);
+    });
+
+    // AOP-4875 P6 regression: the conversion feature must not weaken the
+    // pre-existing deletion guards for live org structure.
+    it('still blocks deletion of a division with child departments', async () => {
+      const cluster = await createCluster();
+      const { id: divisionId } = await createDivision(cluster.id);
+
+      const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+      await request(httpServer)
+        .post('/v1/department')
+        .send({
+          shortName: `DP-${suffix}`,
+          fullName: `Department ${suffix}`,
+          divisionId,
+        })
+        .expect(201);
+
+      const res = await request(httpServer).delete(
+        `/v1/division/${divisionId}`,
+      );
+      expect(res.status).toBe(400);
+      expect(res.body.error_code).toBe(
+        DIVISION_ERROR_VOCABULARY.DIVISION_CAN_NOT_BE_DELETED.error_code,
+      );
+
+      // The division is untouched — still live and listed.
+      const detail = await request(httpServer)
+        .get(`/v1/division/${divisionId}`)
+        .expect(200);
+      expect(detail.body.isArchived).toBe(false);
     });
   });
 });

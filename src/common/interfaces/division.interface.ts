@@ -11,6 +11,10 @@ export interface IDivisionWithoutJoins {
   managingDirectorId?: number;
   hasAnOpPlan: boolean;
   canHasAnOpPlan: boolean;
+  // AOP-4875 archiving/conversion state (set once the division is demoted).
+  isArchived?: boolean;
+  archivedAt?: Date | null;
+  convertedToDepartmentId?: number | null;
   createdAt: Date;
   updatedAt: Date;
 }

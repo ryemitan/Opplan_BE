@@ -30,6 +30,9 @@ export const divisionWithoutJoins: IDivisionWithoutJoins = {
   managingDirectorId: 1,
   hasAnOpPlan: true,
   canHasAnOpPlan: true,
+  isArchived: false,
+  archivedAt: null,
+  convertedToDepartmentId: null,
   createdAt: new Date(),
   updatedAt: new Date(),
 };

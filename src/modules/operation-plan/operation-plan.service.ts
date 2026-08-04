@@ -17,6 +17,7 @@ import {
   ESectionContentType,
 } from '@common/enums/operation-plan.enum';
 import { OPERATION_PLAN_ERROR_VOCABULARY } from '@common/error-vocabularies/operation-plan.error.vocabulary';
+import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '@common/error-vocabularies/entity-conversion.error.vocabulary';
 import { OP_PLAN_ARCHIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-archive.error.vocabulary';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { TDepartmentResponse } from '@common/types/department.types';
@@ -146,6 +147,8 @@ import {
   MaterializationTemplate,
 } from '@modules/operation-plan/utils/materialize-template.util';
 import { mapCopiedPlanData } from '@modules/operation-plan/utils/map-copied-plan-data.util';
+import { expandArchivedConversionLinks } from '@modules/operation-plan/utils/expand-archived-conversion-links.util';
+import { findBlockingConversionPlans } from '@modules/operation-plan/utils/conversion-approval-gate.util';
 import {
   buildTemplateStructureReference,
   LEGACY_STRUCTURE_REFERENCE,
@@ -476,11 +479,10 @@ export class OperationPlanService {
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_YEAR_NOT_ALLOWED,
       );
     }
-    const existingOPYears =
-      await this.operationPlanRepository.getOPYearsByEntity(
-        entityId,
-        entityType,
-      );
+    const existingOPYears = await this.getExistingOPYearsAcrossChain(
+      entityId,
+      entityType,
+    );
     if (existingOPYears.includes(year)) {
       throw new BadRequestException(
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ALREADY_EXISTS,
@@ -1962,6 +1964,109 @@ export class OperationPlanService {
     };
   }
 
+  /**
+   * Expands a permitted-entity id set along conversion links so a user who can
+   * access a live successor also sees its archived predecessor's plans, and
+   * vice versa (AOP-4875 §2.6). Read-only access to archived entities is
+   * enforced separately in `checkOPermissions`. Applied at the final id set of
+   * BOTH permission resolvers so listing, detail and the objective/work-entity
+   * sub-panels all inherit it in one place.
+   */
+  private async expandOPEntityIdsWithConversionLinks(
+    ids: IOPEntityIds,
+  ): Promise<IOPEntityIds> {
+    // Nothing to expand from an empty dept/div scope (e.g. no-access or
+    // subsidiary-only users) — skip the archived-link lookups on that hot path.
+    if (!ids.departmentIds.length && !ids.divisionIds.length) {
+      return ids;
+    }
+
+    const [archivedDepartments, archivedDivisions] = await Promise.all([
+      this.departmentService.findArchivedConversionLinks(),
+      this.divisionService.findArchivedConversionLinks(),
+    ]);
+
+    return expandArchivedConversionLinks(ids, {
+      departmentToDivision: archivedDepartments.map((department) => ({
+        departmentId: department.id,
+        divisionId: department.convertedToDivisionId,
+      })),
+      divisionToDepartment: archivedDivisions.map((division) => ({
+        divisionId: division.id,
+        departmentId: division.convertedToDepartmentId,
+      })),
+    });
+  }
+
+  /**
+   * AOP-4875 P4/P5 approval gate (OQ-9): reject a promote/demote while any OP
+   * plan for the current or a future year is not yet Cleared / Executive Review
+   * / Approved. Shared by both conversion directions (Department and Division);
+   * archived plans do not gate (see the repository query).
+   */
+  async assertEntityConvertible(
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ): Promise<void> {
+    const plans =
+      await this.operationPlanRepository.getPlanYearStatusesByEntity(
+        entityType,
+        entityId,
+      );
+    const blocking = findBlockingConversionPlans(
+      plans,
+      new Date().getFullYear(),
+    );
+    if (blocking.length) {
+      throw new BadRequestException(
+        ENTITY_CONVERSION_ERROR_VOCABULARY.CONVERSION_BLOCKED_UNAPPROVED_PLANS,
+      );
+    }
+  }
+
+  /**
+   * OP years already covered by this entity AND every entity on its conversion
+   * chain (AOP-4875 §2.6). The one-plan-per-year rule spans the chain: a
+   * successor cannot create a plan for a year an archived predecessor already
+   * has. For a never-converted entity this is just its own years.
+   */
+  private async getExistingOPYearsAcrossChain(
+    entityId: number,
+    entityType: EOperationPlanEntityType,
+  ): Promise<number[]> {
+    const seed: IOPEntityIds = {
+      departmentIds: [],
+      divisionIds: [],
+      subsidiaryIds: [],
+    };
+    if (entityType === EOperationPlanEntityType.DEPARTMENT) {
+      seed.departmentIds.push(entityId);
+    } else if (entityType === EOperationPlanEntityType.DIVISION) {
+      seed.divisionIds.push(entityId);
+    } else {
+      seed.subsidiaryIds.push(entityId);
+    }
+
+    const expanded = await this.expandOPEntityIdsWithConversionLinks(seed);
+
+    const years = new Set<number>();
+    const collect = async (
+      ids: number[],
+      type: EOperationPlanEntityType,
+    ): Promise<void> => {
+      for (const id of ids) {
+        const entityYears =
+          await this.operationPlanRepository.getOPYearsByEntity(id, type);
+        entityYears.forEach((y) => years.add(y));
+      }
+    };
+    await collect(expanded.departmentIds, EOperationPlanEntityType.DEPARTMENT);
+    await collect(expanded.divisionIds, EOperationPlanEntityType.DIVISION);
+    await collect(expanded.subsidiaryIds, EOperationPlanEntityType.SUBSIDIARY);
+
+    return [...years];
+  }
+
   async getUserOPPermissions(
     user: User,
     action: EPermissionAction,
@@ -2063,11 +2168,11 @@ export class OperationPlanService {
       }
     }
 
-    return {
+    return this.expandOPEntityIdsWithConversionLinks({
       departmentIds: Array.from(new Set(departmentIds)).filter((item) => item),
       divisionIds: Array.from(new Set(divisionIds)).filter((item) => item),
       subsidiaryIds: Array.from(new Set(subsidiaryIds)).filter((item) => item),
-    };
+    });
   }
 
   /**
@@ -2137,23 +2242,24 @@ export class OperationPlanService {
       }
     }
 
+    // Conversion-link expansion applied to the final id set (AOP-4875 §2.6),
+    // so the objective / work-entity sub-panels this method scopes also surface
+    // an archived predecessor's data.
+    const expanded = await this.expandOPEntityIdsWithConversionLinks({
+      divisionIds: Array.from(new Set(divisionIds)).filter((item) => item),
+      departmentIds: Array.from(new Set(departmentIds)).filter((item) => item),
+      subsidiaryIds: Array.from(new Set(subsidiaryIds)).filter((item) => item),
+    });
+
     if (!assignment) {
-      return {
-        divisionIds: Array.from(new Set(divisionIds)).filter((item) => item),
-        departmentIds: Array.from(new Set(departmentIds)).filter(
-          (item) => item,
-        ),
-        subsidiaryIds: Array.from(new Set(subsidiaryIds)).filter(
-          (item) => item,
-        ),
-      };
+      return expanded;
     }
 
     switch (assignment) {
       case EUserAssignment.DIVISION:
-        return Array.from(new Set(divisionIds)).filter((item) => item);
+        return expanded.divisionIds;
       case EUserAssignment.DEPARTMENT:
-        return Array.from(new Set(departmentIds)).filter((item) => item);
+        return expanded.departmentIds;
       default:
         return [];
     }
@@ -2582,6 +2688,44 @@ export class OperationPlanService {
       default:
         break;
     }
+
+    // AOP-4875 §2.6: an archived entity's plans stay visible (its id resolves
+    // via the conversion-link expansion), but access is read-only — reject any
+    // content mutation. Reads (view, PDF) pass through.
+    const READONLY_OP_ACTIONS: EPermissionAction[] = [
+      EPermissionAction.VIEW_OP_PLAN,
+      EPermissionAction.GENERATE_OP_PLAN_PDF,
+    ];
+    if (
+      !READONLY_OP_ACTIONS.includes(action) &&
+      (await this.isArchivedOpEntity(entityType, entityId))
+    ) {
+      throw new ForbiddenException(
+        ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
+      );
+    }
+  }
+
+  /**
+   * Whether an OP entity is archived. `isArchived` is only ever set during a
+   * conversion (which also sets the `convertedTo*Id` link), so the archived
+   * conversion-link lookup doubles as the archived check — no heavier findById.
+   * Subsidiaries have no conversion flow, so they are never archived.
+   */
+  private async isArchivedOpEntity(
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ): Promise<boolean> {
+    // Reads the `isArchived` flag directly (one cheap lookup) rather than
+    // inferring it from conversion-link presence, so a link-less archived
+    // entity is still treated as view-only. Subsidiaries have no archive flow.
+    if (entityType === EOperationPlanEntityType.DEPARTMENT) {
+      return this.departmentService.isArchivedById(entityId);
+    }
+    if (entityType === EOperationPlanEntityType.DIVISION) {
+      return this.divisionService.isArchivedById(entityId);
+    }
+    return false;
   }
 
   async listOperationPlanComments(
@@ -2930,11 +3074,10 @@ export class OperationPlanService {
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_YEAR_NOT_ALLOWED,
       );
     }
-    const existingOPYears =
-      await this.operationPlanRepository.getOPYearsByEntity(
-        entityId,
-        entityType,
-      );
+    const existingOPYears = await this.getExistingOPYearsAcrossChain(
+      entityId,
+      entityType,
+    );
     if (existingOPYears.includes(year)) {
       throw new BadRequestException(
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ALREADY_EXISTS,
@@ -3066,6 +3209,22 @@ export class OperationPlanService {
       mainOpId,
     )) as unknown as OperationPlan | null;
     this.assertNotArchived(plan);
+
+    // AOP-4875: the plan document's own `isArchived` flag (checked above) can
+    // diverge from the *entity's* archived state — a department can be archived
+    // (converted away) while its historical plan document is not. Edit-context
+    // paths that route through here (e.g. editStart) never call
+    // checkOPermissions, so without this guard an archived-entity plan whose
+    // document is live would remain editable. Reject any edit on an archived
+    // entity, mirroring the checkOPermissions view-only guard.
+    if (
+      plan &&
+      (await this.isArchivedOpEntity(plan.entityType, plan.entityId))
+    ) {
+      throw new ForbiddenException(
+        ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
+      );
+    }
   }
 
   async findOne({

@@ -1,5 +1,11 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { OperationPlanService } from './operation-plan.service';
+import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '../../common/error-vocabularies/entity-conversion.error.vocabulary';
+import { ERole } from '../user-role/enums/role.enum';
 import { EOperationPlanStatus } from './enums/operation-plan-status.enum';
 import { EOperationPlanEntityType } from '../../common/enums/operation-plan.enum';
 import { EArchiveReason } from './enums/archive-reason.enum';
@@ -84,6 +90,14 @@ describe('OperationPlanService.createOpPlanFromCopy', () => {
     (service as any).operationPlanRepository = {
       create: createMock,
       getOPYearsByEntity: jest.fn().mockResolvedValue([]),
+    };
+    // AOP-4875: the year guard now spans the conversion chain, so create()
+    // resolves conversion links via these services.
+    (service as any).departmentService = {
+      findArchivedConversionLinks: jest.fn().mockResolvedValue([]),
+    };
+    (service as any).divisionService = {
+      findArchivedConversionLinks: jest.fn().mockResolvedValue([]),
     };
     (service as any).opPlanTemplateRepository = {
       findPublishedByYear: jest
@@ -302,6 +316,13 @@ describe('OperationPlanService.create — template resolution', () => {
     };
     (service as any).opPlanTemplateRepository = {
       findPublishedByYear: jest.fn().mockResolvedValue(publishedTemplate),
+    };
+    // AOP-4875: the year guard now spans the conversion chain.
+    (service as any).departmentService = {
+      findArchivedConversionLinks: jest.fn().mockResolvedValue([]),
+    };
+    (service as any).divisionService = {
+      findArchivedConversionLinks: jest.fn().mockResolvedValue([]),
     };
     return service;
   };
@@ -832,6 +853,231 @@ describe('OperationPlanService.standardUserCreateOPLogic department fallback', (
     );
 
     expect(result.canManipulateDiv).toEqual([344]);
+  });
+});
+
+/**
+ * AOP-4875 §2.6 — conversion-link permission expansion, view-only assertion
+ * and the year-guard spanning the conversion chain. Built via
+ * Object.create(prototype) so only the handful of deps each path touches are
+ * stubbed (the service has 50+ constructor deps).
+ */
+describe('OperationPlanService — historical OP visibility (AOP-4875)', () => {
+  describe('getUserOPUpdatePermissions — conversion-link expansion', () => {
+    it('adds the archived predecessor department when the user has the successor division', async () => {
+      const service = Object.create(
+        OperationPlanService.prototype,
+      ) as OperationPlanService;
+      // MD role resolves to division 20 (the live successor).
+      (service as any).roleGroupTwoPermissions = jest.fn().mockResolvedValue({
+        departmentIds: [],
+        divisionIds: [20],
+        subsidiaryIds: [],
+      });
+      // Archived dept 10 was converted into division 20.
+      (service as any).departmentService = {
+        findArchivedConversionLinks: jest
+          .fn()
+          .mockResolvedValue([{ id: 10, convertedToDivisionId: 20 }]),
+      };
+      (service as any).divisionService = {
+        findArchivedConversionLinks: jest.fn().mockResolvedValue([]),
+      };
+
+      const user = {
+        roles: [{ role: ERole.MANAGING_DIRECTOR, roleAssignments: [] }],
+      } as unknown as User;
+
+      const result = (await service.getUserOPUpdatePermissions(user)) as {
+        departmentIds: number[];
+        divisionIds: number[];
+      };
+
+      expect(result.divisionIds).toContain(20);
+      // The archived predecessor is pulled in via the conversion link.
+      expect(result.departmentIds).toContain(10);
+    });
+  });
+
+  describe('checkOPermissions — archived entities are view-only', () => {
+    const build = () => {
+      const service = Object.create(
+        OperationPlanService.prototype,
+      ) as OperationPlanService;
+      // Entity 5 resolves in scope (added by the expansion).
+      (service as any).getUserOPPermissions = jest.fn().mockResolvedValue({
+        departmentIds: [5],
+        divisionIds: [],
+        subsidiaryIds: [],
+      });
+      // Dept 5 is archived.
+      (service as any).departmentService = {
+        isArchivedById: jest.fn().mockResolvedValue(true),
+      };
+      (service as any).divisionService = {
+        isArchivedById: jest.fn().mockResolvedValue(false),
+      };
+      return service;
+    };
+
+    it('allows a VIEW action on an archived entity', async () => {
+      const service = build();
+      await expect(
+        service.checkOPermissions(
+          { id: 1 } as User,
+          5,
+          EOperationPlanEntityType.DEPARTMENT,
+          EPermissionAction.VIEW_OP_PLAN,
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it('rejects a mutation on an archived entity with ENTITY_ARCHIVED', async () => {
+      const service = build();
+      await expect(
+        service.checkOPermissions(
+          { id: 1 } as User,
+          5,
+          EOperationPlanEntityType.DEPARTMENT,
+          EPermissionAction.UPDATE_OP_PLAN,
+        ),
+      ).rejects.toThrow(
+        new ForbiddenException(
+          ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
+        ),
+      );
+    });
+  });
+
+  describe('assertMainNotArchivedById — entity-archived guard (edit paths)', () => {
+    const build = (opts: { docArchived: boolean; entityArchived: boolean }) => {
+      const service = Object.create(
+        OperationPlanService.prototype,
+      ) as OperationPlanService;
+      (service as any).operationPlanRepository = {
+        findOne: jest.fn().mockResolvedValue({
+          isArchived: opts.docArchived,
+          entityType: EOperationPlanEntityType.DEPARTMENT,
+          entityId: 5,
+        }),
+      };
+      (service as any).departmentService = {
+        isArchivedById: jest.fn().mockResolvedValue(opts.entityArchived),
+      };
+      (service as any).divisionService = {
+        isArchivedById: jest.fn().mockResolvedValue(false),
+      };
+      return service;
+    };
+
+    it('rejects when the ENTITY is archived even though the plan document is not (Finding B)', async () => {
+      // editStart routes through here and never calls checkOPermissions, so
+      // this is the only guard standing between an edit and an archived entity
+      // whose plan document happens to still be live.
+      const service = build({ docArchived: false, entityArchived: true });
+      await expect(service.assertMainNotArchivedById('x')).rejects.toThrow(
+        new ForbiddenException(
+          ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
+        ),
+      );
+    });
+
+    it('allows when neither the document nor the entity is archived', async () => {
+      const service = build({ docArchived: false, entityArchived: false });
+      await expect(
+        service.assertMainNotArchivedById('x'),
+      ).resolves.toBeUndefined();
+    });
+  });
+
+  describe('create — year guard spans the conversion chain', () => {
+    const YEAR = new Date().getFullYear() + 1;
+
+    it('rejects when a conversion-linked predecessor already covers the year', async () => {
+      const service = Object.create(
+        OperationPlanService.prototype,
+      ) as OperationPlanService;
+      (service as any).getOpPlanEntity = jest
+        .fn()
+        .mockResolvedValue({ canHasAnOpPlan: true });
+      (service as any).getAllowedOpYears = jest.fn().mockReturnValue([YEAR]);
+      (service as any).checkOPermissions = jest
+        .fn()
+        .mockResolvedValue(undefined);
+      // Creating for division 20; archived dept 10 was converted into it.
+      (service as any).departmentService = {
+        findArchivedConversionLinks: jest
+          .fn()
+          .mockResolvedValue([{ id: 10, convertedToDivisionId: 20 }]),
+      };
+      (service as any).divisionService = {
+        findArchivedConversionLinks: jest.fn().mockResolvedValue([]),
+      };
+      // The archived predecessor (dept 10) already has a plan for YEAR;
+      // division 20 itself has none.
+      (service as any).operationPlanRepository = {
+        getOPYearsByEntity: jest.fn((id: number) =>
+          Promise.resolve(id === 10 ? [YEAR] : []),
+        ),
+      };
+
+      await expect(
+        service.create(
+          {
+            entityType: EOperationPlanEntityType.DIVISION,
+            entityId: 20,
+            year: YEAR,
+          },
+          { id: 1 } as User,
+        ),
+      ).rejects.toThrow(
+        new BadRequestException(
+          OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_ALREADY_EXISTS,
+        ),
+      );
+    });
+  });
+
+  describe('assertEntityConvertible — conversion approval gate (AOP-4875)', () => {
+    const CURRENT_YEAR = new Date().getFullYear();
+
+    const build = (
+      plans: { year: number; status: EOperationPlanStatus }[],
+    ): OperationPlanService => {
+      const service = Object.create(
+        OperationPlanService.prototype,
+      ) as OperationPlanService;
+      (service as any).operationPlanRepository = {
+        getPlanYearStatusesByEntity: jest.fn().mockResolvedValue(plans),
+      };
+      return service;
+    };
+
+    it('assertEntityConvertible rejects when a current-year plan is unapproved', async () => {
+      const service = build([
+        { year: CURRENT_YEAR, status: EOperationPlanStatus.DRAFT },
+      ]);
+
+      await expect(
+        service.assertEntityConvertible(EOperationPlanEntityType.DEPARTMENT, 1),
+      ).rejects.toThrow(
+        new BadRequestException(
+          ENTITY_CONVERSION_ERROR_VOCABULARY.CONVERSION_BLOCKED_UNAPPROVED_PLANS,
+        ),
+      );
+    });
+
+    it('passes when all current/future plans are cleared, executive-review or approved', async () => {
+      const service = build([
+        { year: CURRENT_YEAR - 1, status: EOperationPlanStatus.DRAFT }, // past — ignored
+        { year: CURRENT_YEAR, status: EOperationPlanStatus.CLEARED },
+        { year: CURRENT_YEAR + 1, status: EOperationPlanStatus.APPROVED },
+      ]);
+
+      await expect(
+        service.assertEntityConvertible(EOperationPlanEntityType.DEPARTMENT, 1),
+      ).resolves.toBeUndefined();
+    });
   });
 });
 

@@ -15,6 +15,7 @@ import { GetAllDivisionsDto } from '@modules/division/dto/division.dto';
 import { Op, Transaction } from 'sequelize';
 import { DIVISION_RELATIONS } from '@modules/division/constants/constants';
 import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
+import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '@common/error-vocabularies/entity-conversion.error.vocabulary';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { TDivisionResponse } from '@common/types/division.types';
@@ -313,6 +314,11 @@ export class DivisionService {
     if (!divisionWithDepartments) {
       throw new NotFoundException(DIVISION_ERROR_VOCABULARY.DIVISION_NOT_FOUND);
     }
+    if (divisionWithDepartments.isArchived) {
+      throw new BadRequestException(
+        ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
+      );
+    }
     await this.userRoleService.checkIsAnyRolesAssignedToEntity(
       id,
       EUserAssignment.DIVISION,
@@ -409,6 +415,11 @@ export class DivisionService {
       workProgramIds,
     } = changeDivisionReq;
     const division = await this.findById(id, true);
+    if (division?.isArchived) {
+      throw new BadRequestException(
+        ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
+      );
+    }
     const before = {
       shortName: division.shortName,
       fullName: division.fullName,
@@ -678,6 +689,19 @@ export class DivisionService {
         [Op.in]: ids,
       },
     });
+  }
+
+  /**
+   * Archived divisions linked to a successor department (AOP-4875 §2.6),
+   * for the OP historical-visibility permission expansion.
+   */
+  async findArchivedConversionLinks(transaction?: Transaction) {
+    return this.divisionRepository.findArchivedConversionLinks(transaction);
+  }
+
+  /** Whether a division is archived (AOP-4875 OP view-only guard). */
+  async isArchivedById(id: number): Promise<boolean> {
+    return this.divisionRepository.isArchivedById(id);
   }
 
   async countAllDivisions(

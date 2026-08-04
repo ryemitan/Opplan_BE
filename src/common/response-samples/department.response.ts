@@ -33,6 +33,9 @@ export const departmentBaseWithoutJoins: IDepartmentBaseResponseWithoutJoins = {
   headOfDepartmentOrManagementUnitId: 1,
   hasAnOpPlan: true,
   canHasAnOpPlan: true,
+  isArchived: false,
+  archivedAt: null,
+  convertedToDivisionId: null,
   createdAt: new Date(),
   updatedAt: new Date(),
 };

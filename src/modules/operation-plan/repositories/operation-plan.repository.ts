@@ -346,6 +346,24 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec();
   }
 
+  /**
+   * AOP-4875 P4/P5 approval gate: the (year, status) of every LIVE plan owned
+   * by an entity. Archived plans are excluded (only live plans of a live entity
+   * gate a promote/demote).
+   */
+  async getPlanYearStatusesByEntity(
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ): Promise<{ year: number; status: EOperationPlanStatus }[]> {
+    return this.operationPlanModel
+      .find(
+        { entityType, entityId, isArchived: { $ne: true } },
+        { year: 1, status: 1, _id: 0 },
+      )
+      .lean<{ year: number; status: EOperationPlanStatus }[]>()
+      .exec();
+  }
+
   async getOPByStatuses(statuses: EOperationPlanStatus[]) {
     return this.operationPlanModel
       .find(
