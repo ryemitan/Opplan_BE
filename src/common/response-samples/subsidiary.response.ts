@@ -59,6 +59,18 @@ export const getSubsidiariesListResponse: IBaseResponseSample & {
   },
 };
 
+export const getSubsidiaryResponse: IBaseResponseSample & {
+  schema: {
+    example: ISubsidiaryBaseResponse;
+  };
+} = {
+  status: 200,
+  description: 'Get subsidiary',
+  schema: {
+    example: subsidiaryBase,
+  },
+};
+
 export const subsidiaryNotFoundResponse = {
   status: HttpStatus.NOT_FOUND,
   description: 'Subsidiary not found',
