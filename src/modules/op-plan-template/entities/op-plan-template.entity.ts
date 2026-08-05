@@ -1,5 +1,6 @@
 import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import { TitleFormat } from '@modules/op-plan-template/types/title-format.type';
 import { TemplateBudgetCategory } from '@modules/op-plan-template/types/template-budget.type';
@@ -33,6 +34,14 @@ export class OpPlanTemplateEntity {
 
   @ApiProperty({ nullable: true })
   year: number | null;
+
+  @ApiProperty({
+    description:
+      'True for migration-seeded default templates (Standard + legacy year ' +
+      'templates). Such year-templates cannot be unpublished while OP plans ' +
+      'exist for their year.',
+  })
+  isDefault: boolean;
 
   @ApiProperty({ nullable: true })
   updatedAt: Date | null;
@@ -362,6 +371,72 @@ export class RisksMitigantsTableItemEntity extends BaseTemplateItemEntity {
   columns: RisksMitigantsTableColumnEntity[];
 }
 
+export class WorkProgrammePillarColumnEntity extends TemplateColumnEntity {
+  @ApiProperty({
+    required: false,
+    description: 'Optional column tooltip shown via the info icon (AOP-6181).',
+  })
+  tooltip?: string;
+}
+
+@ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)
+export class WorkProgrammePillarTableEntity {
+  @ApiProperty({ required: false })
+  uid?: string;
+
+  @ApiProperty({ description: 'Position within the pillar (1-based).' })
+  order: number;
+
+  @ApiProperty({
+    required: false,
+    type: 'array',
+    items: TITLE_FORMAT_ITEMS_SCHEMA,
+    description:
+      'Table label as text/token segments; may embed the assigned-entities ' +
+      'variable. Absent while the pillar is a draft.',
+  })
+  label?: TitleFormat;
+
+  @ApiProperty({
+    description:
+      'Whether users must fill at least one row before submitting the OP Plan.',
+  })
+  required: boolean;
+
+  @ApiProperty({ type: [WorkProgrammePillarColumnEntity] })
+  columns: WorkProgrammePillarColumnEntity[];
+}
+
+export class WorkProgrammeAssignedEntityEntity {
+  @ApiProperty({
+    description: 'Organizational entity id (scoped by entityType).',
+  })
+  id: number;
+
+  @ApiProperty({ enum: EOperationPlanEntityType })
+  entityType: EOperationPlanEntityType;
+}
+
+export class WorkProgrammePillarEntity {
+  @ApiProperty()
+  uid: string;
+
+  @ApiProperty({ description: 'Position within the element (1-based).' })
+  order: number;
+
+  @ApiProperty({
+    required: false,
+    description: 'Pillar/objective name. Absent/empty while a draft.',
+  })
+  name?: string;
+
+  @ApiProperty({ type: [WorkProgrammePillarTableEntity] })
+  tables: WorkProgrammePillarTableEntity[];
+
+  @ApiProperty({ type: [WorkProgrammeAssignedEntityEntity] })
+  assignedEntities: WorkProgrammeAssignedEntityEntity[];
+}
+
 export class WorkProgrammesItemEntity extends BaseTemplateItemEntity {
   @ApiProperty({ enum: [ETemplateItemType.WORK_PROGRAMMES] })
   type: ETemplateItemType.WORK_PROGRAMMES;
@@ -381,6 +456,14 @@ export class WorkProgrammesItemEntity extends BaseTemplateItemEntity {
       'the value is forced server-side.',
   })
   visibleForSubsidiary: boolean;
+
+  @ApiProperty({
+    type: [WorkProgrammePillarEntity],
+    description:
+      'Configurable pillars/objectives (AOP-6181). Empty for legacy templates ' +
+      'whose Work Programmes are fixed in code.',
+  })
+  pillars: WorkProgrammePillarEntity[];
 }
 
 /**

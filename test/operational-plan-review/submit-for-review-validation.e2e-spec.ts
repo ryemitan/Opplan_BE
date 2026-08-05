@@ -114,6 +114,24 @@ describe('Submit-for-review validation (e2e)', () => {
       type: ETemplateItemType.WORK_PROGRAMMES,
       order: 5,
       required: true,
+      // AOP-6181: publishing requires ≥1 complete pillar (266/267).
+      pillars: [
+        {
+          uid: 'wp-p1',
+          order: 1,
+          name: 'Pillar 1',
+          assignedEntities: [],
+          tables: [
+            {
+              uid: 'wp-t1',
+              order: 1,
+              required: false,
+              label: [{ kind: 'text', value: 'Strategic Initiatives' }],
+              columns: [{ uid: 'wp-c1', label: 'Initiative' }],
+            },
+          ],
+        },
+      ],
     },
   ];
 

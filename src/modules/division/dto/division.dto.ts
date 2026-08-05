@@ -83,7 +83,9 @@ export class CreateDivisionDto {
 
   @ApiProperty({
     example: [1, 2, 5],
-    description: 'Work-Program IDs linked to this division',
+    description:
+      'Work-Program IDs linked to this division (2024–2026 only — for 2027 ' +
+      'onwards, this is managed within the OP Plan template).',
     required: false,
   })
   @IsArray()
@@ -216,7 +218,9 @@ export class UpdateDivisionDto {
 
   @ApiProperty({
     example: [1, 2, 5],
-    description: 'Work-Program IDs linked to this division',
+    description:
+      'Work-Program IDs linked to this division (2024–2026 only — for 2027 ' +
+      'onwards, this is managed within the OP Plan template).',
     required: false,
   })
   @IsArray()

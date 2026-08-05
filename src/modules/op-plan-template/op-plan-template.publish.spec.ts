@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { OpPlanTemplateService } from './op-plan-template.service';
 import { ETemplateItemType } from './enums/template-item-type.enum';
+import { ETemplateTitleToken } from './enums/template-title-token.enum';
 import { EOpPlanTemplateStatus } from './enums/op-plan-template-status.enum';
 import { PUBLISH_YEAR_HORIZON } from './op-plan-template.constants';
 
@@ -50,6 +51,32 @@ describe('OpPlanTemplateService — publish (AOP-567)', () => {
       ],
     });
 
+  // A publishable Work Programmes element (AOP-6181): ≥1 pillar, each pillar
+  // named, each table labelled. `overrides` swaps the pillars for the
+  // empty/incomplete rejection cases.
+  const validWorkProgrammes = (overrides: Record<string, unknown> = {}) =>
+    item(ETemplateItemType.WORK_PROGRAMMES, {
+      required: true,
+      pillars: [
+        {
+          uid: 'p1',
+          order: 1,
+          name: 'Pillar 1',
+          tables: [
+            {
+              uid: 't1',
+              order: 1,
+              required: false,
+              label: [{ kind: 'text', value: 'Strategic Initiatives' }],
+              columns: [{ uid: 'c1', label: 'Initiative' }],
+            },
+          ],
+          assignedEntities: [],
+        },
+      ],
+      ...overrides,
+    });
+
   const allMandatoryItems = () => [
     item(ETemplateItemType.OP_PLAN_ELEMENTS, { required: true }),
     validBudget(),
@@ -61,12 +88,40 @@ describe('OpPlanTemplateService — publish (AOP-567)', () => {
       required: true,
       columns: [{ uid: 'm', label: 'Staff', mandatory: true }],
     }),
-    item(ETemplateItemType.WORK_PROGRAMMES, { required: true }),
+    validWorkProgrammes(),
   ];
 
   const sectionsWith = (items: unknown[]) => [
     { uid: 's1', titleFormat: [], order: 1, items },
   ];
+
+  // Swap the Work Programmes element in the mandatory set for a variant.
+  const withWorkProgrammes = (wp: unknown) =>
+    allMandatoryItems().map((i) =>
+      i.type === ETemplateItemType.WORK_PROGRAMMES ? wp : i,
+    );
+
+  const pillar = (overrides: Record<string, unknown> = {}) => ({
+    uid: 'p1',
+    order: 1,
+    name: 'Pillar 1',
+    tables: [
+      {
+        uid: 't1',
+        order: 1,
+        required: false,
+        label: [{ kind: 'text', value: 'Strategic Initiatives' }],
+        columns: [{ uid: 'c1', label: 'Initiative' }],
+      },
+    ],
+    assignedEntities: [],
+    ...overrides,
+  });
+
+  const assignedToken = {
+    kind: 'token',
+    token: ETemplateTitleToken.ASSIGNED_ENTITY_SHORT_NAMES,
+  };
 
   const TITLE_FORMAT = [{ kind: 'text', value: 'OP Plan' }];
 
@@ -166,6 +221,103 @@ describe('OpPlanTemplateService — publish (AOP-567)', () => {
       expect(() =>
         validateForPublish(sectionsWith(items), TITLE_FORMAT),
       ).toThrow(BadRequestException);
+    });
+
+    // ─── Work Programmes publish gate (AOP-6181) ─────────────────────────────
+
+    it('allows publish when Work Programmes element is complete', () => {
+      expect(() =>
+        validateForPublish(sectionsWith(allMandatoryItems()), TITLE_FORMAT),
+      ).not.toThrow();
+    });
+
+    it('blocks publish when Work Programmes element is empty', () => {
+      const items = withWorkProgrammes(validWorkProgrammes({ pillars: [] }));
+      try {
+        validateForPublish(sectionsWith(items), TITLE_FORMAT);
+        throw new Error('should have thrown');
+      } catch (e) {
+        expect((e as BadRequestException).getResponse()).toMatchObject({
+          error_code: 270,
+        });
+      }
+    });
+
+    it('blocks publish when a pillar name or table label is empty', () => {
+      const emptyName = withWorkProgrammes(
+        validWorkProgrammes({ pillars: [pillar({ name: '' })] }),
+      );
+      try {
+        validateForPublish(sectionsWith(emptyName), TITLE_FORMAT);
+        throw new Error('should have thrown');
+      } catch (e) {
+        expect((e as BadRequestException).getResponse()).toMatchObject({
+          error_code: 271,
+        });
+      }
+
+      const emptyLabel = withWorkProgrammes(
+        validWorkProgrammes({
+          pillars: [
+            pillar({
+              tables: [
+                {
+                  uid: 't1',
+                  order: 1,
+                  required: false,
+                  label: [],
+                  columns: [{ uid: 'c1', label: 'Initiative' }],
+                },
+              ],
+            }),
+          ],
+        }),
+      );
+      try {
+        validateForPublish(sectionsWith(emptyLabel), TITLE_FORMAT);
+        throw new Error('should have thrown');
+      } catch (e) {
+        expect((e as BadRequestException).getResponse()).toMatchObject({
+          error_code: 271,
+        });
+      }
+    });
+
+    it('blocks publish when the assigned-entities token is used outside a pillar-table label', () => {
+      // Token in the OP Plan Name Format → rejected.
+      try {
+        validateForPublish(sectionsWith(allMandatoryItems()), [assignedToken]);
+        throw new Error('should have thrown');
+      } catch (e) {
+        expect((e as BadRequestException).getResponse()).toMatchObject({
+          error_code: 272,
+        });
+      }
+
+      // The same token INSIDE a pillar-table label is allowed.
+      const wpWithToken = withWorkProgrammes(
+        validWorkProgrammes({
+          pillars: [
+            pillar({
+              tables: [
+                {
+                  uid: 't1',
+                  order: 1,
+                  required: false,
+                  label: [
+                    { kind: 'text', value: 'to be provided by ' },
+                    assignedToken,
+                  ],
+                  columns: [{ uid: 'c1', label: 'Initiative' }],
+                },
+              ],
+            }),
+          ],
+        }),
+      );
+      expect(() =>
+        validateForPublish(sectionsWith(wpWithToken), TITLE_FORMAT),
+      ).not.toThrow();
     });
   });
 

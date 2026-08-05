@@ -17,6 +17,14 @@ export class OpPlanTemplate extends Document {
   @Prop({ required: false, default: null })
   year: number | null;
 
+  // AOP-6534/6678 — true for the migration-seeded default templates (Standard
+  // Template + the legacy year templates 2024/2025/2026). Drives the Unpublish
+  // freeze: a default year-template stays frozen while legacy OP plans exist for
+  // its year (those plans aren't linked via templateId, so the created-from-template
+  // count misses them). Never set for user-created templates.
+  @Prop({ required: false, default: false })
+  isDefault: boolean;
+
   @Prop({ required: false, type: CreatedByUserSchema, default: null })
   changedByUser: CreatedByUser | null;
 

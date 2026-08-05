@@ -304,6 +304,8 @@ export class AuditLogService {
     if (scope.isDivisionAdmin) {
       for (const id of scope.divisionIds) {
         clauses.push(`@Properties.metadata.divisionId = ${id}`);
+        // AOP-6760 — upgrade log's former-parent division visibility.
+        clauses.push(`@Properties.metadata.relatedDivisionId = ${id}`);
       }
       for (const id of scope.childDepartmentIds) {
         clauses.push(`@Properties.metadata.departmentId = ${id}`);
@@ -367,6 +369,13 @@ export class AuditLogService {
       if (
         typeof metadata.divisionId === 'number' &&
         scope.divisionIds.includes(metadata.divisionId)
+      ) {
+        return true;
+      }
+      // AOP-6760 — upgrade log's former-parent division visibility.
+      if (
+        typeof metadata.relatedDivisionId === 'number' &&
+        scope.divisionIds.includes(metadata.relatedDivisionId)
       ) {
         return true;
       }

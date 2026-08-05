@@ -176,4 +176,29 @@ export const OP_PLAN_TEMPLATE_ERROR_VOCABULARY = {
     error_code: 249,
     message: 'A + Add Field element has already been added to this section.',
   },
+  // ── Work Programmes configurable payload (AOP-6181) ──────────────────────────
+  WORK_PROGRAMMES_DUPLICATE_UID: {
+    error_code: 269,
+    message:
+      'Work Programmes pillar, table and column identifiers (uid) must be ' +
+      'unique across the element.',
+  },
+  WORK_PROGRAMMES_EMPTY: {
+    error_code: 270,
+    message:
+      'At least one Pillar/Objective must be added to the Work Programmes ' +
+      'element before the template can be published.',
+  },
+  WORK_PROGRAMMES_INCOMPLETE: {
+    error_code: 271,
+    message:
+      'Every Work Programmes pillar must have a name and every table must ' +
+      'have a label before the template can be published.',
+  },
+  WORK_PROGRAMMES_TOKEN_MISPLACED: {
+    error_code: 272,
+    message:
+      'The assigned organizational entities variable can only be used inside ' +
+      'a Work Programmes table label.',
+  },
 } as const satisfies IErrorVocabulary;

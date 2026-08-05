@@ -47,6 +47,7 @@ interface IMappableSection {
 }
 
 interface ITableLike {
+  uid?: string;
   columns?: unknown[];
   data?: Record<string, unknown>[];
 }
@@ -57,6 +58,8 @@ interface IWorkProgramRowLike {
   strategicTable?: ITableLike;
   newProductsTable?: ITableLike;
   fundingStrategiesTable?: ITableLike;
+  // Configurable (2027+) pillar tables (AOP-6181); matched to the target by uid.
+  tables?: ITableLike[];
 }
 
 export interface IMapCopiedPlanDataInput {
@@ -394,6 +397,27 @@ const mapWorkProgrammes = (
         ...targetTable,
         data: cloneRowsWithoutUids(sourceTable.data),
       };
+    }
+
+    // Configurable (2027+) pillar tables (AOP-6181): matched by stable `uid`
+    // rather than the fixed legacy field names. A target table with no
+    // uid-matched source (or an empty source) keeps its materialized seed.
+    if (Array.isArray(targetRow.tables)) {
+      const sourceTables = Array.isArray(sourceRow.tables)
+        ? sourceRow.tables
+        : [];
+      targetRow.tables = targetRow.tables.map((targetTable) => {
+        const sourceTable = sourceTables.find(
+          (candidate) => !!candidate.uid && candidate.uid === targetTable.uid,
+        );
+        if (!sourceTable?.data?.length) {
+          return targetTable;
+        }
+        return {
+          ...targetTable,
+          data: cloneRowsWithoutUids(sourceTable.data),
+        };
+      });
     }
   }
 };

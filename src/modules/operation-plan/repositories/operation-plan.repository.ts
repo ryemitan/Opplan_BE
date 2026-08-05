@@ -206,6 +206,18 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
   }
 
   /**
+   * How many legacy OP Plans (pre-template, `legacyOpPlan: true`) exist for a
+   * planning year. Feeds the Unpublish freeze for the seeded default year
+   * templates (AOP-6678 bugfix): legacy plans carry no `templateId`, so
+   * `countOpPlansByTemplateId` misses them.
+   */
+  async countLegacyOpPlansByYear(year: number): Promise<number> {
+    return this.operationPlanModel
+      .countDocuments({ year, legacyOpPlan: true })
+      .exec();
+  }
+
+  /**
    * The subset of the given template ids that have ≥1 OP Plan created from
    * them, resolved in a single indexed `distinct` query. Feeds the template
    * list's `hasCreatedOpPlans` flag (AOP-6678) without a per-row count.

@@ -44,10 +44,13 @@ import {
   ManpowerTableItem,
   OpPlanElementsItem,
   RisksMitigantsTableItem,
+  SubsectionItem,
   TableItem,
   TemplateItem,
+  TextAreaItem,
   WorkProgrammesItem,
 } from '@modules/op-plan-template/types/template-item.type';
+import { ETemplateTitleToken } from '@modules/op-plan-template/enums/template-title-token.enum';
 import { EBudgetCategoryKind } from '@common/enums/budget-category-kind.enum';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { PaginationOutputEntity } from '@common/entities/pagination-output.entity';
@@ -435,6 +438,9 @@ export class OpPlanTemplateService {
       name: dto.name,
       status: EOpPlanTemplateStatus.UNPUBLISHED,
       year: null,
+      // A duplicate is always a user-created template — never inherit the
+      // seeded-default flag from the source (AOP-6678).
+      isDefault: false,
       createdByUser: {
         id: user.id,
         firstName: user.firstName,
@@ -560,6 +566,22 @@ export class OpPlanTemplateService {
       throw new ConflictException(
         OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_HAS_OP_PLANS,
       );
+    }
+
+    // AOP-6678 bugfix: a seeded default year-template stays frozen while legacy
+    // OP plans exist for its year. Those plans predate the template and carry no
+    // templateId, so the count above (created-from-template) does not see them.
+    // Scoped to default templates only — user-created templates keep the plain
+    // created-from-template rule. Reuses TEMPLATE_HAS_OP_PLANS (same user-facing
+    // outcome: the template can't be unpublished because OP plans depend on it).
+    if (doc.isDefault && doc.year != null) {
+      const legacyOpPlansForYear =
+        await this.operationPlanService.countLegacyOpPlansByYear(doc.year);
+      if (legacyOpPlansForYear > 0) {
+        throw new ConflictException(
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_HAS_OP_PLANS,
+        );
+      }
     }
 
     const updated = await this.opPlanTemplateRepository.updateById(id, {
@@ -945,11 +967,13 @@ export class OpPlanTemplateService {
   }
 
   /**
-   * Hard Work Programmes invariant — enforced on every save: at most one Work
-   * Programmes element across the whole template (singleton). The element
-   * carries no payload (the work programme tables and their pillars/objectives
-   * are fixed in code — AOP-6181), so there is nothing else to validate here;
-   * `required` pinned true is DTO-enforced.
+   * Hard Work Programmes invariants — enforced on every save: (1) at most one
+   * Work Programmes element across the whole template (singleton); (2) the
+   * configurable payload's uids are unique across all pillars, all tables and
+   * all columns (AOP-6181). Field-level rules (caps, non-empty column labels)
+   * are DTO-enforced; pillar-name / table-label completeness is deferred to
+   * publish-time validation (draft-empty is allowed here). `required` pinned
+   * true is DTO-enforced.
    */
   private validateWorkProgrammesElement(sections: StoredSection[]): void {
     const items = this.collectItemsOfType<WorkProgrammesItem>(
@@ -959,6 +983,28 @@ export class OpPlanTemplateService {
     if (items.length > 1) {
       throw new ConflictException(
         OP_PLAN_TEMPLATE_ERROR_VOCABULARY.WORK_PROGRAMMES_ALREADY_EXISTS,
+      );
+    }
+
+    const [item] = items;
+    const pillars = item?.pillars ?? [];
+    // One flat pass over every uid in the element (pillars → tables → columns).
+    // A collision anywhere breaks the FE's rename/reorder identity and the
+    // materialized `accessorKey` seed, so all three levels share one namespace
+    // check — mirroring the Key Processes / Table duplicate-column-uid guard.
+    const uids: string[] = [];
+    for (const pillar of pillars) {
+      uids.push(pillar.uid);
+      for (const table of pillar.tables ?? []) {
+        uids.push(table.uid);
+        for (const column of table.columns ?? []) {
+          uids.push(column.uid);
+        }
+      }
+    }
+    if (new Set(uids).size !== uids.length) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.WORK_PROGRAMMES_DUPLICATE_UID,
       );
     }
   }
@@ -1083,6 +1129,102 @@ export class OpPlanTemplateService {
   }
 
   /**
+   * Publish-time Work Programmes completeness (AOP-6181): the element must
+   * carry ≥1 pillar (`WORK_PROGRAMMES_EMPTY`), and every pillar must have a
+   * non-empty name and every table a non-empty label
+   * (`WORK_PROGRAMMES_INCOMPLETE`) — both draft-lenient at save time and only
+   * enforced here. The `ASSIGNED_ENTITY_SHORT_NAMES` token-scope rule is a
+   * template-wide concern handled independently by
+   * {@link assertAssignedEntitiesTokenNotMisplaced}, so it stays correct even
+   * if the Work Programmes element ever stops being mandatory.
+   *
+   * The element's presence is guaranteed by the mandatory-elements check
+   * upstream; this returns early if it is somehow absent.
+   */
+  private validateWorkProgrammesElementForPublish(
+    sections: StoredSection[],
+  ): void {
+    const [workProgrammes] = this.collectItemsOfType<WorkProgrammesItem>(
+      sections,
+      ETemplateItemType.WORK_PROGRAMMES,
+    );
+    if (!workProgrammes) {
+      return;
+    }
+
+    const pillars = workProgrammes.pillars ?? [];
+    if (pillars.length === 0) {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.WORK_PROGRAMMES_EMPTY,
+      );
+    }
+    for (const pillar of pillars) {
+      if (!pillar.name?.trim()) {
+        throw new BadRequestException(
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.WORK_PROGRAMMES_INCOMPLETE,
+        );
+      }
+      for (const table of pillar.tables ?? []) {
+        // A table label is a TitleFormat; its text segments are DTO-guaranteed
+        // non-empty, so "complete" reduces to "has at least one segment".
+        if (!table.label || table.label.length === 0) {
+          throw new BadRequestException(
+            OP_PLAN_TEMPLATE_ERROR_VOCABULARY.WORK_PROGRAMMES_INCOMPLETE,
+          );
+        }
+      }
+    }
+  }
+
+  /**
+   * Rejects a template where the `ASSIGNED_ENTITY_SHORT_NAMES` token appears in
+   * any TitleFormat other than a Work Programmes pillar-table label — the only
+   * place it resolves to a meaningful value. Pillar-table labels are simply not
+   * scanned here, so the token is allowed there and rejected everywhere else.
+   */
+  private assertAssignedEntitiesTokenNotMisplaced(
+    sections: StoredSection[],
+    opPlanTitleFormat: TitleFormat | null,
+  ): void {
+    const hasAssignedToken = (fmt: TitleFormat | null | undefined): boolean =>
+      Array.isArray(fmt) &&
+      fmt.some(
+        (segment: TitleSegment) =>
+          segment?.kind === 'token' &&
+          segment.token === ETemplateTitleToken.ASSIGNED_ENTITY_SHORT_NAMES,
+      );
+    const reject = (): never => {
+      throw new BadRequestException(
+        OP_PLAN_TEMPLATE_ERROR_VOCABULARY.WORK_PROGRAMMES_TOKEN_MISPLACED,
+      );
+    };
+
+    if (hasAssignedToken(opPlanTitleFormat)) {
+      reject();
+    }
+    for (const section of sections) {
+      if (hasAssignedToken(section.titleFormat as TitleFormat)) {
+        reject();
+      }
+    }
+    const predefinedTextItems = [
+      ...this.collectItemsOfType<SubsectionItem>(
+        sections,
+        ETemplateItemType.SUBSECTION,
+      ),
+      ...this.collectItemsOfType<TextAreaItem>(
+        sections,
+        ETemplateItemType.TEXT_AREA,
+      ),
+    ];
+    for (const item of predefinedTextItems) {
+      if (hasAssignedToken(item.predefinedText)) {
+        reject();
+      }
+    }
+  }
+
+  /**
    * The mandatory elements a template must contain to be published (AOP-567
    * AC 2.3). Data-driven so a new mandatory element is a one-line addition.
    */
@@ -1146,10 +1288,16 @@ export class OpPlanTemplateService {
     }
 
     // Per-element publish-config minimums. Budget has publish-time content
-    // rules; other elements' required config (column labels, etc.) is already
-    // enforced at save time by their DTOs, and Work Programmes carries no
-    // config. New elements with publish-time config plug their validator here.
+    // rules; Work Programmes has its configurable pillars/tables (AOP-6181).
+    // Other elements' required config (column labels, etc.) is already enforced
+    // at save time by their DTOs. New elements with publish-time config plug
+    // their validator here.
     this.validateBudgetElementForPublish(sections);
+    this.validateWorkProgrammesElementForPublish(sections);
+    // Template-wide, not WP-element-scoped: the assigned-entities token is only
+    // meaningful inside a pillar-table label, so reject it anywhere else even
+    // if the Work Programmes element were somehow absent.
+    this.assertAssignedEntitiesTokenNotMisplaced(sections, opPlanTitleFormat);
   }
 
   /**
@@ -1305,6 +1453,7 @@ export class OpPlanTemplateService {
       name: doc.name,
       status: doc.status,
       year: doc.year ?? null,
+      isDefault: doc.isDefault ?? false,
       updatedAt: doc.updatedAt ?? null,
       changedByUser: doc.changedByUser ?? null,
       createdAt: doc.createdAt ?? null,
@@ -1451,15 +1600,17 @@ export class OpPlanTemplateService {
             visibleForSubsidiary: false,
           };
         case ETemplateItemType.WORK_PROGRAMMES:
-          // Never numbered and always mandatory; carries no payload — the work
-          // programme tables are fixed in code (AOP-6181), so only placement
-          // metadata is stored.
+          // Never numbered and always mandatory. Carries the configurable
+          // pillars/objectives payload (AOP-6181) — passed through to the read
+          // model so the FE can render what was authored; empty for legacy
+          // templates whose Work Programmes are fixed in code.
           return {
             ...base,
             type: item.type,
             required: true,
             // Subsidiaries always have access to Work Programmes (AOP-6736).
             visibleForSubsidiary: true,
+            pillars: item.pillars ?? [],
           };
         case ETemplateItemType.MANPOWER_TABLE:
           // Like tables, the Manpower Table is never numbered; it is always

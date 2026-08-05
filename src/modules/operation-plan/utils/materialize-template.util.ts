@@ -25,7 +25,10 @@ import {
   WorkProgrammeRow,
 } from '@modules/operation-plan/utils/work-programmes-section.util';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
-import { TemplateItem } from '@modules/op-plan-template/types/template-item.type';
+import {
+  TemplateItem,
+  WorkProgrammePillar,
+} from '@modules/op-plan-template/types/template-item.type';
 import { TitleFormat } from '@modules/op-plan-template/types/title-format.type';
 
 /** A template section as consumed by materialization (typed view of the stored loose object). */
@@ -61,13 +64,18 @@ export interface MaterializedSection {
   title: string;
   order: number;
   templateSectionUid: string;
+  // The Work Programmes element label renders as the heading above the WP
+  // tables in the OP builder (AC 2.1/2.2). Set from the WP element `label` at
+  // materialization — mirrors the legacy hardcoded `subtitle` — and omitted
+  // when the admin removed the label.
+  subtitle?: string;
   content?: SectionContentEntry[];
   entities?: unknown[];
   manpower?: unknown[];
   budgetData?: IBudgetTree;
   keyProcessesTable?: Table;
   table?: Table;
-  workPrograms?: WorkProgrammeRow[];
+  workPrograms?: (WorkProgrammeRow | ConfigurableWorkProgrammePillar)[];
   requiredParts?: ETemplateItemType[];
 }
 
@@ -98,14 +106,17 @@ const NAMED_REQUIRED_ELEMENT_TYPES = new Set<ETemplateItemType>([
 /**
  * Builds a plan-side table from a template element's columns: each column's
  * `label` becomes the header and its `uid` the `accessorKey` (the documented
- * accessor seed), seeded with one empty row keyed by those accessors.
+ * accessor seed), seeded with one empty row keyed by those accessors. An
+ * optional column `tooltip` is carried through when present (Work Programmes
+ * columns, AOP-6181) and omitted otherwise.
  */
 const buildTableFromColumns = (
-  columns: { uid: string; label: string }[],
+  columns: { uid: string; label: string; tooltip?: string }[],
 ): Table => ({
   columns: columns.map((column) => ({
     header: column.label,
     accessorKey: column.uid,
+    ...(column.tooltip ? { tooltip: column.tooltip } : {}),
   })),
   data: [
     Object.fromEntries(
@@ -113,6 +124,60 @@ const buildTableFromColumns = (
     ),
   ],
 });
+
+/** A configurable Work Programmes pillar materialized onto an OP document. */
+export interface ConfigurableWorkProgrammePillar {
+  uid: string;
+  name: string;
+  tables: Array<{
+    uid?: string;
+    label: string;
+    required: boolean;
+    columns: Table['columns'];
+    data: Table['data'];
+  }>;
+}
+
+/**
+ * Builds the configurable (2027+) Work Programmes pillars for one OP entity
+ * (AOP-6181): keeps only pillars the entity is assigned to, in template order;
+ * each table's label resolves the `ASSIGNED_ENTITY_SHORT_NAMES` token against
+ * this pillar's joined short names, carries its `required` flag, and seeds one
+ * empty row from the columns. Empty pillar list ⇒ caller uses the legacy path.
+ */
+const buildConfigurableWorkProgrammes = (
+  pillars: WorkProgrammePillar[],
+  entityId: number,
+  entityType: EOperationPlanEntityType,
+  assignedShortNamesByPillarUid: Map<string, string>,
+  ctx: TitleResolutionContext,
+): ConfigurableWorkProgrammePillar[] =>
+  [...pillars]
+    .sort(byOrder)
+    .filter((pillar) =>
+      (pillar.assignedEntities ?? []).some(
+        (assigned) =>
+          assigned.id === entityId && assigned.entityType === entityType,
+      ),
+    )
+    .map((pillar) => ({
+      uid: pillar.uid,
+      name: pillar.name ?? '',
+      tables: [...(pillar.tables ?? [])].sort(byOrder).map((table) => {
+        const built = buildTableFromColumns(table.columns);
+        return {
+          uid: table.uid,
+          label: resolveTitleFormat(table.label, {
+            ...ctx,
+            assignedEntityShortNames:
+              assignedShortNamesByPillarUid.get(pillar.uid) ?? '',
+          }),
+          required: table.required,
+          columns: built.columns,
+          data: built.data,
+        };
+      }),
+    }));
 
 /**
  * Materializes a published template into the `{ title, sections }` shape an OP
@@ -135,6 +200,10 @@ export const materializeTemplate = (
   entityType: EOperationPlanEntityType,
   entityTypeLabel: string,
   workProgrammes: WorkProgrammeInput[],
+  // Per-pillar comma-joined assigned-entity short names, keyed by pillar uid
+  // (AOP-6181). Pre-resolved by the caller (needs DB reads); empty for the
+  // legacy hardcoded path, so it defaults to an empty map.
+  assignedShortNamesByPillarUid: Map<string, string> = new Map(),
 ): MaterializedPlan => {
   const ctx: TitleResolutionContext = {
     year,
@@ -180,9 +249,32 @@ export const materializeTemplate = (
         case ETemplateItemType.MANPOWER_TABLE:
           section.manpower = [];
           break;
-        case ETemplateItemType.WORK_PROGRAMMES:
-          section.workPrograms = buildWorkProgrammesSection(workProgrammes);
+        case ETemplateItemType.WORK_PROGRAMMES: {
+          // AC 2.1/2.2: the element label is the heading shown above the Work
+          // Programme tables in the OP builder. Materialize it onto the section
+          // `subtitle` (the field the legacy hardcoded path used); a removed or
+          // empty label omits the heading entirely. Applies to both the
+          // configurable and legacy-fallback branches below.
+          if (item.label) {
+            section.subtitle = item.label;
+          }
+          // Dispatch by payload presence (AOP-6181): a configured element
+          // (2027+) carries pillars → build them filtered by assignment; an
+          // empty payload (2024–2026 seeded templates) falls back to the
+          // byte-identical legacy hardcoded 12-pillar section.
+          const pillars = item.pillars ?? [];
+          section.workPrograms =
+            pillars.length === 0
+              ? buildWorkProgrammesSection(workProgrammes)
+              : buildConfigurableWorkProgrammes(
+                  pillars,
+                  entity.id,
+                  entityType,
+                  assignedShortNamesByPillarUid,
+                  ctx,
+                );
           break;
+        }
         case ETemplateItemType.SUBSECTION:
           // The subsection heading comes from `predefinedText`, not `label`:
           // only `predefinedText` (a TitleFormat) can carry the ORG_SHORT_NAME

@@ -32,6 +32,11 @@ export function humanizeEnum(value: string): string {
 const AUDIT_ACTION_LABEL_OVERRIDES: Partial<Record<EAuditAction, string>> = {
   [EAuditAction.SEND_FOR_PLATFORM_ADMIN_REVIEW]:
     'Send for Administrator Review',
+  // AOP-6760 — spec pins the connector lowercase ("… to …"); humanizeEnum would
+  // Title-case it ("Upgrade To Division").
+  [EAuditAction.UPGRADE_TO_DIVISION]: 'Upgrade to Division',
+  [EAuditAction.DOWNGRADE_TO_DEPARTMENT]: 'Downgrade to Department',
+  [EAuditAction.DOWNGRADE_TO_UNIT]: 'Downgrade to Unit',
 };
 
 /** Human-readable label for an audit action (applies product wording overrides). */

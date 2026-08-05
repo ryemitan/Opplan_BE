@@ -6,6 +6,7 @@ import {
   Equals,
   IsArray,
   IsBoolean,
+  IsEnum,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -14,6 +15,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import {
   TITLE_FORMAT_ITEMS_SCHEMA,
@@ -378,12 +380,178 @@ export class OpPlanElementsItemDto {
 }
 
 /**
+ * A single column of a Work Programmes pillar table. Dedicated (not the shared
+ * `TableColumnDto`) so the optional `tooltip` stays out of the generic Table
+ * element, whose DTO runs under the global `forbidNonWhitelisted` pipe.
+ */
+export class WorkProgrammePillarColumnDto {
+  @ApiProperty({
+    description:
+      'Stable column identity (FE-generated). Used for rename/reorder and ' +
+      'as the accessor seed when the element instantiates into a plan table.',
+  })
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({
+    description: 'Column header. Plain text, required and non-empty.',
+  })
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  @IsNotEmpty()
+  label: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Optional help text shown via the column info icon (AC 4.3.2.2).',
+  })
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  tooltip?: string;
+}
+
+/**
+ * A single table within a Work Programmes pillar/objective. `label` is a
+ * title-format value object (ordered text/token segments) so it can embed the
+ * `ASSIGNED_ENTITY_SHORT_NAMES` variable; it is draft-optional here (publish-
+ * time validation enforces completeness). `columns` holds 1..11 entries.
+ */
+@ApiExtraModels(TitleSegmentTextDto, TitleSegmentTokenDto)
+export class WorkProgrammePillarTableDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({ description: 'Position within the pillar (1-based).' })
+  @IsInt()
+  @Min(1)
+  order: number;
+
+  @ApiProperty({
+    required: false,
+    type: 'array',
+    items: TITLE_FORMAT_ITEMS_SCHEMA,
+    description:
+      'Table label as ordered plain-text and/or variable-token segments. May ' +
+      'embed the assigned-entities variable. Draft-optional; publish-time ' +
+      'validation enforces a non-empty label. Tokens are picked from the ' +
+      'provided control, never typed manually.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => Object, TITLE_FORMAT_TYPE_OPTIONS)
+  label?: (TitleSegmentTextDto | TitleSegmentTokenDto)[];
+
+  @ApiProperty({
+    description:
+      'Whether users must fill at least one row before submitting the OP ' +
+      'Plan. Defaults to false (optional).',
+  })
+  @IsBoolean()
+  required: boolean;
+
+  @ApiProperty({
+    type: [WorkProgrammePillarColumnDto],
+    description:
+      'Admin-defined columns in display order (array position = column ' +
+      'order). Between 1 and 11 entries.',
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(11)
+  @ValidateNested({ each: true })
+  @Type(() => WorkProgrammePillarColumnDto)
+  columns: WorkProgrammePillarColumnDto[];
+}
+
+/**
+ * An organizational entity assigned to a pillar/objective. Stored as a typed
+ * pair because org-entity ids are not globally unique across the Division/
+ * Department/Subsidiary tables — `entityType` disambiguates the id.
+ */
+export class WorkProgrammeAssignedEntityDto {
+  @ApiProperty({
+    description: 'Organizational entity id (scoped by entityType).',
+  })
+  @IsInt()
+  @Min(1)
+  id: number;
+
+  @ApiProperty({
+    enum: EOperationPlanEntityType,
+    description: 'Which organizational table the id belongs to.',
+  })
+  @IsEnum(EOperationPlanEntityType)
+  entityType: EOperationPlanEntityType;
+}
+
+/**
+ * A configurable pillar/objective inside the Work Programmes element. `name`
+ * is draft-optional here at the field level (publish-time validation enforces
+ * non-empty, AC 3.1.1). `tables` holds 1..999 tables; `assignedEntities` may
+ * be empty (a new pillar defaults to no assignments, AC 5.3).
+ */
+export class WorkProgrammePillarDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  uid: string;
+
+  @ApiProperty({ description: 'Position within the element (1-based).' })
+  @IsInt()
+  @Min(1)
+  order: number;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Pillar/objective name. Plain text — draft-optional; publish-time ' +
+      'validation enforces a non-empty name.',
+  })
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => value?.trim?.())
+  name?: string;
+
+  @ApiProperty({
+    type: [WorkProgrammePillarTableDto],
+    description: 'One or more tables in display order. Between 1 and 999.',
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(999)
+  @ValidateNested({ each: true })
+  @Type(() => WorkProgrammePillarTableDto)
+  tables: WorkProgrammePillarTableDto[];
+
+  @ApiProperty({
+    type: [WorkProgrammeAssignedEntityDto],
+    description:
+      'Organizational entities assigned to this pillar (default empty). ' +
+      'Capped at 999 — comfortably above the total active org-entity count.',
+  })
+  @IsArray()
+  @ArrayMaxSize(999)
+  @ValidateNested({ each: true })
+  @Type(() => WorkProgrammeAssignedEntityDto)
+  assignedEntities: WorkProgrammeAssignedEntityDto[];
+}
+
+/**
  * A Work Programmes element inside a template section's `items[]`. A
  * template-wide singleton (enforced at the service layer) that is always
  * mandatory (`required` pinned `true`, like the OP Plan Elements element).
- * `label` is an optional element label. Carries no payload — the work
- * programme tables and the pillars/objectives they key off are fixed in code
- * and not configured in the template (AOP-6181).
+ * `label` is an optional element label. `pillars` is the configurable
+ * structure (AOP-6181): an ordered list of pillars/objectives with their
+ * tables/columns and assigned org entities. Optional — an absent or empty
+ * `pillars` means the legacy hardcoded work-programmes block is materialized
+ * (dispatch-by-presence); published 2027+ templates always carry ≥1 pillar
+ * (publish-time validated).
  */
 export class WorkProgrammesItemDto {
   @ApiProperty()
@@ -423,6 +591,20 @@ export class WorkProgrammesItemDto {
   @IsOptional()
   @IsBoolean()
   visibleForSubsidiary?: boolean;
+
+  @ApiProperty({
+    required: false,
+    type: [WorkProgrammePillarDto],
+    description:
+      'Configurable pillars/objectives (AOP-6181). Absent or empty means the ' +
+      'legacy hardcoded work programmes are used. Between 0 and 999 entries.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(999)
+  @ValidateNested({ each: true })
+  @Type(() => WorkProgrammePillarDto)
+  pillars?: WorkProgrammePillarDto[];
 }
 
 export class ManpowerTableColumnDto {

@@ -29,6 +29,10 @@ import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import {
+  buildIdToFullNameMap,
+  joinNamesForUserIds,
+} from '@modules/audit-log/helpers/audit-personnel-snapshot.helper';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import {
   EntityConversionRepository,
@@ -70,6 +74,7 @@ export class EntityConversionService {
     let division: Division;
     let divisionId: number;
     let clusterId: number;
+    let assignments: IEntityRoleAssignment[] = [];
 
     try {
       department = await this.conversionRepository.lockDepartmentForUpdate(
@@ -101,13 +106,14 @@ export class EntityConversionService {
         id,
       );
 
-      // Read + validate the role remap before mutating anything.
-      const assignments =
-        await this.conversionRepository.getEntityRoleAssignments(
-          id,
-          EUserAssignment.DEPARTMENT,
-          transaction,
-        );
+      // Read + validate the role remap before mutating anything. Captured at
+      // function scope so the post-commit audit can resolve personnel names from
+      // the pre-remap assignments (they are moved off the department by the remap).
+      assignments = await this.conversionRepository.getEntityRoleAssignments(
+        id,
+        EUserAssignment.DEPARTMENT,
+        transaction,
+      );
       const { usersByTargetRole, sourceRolesPresent } = this.resolveRoleRemap(
         assignments,
         UPGRADE_ROLE_MAP,
@@ -190,8 +196,9 @@ export class EntityConversionService {
     // transaction and mask a successful conversion.
     await this.emitConversionAudit(
       department,
-      divisionId,
+      division,
       clusterId,
+      assignments,
       sessionUser,
     );
 
@@ -233,6 +240,7 @@ export class EntityConversionService {
     let division: Division;
     let department: Department;
     let departmentId: number;
+    let assignments: IEntityRoleAssignment[] = [];
 
     try {
       division = await this.conversionRepository.lockDivisionForUpdate(
@@ -270,12 +278,12 @@ export class EntityConversionService {
         id,
       );
 
-      const assignments =
-        await this.conversionRepository.getEntityRoleAssignments(
-          id,
-          EUserAssignment.DIVISION,
-          transaction,
-        );
+      // Captured at function scope for the post-commit audit (see the upgrade path).
+      assignments = await this.conversionRepository.getEntityRoleAssignments(
+        id,
+        EUserAssignment.DIVISION,
+        transaction,
+      );
       const { usersByTargetRole, sourceRolesPresent } = this.resolveRoleRemap(
         assignments,
         DOWNGRADE_ROLE_MAP,
@@ -369,7 +377,13 @@ export class EntityConversionService {
     }
 
     // Post-commit: durable — mirrors the upgrade direction.
-    await this.emitDemotionAudit(division, departmentId, dto, sessionUser);
+    await this.emitDemotionAudit(
+      division,
+      departmentId,
+      dto,
+      assignments,
+      sessionUser,
+    );
 
     try {
       return await this.departmentService.findById(departmentId, true);
@@ -457,15 +471,53 @@ export class EntityConversionService {
   }
 
   /**
-   * Post-commit, failure-isolated audit (AOP-4875 Q7 / elicitation E6): a
-   * PROMOTED entry for the department carrying the minimum from -> to field
-   * set, plus a create entry for the successor division. Audit failure must
+   * Resolve pre-remap role assignments (`{ userId, role }`) to a map of source
+   * role -> comma-joined full names, for the enriched conversion audit snapshot.
+   */
+  private async resolvePersonnelNames(
+    assignments: IEntityRoleAssignment[],
+  ): Promise<Map<ERole, string>> {
+    const idToName = await buildIdToFullNameMap(
+      this.userService,
+      assignments.map((a) => a.userId),
+    );
+    const idsByRole = new Map<ERole, number[]>();
+    for (const { userId, role } of assignments) {
+      const ids = idsByRole.get(role) ?? [];
+      if (!ids.includes(userId)) {
+        ids.push(userId);
+      }
+      idsByRole.set(role, ids);
+    }
+    const namesByRole = new Map<ERole, string>();
+    for (const [role, ids] of idsByRole) {
+      namesByRole.set(role, joinNamesForUserIds(ids, idToName));
+    }
+    return namesByRole;
+  }
+
+  private async clusterShortNameById(
+    clusterId?: number | null,
+  ): Promise<string | undefined> {
+    if (clusterId == null) {
+      return undefined;
+    }
+    const cluster = await this.clusterService.findById(clusterId, false);
+    return cluster?.shortName;
+  }
+
+  /**
+   * Post-commit, failure-isolated audit (AOP-4875 Q7 / elicitation E6, enriched
+   * for AOP-6760): an `upgrade_to_division` entry for the department carrying the
+   * resolved short names + department personnel, plus a `Division` create entry for
+   * the successor carrying the "Converted from Department" line. Audit failure must
    * never undo the committed conversion — matches the org-structure convention.
    */
   private async emitConversionAudit(
     department: Department,
-    divisionId: number,
+    division: Division,
     clusterId: number,
+    assignments: IEntityRoleAssignment[],
     sessionUser?: User,
   ): Promise<void> {
     try {
@@ -475,42 +527,71 @@ export class EntityConversionService {
       }
 
       const entityName = department.fullName ?? department.shortName;
-      const fromLabel = department.divisionId
-        ? `Department (reporting to division #${department.divisionId})`
-        : `Department (standalone in cluster #${department.clusterId})`;
+      const clusterShortName = await this.clusterShortNameById(clusterId);
+      const personnel = await this.resolvePersonnelNames(assignments);
+
+      // Former parent division (optional): only when the department reported to one.
+      let formerParentDivisionShortName: string | undefined;
+      if (typeof department.divisionId === 'number') {
+        const parent = await this.divisionRepository.findOne(
+          department.divisionId,
+        );
+        formerParentDivisionShortName = parent?.shortName;
+      }
 
       this.auditLogService.logAction({
-        actionType: EAuditAction.PROMOTED,
+        actionType: EAuditAction.UPGRADE_TO_DIVISION,
         entityType: EAuditEntity.DEPARTMENT,
         entityId: department.id,
         entityName,
         actor: actorCtx.actor,
         actorRoles: actorCtx.actorRoles,
-        metadata: { departmentId: department.id, divisionId, clusterId },
+        metadata: {
+          departmentId: department.id,
+          divisionId: division.id,
+          relatedDivisionId: department.divisionId ?? undefined,
+          clusterId,
+        },
         snapshot: {
           shortName: department.shortName,
           fullName: department.fullName,
-          from: fromLabel,
-          to: `Division (cluster #${clusterId})`,
-          convertedToDivisionId: divisionId,
+          clusterShortName,
+          divisionShortName: formerParentDivisionShortName,
+          headOfDepartmentFullName: personnel.get(
+            ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ),
+          personalAssistantFullNames: personnel.get(ERole.PERSONAL_ASSISTANT),
+          officeManagerFullNames: personnel.get(ERole.OFFICE_MANAGER),
+          departmentAdministratorFullNames: personnel.get(
+            ERole.DEPARTMENT_ADMINISTRATOR,
+          ),
+          upgradedToDivisionShortName: division.shortName,
         },
       });
 
+      // Companion Division create log (carries the "Converted from Department" line
+      // and the remapped division personnel: Head of Department -> Managing Director).
       this.auditLogService.logCreate({
         entityType: EAuditEntity.DIVISION,
-        entityId: divisionId,
+        entityId: division.id,
         entityName,
         actor: actorCtx.actor,
         actorRoles: actorCtx.actorRoles,
         metadata: {
-          divisionId,
+          divisionId: division.id,
           clusterId,
           convertedFromDepartmentId: department.id,
         },
         snapshot: {
-          shortName: department.shortName,
-          fullName: department.fullName,
-          clusterId,
+          shortName: division.shortName,
+          fullName: division.fullName,
+          clusterShortName,
+          convertedFromDepartmentShortName: department.shortName,
+          managingDirectorFullName: personnel.get(
+            ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          ),
+          personalAssistantFullNames: personnel.get(ERole.PERSONAL_ASSISTANT),
+          officeManagerFullNames: personnel.get(ERole.OFFICE_MANAGER),
           convertedFromDepartmentId: department.id,
         },
       });
@@ -520,21 +601,23 @@ export class EntityConversionService {
         {
           message: error?.message,
           departmentId: department.id,
-          divisionId,
+          divisionId: division.id,
         },
       );
     }
   }
 
   /**
-   * Post-commit, failure-isolated audit for the downgrade direction: a DEMOTED
-   * entry for the division (from -> to) plus a create entry for the successor
-   * department carrying `convertedFromDivisionId`.
+   * Post-commit, failure-isolated audit for the downgrade direction (enriched for
+   * AOP-6760): a `downgrade_to_department` entry for the division carrying resolved
+   * short names + division personnel, plus a `Department` create entry for the
+   * successor carrying the "Converted from Division" line.
    */
   private async emitDemotionAudit(
     division: Division,
     departmentId: number,
     dto: ConvertDivisionToDepartmentDto,
+    assignments: IEntityRoleAssignment[],
     sessionUser?: User,
   ): Promise<void> {
     try {
@@ -544,13 +627,30 @@ export class EntityConversionService {
       }
 
       const entityName = division.fullName ?? division.shortName;
-      const toLabel =
-        dto.divisionId != null
-          ? `Department (reporting to division #${dto.divisionId})`
-          : `Department (standalone in cluster #${dto.clusterId})`;
+      const divisionClusterShortName = await this.clusterShortNameById(
+        division.clusterId,
+      );
+      const personnel = await this.resolvePersonnelNames(assignments);
+
+      // Successor department placement: standalone (`dto.clusterId`) or reporting to
+      // a division (`dto.divisionId`). Resolve the department's cluster + optional
+      // parent-division short names for the snapshot.
+      let departmentClusterShortName: string | undefined;
+      let departmentDivisionShortName: string | undefined;
+      if (dto.divisionId != null) {
+        const parent = await this.divisionRepository.findOne(dto.divisionId);
+        departmentDivisionShortName = parent?.shortName;
+        departmentClusterShortName = await this.clusterShortNameById(
+          parent?.clusterId,
+        );
+      } else {
+        departmentClusterShortName = await this.clusterShortNameById(
+          dto.clusterId,
+        );
+      }
 
       this.auditLogService.logAction({
-        actionType: EAuditAction.DEMOTED,
+        actionType: EAuditAction.DOWNGRADE_TO_DEPARTMENT,
         entityType: EAuditEntity.DIVISION,
         entityId: division.id,
         entityName,
@@ -564,12 +664,21 @@ export class EntityConversionService {
         snapshot: {
           shortName: division.shortName,
           fullName: division.fullName,
-          from: `Division (cluster #${division.clusterId})`,
-          to: toLabel,
-          convertedToDepartmentId: departmentId,
+          clusterShortName: divisionClusterShortName,
+          managingDirectorFullName: personnel.get(ERole.MANAGING_DIRECTOR),
+          personalAssistantFullNames: personnel.get(ERole.PERSONAL_ASSISTANT),
+          officeManagerFullNames: personnel.get(ERole.OFFICE_MANAGER),
+          divisionAdministratorFullNames: personnel.get(
+            ERole.DIVISION_ADMINISTRATOR,
+          ),
+          downgradedToDepartmentShortName: division.shortName,
+          departmentClusterShortName,
+          departmentDivisionShortName,
         },
       });
 
+      // Companion Department create log (carries the "Converted from Division" line
+      // and the remapped department personnel: Managing Director -> Head of Department).
       this.auditLogService.logCreate({
         entityType: EAuditEntity.DEPARTMENT,
         entityId: departmentId,
@@ -585,8 +694,12 @@ export class EntityConversionService {
         snapshot: {
           shortName: division.shortName,
           fullName: division.fullName,
-          clusterId: dto.clusterId ?? null,
-          parentDivisionId: dto.divisionId ?? null,
+          clusterShortName: departmentClusterShortName,
+          divisionShortName: departmentDivisionShortName,
+          convertedFromDivisionShortName: division.shortName,
+          headOfDepartmentFullName: personnel.get(ERole.MANAGING_DIRECTOR),
+          personalAssistantFullNames: personnel.get(ERole.PERSONAL_ASSISTANT),
+          officeManagerFullNames: personnel.get(ERole.OFFICE_MANAGER),
           convertedFromDivisionId: division.id,
         },
       });

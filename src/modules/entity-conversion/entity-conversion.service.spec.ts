@@ -125,12 +125,15 @@ describe('EntityConversionService', () => {
         {
           provide: ClusterService,
           useFactory: () => ({
-            findById: jest.fn().mockResolvedValue({ id: 7 }),
+            findById: jest.fn().mockResolvedValue({ id: 7, shortName: 'CLU' }),
           }),
         },
         {
           provide: UserService,
-          useFactory: () => ({ addRolesAndAssignment: jest.fn() }),
+          useFactory: () => ({
+            addRolesAndAssignment: jest.fn(),
+            findAllByIds: jest.fn().mockResolvedValue([]),
+          }),
         },
         {
           provide: UserRoleService,
@@ -367,10 +370,33 @@ describe('EntityConversionService', () => {
     );
   });
 
-  it('emits PROMOTED and division-created audit entries after commit', async () => {
-    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
-      standaloneDepartment(),
-    );
+  it('emits enriched upgrade_to_division audit', async () => {
+    // Reporting department (divisionId set) → exercises relatedDivisionId.
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue({
+      ...standaloneDepartment(),
+      divisionId: 42,
+    });
+    conversionRepository.getEntityRoleAssignments.mockResolvedValue([
+      { userId: 11, role: ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT },
+      { userId: 12, role: ERole.DEPARTMENT_ADMINISTRATOR },
+    ]);
+    // Parent division — resolved both for the target cluster and the audit's
+    // former-parent short name.
+    divisionRepository.findOne.mockResolvedValue({
+      id: 42,
+      shortName: 'PAR',
+      clusterId: 5,
+    });
+    divisionRepository.create.mockResolvedValue({
+      id: 100,
+      clusterId: 5,
+      shortName: 'DEP',
+      fullName: 'Department Full Name',
+    });
+    userService.findAllByIds.mockResolvedValue([
+      { id: 11, firstName: 'Hank', lastName: 'Head' },
+      { id: 12, firstName: 'Ada', lastName: 'Admin' },
+    ]);
     auditActorContext.forUser.mockResolvedValue({
       actor: { id: 9 },
       actorRoles: [ERole.PLATFORM_ADMINISTRATOR],
@@ -380,19 +406,52 @@ describe('EntityConversionService', () => {
 
     expect(auditLogService.logAction).toHaveBeenCalledWith(
       expect.objectContaining({
-        actionType: EAuditAction.PROMOTED,
+        actionType: EAuditAction.UPGRADE_TO_DIVISION,
         entityId: 1,
-      }),
-    );
-    expect(auditLogService.logCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        entityId: 100,
-        metadata: expect.objectContaining({ convertedFromDepartmentId: 1 }),
+        metadata: expect.objectContaining({
+          departmentId: 1,
+          divisionId: 100,
+          relatedDivisionId: 42,
+        }),
+        snapshot: expect.objectContaining({
+          clusterShortName: 'CLU',
+          divisionShortName: 'PAR',
+          headOfDepartmentFullName: 'Hank Head',
+          departmentAdministratorFullNames: 'Ada Admin',
+          upgradedToDivisionShortName: 'DEP',
+        }),
       }),
     );
     // Audit is emitted only after the transaction commits.
     expect(transaction.commit.mock.invocationCallOrder[0]).toBeLessThan(
       auditLogService.logAction.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('sets convertedFrom short name on companion create log', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+    divisionRepository.create.mockResolvedValue({
+      id: 100,
+      clusterId: 5,
+      shortName: 'DEP',
+      fullName: 'Department Full Name',
+    });
+    auditActorContext.forUser.mockResolvedValue({
+      actor: { id: 9 },
+      actorRoles: [ERole.PLATFORM_ADMINISTRATOR],
+    });
+
+    await service.convertDepartmentToDivision(1, { id: 9 } as never);
+
+    expect(auditLogService.logCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entityId: 100,
+        snapshot: expect.objectContaining({
+          convertedFromDepartmentShortName: 'DEP',
+        }),
+      }),
     );
   });
 
@@ -653,10 +712,18 @@ describe('EntityConversionService', () => {
       expect(transaction.commit).not.toHaveBeenCalled();
     });
 
-    it('emits DEMOTED and department-created audit entries after commit', async () => {
+    it('emits enriched downgrade_to_department audit', async () => {
       conversionRepository.lockDivisionForUpdate.mockResolvedValue(
         activeDivision(),
       );
+      conversionRepository.getEntityRoleAssignments.mockResolvedValue([
+        { userId: 21, role: ERole.MANAGING_DIRECTOR },
+        { userId: 22, role: ERole.DIVISION_ADMINISTRATOR },
+      ]);
+      userService.findAllByIds.mockResolvedValue([
+        { id: 21, firstName: 'Mary', lastName: 'Director' },
+        { id: 22, firstName: 'Dan', lastName: 'Admin' },
+      ]);
       auditActorContext.forUser.mockResolvedValue({
         actor: { id: 9 },
         actorRoles: [ERole.PLATFORM_ADMINISTRATOR],
@@ -668,14 +735,27 @@ describe('EntityConversionService', () => {
 
       expect(auditLogService.logAction).toHaveBeenCalledWith(
         expect.objectContaining({
-          actionType: EAuditAction.DEMOTED,
+          actionType: EAuditAction.DOWNGRADE_TO_DEPARTMENT,
           entityId: 2,
+          metadata: expect.objectContaining({
+            divisionId: 2,
+            departmentId: 200,
+          }),
+          snapshot: expect.objectContaining({
+            clusterShortName: 'CLU',
+            managingDirectorFullName: 'Mary Director',
+            divisionAdministratorFullNames: 'Dan Admin',
+            downgradedToDepartmentShortName: 'DIV',
+            departmentClusterShortName: 'CLU',
+          }),
         }),
       );
       expect(auditLogService.logCreate).toHaveBeenCalledWith(
         expect.objectContaining({
           entityId: 200,
-          metadata: expect.objectContaining({ convertedFromDivisionId: 2 }),
+          snapshot: expect.objectContaining({
+            convertedFromDivisionShortName: 'DIV',
+          }),
         }),
       );
       expect(transaction.commit.mock.invocationCallOrder[0]).toBeLessThan(

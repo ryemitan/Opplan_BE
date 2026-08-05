@@ -381,6 +381,23 @@ export class DepartmentService {
     };
   }
 
+  /**
+   * Batch-resolves `{ id, shortName }` for the given department ids (AOP-6181) —
+   * used to render the assigned-entities variable on Work Programmes pillar
+   * tables at OP-plan materialization. Returns only the ids that exist.
+   */
+  async findByIds(
+    ids: number[],
+  ): Promise<Array<{ id: number; shortName: string }>> {
+    if (!ids.length) {
+      return [];
+    }
+    const rows = await this.departmentRepository.findAll(undefined, {
+      id: { [Op.in]: ids },
+    });
+    return rows.map((row) => ({ id: row.id, shortName: row.shortName }));
+  }
+
   async findById(id: number, throwError = false, transaction?: Transaction) {
     const department = await this.departmentRepository.findOne(
       id,

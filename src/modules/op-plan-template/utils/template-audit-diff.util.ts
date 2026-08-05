@@ -41,6 +41,8 @@ const TITLE_TOKEN_LABELS: Record<ETemplateTitleToken, string> = {
   [ETemplateTitleToken.ORG_FULL_NAME]: 'Organisation Full Name',
   [ETemplateTitleToken.ORG_SHORT_NAME]: 'Organisation Short Name',
   [ETemplateTitleToken.ENTITY_TYPE]: 'Entity Type',
+  [ETemplateTitleToken.ASSIGNED_ENTITY_SHORT_NAMES]:
+    'Assigned Entity Short Names',
 };
 
 /** Human display name per element type — logs are read by bank staff, never slugs. */

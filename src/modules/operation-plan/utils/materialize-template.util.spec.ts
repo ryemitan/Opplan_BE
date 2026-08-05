@@ -537,3 +537,166 @@ describe('materializeTemplate with the default template structure', () => {
     expect(sections[0].workPrograms).toHaveLength(12);
   });
 });
+
+describe('materializeTemplate — configurable Work Programmes (AOP-6181)', () => {
+  // A template whose Work Programmes element carries configurable pillars.
+  const wpTemplate = (pillars: unknown[]): MaterializationTemplate =>
+    ({
+      opPlanTitleFormat: [{ kind: 'text', value: 'Plan' }],
+      sections: [
+        {
+          uid: 'sec-wp',
+          order: 1,
+          visibleForSubsidiary: true,
+          titleFormat: [{ kind: 'text', value: 'Work Programmes' }],
+          items: [
+            {
+              uid: 'it-wp',
+              type: ETemplateItemType.WORK_PROGRAMMES,
+              order: 1,
+              required: true,
+              visibleForSubsidiary: true,
+              pillars,
+            },
+          ],
+        },
+      ],
+    }) as unknown as MaterializationTemplate;
+
+  const pillar = (overrides: Record<string, unknown> = {}) => ({
+    uid: 'p1',
+    order: 1,
+    name: 'Pillar 1',
+    tables: [
+      {
+        uid: 't1',
+        order: 1,
+        required: false,
+        label: [
+          { kind: 'text', value: 'to be provided by ' },
+          {
+            kind: 'token',
+            token: ETemplateTitleToken.ASSIGNED_ENTITY_SHORT_NAMES,
+          },
+        ],
+        columns: [
+          { uid: 'c1', label: 'Initiative', tooltip: 'hint' },
+          { uid: 'c2', label: 'Timeline' },
+        ],
+      },
+    ],
+    assignedEntities: [
+      { id: 7, entityType: EOperationPlanEntityType.DEPARTMENT },
+    ],
+    ...overrides,
+  });
+
+  const run = (pillars: unknown[], names?: Map<string, string>) =>
+    materializeTemplate(
+      wpTemplate(pillars),
+      ENTITY, // id 7
+      YEAR,
+      EOperationPlanEntityType.DEPARTMENT,
+      'Department',
+      workProgrammes(),
+      names,
+    );
+
+  it('materializes only pillars assigned to the entity', () => {
+    const assignedToOther = pillar({
+      uid: 'p2',
+      name: 'Pillar 2',
+      assignedEntities: [
+        { id: 999, entityType: EOperationPlanEntityType.DEPARTMENT },
+      ],
+    });
+    const plan = run([pillar(), assignedToOther]);
+
+    const wp = plan.sections['sec-wp'].workPrograms as any[];
+    expect(wp).toHaveLength(1);
+    expect(wp[0].name).toBe('Pillar 1');
+  });
+
+  it('resolves the assigned-entities token in a pillar table label', () => {
+    const plan = run([pillar()], new Map([['p1', 'CT4, CT3']]));
+
+    const wp = plan.sections['sec-wp'].workPrograms as any[];
+    expect(wp[0].tables[0].label).toBe('to be provided by CT4, CT3');
+    // Column header/accessor/tooltip carried through from the template columns.
+    expect(wp[0].tables[0].columns[0]).toMatchObject({
+      header: 'Initiative',
+      accessorKey: 'c1',
+      tooltip: 'hint',
+    });
+    // A column without a tooltip omits the field entirely.
+    expect(wp[0].tables[0].columns[1]).not.toHaveProperty('tooltip');
+    // The section-uid pass stamps a uid on the seeded row of each pillar table.
+    expect(wp[0].tables[0].data[0].uid).toMatch(UUID_V4);
+  });
+
+  it('carries per-table required flag onto the materialized pillar', () => {
+    const plan = run([
+      pillar({
+        tables: [
+          {
+            uid: 't1',
+            order: 1,
+            required: true,
+            label: [{ kind: 'text', value: 'Required table' }],
+            columns: [{ uid: 'c1', label: 'Initiative' }],
+          },
+          {
+            uid: 't2',
+            order: 2,
+            required: false,
+            label: [{ kind: 'text', value: 'Optional table' }],
+            columns: [{ uid: 'c2', label: 'Timeline' }],
+          },
+        ],
+      }),
+    ]);
+
+    const wp = plan.sections['sec-wp'].workPrograms as any[];
+    // Both directions pinned: a hardcoded true/false would fail one of these.
+    expect(wp[0].tables[0].required).toBe(true);
+    expect(wp[0].tables[1].required).toBe(false);
+  });
+
+  it('falls back to the legacy hardcoded section when pillars is empty', () => {
+    const plan = run([]);
+
+    const wp = plan.sections['sec-wp'].workPrograms as any[];
+    expect(wp).toHaveLength(12);
+    // Legacy shape — the fixed strategic table, not the configurable `tables[]`.
+    expect(wp[0]).toHaveProperty('strategicTable');
+    expect(wp[0]).not.toHaveProperty('tables');
+  });
+
+  // AC 2.1/2.2: the WP element label becomes the section heading (`subtitle`)
+  // shown above the tables in the OP builder — present when set, omitted when
+  // the admin removed it.
+  it('materializes the WP element label onto the section subtitle', () => {
+    const template = wpTemplate([pillar()]);
+    (template.sections![0] as any).items[0].label =
+      'KEY STRATEGIC INITIATIVES : TIER 1';
+    const plan = materializeTemplate(
+      template,
+      ENTITY,
+      YEAR,
+      EOperationPlanEntityType.DEPARTMENT,
+      'Department',
+      workProgrammes(),
+      new Map([['p1', 'CT4']]),
+    );
+
+    expect(plan.sections['sec-wp'].subtitle).toBe(
+      'KEY STRATEGIC INITIATIVES : TIER 1',
+    );
+  });
+
+  it('omits the section subtitle when the WP element label is removed', () => {
+    // `pillar()`-based template with no `label` on the WP item.
+    const plan = run([pillar()]);
+    expect(plan.sections['sec-wp'].subtitle).toBeUndefined();
+  });
+});

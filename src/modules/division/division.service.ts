@@ -291,6 +291,23 @@ export class DivisionService {
     };
   }
 
+  /**
+   * Batch-resolves `{ id, shortName }` for the given division ids (AOP-6181) —
+   * used to render the assigned-entities variable on Work Programmes pillar
+   * tables at OP-plan materialization. Returns only the ids that exist.
+   */
+  async findByIds(
+    ids: number[],
+  ): Promise<Array<{ id: number; shortName: string }>> {
+    if (!ids.length) {
+      return [];
+    }
+    const rows = await this.divisionRepository.findAll(undefined, {
+      id: { [Op.in]: ids },
+    });
+    return rows.map((row) => ({ id: row.id, shortName: row.shortName }));
+  }
+
   async findById(id: number, throwError = true, transaction?: Transaction) {
     const division = await this.divisionRepository.findOne(
       id,
