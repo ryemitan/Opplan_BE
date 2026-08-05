@@ -82,6 +82,7 @@ export class OpPlanTemplateRepository {
       name: doc.name,
       status: doc.status,
       year: doc.year ?? null,
+      isDefault: doc.isDefault ?? false,
       updatedAt: doc.updatedAt ?? null,
       changedByUser: doc.changedByUser ?? null,
       createdAt: doc.createdAt ?? null,
@@ -114,6 +115,7 @@ export class OpPlanTemplateRepository {
       name: string;
       status: EOpPlanTemplateStatus;
       year: number | null;
+      isDefault: boolean;
       changedByUser: CreatedByUser | null;
       sections: Record<string, unknown>[];
       opPlanTitleFormat: Record<string, unknown>[] | null;

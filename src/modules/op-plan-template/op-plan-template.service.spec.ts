@@ -151,6 +151,7 @@ describe('OpPlanTemplateService', () => {
         name: 'My Template',
         status: EOpPlanTemplateStatus.UNPUBLISHED,
         year: null,
+        isDefault: false,
         updatedAt: now,
         changedByUser: null,
         createdAt: now,
@@ -197,6 +198,8 @@ describe('OpPlanTemplateService', () => {
         name: 'Original',
         status: EOpPlanTemplateStatus.PUBLISHED,
         year: 2026,
+        // Source is a seeded default — the copy must NOT inherit the flag.
+        isDefault: true,
         sections: [{ title: 'Section 1' }],
         changedByUser: { id: 2, firstName: 'Last', lastName: 'Editor' },
         createdByUser: { id: 1, firstName: 'Orig', lastName: 'Author' },
@@ -228,6 +231,7 @@ describe('OpPlanTemplateService', () => {
         name: 'Copy of My Template',
         status: EOpPlanTemplateStatus.UNPUBLISHED,
         year: null,
+        isDefault: false,
         createdByUser: { id: 7, firstName: 'Ada', lastName: 'Lovelace' },
         changedByUser: null,
       });
@@ -235,6 +239,7 @@ describe('OpPlanTemplateService', () => {
         id: 'dup456',
         name: 'Copy of My Template',
         status: EOpPlanTemplateStatus.UNPUBLISHED,
+        isDefault: false,
         year: null,
         updatedAt: now,
         changedByUser: null,

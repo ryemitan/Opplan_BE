@@ -35,6 +35,14 @@ export class OpPlanTemplateEntity {
   @ApiProperty({ nullable: true })
   year: number | null;
 
+  @ApiProperty({
+    description:
+      'True for migration-seeded default templates (Standard + legacy year ' +
+      'templates). Such year-templates cannot be unpublished while OP plans ' +
+      'exist for their year.',
+  })
+  isDefault: boolean;
+
   @ApiProperty({ nullable: true })
   updatedAt: Date | null;
 

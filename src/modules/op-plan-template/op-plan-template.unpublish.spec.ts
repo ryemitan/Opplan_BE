@@ -3,6 +3,7 @@ import { OpPlanTemplateService } from './op-plan-template.service';
 import { EOpPlanTemplateStatus } from './enums/op-plan-template-status.enum';
 import { EAuditAction } from '../audit-log/enums/audit-action.enum';
 import { EAuditEntity } from '../audit-log/enums/audit-entity.enum';
+import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '../../common/error-vocabularies/op-plan-template.error.vocabulary';
 
 /**
  * Unit tests for Unpublish (AOP-6678): the freeze guard (block when OP Plans
@@ -49,6 +50,7 @@ describe('OpPlanTemplateService — unpublish (AOP-6678)', () => {
     };
     operationPlan = {
       countOpPlansByTemplateId: jest.fn().mockResolvedValue(0),
+      countLegacyOpPlansByYear: jest.fn().mockResolvedValue(0),
       getTemplateIdsWithOpPlans: jest.fn().mockResolvedValue(new Set<string>()),
     };
     service = new OpPlanTemplateService(
@@ -92,6 +94,54 @@ describe('OpPlanTemplateService — unpublish (AOP-6678)', () => {
       ConflictException,
     );
     expect(repo.updateById).not.toHaveBeenCalled();
+  });
+
+  describe('default year-template freeze (AOP-6678 bugfix)', () => {
+    it('blocks unpublish while legacy OP plans exist for the default template year', async () => {
+      repo.findById.mockResolvedValue(
+        publishedDoc({ isDefault: true, year: 2024 }),
+      );
+      operationPlan.countOpPlansByTemplateId.mockResolvedValue(0);
+      operationPlan.countLegacyOpPlansByYear.mockResolvedValue(17);
+
+      await expect(service.unpublish('tid', user)).rejects.toThrow(
+        new ConflictException(
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_HAS_OP_PLANS,
+        ),
+      );
+      expect(operationPlan.countLegacyOpPlansByYear).toHaveBeenCalledWith(2024);
+      expect(repo.updateById).not.toHaveBeenCalled();
+    });
+
+    it('allows unpublish of a default template when no legacy plans exist for its year', async () => {
+      repo.findById.mockResolvedValue(
+        publishedDoc({ isDefault: true, year: 2024 }),
+      );
+      operationPlan.countLegacyOpPlansByYear.mockResolvedValue(0);
+
+      await service.unpublish('tid', user);
+
+      expect(operationPlan.countLegacyOpPlansByYear).toHaveBeenCalledWith(2024);
+      expect(repo.updateById).toHaveBeenCalledWith(
+        'tid',
+        expect.objectContaining({
+          status: EOpPlanTemplateStatus.UNPUBLISHED,
+          year: null,
+        }),
+      );
+    });
+
+    it('does not apply the year-freeze to non-default templates', async () => {
+      repo.findById.mockResolvedValue(
+        publishedDoc({ isDefault: false, year: 2024 }),
+      );
+      operationPlan.countLegacyOpPlansByYear.mockResolvedValue(17);
+
+      await service.unpublish('tid', user);
+
+      expect(operationPlan.countLegacyOpPlansByYear).not.toHaveBeenCalled();
+      expect(repo.updateById).toHaveBeenCalled();
+    });
   });
 
   it('emits an UNPUBLISH audit log', async () => {

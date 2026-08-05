@@ -5909,6 +5909,15 @@ export class OperationPlanService {
   }
 
   /**
+   * Count of legacy OP Plans (`legacyOpPlan: true`) for a planning year.
+   * Consumed by the op-plan-template Unpublish freeze for seeded default
+   * year-templates (AOP-6678 bugfix) across the module boundary.
+   */
+  async countLegacyOpPlansByYear(year: number): Promise<number> {
+    return this.operationPlanRepository.countLegacyOpPlansByYear(year);
+  }
+
+  /**
    * The subset of the given template ids that have ≥1 OP Plan created from
    * them. Consumed by the op-plan-template list to flag `hasCreatedOpPlans`
    * (AOP-6678) across the module boundary — see the forwardRef wiring.

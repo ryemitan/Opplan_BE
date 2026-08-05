@@ -438,6 +438,9 @@ export class OpPlanTemplateService {
       name: dto.name,
       status: EOpPlanTemplateStatus.UNPUBLISHED,
       year: null,
+      // A duplicate is always a user-created template — never inherit the
+      // seeded-default flag from the source (AOP-6678).
+      isDefault: false,
       createdByUser: {
         id: user.id,
         firstName: user.firstName,
@@ -563,6 +566,22 @@ export class OpPlanTemplateService {
       throw new ConflictException(
         OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_HAS_OP_PLANS,
       );
+    }
+
+    // AOP-6678 bugfix: a seeded default year-template stays frozen while legacy
+    // OP plans exist for its year. Those plans predate the template and carry no
+    // templateId, so the count above (created-from-template) does not see them.
+    // Scoped to default templates only — user-created templates keep the plain
+    // created-from-template rule. Reuses TEMPLATE_HAS_OP_PLANS (same user-facing
+    // outcome: the template can't be unpublished because OP plans depend on it).
+    if (doc.isDefault && doc.year != null) {
+      const legacyOpPlansForYear =
+        await this.operationPlanService.countLegacyOpPlansByYear(doc.year);
+      if (legacyOpPlansForYear > 0) {
+        throw new ConflictException(
+          OP_PLAN_TEMPLATE_ERROR_VOCABULARY.TEMPLATE_HAS_OP_PLANS,
+        );
+      }
     }
 
     const updated = await this.opPlanTemplateRepository.updateById(id, {
@@ -1434,6 +1453,7 @@ export class OpPlanTemplateService {
       name: doc.name,
       status: doc.status,
       year: doc.year ?? null,
+      isDefault: doc.isDefault ?? false,
       updatedAt: doc.updatedAt ?? null,
       changedByUser: doc.changedByUser ?? null,
       createdAt: doc.createdAt ?? null,
