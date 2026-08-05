@@ -35,6 +35,16 @@ export interface IAuditLogMetadata {
   unitId?: number;
   clusterId?: number;
   opPlanId?: number | string;
+  /**
+   * AOP-6760 — a second division a Division Admin may view this log through, beyond
+   * `divisionId`. Used by the Department→Division upgrade log so the former-parent
+   * division's admin ("reported to their division before the upgrade") matches even
+   * though the archived source department has dropped out of their `childDepartmentIds`.
+   * Scalar (a department has at most one former parent) and matched by scalar equality,
+   * matching every other metadata-id clause — Seq has no proven array-membership syntax
+   * in this codebase.
+   */
+  relatedDivisionId?: number;
   // Free-form keys for entity-specific extras
   [key: string]: unknown;
 }

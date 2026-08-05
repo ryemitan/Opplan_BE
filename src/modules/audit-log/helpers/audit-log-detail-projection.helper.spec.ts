@@ -377,4 +377,207 @@ describe('audit-log-detail-projection.helper', () => {
       });
     });
   });
+
+  // AOP-6760 — org-entity hierarchy change (upgrade / downgrade) logs.
+  describe('hierarchy-change (conversion) logs', () => {
+    it('projects upgrade_to_division details', () => {
+      const props: ISeqAuditLogProperties = {
+        entityType: EAuditEntity.DEPARTMENT,
+        actionType: EAuditAction.UPGRADE_TO_DIVISION,
+        entityName: 'Trade Finance',
+        snapshot: {
+          shortName: 'TF',
+          fullName: 'Trade Finance',
+          clusterShortName: 'CL1',
+          divisionShortName: 'PARENT',
+          headOfDepartmentFullName: 'Head HoD',
+          personalAssistantFullNames: ['PA One'],
+          officeManagerFullNames: ['OM One'],
+          departmentAdministratorFullNames: ['Dept Admin'],
+          upgradedToDivisionShortName: 'TFDIV',
+        },
+      };
+      const details = projectAuditLogDetails({ props, actor });
+      expect(details.snapshot).toEqual({
+        shortName: 'TF',
+        fullName: 'Trade Finance',
+        cluster: 'CL1',
+        division: 'PARENT',
+        headOfDepartment: 'Head HoD',
+        personalAssistant: ['PA One'],
+        officeManager: ['OM One'],
+        departmentAdministrator: ['Dept Admin'],
+        upgradedToDivision: 'TFDIV',
+      });
+      // Field order matches the Confluence spec.
+      expect(Object.keys(details.snapshot as Record<string, unknown>)).toEqual([
+        'shortName',
+        'fullName',
+        'cluster',
+        'division',
+        'headOfDepartment',
+        'personalAssistant',
+        'officeManager',
+        'departmentAdministrator',
+        'upgradedToDivision',
+      ]);
+      // Former-parent `division` is optional (standalone department has none).
+      const standalone = projectAuditLogDetails({
+        props: {
+          ...props,
+          snapshot: { ...props.snapshot, divisionShortName: undefined },
+        },
+        actor,
+      });
+      expect(
+        (standalone.snapshot as Record<string, unknown>).division,
+      ).toBeUndefined();
+    });
+
+    it('projects downgrade_to_department details', () => {
+      const props: ISeqAuditLogProperties = {
+        entityType: EAuditEntity.DIVISION,
+        actionType: EAuditAction.DOWNGRADE_TO_DEPARTMENT,
+        entityName: 'Legacy Division',
+        snapshot: {
+          shortName: 'LD',
+          fullName: 'Legacy Division',
+          clusterShortName: 'CL1',
+          managingDirectorFullName: 'MD Name',
+          personalAssistantFullNames: ['PA One'],
+          officeManagerFullNames: ['OM One'],
+          divisionAdministratorFullNames: ['Div Admin'],
+          downgradedToDepartmentShortName: 'LDEP',
+          departmentClusterShortName: 'CL1',
+          departmentDivisionShortName: 'HOSTDIV',
+        },
+      };
+      const details = projectAuditLogDetails({ props, actor });
+      expect(details.snapshot).toEqual({
+        shortName: 'LD',
+        fullName: 'Legacy Division',
+        cluster: 'CL1',
+        managingDirector: 'MD Name',
+        personalAssistant: ['PA One'],
+        officeManager: ['OM One'],
+        divisionAdministrator: ['Div Admin'],
+        downgradedToDepartment: 'LDEP',
+        departmentCluster: 'CL1',
+        departmentDivision: 'HOSTDIV',
+      });
+      // `departmentDivision` is optional (only when the new department reports to a division).
+      const standalone = projectAuditLogDetails({
+        props: {
+          ...props,
+          snapshot: {
+            ...props.snapshot,
+            departmentDivisionShortName: undefined,
+          },
+        },
+        actor,
+      });
+      expect(
+        (standalone.snapshot as Record<string, unknown>).departmentDivision,
+      ).toBeUndefined();
+    });
+
+    it('projects downgrade_to_unit details', () => {
+      const props: ISeqAuditLogProperties = {
+        entityType: EAuditEntity.DEPARTMENT,
+        actionType: EAuditAction.DOWNGRADE_TO_UNIT,
+        entityName: 'Small Dept',
+        snapshot: {
+          shortName: 'SD',
+          fullName: 'Small Dept',
+          clusterShortName: 'CL1',
+          divisionShortName: 'PARENT',
+          headOfDepartmentFullName: 'Head HoD',
+          personalAssistantFullNames: ['PA One'],
+          officeManagerFullNames: ['OM One'],
+          departmentAdministratorFullNames: ['Dept Admin'],
+          downgradedToUnitShortName: 'SDU',
+          unitAssociationShortName: 'PARENT',
+        },
+      };
+      const details = projectAuditLogDetails({ props, actor });
+      expect(details.snapshot).toEqual({
+        shortName: 'SD',
+        fullName: 'Small Dept',
+        cluster: 'CL1',
+        division: 'PARENT',
+        headOfDepartment: 'Head HoD',
+        personalAssistant: ['PA One'],
+        officeManager: ['OM One'],
+        departmentAdministrator: ['Dept Admin'],
+        downgradedToUnit: 'SDU',
+        unitAssociation: 'PARENT',
+      });
+    });
+
+    it('renders Converted from line only when present', () => {
+      // Division create by conversion → "Converted from Department" leads.
+      const divConverted = projectAuditLogDetails({
+        props: {
+          entityType: EAuditEntity.DIVISION,
+          actionType: EAuditAction.CREATE,
+          snapshot: {
+            shortName: 'NDIV',
+            fullName: 'New Division',
+            convertedFromDepartmentShortName: 'OLDDEP',
+          },
+        },
+        actor,
+      });
+      const divSnap = divConverted.snapshot as Record<string, unknown>;
+      expect(divSnap.convertedFromDepartment).toBe('OLDDEP');
+      expect(Object.keys(divSnap)[0]).toBe('convertedFromDepartment');
+
+      // Manual division create → no Converted from line.
+      const divManual = projectAuditLogDetails({
+        props: {
+          entityType: EAuditEntity.DIVISION,
+          actionType: EAuditAction.CREATE,
+          snapshot: { shortName: 'NDIV', fullName: 'New Division' },
+        },
+        actor,
+      });
+      expect(
+        (divManual.snapshot as Record<string, unknown>).convertedFromDepartment,
+      ).toBeUndefined();
+
+      // Department create by conversion → "Converted from Division".
+      const depConverted = projectAuditLogDetails({
+        props: {
+          entityType: EAuditEntity.DEPARTMENT,
+          actionType: EAuditAction.CREATE,
+          snapshot: {
+            shortName: 'NDEP',
+            fullName: 'New Dept',
+            convertedFromDivisionShortName: 'OLDDIV',
+          },
+        },
+        actor,
+      });
+      const depSnap = depConverted.snapshot as Record<string, unknown>;
+      expect(depSnap.convertedFromDivision).toBe('OLDDIV');
+      expect(Object.keys(depSnap)[0]).toBe('convertedFromDivision');
+
+      // Unit create by conversion → "Converted from Department" (unwired path shape).
+      const unitConverted = projectAuditLogDetails({
+        props: {
+          entityType: EAuditEntity.UNIT,
+          actionType: EAuditAction.CREATE,
+          snapshot: {
+            shortName: 'NU',
+            fullName: 'New Unit',
+            convertedFromDepartmentShortName: 'OLDDEP',
+          },
+        },
+        actor,
+      });
+      const unitSnap = unitConverted.snapshot as Record<string, unknown>;
+      expect(unitSnap.convertedFromDepartment).toBe('OLDDEP');
+      expect(Object.keys(unitSnap)[0]).toBe('convertedFromDepartment');
+    });
+  });
 });

@@ -30,7 +30,9 @@ export enum EAuditAction {
   PUBLISH = 'publish',
   UNPUBLISH = 'unpublish',
   DUPLICATE = 'duplicate',
-  // AOP-4875 — Department <-> Division conversion.
-  PROMOTED = 'promoted',
-  DEMOTED = 'demoted',
+  // AOP-6760 — org-entity hierarchy change (upgrade / downgrade) audit logs.
+  // (Supersedes the AOP-4875 generic `promoted` / `demoted` actions.)
+  UPGRADE_TO_DIVISION = 'upgrade_to_division',
+  DOWNGRADE_TO_DEPARTMENT = 'downgrade_to_department',
+  DOWNGRADE_TO_UNIT = 'downgrade_to_unit',
 }

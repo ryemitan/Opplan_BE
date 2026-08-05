@@ -357,6 +357,67 @@ const UNIT_DELETE: TAuditLogDetailFieldSpec[] = [
   ),
 ];
 
+// AOP-6760 — org-entity hierarchy change (conversion) logs.
+// Optional leading "Converted from …" line on the Create logs, rendered only when the
+// entity was produced by a conversion (source key absent on manual creates → dropped by
+// projectSnapshot). Source keys are entity-specific so the humanized label reads
+// "Converted from Department" / "Converted from Division". Set by the emitters (Phase 3).
+const DIVISION_CREATE: TAuditLogDetailFieldSpec[] = [
+  field('convertedFromDepartment', ['convertedFromDepartmentShortName']),
+  ...DIVISION_PERSONNEL,
+];
+
+const DEPARTMENT_CREATE: TAuditLogDetailFieldSpec[] = [
+  field('convertedFromDivision', ['convertedFromDivisionShortName']),
+  ...DEPARTMENT_PERSONNEL,
+];
+
+const UNIT_CREATE_WITH_CONVERSION: TAuditLogDetailFieldSpec[] = [
+  field('convertedFromDepartment', ['convertedFromDepartmentShortName']),
+  ...UNIT_CREATE,
+];
+
+// Department → Division (upgrade). `division` is the department's former parent division
+// (optional — standalone departments have none); `upgradedToDivision` is the successor.
+const UPGRADE_TO_DIVISION_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  ...SHORT_FULL_PAIR,
+  field('cluster', ['clusterShortName']),
+  field('division', ['divisionShortName']),
+  field('headOfDepartment', ['headOfDepartmentFullName']),
+  field('personalAssistant', ['personalAssistantFullNames']),
+  field('officeManager', ['officeManagerFullNames']),
+  field('departmentAdministrator', ['departmentAdministratorFullNames']),
+  field('upgradedToDivision', ['upgradedToDivisionShortName']),
+];
+
+// Division → Department (downgrade). `departmentDivision` is optional (only when the new
+// department reports to a division).
+const DOWNGRADE_TO_DEPARTMENT_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  ...SHORT_FULL_PAIR,
+  field('cluster', ['clusterShortName']),
+  field('managingDirector', ['managingDirectorFullName']),
+  field('personalAssistant', ['personalAssistantFullNames']),
+  field('officeManager', ['officeManagerFullNames']),
+  field('divisionAdministrator', ['divisionAdministratorFullNames']),
+  field('downgradedToDepartment', ['downgradedToDepartmentShortName']),
+  field('departmentCluster', ['departmentClusterShortName']),
+  field('departmentDivision', ['departmentDivisionShortName']),
+];
+
+// Department → Unit (downgrade). UNWIRED — no emitter yet (the Dept→Unit conversion
+// feature does not exist); schema is registered so the log renders when that feature lands.
+const DOWNGRADE_TO_UNIT_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  ...SHORT_FULL_PAIR,
+  field('cluster', ['clusterShortName']),
+  field('division', ['divisionShortName']),
+  field('headOfDepartment', ['headOfDepartmentFullName']),
+  field('personalAssistant', ['personalAssistantFullNames']),
+  field('officeManager', ['officeManagerFullNames']),
+  field('departmentAdministrator', ['departmentAdministratorFullNames']),
+  field('downgradedToUnit', ['downgradedToUnitShortName']),
+  field('unitAssociation', ['unitAssociationShortName']),
+];
+
 const OBJECTIVE_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
   field('name'),
   field('tier', ['tier', 'tierName', 'tierId'], tierDisplay),
@@ -571,14 +632,14 @@ register(EAuditEntity.CLUSTER, EAuditAction.DELETE, {
 
 registerCrud(
   EAuditEntity.DIVISION,
-  DIVISION_PERSONNEL,
+  DIVISION_CREATE,
   SHORT_FULL_UPDATE,
   DIVISION_PERSONNEL,
   DIVISION_CHANGE_LABELS,
 );
 registerCrud(
   EAuditEntity.DEPARTMENT,
-  DEPARTMENT_PERSONNEL,
+  DEPARTMENT_CREATE,
   SHORT_FULL_UPDATE,
   DEPARTMENT_PERSONNEL,
   DEPARTMENT_CHANGE_LABELS,
@@ -591,7 +652,7 @@ registerCrud(
   SUBSIDIARY_CHANGE_LABELS,
 );
 register(EAuditEntity.UNIT, EAuditAction.CREATE, {
-  snapshotFields: UNIT_CREATE,
+  snapshotFields: UNIT_CREATE_WITH_CONVERSION,
 });
 register(EAuditEntity.UNIT, EAuditAction.UPDATE, {
   snapshotFields: SHORT_FULL_UPDATE,
@@ -601,6 +662,19 @@ register(EAuditEntity.UNIT, EAuditAction.UPDATE, {
 register(EAuditEntity.UNIT, EAuditAction.DELETE, {
   snapshotFields: UNIT_DELETE,
 });
+
+// AOP-6760 — org-entity hierarchy change (upgrade / downgrade) logs.
+register(EAuditEntity.DEPARTMENT, EAuditAction.UPGRADE_TO_DIVISION, {
+  snapshotFields: UPGRADE_TO_DIVISION_SNAPSHOT,
+});
+register(EAuditEntity.DIVISION, EAuditAction.DOWNGRADE_TO_DEPARTMENT, {
+  snapshotFields: DOWNGRADE_TO_DEPARTMENT_SNAPSHOT,
+});
+// UNWIRED — no emitter yet (Dept→Unit conversion feature does not exist).
+register(EAuditEntity.DEPARTMENT, EAuditAction.DOWNGRADE_TO_UNIT, {
+  snapshotFields: DOWNGRADE_TO_UNIT_SNAPSHOT,
+});
+
 registerCrud(EAuditEntity.JOB_TITLE, SHORT_FULL_PAIR);
 
 // Objectives

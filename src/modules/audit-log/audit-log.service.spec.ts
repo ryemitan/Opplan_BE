@@ -423,6 +423,18 @@ describe('AuditLogService', () => {
       expect(query).toContain('@Properties.metadata.departmentId = 11');
       expect(query).toMatch(/\(.* OR .*\)/);
     });
+
+    it('scopes relatedDivisionId for division admin', () => {
+      const query = service.buildSeqQuery({
+        ...baseScope,
+        isDivisionAdmin: true,
+        divisionIds: [3],
+        childDepartmentIds: [11],
+      });
+
+      // AOP-6760 — former-parent division visibility for the upgrade log.
+      expect(query).toContain('@Properties.metadata.relatedDivisionId = 3');
+    });
   });
 
   describe('canUserAccessLog', () => {
@@ -488,6 +500,51 @@ describe('AuditLogService', () => {
         service.canUserAccessLog(scope, {
           entityType: EAuditEntity.OBJECTIVE,
           metadata: { divisionId: 99 },
+        }),
+      ).toBe(false);
+    });
+
+    it('grants former-parent division admin on upgrade log', () => {
+      const scope = {
+        ...baseScope,
+        isDivisionAdmin: true,
+        divisionIds: [3],
+        childDepartmentIds: [] as number[],
+      };
+      // Successor division is 8; the viewer administers division 3 — the department's
+      // former parent ("reported to their division before the upgrade"). No departmentId
+      // match is possible (childDepartmentIds empty), so the grant can only come from
+      // relatedDivisionId — this isolates the Phase 2 code path.
+      expect(
+        service.canUserAccessLog(scope, {
+          entityType: EAuditEntity.DEPARTMENT,
+          actionType: EAuditAction.UPGRADE_TO_DIVISION,
+          metadata: { divisionId: 8, relatedDivisionId: 3 },
+        }),
+      ).toBe(true);
+    });
+
+    it('does not widen scope when relatedDivisionId absent or unrelated', () => {
+      const scope = {
+        ...baseScope,
+        isDivisionAdmin: true,
+        divisionIds: [3],
+        childDepartmentIds: [] as number[],
+      };
+      // relatedDivisionId points at a different division → no match.
+      expect(
+        service.canUserAccessLog(scope, {
+          entityType: EAuditEntity.DEPARTMENT,
+          actionType: EAuditAction.UPGRADE_TO_DIVISION,
+          metadata: { divisionId: 8, relatedDivisionId: 9 },
+        }),
+      ).toBe(false);
+      // No relatedDivisionId at all → existing behaviour unchanged.
+      expect(
+        service.canUserAccessLog(scope, {
+          entityType: EAuditEntity.DEPARTMENT,
+          actionType: EAuditAction.UPGRADE_TO_DIVISION,
+          metadata: { divisionId: 8 },
         }),
       ).toBe(false);
     });

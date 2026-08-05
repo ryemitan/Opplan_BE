@@ -49,9 +49,16 @@ describe('audit-log-search.helper', () => {
       );
     });
 
-    it('renders the AOP-4875 conversion actions without overrides', () => {
-      expect(formatAuditActionLabel(EAuditAction.PROMOTED)).toBe('Promoted');
-      expect(formatAuditActionLabel(EAuditAction.DEMOTED)).toBe('Demoted');
+    it('renders AOP-6760 hierarchy-change actions with the spec wording (lowercase connector)', () => {
+      expect(formatAuditActionLabel(EAuditAction.UPGRADE_TO_DIVISION)).toBe(
+        'Upgrade to Division',
+      );
+      expect(formatAuditActionLabel(EAuditAction.DOWNGRADE_TO_DEPARTMENT)).toBe(
+        'Downgrade to Department',
+      );
+      expect(formatAuditActionLabel(EAuditAction.DOWNGRADE_TO_UNIT)).toBe(
+        'Downgrade to Unit',
+      );
     });
   });
 
