@@ -93,8 +93,41 @@ describe('Operation Plan from the default template structure (e2e)', () => {
    * structure (what the DCR seeds) — via the same create → bulk-update → publish
    * flow the DCR bypasses, so the API's own validation vets the shape.
    */
-  async function publishDefaultTemplate(year: number): Promise<string> {
+  async function publishDefaultTemplate(
+    year: number,
+    // AOP-6181: the entity that should be assigned to the injected pillar, so a
+    // configurable Work Programmes section materializes populated for it. Must
+    // be created BEFORE publishing (assignments are frozen at publish, AC 9).
+    assignedEntity?: { id: number; entityType: EOperationPlanEntityType },
+  ): Promise<string> {
     const structure = buildDefaultTemplateStructure();
+    // AOP-6181: the default Work Programmes element is empty by design (AC 1.2),
+    // but the API now requires ≥1 complete pillar to publish (AC 6.3 / 266).
+    // Inject a minimal valid pillar so the default structure is API-publishable
+    // (the DCR seeds legacy templates directly and bypasses this gate).
+    for (const section of structure.sections) {
+      for (const item of section.items as Array<Record<string, unknown>>) {
+        if (item.type === 'workProgrammes') {
+          item.pillars = [
+            {
+              uid: 'wp-p1',
+              order: 1,
+              name: 'Pillar 1',
+              assignedEntities: assignedEntity ? [assignedEntity] : [],
+              tables: [
+                {
+                  uid: 'wp-t1',
+                  order: 1,
+                  required: false,
+                  label: [{ kind: 'text', value: 'Strategic Initiatives' }],
+                  columns: [{ uid: 'wp-c1', label: 'Initiative' }],
+                },
+              ],
+            },
+          ];
+        }
+      }
+    }
     const name = `Default Tpl ${year}-${Date.now()}`;
 
     const created = await request(httpServer)
@@ -200,11 +233,16 @@ describe('Operation Plan from the default template structure (e2e)', () => {
   // ─── Tests ──────────────────────────────────────────────────────────────────
 
   it('creates a Department OP whose structure matches the legacy default', async () => {
-    await publishDefaultTemplate(YEAR);
-
+    // Create the department first so the injected pillar can be assigned to it
+    // (assignments freeze at publish) — then the WP section materializes
+    // populated for this department (AC 10.1/10.2).
     const clusterId = await createCluster();
     const divisionId = await createDivision(clusterId);
     const departmentId = await createDepartment(divisionId);
+    await publishDefaultTemplate(YEAR, {
+      id: departmentId,
+      entityType: EOperationPlanEntityType.DEPARTMENT,
+    });
     asDeptUser(departmentId);
 
     const res = await request(httpServer).post('/v1/operation-plan').send({

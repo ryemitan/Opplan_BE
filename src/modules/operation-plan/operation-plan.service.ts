@@ -146,6 +146,11 @@ import {
   materializeTemplate,
   MaterializationTemplate,
 } from '@modules/operation-plan/utils/materialize-template.util';
+import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
+import {
+  WorkProgrammePillar,
+  WorkProgrammesItem,
+} from '@modules/op-plan-template/types/template-item.type';
 import { mapCopiedPlanData } from '@modules/operation-plan/utils/map-copied-plan-data.util';
 import { expandArchivedConversionLinks } from '@modules/operation-plan/utils/expand-archived-conversion-links.util';
 import { findBlockingConversionPlans } from '@modules/operation-plan/utils/conversion-approval-gate.util';
@@ -532,6 +537,8 @@ export class OperationPlanService {
 
     // Materialize the target template — same chain as create() — then map the
     // source data into the materialized sections.
+    const assignedShortNamesByPillarUid =
+      await this.buildAssignedShortNamesByPillar(template);
     const materialized = materializeTemplate(
       template as unknown as MaterializationTemplate,
       {
@@ -543,6 +550,7 @@ export class OperationPlanService {
       entityType,
       this.resolveEntityTypeLabel(opPlanEntity, entityType),
       workPrograms,
+      assignedShortNamesByPillarUid,
     );
 
     const targetRef = buildTemplateStructureReference(
@@ -2316,6 +2324,8 @@ export class OperationPlanService {
     // falls back to the current calendar year for CURRENT_YEAR/FUTURE_YEAR tokens.
     const year = template.year ?? new Date().getFullYear();
 
+    const assignedShortNamesByPillarUid =
+      await this.buildAssignedShortNamesByPillar(template);
     const { title, sections } = materializeTemplate(
       template as unknown as MaterializationTemplate,
       {
@@ -2327,6 +2337,7 @@ export class OperationPlanService {
       entityType,
       this.resolveEntityTypeLabel(opPlanEntity, entityType),
       workPrograms,
+      assignedShortNamesByPillarUid,
     );
 
     return {
@@ -2388,6 +2399,92 @@ export class OperationPlanService {
       default:
         return '';
     }
+  }
+
+  /**
+   * Resolves the `{short names of assigned organizational entities}` variable
+   * for a template's configurable Work Programmes pillars (AOP-6181): for each
+   * pillar, the comma-joined short names of its assigned entities, keyed by
+   * pillar uid. Assignment ids are frozen in the published template; the names
+   * are resolved live here (so a post-publish rename shows the current name).
+   * Returns an empty map for a legacy (no-pillars) template — the hardcoded
+   * path needs nothing.
+   */
+  private async buildAssignedShortNamesByPillar(
+    template: unknown,
+  ): Promise<Map<string, string>> {
+    const result = new Map<string, string>();
+    const sections =
+      (template as { sections?: Array<{ items?: unknown[] }> })?.sections ?? [];
+    const pillars: WorkProgrammePillar[] = [];
+    for (const section of sections) {
+      for (const item of (section?.items ?? []) as WorkProgrammesItem[]) {
+        if (item?.type === ETemplateItemType.WORK_PROGRAMMES) {
+          pillars.push(...(item.pillars ?? []));
+        }
+      }
+    }
+    if (pillars.length === 0) {
+      return result;
+    }
+
+    // Collect assigned ids per entity type across every pillar.
+    const idsByType: Record<EOperationPlanEntityType, Set<number>> = {
+      [EOperationPlanEntityType.DIVISION]: new Set(),
+      [EOperationPlanEntityType.DEPARTMENT]: new Set(),
+      [EOperationPlanEntityType.SUBSIDIARY]: new Set(),
+    };
+    for (const pillar of pillars) {
+      for (const assigned of pillar.assignedEntities ?? []) {
+        idsByType[assigned.entityType]?.add(assigned.id);
+      }
+    }
+
+    const [divisions, departments, subsidiaries] = await Promise.all([
+      this.divisionService.findByIds([
+        ...idsByType[EOperationPlanEntityType.DIVISION],
+      ]),
+      this.departmentService.findByIds([
+        ...idsByType[EOperationPlanEntityType.DEPARTMENT],
+      ]),
+      this.subsidiaryService.findByIds([
+        ...idsByType[EOperationPlanEntityType.SUBSIDIARY],
+      ]),
+    ]);
+
+    const key = (type: EOperationPlanEntityType, id: number): string =>
+      `${type}:${id}`;
+    const shortNameByKey = new Map<string, string>();
+    for (const row of divisions) {
+      shortNameByKey.set(
+        key(EOperationPlanEntityType.DIVISION, row.id),
+        row.shortName,
+      );
+    }
+    for (const row of departments) {
+      shortNameByKey.set(
+        key(EOperationPlanEntityType.DEPARTMENT, row.id),
+        row.shortName,
+      );
+    }
+    for (const row of subsidiaries) {
+      shortNameByKey.set(
+        key(EOperationPlanEntityType.SUBSIDIARY, row.id),
+        row.shortName,
+      );
+    }
+
+    // Per pillar: join the assigned short names in payload order, skipping any
+    // id that no longer resolves (e.g. a since-deleted entity).
+    for (const pillar of pillars) {
+      const names = (pillar.assignedEntities ?? [])
+        .map((assigned) =>
+          shortNameByKey.get(key(assigned.entityType, assigned.id)),
+        )
+        .filter((name): name is string => Boolean(name));
+      result.set(pillar.uid, names.join(', '));
+    }
+    return result;
   }
 
   /**
@@ -3121,6 +3218,8 @@ export class OperationPlanService {
     // The stored template shape is loose (`sections`/`opPlanTitleFormat` are
     // untyped Mongo objects); the double-cast to the util's typed view is
     // deliberate — materialization tolerates the loose storage by design.
+    const assignedShortNamesByPillarUid =
+      await this.buildAssignedShortNamesByPillar(template);
     const opPlanPreFieldData = materializeTemplate(
       template as unknown as MaterializationTemplate,
       {
@@ -3132,6 +3231,7 @@ export class OperationPlanService {
       entityType,
       this.resolveEntityTypeLabel(opPlanEntity, entityType),
       workPrograms,
+      assignedShortNamesByPillarUid,
     );
 
     const result = await this.operationPlanRepository.create({

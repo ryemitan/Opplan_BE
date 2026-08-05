@@ -494,6 +494,111 @@ describe('mapCopiedPlanData — unique elements', () => {
     expect(rows[0].newProductsTable).toBe(sharedSeedTable);
   });
 
+  it('copies configurable Work Programmes tables by uid', () => {
+    const sourceSections = {
+      section2: {
+        workPrograms: [
+          {
+            name: 'Pillar 1',
+            tables: [
+              {
+                uid: 't1',
+                columns: [],
+                data: [{ uid: 'src-row', initiative: richText('activity A') }],
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const targetSections = {
+      'tpl-a': targetSection('tpl-a', 0, {
+        workPrograms: [
+          {
+            name: 'Pillar 1',
+            tables: [
+              {
+                uid: 't1',
+                columns: [],
+                data: [{ initiative: createEmptyRichText() }],
+              },
+            ],
+          },
+        ] as never,
+      }),
+    };
+
+    mapCopiedPlanData(
+      mapInput({
+        targetSections,
+        targetRef: new Map(),
+        sourceSections,
+        sourceRef: null,
+      }),
+    );
+
+    const rows = targetSections['tpl-a'].workPrograms as unknown as {
+      tables: { uid: string; data: Record<string, unknown>[] }[];
+    }[];
+    // uid-matched: source data copied, row uid stripped.
+    expect(rows[0].tables[0].data).toEqual([
+      { initiative: richText('activity A') },
+    ]);
+    // Source document is not aliased.
+    expect(
+      (
+        sourceSections.section2.workPrograms[0].tables[0].data[0] as Record<
+          string,
+          unknown
+        >
+      ).uid,
+    ).toBe('src-row');
+  });
+
+  it('leaves target-only configurable tables with their empty seed', () => {
+    const seedTable = {
+      uid: 't2',
+      columns: [],
+      data: [{ initiative: createEmptyRichText() }],
+    };
+    const sourceSections = {
+      section2: {
+        workPrograms: [
+          {
+            name: 'Pillar 1',
+            tables: [
+              {
+                uid: 't1',
+                columns: [],
+                data: [{ initiative: richText('only in source') }],
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const targetSections = {
+      'tpl-a': targetSection('tpl-a', 0, {
+        workPrograms: [{ name: 'Pillar 1', tables: [seedTable] }] as never,
+      }),
+    };
+
+    mapCopiedPlanData(
+      mapInput({
+        targetSections,
+        targetRef: new Map(),
+        sourceSections,
+        sourceRef: null,
+      }),
+    );
+
+    const rows = targetSections['tpl-a'].workPrograms as unknown as {
+      tables: object[];
+    }[];
+    // 't2' has no uid-match in the source → the seed object is untouched.
+    expect(rows[0].tables[0]).toBe(seedTable);
+  });
+
   it('assigns actualized manpower rows to the target manpower section', () => {
     const sourceSections = {
       section6: { manpower: [{ uid: 'stale', unit: { id: 1 } }] },

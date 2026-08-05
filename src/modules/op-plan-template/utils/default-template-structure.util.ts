@@ -123,6 +123,11 @@ export const buildDefaultTemplateStructure = (): DefaultTemplateStructure => {
           uid: randomUUID(),
           type: ETemplateItemType.WORK_PROGRAMMES,
           order: 1,
+          // Default element label (AC 2.1) — matches the legacy hardcoded
+          // header; the admin may edit or remove it (AOP-6181).
+          label:
+            'KEY STRATEGIC INITIATIVES & ACTIVITIES (AT THE CORPORATE LEVEL) ' +
+            'UNDER THE RELEVANT STRATEGIC PILLARS/OBJECTIVES: TIER 1',
           required: true,
           visibleForSubsidiary: true,
         },

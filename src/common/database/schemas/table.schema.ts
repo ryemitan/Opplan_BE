@@ -1,6 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 
-class Column {
+export class Column {
   @Prop({ required: false })
   size?: number;
 
@@ -9,6 +9,11 @@ class Column {
 
   @Prop({ required: true })
   accessorKey: string;
+
+  // AOP-6181: optional help text shown via a column info icon. Populated only
+  // by configurable Work Programmes pillar tables; absent on every other table.
+  @Prop({ required: false })
+  tooltip?: string;
 }
 
 @Schema({ _id: false })

@@ -83,7 +83,9 @@ export class CreateSubsidiaryDto {
 
   @ApiProperty({
     example: [1, 2, 5],
-    description: 'Work-Program IDs linked to this subsidiary',
+    description:
+      'Work-Program IDs linked to this subsidiary (2024–2026 only — for 2027 ' +
+      'onwards, this is managed within the OP Plan template).',
     required: false,
   })
   @IsArray()
@@ -195,7 +197,9 @@ export class UpdateSubsidiaryDto {
 
   @ApiProperty({
     example: [1, 2, 5],
-    description: 'Work-Program IDs linked to this subsidiary',
+    description:
+      'Work-Program IDs linked to this subsidiary (2024–2026 only — for 2027 ' +
+      'onwards, this is managed within the OP Plan template).',
     required: false,
   })
   @IsArray()

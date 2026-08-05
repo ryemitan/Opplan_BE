@@ -160,7 +160,29 @@ describe('OpPlanTemplateService — audit logging (AOP-6692)', () => {
               order: 4,
               columns: [{ uid: 'm', label: 'M', mandatory: true }],
             },
-            { uid: 'wp', type: ETemplateItemType.WORK_PROGRAMMES, order: 5 },
+            {
+              uid: 'wp',
+              type: ETemplateItemType.WORK_PROGRAMMES,
+              order: 5,
+              // AOP-6181: a publishable Work Programmes element needs ≥1 pillar.
+              pillars: [
+                {
+                  uid: 'p1',
+                  order: 1,
+                  name: 'Pillar 1',
+                  tables: [
+                    {
+                      uid: 't1',
+                      order: 1,
+                      required: false,
+                      label: [{ kind: 'text', value: 'Strategic' }],
+                      columns: [{ uid: 'c1', label: 'Initiative' }],
+                    },
+                  ],
+                  assignedEntities: [],
+                },
+              ],
+            },
           ],
         },
       ],

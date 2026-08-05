@@ -131,9 +131,16 @@ const assignUidsToWorkPrograms = (arr: unknown): number => {
     if (ensureUid(wp)) {
       n += 1;
     }
+    // Legacy (2024–2026) fixed tables …
     n += assignUidsToTable(wp.strategicTable);
     n += assignUidsToTable(wp.newProductsTable);
     n += assignUidsToTable(wp.fundingStrategiesTable);
+    // … and the configurable (2027+) pillar tables (AOP-6181).
+    if (Array.isArray(wp.tables)) {
+      for (const table of wp.tables) {
+        n += assignUidsToTable(table);
+      }
+    }
   }
   return n;
 };

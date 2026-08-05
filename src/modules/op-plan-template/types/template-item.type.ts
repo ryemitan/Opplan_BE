@@ -1,3 +1,4 @@
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import { TitleFormat } from '@modules/op-plan-template/types/title-format.type';
 import { TemplateBudgetCategory } from '@modules/op-plan-template/types/template-budget.type';
@@ -198,14 +199,72 @@ export type RisksMitigantsTableItem = {
 };
 
 /**
+ * A single admin-defined column of a Work Programmes pillar table. Array
+ * position is the column order — no explicit `order` field, mirroring
+ * {@link TableColumn}. `uid` is the stable identity (rename/reorder + the
+ * `accessorKey` seed on materialization); `label` is the plain-text header;
+ * `tooltip` is optional help text shown via the column's info icon (AC 4.3.2).
+ */
+export type WorkProgrammePillarColumn = {
+  uid: string;
+  label: string;
+  tooltip?: string;
+};
+
+/**
+ * A single table within a Work Programmes pillar/objective. `label` is a
+ * {@link TitleFormat} (ordered text/token segments) so it can embed the
+ * `ASSIGNED_ENTITY_SHORT_NAMES` variable; it is draft-optional (publish-time
+ * validation enforces completeness). `required` marks a table users must fill
+ * (≥1 row) before submitting the OP Plan (default false). `columns` holds 1..11
+ * entries in display order.
+ */
+export type WorkProgrammePillarTable = {
+  uid: string;
+  order: number;
+  label?: TitleFormat;
+  required: boolean;
+  columns: WorkProgrammePillarColumn[];
+};
+
+/**
+ * An organizational entity assigned to a pillar/objective. Stored as a typed
+ * pair — org-entity ids are not globally unique across the Division/Department/
+ * Subsidiary tables, so the `entityType` disambiguates. Assignment is at the
+ * pillar level only (AC 5.4); the set is frozen when the template is published.
+ */
+export type WorkProgrammeAssignedEntity = {
+  id: number;
+  entityType: EOperationPlanEntityType;
+};
+
+/**
+ * A configurable pillar/objective inside the Work Programmes element. `name` is
+ * plain text, draft-optional (publish-time enforces non-empty). `order` is
+ * 1-based and contiguous within the element's `pillars[]` (drives builder
+ * display order, AC 7). `tables` holds one or more tables (AC 3.2/4.2).
+ * `assignedEntities` lists the org entities that contribute to this pillar
+ * (default none, AC 5.3) — the 2027+ replacement for the legacy Edit-panel
+ * junction assignment.
+ */
+export type WorkProgrammePillar = {
+  uid: string;
+  order: number;
+  name?: string;
+  tables: WorkProgrammePillarTable[];
+  assignedEntities: WorkProgrammeAssignedEntity[];
+};
+
+/**
  * The Work Programmes content element. At most one may exist across the whole
  * template (singleton, enforced at the service layer). Always mandatory
  * (`required: true` — cannot be optional). `label` is an optional element
- * label. Carries no payload: the work programme tables (12 programmes, their
- * strategic / new-products / funding-strategies tables and the
- * pillars/objectives they key off) are fixed in code and are not configurable
- * in the template — the element only records where the work programmes block
- * is placed. Structural changes are tracked in AOP-6181.
+ * label (defaults to the TIER-1 heading). `pillars` is the configurable
+ * structure introduced by AOP-6181: an ordered list of pillars/objectives, each
+ * with its tables/columns and its assigned org entities. It is optional — an
+ * absent or empty `pillars` means the legacy hardcoded work-programmes block is
+ * materialized instead (dispatch-by-presence); published 2027+ templates always
+ * carry at least one pillar (publish-time validated).
  */
 export type WorkProgrammesItem = {
   uid: string;
@@ -216,6 +275,7 @@ export type WorkProgrammesItem = {
   // Subsidiaries always have access to Work Programmes — pinned true and
   // silently forced at save time (AOP-6736), mirroring the `required` pin.
   visibleForSubsidiary: true;
+  pillars?: WorkProgrammePillar[];
 };
 
 /**

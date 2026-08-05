@@ -365,4 +365,79 @@ describe('OperationPlanValidationService — flag-driven engine', () => {
       ),
     ).resolves.toBeUndefined();
   });
+
+  // ── Configurable Work Programmes lifecycle (AOP-6181) ──────────────────────
+
+  it('detects content in a configurable Work Programmes section', () => {
+    const hasContent = (workPrograms: unknown[]): boolean =>
+      (
+        service as unknown as {
+          hasWorkProgramContent: (wp: unknown[]) => boolean;
+        }
+      ).hasWorkProgramContent(workPrograms);
+
+    expect(
+      hasContent([
+        {
+          name: 'Pillar 1',
+          tables: [{ uid: 't1', data: [{ i: filledRichText() }] }],
+        },
+      ]),
+    ).toBe(true);
+    expect(
+      hasContent([
+        { name: 'Pillar 1', tables: [{ uid: 't1', data: [{ i: {} }] }] },
+      ]),
+    ).toBe(false);
+  });
+
+  it('rejects a required Work Programmes table with no filled row', async () => {
+    const sections = {
+      ...fullValidSections(),
+      'uid-wp': {
+        title: 'Work Programmes',
+        workPrograms: [
+          {
+            name: 'Pillar 1',
+            tables: [{ uid: 't1', required: true, data: [{ i: {} }] }],
+          },
+        ],
+      },
+    };
+    const error = await service
+      .validateOperationPlanForReview(base({ legacyOpPlan: false, sections }))
+      .catch((e) => e);
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    const body = error.getResponse() as {
+      error_code: number;
+      elementType: string;
+    };
+    expect(body.error_code).toBe(VOCAB.REQUIRED_ELEMENT_NOT_FILLED.error_code);
+    expect(body.elementType).toBe('Work Programmes table');
+  });
+
+  it('passes when required Work Programmes tables are filled', async () => {
+    const sections = {
+      ...fullValidSections(),
+      'uid-wp': {
+        title: 'Work Programmes',
+        workPrograms: [
+          {
+            name: 'Pillar 1',
+            tables: [
+              { uid: 't1', required: true, data: [{ i: filledRichText() }] },
+              // An empty OPTIONAL table is fine.
+              { uid: 't2', required: false, data: [{ i: {} }] },
+            ],
+          },
+        ],
+      },
+    };
+    await expect(
+      service.validateOperationPlanForReview(
+        base({ legacyOpPlan: false, sections }),
+      ),
+    ).resolves.toBeUndefined();
+  });
 });

@@ -101,6 +101,11 @@ export class OperationPlanValidationService {
   private validateTemplatePlan(document: any): void {
     const sections = this.getSectionValues(document.sections);
 
+    // AC 10.6: every configurable Work Programmes table flagged `required` needs
+    // ≥1 filled row. Runs before the subsidiary short-circuit so it applies to
+    // every entity type; a no-op for legacy plans (no `tables[]`).
+    this.validateWorkProgrammesRequiredTables(sections);
+
     if (document.entityType === EOperationPlanEntityType.SUBSIDIARY) {
       // Subsidiary OPs materialize to the Work Programmes part only; require it.
       // Resolve by `Array.isArray`, not `!== undefined`: the shared Section
@@ -207,6 +212,32 @@ export class OperationPlanValidationService {
     return !!table?.data?.some((row: Record<string, unknown>) =>
       Object.values(row).some((v) => this.hasRichTextContent(v)),
     );
+  }
+
+  /**
+   * AC 10.6 (AOP-6181): every configurable Work Programmes pillar table flagged
+   * `required` must carry at least one filled row before the OP Plan can be
+   * submitted. Legacy plans have no `tables[]`, so this is a no-op for them; the
+   * element-level presence check (`isNamedPartFilled` WORK_PROGRAMMES) still
+   * covers "at least one pillar exists".
+   */
+  private validateWorkProgrammesRequiredTables(sections: any[]): void {
+    for (const section of sections) {
+      const pillars = section?.workPrograms;
+      if (!Array.isArray(pillars)) {
+        continue;
+      }
+      for (const pillar of pillars) {
+        for (const table of pillar?.tables ?? []) {
+          if (table?.required && !this.tableHasContentRow(table)) {
+            this.throwRequiredNotFilled(
+              'Work Programmes table',
+              section?.title ?? '',
+            );
+          }
+        }
+      }
+    }
   }
 
   /**
@@ -346,17 +377,20 @@ export class OperationPlanValidationService {
 
   private hasWorkProgramContent(workPrograms: any[]): boolean {
     if (!workPrograms?.length) return false;
-    const TABLE_KEYS = [
+    // Legacy (2024–2026) fixed tables …
+    const LEGACY_TABLE_KEYS = [
       'strategicTable',
       'newProductsTable',
       'fundingStrategiesTable',
     ];
-    return workPrograms.some((wp) =>
-      TABLE_KEYS.some((tableKey) =>
-        wp[tableKey]?.data?.some((row: Record<string, unknown>) =>
-          Object.values(row).some((v) => this.hasRichTextContent(v)),
-        ),
-      ),
+    return workPrograms.some(
+      (wp) =>
+        LEGACY_TABLE_KEYS.some((tableKey) =>
+          this.tableHasContentRow(wp[tableKey]),
+        ) ||
+        // … and the configurable (2027+) pillar tables (AOP-6181).
+        (Array.isArray(wp?.tables) &&
+          wp.tables.some((table: any) => this.tableHasContentRow(table))),
     );
   }
 

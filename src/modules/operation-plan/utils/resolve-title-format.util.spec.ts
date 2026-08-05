@@ -61,4 +61,31 @@ describe('resolveTitleFormat', () => {
       resolveTitleFormat(format, { ...ctx, entityTypeLabel: 'Unit' }),
     ).toBe('Unit');
   });
+
+  it('resolves the assigned entity short names token', () => {
+    const format: TitleFormat = [
+      { kind: 'text', value: 'to be provided by ' },
+      { kind: 'token', token: ETemplateTitleToken.ASSIGNED_ENTITY_SHORT_NAMES },
+    ];
+
+    expect(
+      resolveTitleFormat(format, {
+        ...ctx,
+        assignedEntityShortNames: 'CT4, CT3',
+      }),
+    ).toBe('to be provided by CT4, CT3');
+
+    // Absent from context (any non-pillar-table format) → renders empty.
+    expect(
+      resolveTitleFormat(
+        [
+          {
+            kind: 'token',
+            token: ETemplateTitleToken.ASSIGNED_ENTITY_SHORT_NAMES,
+          },
+        ],
+        ctx,
+      ),
+    ).toBe('');
+  });
 });

@@ -15,6 +15,13 @@ export interface TitleResolutionContext {
   fullName: string;
   shortName: string;
   entityTypeLabel: string;
+  /**
+   * The comma-joined short names of the organizational entities assigned to the
+   * Work Programmes pillar currently being materialized (AOP-6181). Set
+   * per-pillar by the caller; the `ASSIGNED_ENTITY_SHORT_NAMES` token resolves
+   * to it. Undefined/absent for every other title format → the token renders ''.
+   */
+  assignedEntityShortNames?: string;
 }
 
 const resolveToken = (
@@ -32,6 +39,8 @@ const resolveToken = (
       return ctx.shortName;
     case ETemplateTitleToken.ENTITY_TYPE:
       return ctx.entityTypeLabel;
+    case ETemplateTitleToken.ASSIGNED_ENTITY_SHORT_NAMES:
+      return ctx.assignedEntityShortNames ?? '';
     default:
       return '';
   }

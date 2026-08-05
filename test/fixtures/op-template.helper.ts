@@ -70,6 +70,26 @@ export const workProgrammesItem = (order: number) => ({
   type: ETemplateItemType.WORK_PROGRAMMES,
   order,
   required: true,
+  // AOP-6181: publishing now requires the Work Programmes element to carry at
+  // least one complete pillar (error 266/267). A minimal valid pillar keeps the
+  // shared "publishable template" helper publishable.
+  pillars: [
+    {
+      uid: 'wp-p1',
+      order: 1,
+      name: 'Pillar 1',
+      assignedEntities: [],
+      tables: [
+        {
+          uid: 'wp-t1',
+          order: 1,
+          required: false,
+          label: [{ kind: 'text', value: 'Strategic Initiatives' }],
+          columns: [{ uid: 'wp-c1', label: 'Initiative' }],
+        },
+      ],
+    },
+  ],
 });
 
 /** A single section holding all five mandatory elements + a valid budget. */

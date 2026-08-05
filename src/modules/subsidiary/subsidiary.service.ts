@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { UserService } from '@modules/user/user.service';
 import { ClusterService } from '@modules/cluster/cluster.service';
-import { Transaction } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { removeEmptyValuesFromObject } from '@common/helpers/object.helper';
@@ -215,6 +215,23 @@ export class SubsidiaryService {
       rows: subsidiaryMapper(result.rows),
       count: result.count,
     };
+  }
+
+  /**
+   * Batch-resolves `{ id, shortName }` for the given subsidiary ids (AOP-6181) —
+   * used to render the assigned-entities variable on Work Programmes pillar
+   * tables at OP-plan materialization. Returns only the ids that exist.
+   */
+  async findByIds(
+    ids: number[],
+  ): Promise<Array<{ id: number; shortName: string }>> {
+    if (!ids.length) {
+      return [];
+    }
+    const rows = await this.subsidiaryRepository.findAll(undefined, {
+      id: { [Op.in]: ids },
+    });
+    return rows.map((row) => ({ id: row.id, shortName: row.shortName }));
   }
 
   async findById(id: number, throwError = true, transaction?: Transaction) {
