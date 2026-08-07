@@ -66,6 +66,7 @@ import {
   validateHeader,
   validateWorkEntityRowHierarchy,
 } from './utils/import-validation';
+import { WORK_ENTITY_TYPE_LABELS } from './utils/work-entity-substring-search.util';
 import { ClusterRepository } from '@modules/cluster/repositories/cluster.repository';
 import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
@@ -92,18 +93,9 @@ export class WorkEntityService {
   ) {}
 
   private workEntityTypeLabel(typeId: EWorkEntityTypeId): string {
-    switch (typeId) {
-      case EWorkEntityTypeId.INITIATIVE:
-        return 'Initiative';
-      case EWorkEntityTypeId.PROGRAMME:
-        return 'Programme';
-      case EWorkEntityTypeId.PROJECT:
-        return 'Project';
-      case EWorkEntityTypeId.KEY_ACTIVITY:
-        return 'Key Activity';
-      default:
-        return 'Work entity';
-    }
+    // Single source of truth shared with pageSearch's type-label matching, so a
+    // label rename can't silently desync display from search.
+    return WORK_ENTITY_TYPE_LABELS[typeId] ?? 'Work entity';
   }
 
   private async resolveLinkedParentLabel(
@@ -525,22 +517,28 @@ export class WorkEntityService {
 
     const filteredRoots = hasRespFilter ? roots.filter(matchFilter) : roots;
 
-    const searchTerm = dto.search?.trim();
-    const hasSearch = Boolean(searchTerm);
+    // AOP-6891: the OP Plan Elements page uses `pageSearch` — regular
+    // case-insensitive substring on name / type label / responsible short name
+    // (per AC, no fuzzy). The pre-existing `search` keeps its fuzzy/typo-tolerant
+    // name match unchanged (a separate, dormant param — not the page). If both
+    // are sent, pageSearch wins. Either way the ids are filtered through `byId`
+    // so only permitted rows survive; pruneWorkEntityForest keeps each match's
+    // ancestor chain.
+    const pageSearchTerm = dto.pageSearch?.trim();
+    const fuzzySearchTerm = dto.search?.trim();
     let permittedMatchIds: Set<number> | null = null;
-    if (hasSearch && searchTerm) {
-      // AOP-6903: name keeps its existing fuzzy/typo-tolerant match; Type and
-      // Responsible short name are added as substring matches. Union the two
-      // id sets (fuzzy-name ∪ substring-name/type/responsible), then filter
-      // through `byId` so only permitted rows survive — pruneWorkEntityForest
-      // keeps each match's ancestor chain.
-      const [fuzzyNameIds, substringIds] = await Promise.all([
-        this.workEntityRepository.findIdsMatchingNameFuzzy(searchTerm, rootId),
-        this.workEntityRepository.findIdsMatchingSubstring(searchTerm, rootId),
-      ]);
-      permittedMatchIds = new Set(
-        [...fuzzyNameIds, ...substringIds].filter((id) => byId.has(id)),
+    if (pageSearchTerm) {
+      const ids = await this.workEntityRepository.findIdsMatchingSubstring(
+        pageSearchTerm,
+        rootId,
       );
+      permittedMatchIds = new Set(ids.filter((id) => byId.has(id)));
+    } else if (fuzzySearchTerm) {
+      const ids = await this.workEntityRepository.findIdsMatchingNameFuzzy(
+        fuzzySearchTerm,
+        rootId,
+      );
+      permittedMatchIds = new Set(ids.filter((id) => byId.has(id)));
     }
 
     const { page, limit } = dto;

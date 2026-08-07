@@ -294,7 +294,7 @@ describe('WorkEntity (e2e)', () => {
 
         const res = await request(httpServer)
           .get('/v1/work-entity')
-          .query({ page: 1, limit: 50, search: 'findmechild' })
+          .query({ page: 1, limit: 50, pageSearch: 'findmechild' })
           .expect(200);
 
         const rows = res.body.rows as WorkEntityTreeNode[];
@@ -326,7 +326,7 @@ describe('WorkEntity (e2e)', () => {
           .query({
             page: 1,
             limit: 50,
-            search: 'key activity',
+            pageSearch: 'key activity',
             showStandaloneKeyActivities: true,
           })
           .expect(200);
@@ -340,7 +340,7 @@ describe('WorkEntity (e2e)', () => {
           .query({
             page: 1,
             limit: 50,
-            search: shortName,
+            pageSearch: shortName,
             showStandaloneKeyActivities: true,
           })
           .expect(200);
@@ -369,7 +369,7 @@ describe('WorkEntity (e2e)', () => {
           .query({
             page: 1,
             limit: 50,
-            search: 'secret',
+            pageSearch: 'secret',
             showStandaloneKeyActivities: true,
           })
           .expect(200);
@@ -385,7 +385,7 @@ describe('WorkEntity (e2e)', () => {
           .query({
             page: 1,
             limit: 50,
-            search: 'secret',
+            pageSearch: 'secret',
             showStandaloneKeyActivities: true,
           })
           .expect(200);
@@ -394,11 +394,39 @@ describe('WorkEntity (e2e)', () => {
         );
       });
 
-      it('rejects work-entity search under 2 characters', async () => {
+      it('rejects work-entity page search under 2 characters', async () => {
         await request(httpServer)
           .get('/v1/work-entity')
-          .query({ page: 1, limit: 50, search: 'a' })
+          .query({ page: 1, limit: 50, pageSearch: 'a' })
           .expect(400);
+      });
+
+      // The reason pageSearch exists: it must be a regular substring match, NOT
+      // fuzzy. A near-miss typo that the legacy fuzzy `search` still catches
+      // must NOT surface under pageSearch. (Guards the AOP-6891 dev finding
+      // where "Extermii" fuzzy-matched "Extermitatus".)
+      it('pageSearch is a regular substring match, not fuzzy', async () => {
+        const s = randomSuffix();
+        await createInitiativeRoot({ name: `Extermitatus ${s}` });
+
+        // 'extermii' is a fuzzy near-match but not a substring → excluded.
+        const page = await request(httpServer)
+          .get('/v1/work-entity')
+          .query({ page: 1, limit: 50, pageSearch: 'extermii' })
+          .expect(200);
+        expect(treeContainsName(page.body.rows, (n) => n.includes(s))).toBe(
+          false,
+        );
+
+        // Same term on the legacy fuzzy `search` still matches — proves the two
+        // params are wired to different matchers.
+        const fuzzy = await request(httpServer)
+          .get('/v1/work-entity')
+          .query({ page: 1, limit: 50, search: 'extermii' })
+          .expect(200);
+        expect(treeContainsName(fuzzy.body.rows, (n) => n.includes(s))).toBe(
+          true,
+        );
       });
 
       it('by-type picker search behaviour unchanged (still fuzzy)', async () => {

@@ -48,8 +48,23 @@ Controls how standalone (orphaned) key activities are handled:
   responsibleDivisions?: number[];
 
   @ApiPropertyOptional({
+    description: 'Fuzzy match on work entity name',
+    example: 'operatins plan',
+  })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value !== 'string') return value;
+    const t = value.trim();
+    return t === '' ? undefined : t;
+  })
+  @IsString()
+  @MaxLength(500)
+  search?: string;
+
+  @ApiPropertyOptional({
     description:
-      'Search work entities by name, type (Initiative/Programme/Project/Key Activity), or responsible short name. Case-insensitive partial match; minimum 2 characters.',
+      'Page search for the OP Plan Elements list: regular case-insensitive partial (substring) match on name, type (Initiative/Programme/Project/Key Activity), or responsible short name. Minimum 2 characters. Not fuzzy — distinct from `search`.',
     example: 'initiative',
   })
   @IsOptional()
@@ -62,5 +77,5 @@ Controls how standalone (orphaned) key activities are handled:
   @IsString()
   @MinLength(2)
   @MaxLength(500)
-  search?: string;
+  pageSearch?: string;
 }
