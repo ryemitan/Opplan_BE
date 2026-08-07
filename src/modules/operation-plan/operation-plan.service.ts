@@ -3458,7 +3458,7 @@ export class OperationPlanService {
 
   async findAll(operationalPlanListDto: GetOperationPlanListDto, user: User) {
     try {
-      const { opPlanFilter, adminTabType } = operationalPlanListDto;
+      const { opPlanFilter, adminTabType, search } = operationalPlanListDto;
 
       let opPlanEntityIds;
       try {
@@ -3486,7 +3486,7 @@ export class OperationPlanService {
             opPlanFilter,
             adminTabType,
             opPlanEntityIds,
-            { sort: { title: 1 } },
+            { sort: { title: 1 }, search },
             user,
           ));
       } catch (error) {

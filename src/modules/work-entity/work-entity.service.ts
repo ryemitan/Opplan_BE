@@ -529,11 +529,18 @@ export class WorkEntityService {
     const hasSearch = Boolean(searchTerm);
     let permittedMatchIds: Set<number> | null = null;
     if (hasSearch && searchTerm) {
-      const fuzzyIds = await this.workEntityRepository.findIdsMatchingNameFuzzy(
-        searchTerm,
-        rootId,
+      // AOP-6903: name keeps its existing fuzzy/typo-tolerant match; Type and
+      // Responsible short name are added as substring matches. Union the two
+      // id sets (fuzzy-name ∪ substring-name/type/responsible), then filter
+      // through `byId` so only permitted rows survive — pruneWorkEntityForest
+      // keeps each match's ancestor chain.
+      const [fuzzyNameIds, substringIds] = await Promise.all([
+        this.workEntityRepository.findIdsMatchingNameFuzzy(searchTerm, rootId),
+        this.workEntityRepository.findIdsMatchingSubstring(searchTerm, rootId),
+      ]);
+      permittedMatchIds = new Set(
+        [...fuzzyNameIds, ...substringIds].filter((id) => byId.has(id)),
       );
-      permittedMatchIds = new Set(fuzzyIds.filter((id) => byId.has(id)));
     }
 
     const { page, limit } = dto;

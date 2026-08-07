@@ -7,6 +7,7 @@ import {
   buildWorkEntityNameFuzzyLiteral,
   buildWorkEntityNameFuzzyWhere,
 } from '../utils/work-entity-name-search';
+import { buildWorkEntitySubstringWhere } from '../utils/work-entity-substring-search.util';
 import {
   IWorkEntityRowBase,
   TWorkEntityFullRow,
@@ -272,6 +273,54 @@ export class WorkEntityRepository {
         },
         transaction: tx,
       },
+    );
+    return (rows as { id: number }[]).map((r) => r.id);
+  }
+
+  /**
+   * Ids of work entities (at any depth) matching `search` as a case-insensitive
+   * substring of name, type label, or responsible short name (AOP-6903). Same
+   * "match-ids-at-any-depth" contract as `findIdsMatchingNameFuzzy` so the tree
+   * service's prune/expand + permission filtering applies unchanged. Distinct
+   * from the `by-type` picker, which keeps its fuzzy matcher.
+   */
+  async findIdsMatchingSubstring(
+    search: string,
+    rootId?: number,
+    tx?: Transaction,
+  ): Promise<number[]> {
+    const substringWhere = buildWorkEntitySubstringWhere(search);
+    if (!substringWhere) return [];
+
+    const { sql: matchSql, replacements } = substringWhere;
+    const joins = `
+      LEFT JOIN division div ON div.id = w."responsibleDivisionId"
+      LEFT JOIN department dep ON dep.id = w."responsibleDepartmentId"
+    `;
+
+    if (rootId == null) {
+      const [rows] = await this.sequelize.query(
+        `
+          SELECT w.id
+          FROM work_entity w
+          ${joins}
+          WHERE ${matchSql}
+        `,
+        { replacements, transaction: tx },
+      );
+      return (rows as { id: number }[]).map((r) => r.id);
+    }
+
+    const [rows] = await this.sequelize.query(
+      `
+        SELECT w.id
+        FROM work_entity w
+        JOIN work_entity r ON r.id = :rootId
+        ${joins}
+        WHERE w.path <@ r.path
+          AND ${matchSql}
+      `,
+      { replacements: { ...replacements, rootId }, transaction: tx },
     );
     return (rows as { id: number }[]).map((r) => r.id);
   }

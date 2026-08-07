@@ -13,7 +13,8 @@ import {
 import { seedTestUsers } from '../fixtures/db-seed';
 
 // target_type rows are seeded once by migration and preserved across tests
-// (see PRESERVED_TABLES in database-cleaner.ts). Row id=1 is "number".
+// (see PRESERVED_TABLES in database-cleaner.ts). Seed order (20240905053629):
+// id=1 "date", 2 "currency", 3 "number", 4 "percentage", 5 "text".
 const TARGET_TYPE_ID = 1;
 
 /**
@@ -228,6 +229,81 @@ describe('Measure (e2e)', () => {
 
         expect(res.body.count).toBe(2);
         expect(res.body.rows).toHaveLength(2);
+      });
+    });
+
+    // GET /v1/measure?search=  (AOP-6893)
+    describe('GET /v1/measure — search', () => {
+      it('searches measures by name (case-insensitive substring)', async () => {
+        await createMeasure({ measureName: 'Revenue Growth' });
+        await createMeasure({ measureName: 'Cost Reduction' });
+
+        // partial + different case than the stored name
+        const res = await request(httpServer)
+          .get('/v1/measure')
+          .query({ search: 'REVEN' })
+          .expect(200);
+
+        expect(res.body.count).toBe(1);
+        expect(res.body.rows).toHaveLength(1);
+        expect(res.body.rows[0].measureName).toBe('Revenue Growth');
+      });
+
+      it('searches measures by target type', async () => {
+        // Neither name contains "dat"; both share target type id=1 ("date"),
+        // so only the target-type branch of the search can produce a match.
+        await createMeasure({ measureName: 'Alpha One' });
+        await createMeasure({ measureName: 'Beta Two' });
+
+        const res = await request(httpServer)
+          .get('/v1/measure')
+          .query({ search: 'dat' })
+          .expect(200);
+
+        expect(res.body.count).toBe(2);
+        expect(res.body.rows).toHaveLength(2);
+      });
+
+      it('measure search count reflects matches', async () => {
+        await createMeasure({ measureName: 'Growth Alpha' });
+        await createMeasure({ measureName: 'Growth Beta' });
+        await createMeasure({ measureName: 'Unrelated Gamma' });
+
+        const res = await request(httpServer)
+          .get('/v1/measure')
+          .query({ search: 'growth' })
+          .expect(200);
+
+        // dynamic counter: matches only, not the full list of 3
+        expect(res.body.count).toBe(2);
+        expect(res.body.rows).toHaveLength(2);
+      });
+
+      it('rejects measure search under 2 characters', async () => {
+        await request(httpServer)
+          .get('/v1/measure')
+          .query({ search: 'a' })
+          .expect(400);
+      });
+
+      // AC #4 — search runs across the ENTIRE list, not just the current page.
+      // The sole match is created last so it sorts (by measureId) onto a later
+      // page; with limit=5 an implementation that only filtered the current
+      // page would return 0. The whole-table WHERE must still find it.
+      it('search reaches matches beyond the first page (whole list)', async () => {
+        for (let i = 1; i <= 11; i++) {
+          await createMeasure({ measureName: `Filler Measure ${i}` });
+        }
+        await createMeasure({ measureName: 'Distinctive Zephyr Measure' });
+
+        const res = await request(httpServer)
+          .get('/v1/measure')
+          .query({ search: 'zephyr', limit: 5 })
+          .expect(200);
+
+        expect(res.body.count).toBe(1);
+        expect(res.body.rows).toHaveLength(1);
+        expect(res.body.rows[0].measureName).toBe('Distinctive Zephyr Measure');
       });
     });
 
