@@ -305,6 +305,34 @@ describe('WorkEntity (e2e)', () => {
         ).toBe(true);
       });
 
+      it('parent match returns its full subtree (children included)', async () => {
+        const s = randomSuffix();
+        const { id: initiativeId } = await createInitiativeRoot({
+          name: `Rootmatch Initiative ${s}`,
+        });
+        // Child name does NOT contain the search term; it must still come back
+        // because the parent matched.
+        await createChild(
+          initiativeId,
+          EWorkEntityTypeId.PROGRAMME,
+          `Unrelated Programme ${s}`,
+        );
+
+        const res = await request(httpServer)
+          .get('/v1/work-entity')
+          .query({ page: 1, limit: 50, pageSearch: 'rootmatch' })
+          .expect(200);
+
+        const rows = res.body.rows as WorkEntityTreeNode[];
+        const root = rows.find((r) => r.id === initiativeId);
+        expect(root).toBeDefined();
+        expect(
+          (root!.children ?? []).some((c) =>
+            c.name.includes('Unrelated Programme'),
+          ),
+        ).toBe(true);
+      });
+
       it('searches elements by type and responsible', async () => {
         const s = randomSuffix();
         const shortName = `RS${s}`.slice(0, 10);

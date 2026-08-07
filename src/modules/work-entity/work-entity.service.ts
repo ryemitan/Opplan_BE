@@ -603,10 +603,17 @@ export class WorkEntityService {
     node: WorkEntityEntity,
     matchIds: Set<number>,
   ): WorkEntityEntity | null {
+    // A matched node includes its whole subtree (parent-match keeps all
+    // children). A non-matched node is kept only if a descendant matched,
+    // trimmed to the branches leading to the match (child-match → ancestor
+    // chain, per AC-7.1).
+    if (matchIds.has(node.id)) {
+      return node;
+    }
     const prunedChildren = (node.children ?? [])
       .map((c) => this.pruneWorkEntityNode(c, matchIds))
       .filter((n): n is WorkEntityEntity => n !== null);
-    if (matchIds.has(node.id) || prunedChildren.length > 0) {
+    if (prunedChildren.length > 0) {
       return { ...node, children: prunedChildren };
     }
     return null;
