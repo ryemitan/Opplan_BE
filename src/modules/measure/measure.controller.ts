@@ -2,7 +2,7 @@ import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { unauthorizedExceptionResponse } from '@common/response-samples/auth.response';
 import { commonValidationErrorResponse } from '@common/response-samples/common.response';
-import { IdDtoPG, PaginationDto } from '@common/validation/common.dto';
+import { IdDtoPG } from '@common/validation/common.dto';
 import {
   Body,
   Controller,
@@ -18,6 +18,7 @@ import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { OktaAuthGuard } from '@common/guards/okta-auth.guard';
 import { MeasureService } from '@modules/measure/measure.service';
 import { ManipulateMeasureDto } from '@modules/measure/dto/manipulate-measure.dto';
+import { GetMeasureListDto } from '@modules/measure/dto/get-measure-list.dto';
 import {
   createMeasureResponse,
   deleteMeasureResponse,
@@ -62,9 +63,9 @@ export class MeasureController {
   @ApiResponse(getMeasuresListResponse)
   @CheckPermission(EPermissionAction.VIEW, MeasurePermissionEntity)
   findAll(
-    @Query() paginationDto: PaginationDto,
+    @Query() getMeasureListDto: GetMeasureListDto,
   ): Promise<{ rows: TMeasureWithHasOPFlag[]; count: number }> {
-    return this.measureService.findAll(paginationDto);
+    return this.measureService.findAll(getMeasureListDto);
   }
 
   @Get(':id')

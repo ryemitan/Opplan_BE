@@ -233,6 +233,248 @@ describe('WorkEntity (e2e)', () => {
       });
     });
 
+    // AOP-6903 — substring search on name / type / responsible + hierarchy expand.
+    // Name keeps fuzzy (covered above); these gate the additive type/responsible
+    // matching, the child-expands-parent behaviour, scope, and the 2-char guard.
+    describe('GET /v1/work-entity substring search (type / responsible)', () => {
+      async function createChild(
+        parentId: number,
+        typeId: EWorkEntityTypeId,
+        name: string,
+        responsibleDepartmentId?: number,
+      ): Promise<number> {
+        const res = await request(httpServer)
+          .post('/v1/work-entity')
+          .send({ name, typeId, parentId, responsibleDepartmentId });
+        expect(res.status).toBe(201);
+        return res.body.id;
+      }
+
+      /** Creates cluster→division→department, returns the department id. */
+      async function createDepartmentWithShortName(
+        shortName: string,
+      ): Promise<number> {
+        const cluster = await request(httpServer)
+          .post('/v1/cluster')
+          .send({
+            shortName: `CL${shortName}`,
+            fullName: `Cluster ${shortName}`,
+          })
+          .expect(201);
+        const division = await request(httpServer)
+          .post('/v1/division')
+          .send({
+            shortName: `DV${shortName}`,
+            fullName: `Division ${shortName}`,
+            clusterId: cluster.body.id,
+          })
+          .expect(201);
+        const department = await request(httpServer)
+          .post('/v1/department')
+          .send({
+            shortName,
+            fullName: `Department ${shortName}`,
+            divisionId: division.body.id,
+          })
+          .expect(201);
+        return department.body.id;
+      }
+
+      it('child match returns expanded parent hierarchy', async () => {
+        const s = randomSuffix();
+        const { id: initiativeId } = await createInitiativeRoot({
+          name: `Zeta Initiative ${s}`,
+        });
+        // Child name is the only thing matching the search; parent name is not.
+        await createChild(
+          initiativeId,
+          EWorkEntityTypeId.PROGRAMME,
+          `FindMeChild ${s}`,
+        );
+
+        const res = await request(httpServer)
+          .get('/v1/work-entity')
+          .query({ page: 1, limit: 50, pageSearch: 'findmechild' })
+          .expect(200);
+
+        const rows = res.body.rows as WorkEntityTreeNode[];
+        const root = rows.find((r) => r.id === initiativeId);
+        expect(root).toBeDefined();
+        expect(
+          (root!.children ?? []).some((c) => c.name.includes('FindMeChild')),
+        ).toBe(true);
+      });
+
+      it('parent match returns its full subtree (children included)', async () => {
+        const s = randomSuffix();
+        const { id: initiativeId } = await createInitiativeRoot({
+          name: `Rootmatch Initiative ${s}`,
+        });
+        // Child name does NOT contain the search term; it must still come back
+        // because the parent matched.
+        await createChild(
+          initiativeId,
+          EWorkEntityTypeId.PROGRAMME,
+          `Unrelated Programme ${s}`,
+        );
+
+        const res = await request(httpServer)
+          .get('/v1/work-entity')
+          .query({ page: 1, limit: 50, pageSearch: 'rootmatch' })
+          .expect(200);
+
+        const rows = res.body.rows as WorkEntityTreeNode[];
+        const root = rows.find((r) => r.id === initiativeId);
+        expect(root).toBeDefined();
+        expect(
+          (root!.children ?? []).some((c) =>
+            c.name.includes('Unrelated Programme'),
+          ),
+        ).toBe(true);
+      });
+
+      it('searches elements by type and responsible', async () => {
+        const s = randomSuffix();
+        const shortName = `RS${s}`.slice(0, 10);
+        const departmentId = await createDepartmentWithShortName(shortName);
+        // Standalone Key Activity; name carries neither the type words nor the
+        // short name, so each match can only come from its own field.
+        await request(httpServer)
+          .post('/v1/work-entity')
+          .send({
+            name: `Zulu ${s}`,
+            typeId: EWorkEntityTypeId.KEY_ACTIVITY,
+            responsibleDepartmentId: departmentId,
+          })
+          .expect(201);
+
+        // by type label ("Key Activity" → typeId 4)
+        const byType = await request(httpServer)
+          .get('/v1/work-entity')
+          .query({
+            page: 1,
+            limit: 50,
+            pageSearch: 'key activity',
+            showStandaloneKeyActivities: true,
+          })
+          .expect(200);
+        expect(treeContainsName(byType.body.rows, (n) => n.includes(s))).toBe(
+          true,
+        );
+
+        // by responsible short name
+        const byResp = await request(httpServer)
+          .get('/v1/work-entity')
+          .query({
+            page: 1,
+            limit: 50,
+            pageSearch: shortName,
+            showStandaloneKeyActivities: true,
+          })
+          .expect(200);
+        expect(treeContainsName(byResp.body.rows, (n) => n.includes(s))).toBe(
+          true,
+        );
+      });
+
+      it('work-entity search stays within permission scope', async () => {
+        const s = randomSuffix();
+        const departmentId = await createDepartmentWithShortName(
+          `SC${s}`.slice(0, 10),
+        );
+        await request(httpServer)
+          .post('/v1/work-entity')
+          .send({
+            name: `Secret ${s}`,
+            typeId: EWorkEntityTypeId.KEY_ACTIVITY,
+            responsibleDepartmentId: departmentId,
+          })
+          .expect(201);
+
+        // Admin (full scope) finds it.
+        const adminRes = await request(httpServer)
+          .get('/v1/work-entity')
+          .query({
+            page: 1,
+            limit: 50,
+            pageSearch: 'secret',
+            showStandaloneKeyActivities: true,
+          })
+          .expect(200);
+        expect(treeContainsName(adminRes.body.rows, (n) => n.includes(s))).toBe(
+          true,
+        );
+
+        // Standard user is not assigned to the responsible dept → the gated
+        // Key Activity is outside their scope, so search must not surface it.
+        activeTestUser.value = STANDARD_USER_FIXTURE;
+        const userRes = await request(httpServer)
+          .get('/v1/work-entity')
+          .query({
+            page: 1,
+            limit: 50,
+            pageSearch: 'secret',
+            showStandaloneKeyActivities: true,
+          })
+          .expect(200);
+        expect(treeContainsName(userRes.body.rows, (n) => n.includes(s))).toBe(
+          false,
+        );
+      });
+
+      it('rejects work-entity page search under 2 characters', async () => {
+        await request(httpServer)
+          .get('/v1/work-entity')
+          .query({ page: 1, limit: 50, pageSearch: 'a' })
+          .expect(400);
+      });
+
+      // The reason pageSearch exists: it must be a regular substring match, NOT
+      // fuzzy. A near-miss typo that the legacy fuzzy `search` still catches
+      // must NOT surface under pageSearch. (Guards the AOP-6891 dev finding
+      // where "Extermii" fuzzy-matched "Extermitatus".)
+      it('pageSearch is a regular substring match, not fuzzy', async () => {
+        const s = randomSuffix();
+        await createInitiativeRoot({ name: `Extermitatus ${s}` });
+
+        // 'extermii' is a fuzzy near-match but not a substring → excluded.
+        const page = await request(httpServer)
+          .get('/v1/work-entity')
+          .query({ page: 1, limit: 50, pageSearch: 'extermii' })
+          .expect(200);
+        expect(treeContainsName(page.body.rows, (n) => n.includes(s))).toBe(
+          false,
+        );
+
+        // Same term on the legacy fuzzy `search` still matches — proves the two
+        // params are wired to different matchers.
+        const fuzzy = await request(httpServer)
+          .get('/v1/work-entity')
+          .query({ page: 1, limit: 50, search: 'extermii' })
+          .expect(200);
+        expect(treeContainsName(fuzzy.body.rows, (n) => n.includes(s))).toBe(
+          true,
+        );
+      });
+
+      it('by-type picker search behaviour unchanged (still fuzzy)', async () => {
+        const suffix = randomSuffix();
+        await createInitiativeRoot({ name: `Improvement plan e2e ${suffix}` });
+
+        // 'impove' is a typo, not a substring — proves the picker path kept fuzzy.
+        const res = await request(httpServer)
+          .get(`/v1/work-entity/by-type/${EWorkEntityTypeId.INITIATIVE}`)
+          .query({ page: 1, limit: 50, search: 'impove' })
+          .expect(200);
+
+        expect(
+          (res.body.rows as { name: string }[]).some((r) =>
+            r.name.includes(suffix),
+          ),
+        ).toBe(true);
+      });
+    });
+
     describe('GET /v1/work-entity/by-type/:typeId fuzzy search', () => {
       it('returns minimal rows matching by-type fuzzy search', async () => {
         const suffix = randomSuffix();

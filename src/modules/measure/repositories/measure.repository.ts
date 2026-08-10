@@ -2,7 +2,7 @@ import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.re
 import { TCreatedResponse } from '@common/types/common.types';
 import { HttpException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op, Transaction, literal } from 'sequelize';
+import { Op, Transaction, col, fn, literal, where } from 'sequelize';
 import { Measure } from '@common/database/models/measure.model';
 import { ManipulateMeasureDto } from '@modules/measure/dto/manipulate-measure.dto';
 import { Sequelize } from 'sequelize-typescript';
@@ -77,12 +77,34 @@ export class MeasureRepository extends PostgresAbstractRepository<Measure> {
   async findAndCountAllMeasures(data: {
     page?: number;
     limit?: number;
+    search?: string;
     transaction?: Transaction;
   }): Promise<{ rows: Measure[]; count: number }> {
-    const { page, limit, transaction } = data;
+    const { page, limit, search, transaction } = data;
     const offset = (page - 1) * limit;
 
+    // Case-insensitive partial search over measure name OR its target-type
+    // title. Target Type lives on the associated `target_type` table, so it is
+    // matched via a literal subquery on `targetTypeId` (mirrors the objective
+    // list search's associated-table match, and stays correct under Sequelize's
+    // sub-query mode triggered by the paginated hasMany include).
+    const searchCondition = search
+      ? {
+          [Op.or]: [
+            where(fn('LOWER', col('Measure.measureName')), {
+              [Op.like]: `%${search.toLowerCase()}%`,
+            }),
+            literal(
+              `"Measure"."targetTypeId" IN (SELECT "id" FROM "target_type" WHERE LOWER("title") LIKE ${this.sequelize.escape(
+                `%${search.toLowerCase()}%`,
+              )})`,
+            ),
+          ],
+        }
+      : undefined;
+
     return this.measureModel.findAndCountAll({
+      ...(searchCondition ? { where: searchCondition } : {}),
       order: [
         [
           literal(

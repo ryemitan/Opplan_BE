@@ -10,6 +10,7 @@ import {
 } from '@common/enums/operation-plan.enum';
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
+import { statusesMatchingLabel } from '@modules/operation-plan/utils/op-status-search.util';
 import { EArchiveReason } from '@modules/operation-plan/enums/archive-reason.enum';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 import { User } from '@common/database/models/user.model';
@@ -48,12 +49,35 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
     filter: EOperationPlanFilter,
     tab: EOperationPlanAdminTab | undefined,
     opPlanEntityIds: IOPEntityIds,
-    options: { page?: number; limit?: number; sort?: any } = {},
+    options: {
+      page?: number;
+      limit?: number;
+      sort?: any;
+      search?: string;
+    } = {},
     user: User,
   ) {
-    const { page, limit, sort } = options;
+    const { page, limit, sort, search } = options;
     const { departmentIds, divisionIds, subsidiaryIds } = opPlanEntityIds;
     const currentYear = new Date().getFullYear();
+
+    // AOP-6898: case-insensitive partial search on title OR status (matched by
+    // its displayed label → stored enum values). DocumentDB-safe ($regex
+    // string + $options, no aggregation). ANDed into the permission-scoped
+    // filter of each branch below so search never widens visibility.
+    const searchClause = search
+      ? {
+          $or: [
+            {
+              title: {
+                $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+                $options: 'i',
+              },
+            },
+            { status: { $in: statusesMatchingLabel(search) } },
+          ],
+        }
+      : undefined;
 
     const filterObj: {
       year?: object;
@@ -121,9 +145,15 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           : { ...filterObj };
       }
 
+      // AND search into the tab-scoped filter (which itself carries the
+      // permission $or/$nor) so the scope is preserved, not overwritten.
+      const adminFilter = searchClause
+        ? { $and: [filterForTab, searchClause] }
+        : filterForTab;
+
       const [rows, count] = await Promise.all([
         this.operationPlanModel
-          .find(filterForTab)
+          .find(adminFilter)
           .populate({
             path: 'copies',
             model: OperationPlanCopy.name,
@@ -137,7 +167,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
           .sort(sort)
           .lean()
           .exec(),
-        this.operationPlanModel.countDocuments(filterForTab),
+        this.operationPlanModel.countDocuments(adminFilter),
       ]);
 
       return { rows, count };
@@ -167,12 +197,19 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       });
     }
 
+    // Permission-scoped base filter; AND search on top so it narrows within
+    // the user's visible plans rather than replacing the scope $or.
+    const baseFilter = {
+      ...filterObj,
+      $or: queryConditions,
+    };
+    const finalBaseFilter = searchClause
+      ? { $and: [baseFilter, searchClause] }
+      : baseFilter;
+
     const [rows, count] = await Promise.all([
       this.operationPlanModel
-        .find({
-          ...filterObj,
-          $or: queryConditions,
-        })
+        .find(finalBaseFilter)
         .populate({
           path: 'copies',
           model: OperationPlanCopy.name,
@@ -186,12 +223,7 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
         .sort(sort)
         .lean()
         .exec(),
-      this.operationPlanModel
-        .countDocuments({
-          ...filterObj,
-          $or: queryConditions,
-        })
-        .exec(),
+      this.operationPlanModel.countDocuments(finalBaseFilter).exec(),
     ]);
 
     return { rows, count };

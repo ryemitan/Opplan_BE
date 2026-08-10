@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PaginationDto } from '@common/validation/common.dto';
+import { GetMeasureListDto } from '@modules/measure/dto/get-measure-list.dto';
 import { MeasureRepository } from '@modules/measure/repositories/measure.repository';
 import { MEASURE_ERROR_VOCABULARY } from '@common/error-vocabularies/measure.error.vocabulary';
 import { Measure } from '@common/database/models/measure.model';
@@ -106,10 +106,10 @@ export class MeasureService {
   }
 
   async findAll(
-    paginationDto: PaginationDto,
+    getMeasureListDto: GetMeasureListDto,
   ): Promise<{ rows: TMeasureWithHasOPFlag[]; count: number }> {
     const { rows, count } =
-      await this.measureRepository.findAndCountAllMeasures(paginationDto);
+      await this.measureRepository.findAndCountAllMeasures(getMeasureListDto);
 
     return {
       rows: rows.map((measure) => {

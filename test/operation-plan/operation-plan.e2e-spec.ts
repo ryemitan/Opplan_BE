@@ -227,6 +227,119 @@ describe('Operation Plan (e2e)', () => {
     });
   });
 
+  // ─── Search (AOP-6898) ──────────────────────────────────────────────────────
+
+  describe('GET /v1/operation-plan — search', () => {
+    let deptAId: number;
+    let deptBId: number;
+
+    beforeEach(async () => {
+      const clusterId = await createCluster();
+      const divisionId = await createDivision(clusterId);
+
+      // Two departments (distinct names) under one division, each with an OP.
+      deptAId = (
+        await request(httpServer)
+          .post('/v1/department')
+          .send({
+            shortName: 'DEPT-A',
+            fullName: 'Alpha Department',
+            divisionId,
+          })
+          .expect(201)
+      ).body.id;
+      deptBId = (
+        await request(httpServer)
+          .post('/v1/department')
+          .send({
+            shortName: 'DEPT-B',
+            fullName: 'Beta Department',
+            divisionId,
+          })
+          .expect(201)
+      ).body.id;
+
+      asOpUser(deptAId);
+      await createOP(deptAId);
+      asOpUser(deptBId);
+      await createOP(deptBId);
+    });
+
+    it('searches operational plans by title within permission scope', async () => {
+      // Platform admin, no tab → sees all active OPs. Derive the search term
+      // from a real title (the template-driven format is not assumed here).
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+
+      const all = await request(httpServer)
+        .get('/v1/operation-plan/')
+        .query({ opPlanFilter: EOperationPlanFilter.ACTIVE })
+        .expect(200);
+      const opA = all.body.rows.find(
+        (r: any) => Number(r.entityId) === deptAId,
+      );
+      expect(opA).toBeDefined();
+      const term = opA.title.slice(0, 5).trim();
+      expect(term.length).toBeGreaterThanOrEqual(2);
+
+      const match = await request(httpServer)
+        .get('/v1/operation-plan/')
+        .query({ opPlanFilter: EOperationPlanFilter.ACTIVE, search: term })
+        .expect(200);
+      expect(match.body.rows.some((r: any) => r.title === opA.title)).toBe(
+        true,
+      );
+
+      const noMatch = await request(httpServer)
+        .get('/v1/operation-plan/')
+        .query({ opPlanFilter: EOperationPlanFilter.ACTIVE, search: 'zzqqxx' })
+        .expect(200);
+      expect(noMatch.body.count).toBe(0);
+      expect(noMatch.body.rows).toEqual([]);
+    });
+
+    it('searches operational plans by status label', async () => {
+      // Both OPs are Draft. Searching the "Draft" label (which never appears in
+      // a title) must match them via the status→enum map, not the title.
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+
+      const res = await request(httpServer)
+        .get('/v1/operation-plan/')
+        .query({ opPlanFilter: EOperationPlanFilter.ACTIVE, search: 'draft' })
+        .expect(200);
+
+      expect(res.body.count).toBe(2);
+    });
+
+    it('op search stays within permission scope', async () => {
+      // "My Operational Plans" scoped to deptA; both OPs match the Draft-status
+      // search, but only deptA's may surface — proving search is AND-ed into
+      // the permission filter, not substituted for it.
+      asOpUser(deptAId);
+
+      const res = await request(httpServer)
+        .get('/v1/operation-plan/')
+        .query({
+          opPlanFilter: EOperationPlanFilter.ACTIVE,
+          adminTabType: 'my_op_plans',
+          search: 'draft',
+        })
+        .expect(200);
+
+      expect(res.body.count).toBe(1);
+      expect(res.body.rows).toHaveLength(1);
+      expect(Number(res.body.rows[0].entityId)).toBe(deptAId);
+    });
+
+    it('rejects op search under 2 characters', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+
+      await request(httpServer)
+        .get('/v1/operation-plan/')
+        .query({ opPlanFilter: EOperationPlanFilter.ACTIVE, search: 'a' })
+        .expect(400);
+    });
+  });
+
   // ─── CRUD flow (PLATFORM_ADMINISTRATOR) ─────────────────────────────────────
 
   describe('CRUD flow (PLATFORM_ADMINISTRATOR)', () => {

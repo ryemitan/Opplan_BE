@@ -7,6 +7,7 @@ import {
   IsInt,
   IsString,
   MaxLength,
+  MinLength,
 } from 'class-validator';
 
 export class GetAllWorkEntitiesDto extends PaginationDto {
@@ -60,4 +61,21 @@ Controls how standalone (orphaned) key activities are handled:
   @IsString()
   @MaxLength(500)
   search?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Page search for the OP Plan Elements list: regular case-insensitive partial (substring) match on name, type (Initiative/Programme/Project/Key Activity), or responsible short name. Minimum 2 characters. Not fuzzy — distinct from `search`.',
+    example: 'initiative',
+  })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value !== 'string') return value;
+    const t = value.trim();
+    return t === '' ? undefined : t;
+  })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(500)
+  pageSearch?: string;
 }
