@@ -14,6 +14,7 @@ import {
   PermissionEntity,
   ProgressReportingPermissionEntity,
   TargetTypePermissionEntity,
+  TierPermissionEntity,
   UnitPermissionEntity,
   UserPermissionEntity,
   SystemSettingsPermissionEntity,
@@ -269,6 +270,25 @@ export class CaslAbilityFactory {
             AssessmentLevelPermissionEntity,
           );
         }
+        break;
+      case TierPermissionEntity:
+        // Managed Tiers (AOP-1234) are Platform-Admin only for every action —
+        // deliberately NOT the broad MANIPULATE_ASSESSMENT_LEVEL grant above.
+        [
+          EPermissionAction.VIEW_TIER,
+          EPermissionAction.CREATE_TIER,
+          EPermissionAction.UPDATE_TIER,
+          EPermissionAction.DELETE_TIER,
+          EPermissionAction.RETIRE_TIER,
+          EPermissionAction.REACTIVATE_TIER,
+        ].forEach((action) =>
+          this.definePlatformAdminPermissionsIfAdmin(
+            user,
+            can,
+            action,
+            TierPermissionEntity,
+          ),
+        );
         break;
       case ClusterPermissionEntity:
         this.definePlatformAdminPermissionsIfAdmin(

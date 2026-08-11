@@ -11,6 +11,8 @@ const PRESERVED_TABLES = new Set([
   'spatial_ref_sys', // PostGIS extension table
   'target_type', // Reference data seeded by migration (5 rows: date, currency, number, percentage, text)
   'assessment_level', // Reference data seeded by migration (7 rows: OP tiers 1-4, objective tiers 5-7)
+  'tier', // Reference data seeded by migration (AOP-1234: 4 tiers — Tier 1/2/2.5/3)
+  'tier_organizational_level', // Reference data seeded by migration (AOP-1234: tier → org-level mapping)
   'work_program', // Reference data seeded by migration (12+ rows required by operation-plan creation)
   'work_entity_type', // INITIATIVE / PROGRAMME / PROJECT / KEY-ACTIVITY ids 1–4 (work-entity FK)
 ]);
