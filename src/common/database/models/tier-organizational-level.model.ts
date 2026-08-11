@@ -15,16 +15,21 @@ import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
  */
 @Table({ tableName: 'tier_organizational_level', timestamps: false })
 export class TierOrganizationalLevel extends Model {
+  // Composite PK `(tierId, orgLevel)` — declared here too (not just in the
+  // migration) so Sequelize doesn't assume a default `id` column when
+  // eager-loading the association (it would select `organizationalLevels.id`).
   @ForeignKey(() => Tier)
   @Column({
     type: DataType.INTEGER,
     allowNull: false,
+    primaryKey: true,
   })
   tierId: number;
 
   @Column({
     type: DataType.ENUM(...Object.values(EOrganizationalLevel)),
     allowNull: false,
+    primaryKey: true,
   })
   orgLevel: EOrganizationalLevel;
 

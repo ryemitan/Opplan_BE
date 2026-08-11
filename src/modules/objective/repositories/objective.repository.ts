@@ -476,6 +476,23 @@ export class ObjectiveRepository {
     });
   }
 
+  /**
+   * How many objectives are linked to any of the given objective-type
+   * `assessment_level` (tier-child) ids. Feeds the Tier linkage guard/flags
+   * (AOP-1234). `onlyActive` excludes retired objectives — used by the Retire
+   * eligibility check ("all linked objectives retired").
+   */
+  async countByTierIds(tierIds: number[], onlyActive = false): Promise<number> {
+    if (tierIds.length === 0) {
+      return 0;
+    }
+    const where: WhereOptions<Objective> = { tierId: { [Op.in]: tierIds } };
+    if (onlyActive) {
+      where.isRetired = false;
+    }
+    return Objective.count({ where });
+  }
+
   async findMany(
     filter: ObjectivesFilterDto,
     assessmentLevelId?: number,

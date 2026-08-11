@@ -89,6 +89,19 @@ export class ObjectiveService {
     private readonly clusterRepository: ClusterRepository,
   ) {}
 
+  /**
+   * How many objectives are linked to any of the given objective-type
+   * `assessment_level` (tier-child) ids. Thin delegate to the repository — the
+   * Tier module (AOP-1234) consumes this exported service (not the repository)
+   * for its linkage guard/flags. `onlyActive` excludes retired objectives.
+   */
+  countObjectivesByTierIds(
+    tierIds: number[],
+    onlyActive = false,
+  ): Promise<number> {
+    return this.objectiveRepository.countByTierIds(tierIds, onlyActive);
+  }
+
   private buildObjectiveMetadata(params: {
     divisionId?: number;
     departmentId?: number;

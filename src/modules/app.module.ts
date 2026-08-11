@@ -56,6 +56,7 @@ import { CrrModule } from './crr/crr.module';
 import { SubsidiaryModule } from './subsidiary/subsidiary.module';
 import { AuditLogModule } from '@modules/audit-log/audit-log.module';
 import { OpPlanTemplateModule } from '@modules/op-plan-template/op-plan-template.module';
+import { TierModule } from '@modules/tier/tier.module';
 
 @Module({
   imports: [
@@ -184,6 +185,7 @@ import { OpPlanTemplateModule } from '@modules/op-plan-template/op-plan-template
     SubsidiaryModule,
     AuditLogModule,
     OpPlanTemplateModule,
+    TierModule,
   ],
 })
 export class AppModule {}

@@ -5925,4 +5925,22 @@ export class OperationPlanService {
   async getTemplateIdsWithOpPlans(templateIds: string[]): Promise<Set<string>> {
     return this.operationPlanRepository.getTemplateIdsWithOpPlans(templateIds);
   }
+
+  /**
+   * The set of op-type tier ids referenced by any OP plan — published/draft
+   * main plans **and** per-user edit copies — scanned depth-independently
+   * across the `sections` tree (AOP-1234). Consumed by the Tier module across
+   * the module boundary for its usage guard/flags. `activeYearOnly` restricts
+   * to current/future planning years (year >= current) for the Retire check.
+   */
+  async getOpTierIdsInUse(activeYearOnly = false): Promise<Set<number>> {
+    const [mainIds, copyIds] = await Promise.all([
+      this.operationPlanRepository.getOpTierIdsInUse(activeYearOnly),
+      this.operationPlanCopyRepository.getOpTierIdsInUse(activeYearOnly),
+    ]);
+    for (const id of copyIds) {
+      mainIds.add(id);
+    }
+    return mainIds;
+  }
 }

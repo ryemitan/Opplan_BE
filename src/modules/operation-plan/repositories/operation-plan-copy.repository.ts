@@ -4,6 +4,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { MongoAbstractRepository } from '@common/helpers/mongo-abstract.repository';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 import { IRemoveOPCopyResponse } from '@common/interfaces/operation-plan.interface';
+import { scanTierIdsInUse } from '@modules/operation-plan/utils/tier-usage-scan.util';
 
 @Injectable()
 export class OperationPlanCopyRepository extends MongoAbstractRepository<OperationPlanCopy> {
@@ -12,6 +13,16 @@ export class OperationPlanCopyRepository extends MongoAbstractRepository<Operati
     private readonly operationPlanCopyModel: Model<OperationPlanCopy>,
   ) {
     super(operationPlanCopyModel);
+  }
+
+  /**
+   * The set of op-type tier ids referenced by any per-user draft copy, scanned
+   * depth-independently across the copy's `sections` tree (AOP-1234). A draft
+   * that tags a tier counts as usage. `activeYearOnly` restricts to
+   * current/future planning years for the Retire check.
+   */
+  async getOpTierIdsInUse(activeYearOnly = false): Promise<Set<number>> {
+    return scanTierIdsInUse(this.operationPlanCopyModel, activeYearOnly);
   }
 
   async getOPCopyByMainOpIdAndUserId(
