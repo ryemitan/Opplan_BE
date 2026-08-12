@@ -656,8 +656,16 @@ export class OperationPlanService {
       });
     }
 
+    // Parity with create(): `getOPById` reads through a `.lean()` query, so the
+    // document carries only `_id`. The clients navigate to the new plan by the
+    // canonical `id` field the rest of the OP API exposes (create, list), so map
+    // it here — without it the caller has no id to open the new plan with
+    // (AOP-6962).
     const fullOPCopy = await this.getOPById(result._id);
-    return fullOPCopy;
+    return {
+      ...fullOPCopy,
+      id: fullOPCopy._id,
+    };
   }
 
   /**

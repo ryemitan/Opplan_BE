@@ -223,6 +223,21 @@ describe('OperationPlanService.createOpPlanFromCopy', () => {
     expect(updateDashboardMock).toHaveBeenCalledTimes(1);
     expect(logCreateMock).toHaveBeenCalledTimes(1);
   });
+
+  it('returns the new plan with the canonical `id` so callers can open it (AOP-6962)', async () => {
+    // `getOPById` reads through `.lean()`, so the document carries only `_id`.
+    // Callers navigate to the new plan by `id` — the field create() and the list
+    // endpoint expose; returning the bare lean doc left them with nothing.
+    const { service } = buildService({});
+
+    const created = await service.createOpPlanFromCopy(
+      'sourceId',
+      TARGET_YEAR,
+      user,
+    );
+
+    expect(created.id).toBe('newId');
+  });
 });
 
 describe('OperationPlanService.actualizeManpowerRows', () => {
