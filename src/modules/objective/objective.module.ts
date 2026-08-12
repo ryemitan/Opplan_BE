@@ -17,6 +17,7 @@ import { ObjectiveEdge } from '@common/database/models/objective-edge.model';
 import { ObjectiveDataModule } from './objective-data.module';
 import { Cluster } from '@common/database/models/cluster.model';
 import { ClusterRepository } from '@modules/cluster/repositories/cluster.repository';
+import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
 
 @Module({
   imports: [
@@ -34,6 +35,9 @@ import { ClusterRepository } from '@modules/cluster/repositories/cluster.reposit
     DivisionModule,
     OperationPlanComponentModule,
     ObjectiveDataModule,
+    // Supplies ObjectiveTierResolver (AOP-6922). Acyclic: AssessmentLevelModule
+    // imports neither ObjectiveModule nor TierModule.
+    AssessmentLevelModule,
   ],
   controllers: [ObjectiveController],
   providers: [

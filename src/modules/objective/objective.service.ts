@@ -72,6 +72,31 @@ import { AuditActorContextService } from '@modules/audit-log/audit-actor-context
 import { normalizeMultiValueNameList } from '@modules/audit-log/helpers/audit-log-snapshot-diff.helper';
 import { IAuditLogChange } from '@modules/audit-log/interfaces/seq.interface';
 import { User } from '@common/database/models/user.model';
+import { EObjectiveRung } from '@common/enums/objective-rung.enum';
+import {
+  isValidOrgEntityShapeForRung,
+  parentRungFor,
+  parentMustBeInOwnDivision,
+} from '@common/helpers/objective-hierarchy.helper';
+import {
+  ObjectiveTierResolver,
+  tierIdsAtRungFrom,
+} from '@modules/assessment-level/objective-tier.resolver';
+
+/**
+ * Validation messages moved out of the DTO layer in AOP-6922 (phase 3.4).
+ *
+ * Both are reproduced **verbatim** from the pieces they replace — the deleted
+ * `IsTier2Valid` decorator's `defaultMessage` and the `parentIds` `@IsNotEmpty`
+ * message on `CreateObjectiveDto`. The FE matches on these strings, so the
+ * wording must not drift even though it still names the legacy tiers; making
+ * them rung-generic error-vocabulary entries is tracked with the other
+ * bare-string cleanup.
+ */
+const OBJECTIVE_ORG_ENTITY_SHAPE_MESSAGE =
+  'For Tier 2 objectives, provide either divisionId OR departmentId, not both';
+const OBJECTIVE_PARENT_IDS_REQUIRED_MESSAGE =
+  'parentIds are required for Tier 2 and Tier 2.5 objectives';
 
 @Injectable()
 export class ObjectiveService {
@@ -87,7 +112,63 @@ export class ObjectiveService {
     private readonly auditLogService: AuditLogService,
     private readonly auditActorContext: AuditActorContextService,
     private readonly clusterRepository: ClusterRepository,
+    private readonly objectiveTierResolver: ObjectiveTierResolver,
   ) {}
+
+  /**
+   * The hierarchy rung for an objective tier id, rejecting anything that cannot
+   * carry a new objective (AOP-6922).
+   *
+   * Replaces the old `tierId === EAssessmentLevelIdObjective.TIER_x` dispatch:
+   * unknown ids, tiers that aren't objective-usable (Unit-only) and retired
+   * tiers all fail here, so create/update never branch on a literal id again.
+   * All three cases share `UNKNOWN_TIER_ID` — the FE only ever offers active
+   * objective-usable tiers, so reaching this is a stale-client case.
+   */
+  private async resolveRungForWrite(tierId: number): Promise<EObjectiveRung> {
+    const info = await this.objectiveTierResolver.resolve(tierId);
+
+    if (!info || info.isRetired) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+      );
+    }
+
+    return info.rung;
+  }
+
+  /**
+   * Rejects a tier id that is not an objective tier (AOP-6922, phase 3.4).
+   *
+   * The read endpoints keyed on `:tierId` used to get this for free from
+   * `@IsEnum(EAssessmentLevelIdObjective)` on the param DTO. That decorator is
+   * gone so admin-created tiers work, which means the "is this a real objective
+   * tier" check has to happen here — otherwise an unknown id silently returns an
+   * empty list instead of a 400. Retired tiers are allowed: their objectives
+   * remain readable.
+   */
+  private async assertObjectiveTierExists(tierId: number): Promise<void> {
+    const info = await this.objectiveTierResolver.resolve(tierId);
+
+    if (!info) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+      );
+    }
+  }
+
+  /**
+   * Ids of every objective on a Cluster-rung tier (AOP-6922) — the generic
+   * replacement for the former `getAllTier1ObjectiveIds()`. Retired tiers are
+   * included: their objectives still exist and still need access decisions.
+   */
+  private async getClusterRungObjectiveIds(): Promise<number[]> {
+    const tierIds = await this.objectiveTierResolver.tierIdsAtRung(
+      EObjectiveRung.CLUSTER,
+      true,
+    );
+    return this.objectiveRepository.getObjectiveIdsByTierIds(tierIds);
+  }
 
   /**
    * How many objectives are linked to any of the given objective-type
@@ -132,49 +213,36 @@ export class ObjectiveService {
     return out;
   }
 
-  private isTier1Params({ tierId }: ICreateObjectiveParams): boolean {
-    return tierId === EAssessmentLevelIdObjective.TIER_1;
-  }
+  /**
+   * The human-readable label for a tier id in an audit-log change entry
+   * (AOP-6922).
+   *
+   * Reads the managed tier's stored `name` instead of the former hardcoded
+   * `{5:'Tier 1',6:'Tier 2',7:'Tier 2.5'}` map, so an admin-created tier shows
+   * its real name. Anything unresolvable falls back to the raw value rather than
+   * throwing: audit logging is best-effort and must never break the write it is
+   * describing (the callers already treat it that way — see `createObjective`).
+   */
+  private async formatTierNames(values: unknown[]): Promise<(string | null)[]> {
+    const numeric = values
+      .map((value) => Number(value))
+      .filter((num) => Number.isFinite(num));
 
-  private formatTierName(value: unknown): string | null {
-    const tierNames: Record<number, string> = {
-      [EAssessmentLevelIdObjective.TIER_1]: 'Tier 1',
-      [EAssessmentLevelIdObjective.TIER_2]: 'Tier 2',
-      [EAssessmentLevelIdObjective.TIER_2_5]: 'Tier 2.5',
-    };
-    if (value === null || value === undefined) {
-      return null;
-    }
-    const num = Number(value);
-    return tierNames[num] ?? String(value);
-  }
+    // One read for every value in the change entry rather than one per value.
+    const infoByTierId = await this.objectiveTierResolver.resolveMany(numeric);
 
-  private isTier2DivisionParams({
-    tierId,
-    divisionId,
-    departmentId,
-  }: ICreateObjectiveParams): boolean {
-    return (
-      tierId === EAssessmentLevelIdObjective.TIER_2 &&
-      divisionId &&
-      !departmentId
-    );
-  }
+    return values.map((value) => {
+      if (value === null || value === undefined) {
+        return null;
+      }
 
-  private isTier2DepartmentParams({
-    tierId,
-    departmentId,
-    divisionId,
-  }: ICreateObjectiveParams): boolean {
-    return (
-      tierId === EAssessmentLevelIdObjective.TIER_2 &&
-      departmentId &&
-      !divisionId
-    );
-  }
+      const num = Number(value);
+      if (!Number.isFinite(num)) {
+        return String(value);
+      }
 
-  private isTier25Params({ tierId }: ICreateObjectiveParams): boolean {
-    return tierId === EAssessmentLevelIdObjective.TIER_2_5;
+      return infoByTierId.get(num)?.tierName ?? String(value);
+    });
   }
 
   async createObjective(
@@ -182,34 +250,68 @@ export class ObjectiveService {
     sessionUser?: User,
   ): Promise<TCreatedResponse> {
     const params: ICreateObjectiveParams = createObjectiveParams;
+    // Rung, not tier id: an admin-created tier dispatches like whichever legacy
+    // tier shares its organizational level (AOP-6922).
+    const rung = await this.resolveRungForWrite(params.tierId);
+
+    // Every rung below Cluster needs a parent. Formerly a DTO `@IsNotEmpty`
+    // gated by a fixed-tier-id `@ValidateIf`; now derived from the rung so
+    // admin-created tiers inherit it. Message preserved verbatim.
+    if (parentRungFor(rung) !== null && !params.parentIds?.length) {
+      throw new BadRequestException(OBJECTIVE_PARENT_IDS_REQUIRED_MESSAGE);
+    }
+
     let result: TCreatedResponse;
 
-    if (this.isTier1Params(params)) {
-      result = await this.createTier1({
-        name: params.name,
-      });
-    } else if (this.isTier2DivisionParams(params)) {
-      result = await this.createTier2DivisionObjective({
-        name: params.name,
-        divisionId: params.divisionId!,
-        parentIds: params.parentIds!,
-      });
-    } else if (this.isTier2DepartmentParams(params)) {
-      result = await this.createTier2DepartmentObjective({
-        name: params.name,
-        departmentId: params.departmentId!,
-        parentIds: params.parentIds!,
-      });
-    } else if (this.isTier25Params(params)) {
-      result = await this.createTier25DepartmentObjective({
-        name: params.name,
-        departmentId: params.departmentId!,
-        parentIds: params.parentIds!,
-      });
-    } else {
-      throw new BadRequestException(
-        OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
-      );
+    switch (rung) {
+      case EObjectiveRung.CLUSTER:
+        result = await this.createTier1({
+          name: params.name,
+          tierId: params.tierId,
+        });
+        break;
+      case EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT: {
+        // This rung spans Division and Standalone Department, so the payload's
+        // org entity picks the path — and must name exactly one of them. This is
+        // the rule the deleted `IsTier2Valid` decorator used to enforce; the
+        // message is preserved verbatim so the FE's handling still matches.
+        if (
+          !isValidOrgEntityShapeForRung(
+            rung,
+            !!params.divisionId,
+            !!params.departmentId,
+          )
+        ) {
+          throw new BadRequestException(OBJECTIVE_ORG_ENTITY_SHAPE_MESSAGE);
+        }
+
+        result = params.divisionId
+          ? await this.createTier2DivisionObjective({
+              name: params.name,
+              divisionId: params.divisionId,
+              parentIds: params.parentIds!,
+              tierId: params.tierId,
+            })
+          : await this.createTier2DepartmentObjective({
+              name: params.name,
+              departmentId: params.departmentId!,
+              parentIds: params.parentIds!,
+              tierId: params.tierId,
+            });
+        break;
+      }
+      case EObjectiveRung.REPORTING_DEPARTMENT:
+        result = await this.createTier25DepartmentObjective({
+          name: params.name,
+          departmentId: params.departmentId!,
+          parentIds: params.parentIds!,
+          tierId: params.tierId,
+        });
+        break;
+      default:
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+        );
     }
 
     const snapshotExtras = await this.buildObjectiveAuditSnapshotExtras({
@@ -509,11 +611,12 @@ export class ObjectiveService {
 
   private async validateResponsibleUpdate(
     objective: Objective,
-    tierId: EAssessmentLevelIdObjective,
+    rung: EObjectiveRung | null,
     departmentId?: number,
     divisionId?: number,
   ) {
-    if (tierId === EAssessmentLevelIdObjective.TIER_1) {
+    // Cluster-rung objectives carry no org entity, so there is nothing to guard.
+    if (rung === EObjectiveRung.CLUSTER) {
       return;
     }
 
@@ -565,9 +668,26 @@ export class ObjectiveService {
       }
     }
 
+    // Resolved without throwing: the unknown-tier rejection stays in the dispatch
+    // `default` below, so the existing error precedence (children / OP-usage
+    // errors first) is unchanged.
+    const tierInfo = await this.objectiveTierResolver.resolve(tierId);
+
+    // An objective may not be *moved onto* a retired tier — the mirror of the
+    // create-time rejection in `resolveRungForWrite` (AOP-6922). Scoped to an
+    // actual tier change on purpose: a tier can be retired while objectives
+    // still reference it, and renaming one of those must stay possible.
+    if (objective.tierId !== tierId && tierInfo?.isRetired) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+      );
+    }
+
+    const rung = tierInfo?.rung ?? null;
+
     await this.validateResponsibleUpdate(
       objective,
-      tierId,
+      rung,
       departmentId,
       divisionId,
     );
@@ -609,36 +729,45 @@ export class ObjectiveService {
       departmentId: objective.departments?.[0]?.id,
     };
 
-    // Tier 1 has no linkage; only capture parent objectives for linked tiers.
+    // Cluster-rung objectives have no linkage; only capture parent objectives
+    // for the rungs that have one.
     const beforeParentObjectives =
-      tierId === EAssessmentLevelIdObjective.TIER_1
+      rung === EObjectiveRung.CLUSTER
         ? []
         : await this.objectiveRepository.getParentObjectives(objectiveId);
 
-    switch (tierId) {
-      case EAssessmentLevelIdObjective.TIER_1:
-        await this.updateTier1Objective(objectiveId, { name }, objective);
+    switch (rung) {
+      case EObjectiveRung.CLUSTER:
+        await this.updateTier1Objective(
+          objectiveId,
+          { name, tierId },
+          objective,
+        );
         break;
-      case EAssessmentLevelIdObjective.TIER_2:
+      case EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT:
+        // Deliberately laxer than `createObjective`, which rejects a payload
+        // naming both a division and a department: update has always routed
+        // that case to the department path. Preserved on purpose — do not
+        // "fix" it into a rejection without an FE contract change.
         if (divisionId && !departmentId) {
           // Division → Cluster
           await this.updateTier2DivisionObjective(
             objectiveId,
-            { name, divisionId, parentIds: parentIds! },
+            { name, divisionId, parentIds: parentIds!, tierId },
             objective,
           );
         } else {
           await this.updateTier2DepartmentObjective(
             objectiveId,
-            { name, departmentId, parentIds: parentIds! },
+            { name, departmentId, parentIds: parentIds!, tierId },
             objective,
           );
         }
         break;
-      case EAssessmentLevelIdObjective.TIER_2_5:
+      case EObjectiveRung.REPORTING_DEPARTMENT:
         await this.updateTier25DepartmentObjective(
           objectiveId,
-          { name, departmentId: departmentId!, parentIds: parentIds! },
+          { name, departmentId: departmentId!, parentIds: parentIds!, tierId },
           objective,
         );
         break;
@@ -660,11 +789,17 @@ export class ObjectiveService {
       const tierChange = changes.find((change) => change.field === 'tierId');
       if (tierChange) {
         tierChange.field = 'tier';
-        tierChange.oldValue = this.formatTierName(tierChange.oldValue);
-        tierChange.newValue = this.formatTierName(tierChange.newValue);
+        // Awaited: `oldValue`/`newValue` are typed `unknown`, so a forgotten
+        // await would silently serialise a Promise into the audit entry.
+        const [oldLabel, newLabel] = await this.formatTierNames([
+          tierChange.oldValue,
+          tierChange.newValue,
+        ]);
+        tierChange.oldValue = oldLabel;
+        tierChange.newValue = newLabel;
       }
 
-      if (tierId !== EAssessmentLevelIdObjective.TIER_1) {
+      if (rung !== EObjectiveRung.CLUSTER) {
         const beforeLinked = beforeParentObjectives
           .map((parent) => parent.name)
           .join(', ');
@@ -739,16 +874,56 @@ export class ObjectiveService {
     return !!assignedObjective;
   }
 
+  /**
+   * Builds the name-uniqueness lookup payload for a tier (AOP-6922).
+   *
+   * The repository scopes uniqueness by org entity at the lower rungs and by the
+   * Cluster rung itself at the top, so it needs the rung — and, for the Cluster
+   * rung, every tier id sharing it. Retired tiers are included: their objectives
+   * still exist, so a name they hold is still taken.
+   */
+  private async buildNameLookupPayload(params: {
+    name: string;
+    tierId: number;
+    rung: EObjectiveRung;
+    entityId?: number;
+    entityType?: EObjectiveAssignmentEntityType;
+    id?: number;
+  }): Promise<ObjectivNameLookupPayload> {
+    const { name, tierId, rung, entityId, entityType, id } = params;
+
+    return {
+      name,
+      entityAssessmentLevel: tierId,
+      rung,
+      ...(rung === EObjectiveRung.CLUSTER
+        ? {
+            clusterRungTierIds: await this.objectiveTierResolver.tierIdsAtRung(
+              EObjectiveRung.CLUSTER,
+              true,
+            ),
+          }
+        : {}),
+      ...(entityId !== undefined ? { entityId } : {}),
+      ...(entityType !== undefined ? { entityType } : {}),
+      ...(id !== undefined ? { id } : {}),
+    };
+  }
+
   async createTier1({
     name,
+    tierId,
   }: ICreateObjectiveFromTier1Params): Promise<TCreatedResponse> {
-    await this.validateNameUniqueForCreate({
-      name,
-      entityAssessmentLevel: EAssessmentLevelIdObjective.TIER_1,
-    });
+    await this.validateNameUniqueForCreate(
+      await this.buildNameLookupPayload({
+        name,
+        tierId,
+        rung: EObjectiveRung.CLUSTER,
+      }),
+    );
 
     return this.objectiveRepository.create(
-      CreateObjectiveDto.fromTier1({ name }),
+      CreateObjectiveDto.fromTier1({ name, tierId }),
     );
   }
 
@@ -756,20 +931,29 @@ export class ObjectiveService {
     divisionId,
     name,
     parentIds,
+    tierId,
   }: ICreateObjectiveFromTier2DivisionParams): Promise<TCreatedResponse> {
-    const objectiveTier = EAssessmentLevelIdObjective.TIER_2;
+    const rung = EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT;
 
-    await this.validateNameUniqueForCreate({
-      name,
-      entityAssessmentLevel: objectiveTier,
-      entityId: divisionId,
-      entityType: EObjectiveAssignmentEntityType.DIVISION,
-    });
+    await this.validateNameUniqueForCreate(
+      await this.buildNameLookupPayload({
+        name,
+        tierId,
+        rung,
+        entityId: divisionId,
+        entityType: EObjectiveAssignmentEntityType.DIVISION,
+      }),
+    );
     await this.validateDivisionExistence([divisionId]);
-    await this.validateParents(parentIds, objectiveTier);
+    await this.validateParents(parentIds, rung);
 
     return this.objectiveRepository.create(
-      CreateObjectiveDto.fromTier2Division({ divisionId, name, parentIds }),
+      CreateObjectiveDto.fromTier2Division({
+        divisionId,
+        name,
+        parentIds,
+        tierId,
+      }),
     );
   }
 
@@ -777,24 +961,29 @@ export class ObjectiveService {
     departmentId,
     parentIds,
     name,
+    tierId,
   }: ICreateObjectiveFromTier2DepartmentParams): Promise<TCreatedResponse> {
-    const objectiveTier = EAssessmentLevelIdObjective.TIER_2;
+    const rung = EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT;
 
-    await this.validateNameUniqueForCreate({
-      name,
-      entityAssessmentLevel: objectiveTier,
-      entityId: departmentId,
-      entityType: EObjectiveAssignmentEntityType.DEPARTMENT,
-    });
+    await this.validateNameUniqueForCreate(
+      await this.buildNameLookupPayload({
+        name,
+        tierId,
+        rung,
+        entityId: departmentId,
+        entityType: EObjectiveAssignmentEntityType.DEPARTMENT,
+      }),
+    );
 
     await this.validateDepartmentsExistence([departmentId]);
-    await this.validateParents(parentIds, objectiveTier, departmentId);
+    await this.validateParents(parentIds, rung, departmentId);
 
     return this.objectiveRepository.create(
       CreateObjectiveDto.fromTier2Department({
         departmentId,
         parentIds,
         name,
+        tierId,
       }),
     );
   }
@@ -803,21 +992,25 @@ export class ObjectiveService {
     departmentId,
     name,
     parentIds,
+    tierId,
   }: ICreateObjectiveFromTier25Params): Promise<TCreatedResponse> {
-    const objectiveTier = EAssessmentLevelIdObjective.TIER_2_5;
+    const rung = EObjectiveRung.REPORTING_DEPARTMENT;
 
-    await this.validateNameUniqueForCreate({
-      name,
-      entityAssessmentLevel: objectiveTier,
-      entityId: departmentId,
-      entityType: EObjectiveAssignmentEntityType.DEPARTMENT,
-    });
+    await this.validateNameUniqueForCreate(
+      await this.buildNameLookupPayload({
+        name,
+        tierId,
+        rung,
+        entityId: departmentId,
+        entityType: EObjectiveAssignmentEntityType.DEPARTMENT,
+      }),
+    );
 
     await this.validateDepartmentsExistence([departmentId]);
-    await this.validateParents(parentIds, objectiveTier, departmentId);
+    await this.validateParents(parentIds, rung, departmentId);
 
     return this.objectiveRepository.create(
-      CreateObjectiveDto.fromTier25({ departmentId, name, parentIds }),
+      CreateObjectiveDto.fromTier25({ departmentId, name, parentIds, tierId }),
     );
   }
 
@@ -947,66 +1140,86 @@ export class ObjectiveService {
       objectives.map((objective) => objective.id),
     );
 
-    const tier1ParentIds = objectives
+    // Group by rung, not tier id, and resolve the *child* rung's tier id set the
+    // same way — a rung may hold several tiers once admins create them.
+    //
+    // All three views come from ONE read: this runs on the objective list and on
+    // the OP-authoring objective dropdown, so calling the resolver once per view
+    // would triple the queries on a hot path.
+    const objectiveTiers =
+      await this.objectiveTierResolver.listObjectiveTiers();
+    const rungByTierId = new Map(
+      objectiveTiers.map((info) => [info.tierId, info.rung]),
+    );
+    const divisionRungTierIds = tierIdsAtRungFrom(
+      objectiveTiers,
+      EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
+      true,
+    );
+    const reportingRungTierIds = tierIdsAtRungFrom(
+      objectiveTiers,
+      EObjectiveRung.REPORTING_DEPARTMENT,
+      true,
+    );
+
+    const rungOf = (tierId: number): EObjectiveRung | null =>
+      rungByTierId.get(tierId) ?? null;
+
+    const clusterRungParentIds = objectives
       .filter(
-        (objective) => objective.tierId === EAssessmentLevelIdObjective.TIER_1,
+        (objective) => rungOf(objective.tierId) === EObjectiveRung.CLUSTER,
       )
       .map((objective) => objective.id);
-    const tier2ParentIds = objectives
+    const divisionRungParentIds = objectives
       .filter(
-        (objective) => objective.tierId === EAssessmentLevelIdObjective.TIER_2,
+        (objective) =>
+          rungOf(objective.tierId) ===
+          EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
       )
       .map((objective) => objective.id);
 
-    const [tier1ChildSummary, tier2ChildSummary] = await Promise.all([
-      tier1ParentIds.length
-        ? this.objectiveRepository.getChildRetirementSummaryByParentIds(
-            tier1ParentIds,
-            EAssessmentLevelIdObjective.TIER_2,
-          )
-        : Promise.resolve(
-            new Map<
-              number,
-              { hasChildren: boolean; hasActiveChildren: boolean }
-            >(),
-          ),
-      tier2ParentIds.length
-        ? this.objectiveRepository.getChildRetirementSummaryByParentIds(
-            tier2ParentIds,
-            EAssessmentLevelIdObjective.TIER_2_5,
-          )
-        : Promise.resolve(
-            new Map<
-              number,
-              { hasChildren: boolean; hasActiveChildren: boolean }
-            >(),
-          ),
-    ]);
+    const emptySummary = () =>
+      Promise.resolve(
+        new Map<number, { hasChildren: boolean; hasActiveChildren: boolean }>(),
+      );
+
+    const [clusterRungChildSummary, divisionRungChildSummary] =
+      await Promise.all([
+        clusterRungParentIds.length
+          ? this.objectiveRepository.getChildRetirementSummaryByParentIds(
+              clusterRungParentIds,
+              divisionRungTierIds,
+            )
+          : emptySummary(),
+        divisionRungParentIds.length
+          ? this.objectiveRepository.getChildRetirementSummaryByParentIds(
+              divisionRungParentIds,
+              reportingRungTierIds,
+            )
+          : emptySummary(),
+      ]);
 
     const result = new Map<number, TObjectiveOpUsageFlags>();
 
     for (const objective of objectives) {
       const opFlags =
         opUsageMap.get(objective.id) ?? EMPTY_OBJECTIVE_OP_USAGE_FLAGS;
+      const rung = rungOf(objective.tierId);
 
       let childSummary = DEFAULT_CHILD_RETIREMENT_SUMMARY;
-      if (objective.tierId === EAssessmentLevelIdObjective.TIER_1) {
+      if (rung === EObjectiveRung.CLUSTER) {
         childSummary =
-          tier1ChildSummary.get(objective.id) ??
+          clusterRungChildSummary.get(objective.id) ??
           DEFAULT_CHILD_RETIREMENT_SUMMARY;
-      } else if (objective.tierId === EAssessmentLevelIdObjective.TIER_2) {
+      } else if (rung === EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT) {
         childSummary =
-          tier2ChildSummary.get(objective.id) ??
+          divisionRungChildSummary.get(objective.id) ??
           DEFAULT_CHILD_RETIREMENT_SUMMARY;
       }
 
       result.set(
         objective.id,
-        deriveObjectiveRetireEligibility({
-          tierId: objective.tierId as EAssessmentLevelIdObjective,
-          opFlags,
-          childSummary,
-        }),
+        deriveObjectiveRetireEligibility({ rung, opFlags, childSummary }),
       );
     }
 
@@ -1048,15 +1261,15 @@ export class ObjectiveService {
       });
     }
 
-    const [allTier1Ids, clusterObjectiveIds] = await Promise.all([
-      this.objectiveRepository.getAllTier1ObjectiveIds(),
+    const [clusterRungObjectiveIds, orgScopedObjectiveIds] = await Promise.all([
+      this.getClusterRungObjectiveIds(),
       this.objectiveRepository.getObjectiveIdsByDivisionsAndDepartments(
         execDivIds,
         execDepIds,
       ),
     ]);
     const specificObjectiveIds = [
-      ...new Set([...allTier1Ids, ...clusterObjectiveIds]),
+      ...new Set([...clusterRungObjectiveIds, ...orgScopedObjectiveIds]),
     ];
     return this.buildObjectiveListOutput({ ...filter, specificObjectiveIds });
   }
@@ -1307,11 +1520,14 @@ export class ObjectiveService {
     };
   }
 
+  /**
+   * Re-syncs an objective's embedded copy inside any OP that references it.
+   * Only the name matters here, so the parameter is deliberately the partial
+   * create shape rather than the per-rung update unions — those now carry a
+   * required `tierId` this method has no use for.
+   */
   async updateObjectiveInOP(
-    params:
-      | IUpdateObjectiveFromTier1Params
-      | IUpdateObjectiveFromTier25Params
-      | IUpdateObjectiveFromTier2DivisionParams,
+    params: Partial<ICreateObjectiveParams>,
     objective: Objective,
   ) {
     if (params.name && objective.name !== params.name) {
@@ -1334,17 +1550,20 @@ export class ObjectiveService {
 
   async updateTier1Objective(
     id: number,
-    { name }: IUpdateObjectiveFromTier1Params,
+    { name, tierId }: IUpdateObjectiveFromTier1Params,
     objective: Objective,
   ): Promise<void> {
-    await this.validateNameUniqueForUpdate({
-      name,
-      entityAssessmentLevel: EAssessmentLevelIdObjective.TIER_1,
-      id,
-    });
+    await this.validateNameUniqueForUpdate(
+      await this.buildNameLookupPayload({
+        name,
+        tierId,
+        rung: EObjectiveRung.CLUSTER,
+        id,
+      }),
+    );
     await this.objectiveRepository.update(
       id,
-      UpdateObjectiveDto.fromTier1({ name }),
+      UpdateObjectiveDto.fromTier1({ name, tierId }),
     );
 
     await this.updateObjectiveInOP({ name }, objective);
@@ -1352,25 +1571,33 @@ export class ObjectiveService {
 
   async updateTier2DivisionObjective(
     id: number,
-    { divisionId, name, parentIds }: IUpdateObjectiveFromTier2DivisionParams,
+    {
+      divisionId,
+      name,
+      parentIds,
+      tierId,
+    }: IUpdateObjectiveFromTier2DivisionParams,
     objective: Objective,
   ): Promise<void> {
-    const objectiveTier = EAssessmentLevelIdObjective.TIER_2;
+    const rung = EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT;
 
-    await this.validateNameUniqueForUpdate({
-      name,
-      entityAssessmentLevel: objectiveTier,
-      entityId: divisionId,
-      id,
-    });
+    await this.validateNameUniqueForUpdate(
+      await this.buildNameLookupPayload({
+        name,
+        tierId,
+        rung,
+        entityId: divisionId,
+        id,
+      }),
+    );
     await this.validateDivisionExistence([divisionId]);
-    await this.validateParents(parentIds, objectiveTier);
+    await this.validateParents(parentIds, rung);
 
     await this.objectiveRepository.update(id, {
       divisionId,
       name,
       parentIds,
-      tierId: objectiveTier,
+      tierId,
     });
 
     await this.updateObjectiveInOP({ divisionId, name, parentIds }, objective);
@@ -1382,23 +1609,32 @@ export class ObjectiveService {
       departmentId,
       name,
       parentIds,
+      tierId,
     }: IUpdateObjectiveFromTier2DepartmentParams,
     objective: Objective,
   ): Promise<void> {
-    const objectiveTier = EAssessmentLevelIdObjective.TIER_2;
+    const rung = EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT;
 
-    await this.validateNameUniqueForUpdate({
-      name,
-      entityAssessmentLevel: objectiveTier,
-      entityId: departmentId,
-      id,
-    });
+    await this.validateNameUniqueForUpdate(
+      await this.buildNameLookupPayload({
+        name,
+        tierId,
+        rung,
+        entityId: departmentId,
+        id,
+      }),
+    );
     await this.validateDepartmentsExistence([departmentId]);
-    await this.validateParents(parentIds, objectiveTier, departmentId);
+    await this.validateParents(parentIds, rung, departmentId);
 
     await this.objectiveRepository.update(
       id,
-      UpdateObjectiveDto.fromTier2Department({ departmentId, name, parentIds }),
+      UpdateObjectiveDto.fromTier2Department({
+        departmentId,
+        name,
+        parentIds,
+        tierId,
+      }),
     );
 
     await this.updateObjectiveInOP(
@@ -1409,23 +1645,26 @@ export class ObjectiveService {
 
   async updateTier25DepartmentObjective(
     id: number,
-    { departmentId, name, parentIds }: IUpdateObjectiveFromTier25Params,
+    { departmentId, name, parentIds, tierId }: IUpdateObjectiveFromTier25Params,
     objective: Objective,
   ): Promise<void> {
-    const objectiveTier = EAssessmentLevelIdObjective.TIER_2_5;
+    const rung = EObjectiveRung.REPORTING_DEPARTMENT;
 
-    await this.validateNameUniqueForUpdate({
-      name,
-      entityAssessmentLevel: objectiveTier,
-      entityId: departmentId,
-      id,
-    });
+    await this.validateNameUniqueForUpdate(
+      await this.buildNameLookupPayload({
+        name,
+        tierId,
+        rung,
+        entityId: departmentId,
+        id,
+      }),
+    );
     await this.validateDepartmentsExistence([departmentId]);
-    await this.validateParents(parentIds, objectiveTier, departmentId);
+    await this.validateParents(parentIds, rung, departmentId);
 
     await this.objectiveRepository.update(
       id,
-      UpdateObjectiveDto.fromTier25({ departmentId, name, parentIds }),
+      UpdateObjectiveDto.fromTier25({ departmentId, name, parentIds, tierId }),
     );
 
     await this.updateObjectiveInOP(
@@ -1502,14 +1741,18 @@ export class ObjectiveService {
     if (this.checkIfExecutiveOrDelegatedAuthority(userRoles)) {
       const { divisionIds: execDivIds, departmentIds: execDepIds } =
         await this.getExecutiveScopeFilter(userRoles);
-      const [clusterObjectiveIds, allTier1Ids] = await Promise.all([
-        this.objectiveRepository.getObjectiveIdsByDivisionsAndDepartments(
-          execDivIds,
-          execDepIds,
-        ),
-        this.objectiveRepository.getAllTier1ObjectiveIds(),
-      ]);
-      if (!clusterObjectiveIds.includes(id) && !allTier1Ids.includes(id)) {
+      const [orgScopedObjectiveIds, clusterRungObjectiveIds] =
+        await Promise.all([
+          this.objectiveRepository.getObjectiveIdsByDivisionsAndDepartments(
+            execDivIds,
+            execDepIds,
+          ),
+          this.getClusterRungObjectiveIds(),
+        ]);
+      if (
+        !orgScopedObjectiveIds.includes(id) &&
+        !clusterRungObjectiveIds.includes(id)
+      ) {
         throw new ForbiddenException(
           OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
         );
@@ -1848,11 +2091,33 @@ export class ObjectiveService {
     });
   }
 
+  /**
+   * Parent-eligibility for an objective at `rung` (AOP-6922).
+   *
+   * Every rule is expressed against the org-level **rung**, never a tier id:
+   *
+   * 1. the parent objective must be active;
+   * 2. the parent must sit strictly above the child on the ladder;
+   * 3. the parent must sit on exactly the rung directly above the child;
+   * 4. at the Reporting-Department rung the parent must belong to the child
+   *    department's own division.
+   *
+   * Rule 2 replaces the former `parentObjective.tierId >= objectiveTier`
+   * comparison. That worked only because the seeded objective tier ids are
+   * ordered 5 < 6 < 7; an admin-created tier gets an id >= 8, which would make a
+   * new Division-rung tier compare as *below* a Reporting-Department tier and
+   * silently invert the guard.
+   *
+   * Rule 3 subsumes the two former Tier-2-specific guards ("parent must be
+   * Tier 1", and the same check repeated for standalone departments). Both were
+   * unreachable with ids constrained to {5,6,7} — anything surviving rule 2
+   * already had tierId 5 — so collapsing them is not a behaviour change, and the
+   * single rung rule is what makes the Division vs Standalone-Department split
+   * correct for admin-created tiers.
+   */
   private async validateParents(
     parentIds: number[],
-    objectiveTier:
-      | EAssessmentLevelIdObjective.TIER_2
-      | EAssessmentLevelIdObjective.TIER_2_5,
+    rung: EObjectiveRung,
     departmentId?: number,
   ): Promise<boolean> {
     const newParentObjectives =
@@ -1864,7 +2129,12 @@ export class ObjectiveService {
       );
     }
 
-    // Validate tiers hierarchy
+    const requiredParentRung = parentRungFor(rung);
+    // One query for every parent's tier, rather than per-parent lookups.
+    const parentTierInfoById = await this.objectiveTierResolver.resolveMany(
+      newParentObjectives.map((parentObjective) => parentObjective.tierId),
+    );
+
     newParentObjectives.forEach((parentObjective) => {
       if (parentObjective.isRetired) {
         throw new BadRequestException(
@@ -1872,31 +2142,27 @@ export class ObjectiveService {
         );
       }
 
-      if (parentObjective.tierId >= objectiveTier) {
+      const parentRung =
+        parentTierInfoById.get(parentObjective.tierId)?.rung ?? null;
+
+      // Rung comparison — never an id comparison. A parent whose tier doesn't
+      // resolve to a rung at all can't be placed on the ladder, so it fails.
+      if (parentRung === null || parentRung >= rung) {
+        throw new BadRequestException(
+          OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_ARE_NOT_VALID.message,
+        );
+      }
+
+      if (requiredParentRung !== null && parentRung !== requiredParentRung) {
         throw new BadRequestException(
           OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_ARE_NOT_VALID.message,
         );
       }
     });
 
-    // Validation rules for Tier 2 objectives (Division level):
-    // can select parent(-s) from Tier 1 Objectives
-    if (objectiveTier === EAssessmentLevelIdObjective.TIER_2) {
-      newParentObjectives.forEach((parentObjective) => {
-        if (parentObjective.tierId !== EAssessmentLevelIdObjective.TIER_1) {
-          throw new BadRequestException(
-            OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_ARE_NOT_VALID.message,
-          );
-        }
-      });
-    }
-
-    // Validation rules for Tier 2.5 objectives (Department via Division):
-    // Department reports to a Division - can select parent(-s) from Tier 2 Objectives of parent Division
-    if (
-      objectiveTier === EAssessmentLevelIdObjective.TIER_2_5 &&
-      departmentId
-    ) {
+    // A Reporting-Department objective may only parent to objectives of the
+    // division its department reports to.
+    if (parentMustBeInOwnDivision(rung) && departmentId) {
       const department = await this.departmentRepository.findOne(departmentId);
       if (department?.divisionId) {
         const divisionObjectives =
@@ -1917,21 +2183,6 @@ export class ObjectiveService {
       }
     }
 
-    // Additional validation for Tier 2 Department objectives (Department directly under Cluster):
-    // If Department doesn't report to a Division - can select parent(-s) from Tier 1 Objectives
-    if (objectiveTier === EAssessmentLevelIdObjective.TIER_2 && departmentId) {
-      const department = await this.departmentRepository.findOne(departmentId);
-      if (department?.clusterId && !department?.divisionId) {
-        newParentObjectives.forEach((parentObjective) => {
-          if (parentObjective.tierId !== EAssessmentLevelIdObjective.TIER_1) {
-            throw new BadRequestException(
-              OBJECTIVE_ERROR_VOCABULARY.PARENT_IDS_ARE_NOT_VALID.message,
-            );
-          }
-        });
-      }
-    }
-
     return true;
   }
 
@@ -1948,10 +2199,16 @@ export class ObjectiveService {
   }
 
   public async findObjectivesByAssessmentLevel(
-    tierId: EAssessmentLevelIdObjective,
+    // Widened in AOP-6922 phase 3.4: the param DTO no longer caps this at the
+    // legacy 5/6/7, so the honest type is `number`. The body below still branches
+    // on legacy ids — that read-scoping genericization is phase 4 (AOP-6923), and
+    // this widening is what makes the compiler flag the branches that need it.
+    tierId: number,
     params: IGetObjectiveByTier,
     userRoles: UserRole[],
   ) {
+    await this.assertObjectiveTierExists(tierId);
+
     const { entityId } = params;
 
     if (!entityId) {
@@ -2010,10 +2267,13 @@ export class ObjectiveService {
   }
 
   public async findObjectiveEntitiesByTier(
-    tierId: EAssessmentLevelIdObjective,
+    // Widened in phase 3.4 — see `findObjectivesByAssessmentLevel`.
+    tierId: number,
     params: IGetObjectiveEntitiesParams,
     userRoles: UserRole[],
   ): Promise<IGetObjectiveEntitiesResult> {
+    await this.assertObjectiveTierExists(tierId);
+
     const hasAdminAccess =
       this.checkIfExecutiveOrPlatformAdministrator(userRoles);
 

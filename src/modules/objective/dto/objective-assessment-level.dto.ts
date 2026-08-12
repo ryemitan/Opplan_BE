@@ -1,15 +1,15 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsEnum } from 'class-validator';
-import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { IsInt } from 'class-validator';
 
 export class ObjectiveAssessmentLevelDto {
   @ApiProperty({
-    enum: EAssessmentLevelIdObjective,
-    description: 'Assessment tier ID',
-    example: EAssessmentLevelIdObjective.TIER_1,
+    type: 'number',
+    description:
+      'Objective tier id. Any managed tier (AOP-6922), not just the legacy 5/6/7 — resolved against the tier set at the service layer.',
+    example: 5,
   })
   @Type(() => Number)
-  @IsEnum(EAssessmentLevelIdObjective)
-  tierId: EAssessmentLevelIdObjective;
+  @IsInt()
+  tierId: number;
 }

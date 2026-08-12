@@ -4,8 +4,6 @@ import {
   ValidationArguments,
 } from 'class-validator';
 import { Types } from 'mongoose';
-import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
-import { CreateObjectiveDto } from '@modules/objective/dto/create-objective.dto';
 import { toBytes } from '@common/constanst/constants';
 
 export function IsNextYear(validationOptions?: ValidationOptions) {
@@ -121,46 +119,6 @@ export function IsUniqueArray(validationOptions?: ValidationOptions) {
         },
         defaultMessage(args: ValidationArguments) {
           return `${args.property} should not contain duplicate values`;
-        },
-      },
-    });
-  };
-}
-
-export function IsTier2Valid(validationOptions?: ValidationOptions) {
-  return function (object: object, propertyName: string) {
-    registerDecorator({
-      name: 'isTier2Valid',
-      target: object.constructor,
-      propertyName: propertyName,
-      options: validationOptions,
-      validator: {
-        validate(
-          tierId: EAssessmentLevelIdObjective,
-          args: ValidationArguments,
-        ): boolean {
-          const obj = args.object as CreateObjectiveDto;
-
-          if (tierId === EAssessmentLevelIdObjective.TIER_2) {
-            // For Tier 2, must have either divisionId OR departmentId, but not both
-            const hasDivision = !!obj.divisionId;
-            const hasDepartment = !!obj.departmentId;
-
-            if (hasDivision && hasDepartment) {
-              return false; // Both provided - invalid
-            }
-
-            if (!hasDivision && !hasDepartment) {
-              return false; // Neither provided - invalid
-            }
-
-            return true; // Exactly one provided - valid
-          }
-
-          return true; // Not Tier 2, validation passes
-        },
-        defaultMessage(args: ValidationArguments): string {
-          return 'For Tier 2 objectives, provide either divisionId OR departmentId, not both';
         },
       },
     });

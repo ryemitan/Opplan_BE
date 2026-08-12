@@ -119,3 +119,37 @@ jest.mock('@okta/jwt-verifier', () =>
     }),
   })),
 );
+
+// ─── Seq Log Transport Mock ───────────────────────────────────────────────────
+// `AppLogger` attaches a real `SeqTransport` whenever `seqLogger.serverUrl` is
+// configured, and config.test.json points it at http://localhost:5341 — a port
+// nothing listens on during e2e. Unmocked, every log line (each request, each
+// audit event) fires an HTTP POST that is refused, so a full suite run churns
+// through thousands of failed socket connects. That produces `Seq transport
+// error … ECONNREFUSED` noise that buries real failures, keeps handles open
+// under `detectOpenHandles`, and pressures the ephemeral-port pool — which
+// surfaces as intermittent ECONNRESET / socket hang up / HTTP parse errors on
+// supertest's own requests.
+//
+// Mocked here rather than blanked in config.test.json so the reason travels with
+// the code, and so it can't be undone by a config edit. Extends the real winston
+// Transport base class so winston's stream plumbing behaves normally.
+jest.mock('@datalust/winston-seq', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const TransportStream = require('winston-transport');
+
+  class SeqTransportMock extends TransportStream {
+    log(_info: unknown, next?: () => void): void {
+      // Swallow the event; tests assert audit behaviour over HTTP/DB, not Seq.
+      next?.();
+    }
+
+    close(): void {}
+
+    flush(): Promise<void> {
+      return Promise.resolve();
+    }
+  }
+
+  return { SeqTransport: SeqTransportMock };
+});

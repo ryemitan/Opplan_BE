@@ -5,9 +5,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  ValidateIf,
 } from 'class-validator';
-import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { Type } from 'class-transformer';
 import {
   ICreateObjectiveFromTier1Params,
@@ -16,58 +14,49 @@ import {
   ICreateObjectiveFromTier2DivisionParams,
   ICreateObjectiveParams,
 } from '@modules/objective/interfaces/manipulate-objective.interface';
-import { IsTier2Valid } from '@common/validation/custom-validation-functions';
-
+/**
+ * AOP-6922: `tierId` is any objective-usable `assessment_level` id, no longer the
+ * fixed 5/6/7 set, so the DTO can only check that it is an integer. Every
+ * tier-dependent rule — is the tier objective-usable, is it retired, which org
+ * entity does this rung require, are parents required — needs the tier's
+ * organizational level from the database and therefore lives in
+ * `ObjectiveService`, which is the only layer that can resolve it. The
+ * cross-field `@ValidateIf` predicates and the `IsTier2Valid` decorator that
+ * encoded those rules against literal ids are gone.
+ */
 export class CreateObjectiveDto implements ICreateObjectiveParams {
   @ApiProperty({
     type: 'number',
-    enum: Object.values(EAssessmentLevelIdObjective).filter(
-      (item) => typeof item === 'number',
-    ),
+    description:
+      'Objective-usable tier id (an objective-type assessment_level id). Validated against the managed tier set at the service layer.',
+    example: 6,
   })
   @IsInt()
-  @IsTier2Valid()
-  tierId: EAssessmentLevelIdObjective;
+  tierId: number;
 
   @IsNotEmpty()
   @IsString()
   name: string;
 
-  @ValidateIf(
-    (obj: CreateObjectiveDto) =>
-      obj.tierId === EAssessmentLevelIdObjective.TIER_2,
-  )
   @IsOptional()
   @IsInt()
-  divisionId?: number; // For Tier 2 Division → Cluster
+  divisionId?: number; // Division-rung objectives that belong to a Division
 
-  @ValidateIf(
-    (obj: CreateObjectiveDto) =>
-      obj.tierId === EAssessmentLevelIdObjective.TIER_2 ||
-      obj.tierId === EAssessmentLevelIdObjective.TIER_2_5,
-  )
   @IsOptional()
   @IsInt()
-  departmentId?: number; // For Tier 2 Department → Cluster or Tier 2.5 Department → Division → Cluster
+  departmentId?: number; // Division-rung (standalone) or Reporting-Department-rung objectives
 
-  @ValidateIf(
-    (obj: CreateObjectiveDto) =>
-      obj.tierId === EAssessmentLevelIdObjective.TIER_2 ||
-      obj.tierId === EAssessmentLevelIdObjective.TIER_2_5,
-  )
-  @IsNotEmpty({
-    message: 'parentIds are required for Tier 2 and Tier 2.5 objectives',
-  })
+  @IsOptional()
   @IsArray()
   @IsInt({ each: true })
   @Type(() => Number)
-  parentIds?: number[]; // Required for Tier 2 and 2.5
+  parentIds?: number[]; // Required for every rung below Cluster — enforced by rung in the service
 
   static fromTier1(
     params: ICreateObjectiveFromTier1Params,
   ): ICreateObjectiveParams {
     return {
-      tierId: EAssessmentLevelIdObjective.TIER_1,
+      tierId: params.tierId,
       name: params.name,
     };
   }
@@ -77,7 +66,7 @@ export class CreateObjectiveDto implements ICreateObjectiveParams {
   ): CreateObjectiveDto {
     // Division → Cluster (Tier 2)
     return {
-      tierId: EAssessmentLevelIdObjective.TIER_2,
+      tierId: params.tierId,
       name: params.name,
       divisionId: params.divisionId,
       parentIds: params.parentIds,
@@ -89,7 +78,7 @@ export class CreateObjectiveDto implements ICreateObjectiveParams {
   ): CreateObjectiveDto {
     // Department → Cluster (Tier 2)
     return {
-      tierId: EAssessmentLevelIdObjective.TIER_2,
+      tierId: params.tierId,
       name: params.name,
       departmentId: params.departmentId,
       parentIds: params.parentIds,
@@ -101,7 +90,7 @@ export class CreateObjectiveDto implements ICreateObjectiveParams {
   ): CreateObjectiveDto {
     // Department → Division → Cluster (Tier 2.5)
     return {
-      tierId: EAssessmentLevelIdObjective.TIER_2_5,
+      tierId: params.tierId,
       name: params.name,
       departmentId: params.departmentId,
       parentIds: params.parentIds,

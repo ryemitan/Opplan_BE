@@ -29,6 +29,7 @@ import {
 } from '@modules/objective/interfaces/db-objective.interface';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { EObjectiveRung } from '@common/enums/objective-rung.enum';
 import { ObjectiveEdge } from '@common/database/models/objective-edge.model';
 import {
   IGetObjectiveByTier,
@@ -229,17 +230,23 @@ export class ObjectiveRepository {
   async findIdByName(
     payload: ObjectivNameLookupPayload,
   ): Promise<{ id: number } | null> {
-    const { name, entityAssessmentLevel, entityId, entityType } = payload;
+    const {
+      name,
+      rung,
+      entityId,
+      entityType,
+      clusterRungTierIds,
+      entityAssessmentLevel,
+    } = payload;
+    const isClusterRung = rung === EObjectiveRung.CLUSTER;
     let include: Includeable[] = [];
 
-    if (
-      entityAssessmentLevel !== EAssessmentLevelIdObjective.TIER_1 &&
-      entityId
-    ) {
-      // For Tier 2: can be Division OR Department (only if standalone)
-      // For Tier 2.5: Department under Division
-      switch (entityAssessmentLevel) {
-        case EAssessmentLevelIdObjective.TIER_2:
+    if (!isClusterRung && entityId) {
+      // Division/Standalone-Department rung: can be Division OR Department
+      //   (the department only if standalone).
+      // Reporting-Department rung: Department under Division.
+      switch (rung) {
+        case EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT:
           if (entityType === EObjectiveAssignmentEntityType.DIVISION) {
             // Division → Cluster (Division must be standalone - directly under Cluster)
             include = [
@@ -267,8 +274,8 @@ export class ObjectiveRepository {
             ];
           }
           break;
-        // Tier 2.5 - Department under Division
-        case EAssessmentLevelIdObjective.TIER_2_5:
+        // Reporting-Department rung — Department under Division
+        case EObjectiveRung.REPORTING_DEPARTMENT:
           include = [
             {
               model: Department,
@@ -291,8 +298,16 @@ export class ObjectiveRepository {
         name: {
           [Op.iLike]: name,
         },
-        ...(entityAssessmentLevel === EAssessmentLevelIdObjective.TIER_1 && {
-          tierId: 5,
+        // Cluster-rung objectives have no org entity to scope uniqueness by, so
+        // the name is scoped to the Cluster rung itself. Falls back to the
+        // caller's own tier id if the rung's id set wasn't supplied, which keeps
+        // the check narrow rather than matching every objective.
+        ...(isClusterRung && {
+          tierId: {
+            [Op.in]: clusterRungTierIds?.length
+              ? clusterRungTierIds
+              : [entityAssessmentLevel],
+          },
         }),
       },
       attributes: ['id'],
@@ -673,10 +688,21 @@ export class ObjectiveRepository {
     await this.objectiveModel.destroy({ where: { id } });
   }
 
-  async getAllTier1ObjectiveIds(): Promise<number[]> {
+  /**
+   * Ids of every objective belonging to any of `tierIds` (AOP-6922).
+   *
+   * Replaces the former `getAllTier1ObjectiveIds()`: callers pass the tier ids
+   * at the rung they care about — resolved via `ObjectiveTierResolver` — instead
+   * of this method hardcoding the legacy Tier 1 id.
+   */
+  async getObjectiveIdsByTierIds(tierIds: number[]): Promise<number[]> {
+    if (!tierIds.length) {
+      return [];
+    }
+
     const objectives = await this.objectiveModel.findAll({
       attributes: ['id'],
-      where: { tierId: EAssessmentLevelIdObjective.TIER_1 },
+      where: { tierId: { [Op.in]: tierIds } },
     });
     return objectives.map((o) => o.id);
   }
@@ -1059,9 +1085,14 @@ export class ObjectiveRepository {
     }
   }
 
+  /**
+   * Per parent, whether it has children at any of `childTierIds` and whether any
+   * of those children is still active (AOP-6922: a rung can hold several tiers,
+   * so this takes an id set rather than one legacy tier id).
+   */
   async getChildRetirementSummaryByParentIds(
     parentIds: number[],
-    childTierId: EAssessmentLevelIdObjective,
+    childTierIds: number[],
   ): Promise<
     Map<number, { hasChildren: boolean; hasActiveChildren: boolean }>
   > {
@@ -1074,7 +1105,7 @@ export class ObjectiveRepository {
       result.set(parentId, { hasChildren: false, hasActiveChildren: false });
     }
 
-    if (!parentIds.length) {
+    if (!parentIds.length || !childTierIds.length) {
       return result;
     }
 
@@ -1089,11 +1120,11 @@ export class ObjectiveRepository {
         FROM objectives_edges e
         INNER JOIN objective c ON c.id = e."childId"
         WHERE e."parentId" IN (:parentIds)
-          AND c."tierId" = :childTierId
+          AND c."tierId" IN (:childTierIds)
         GROUP BY e."parentId"
       `,
       {
-        replacements: { parentIds, childTierId },
+        replacements: { parentIds, childTierIds },
         type: QueryTypes.SELECT,
       },
     );
