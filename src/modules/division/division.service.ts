@@ -29,7 +29,8 @@ import {
 import { ManagementUnitService } from '@modules/management-unit/management-unit.service';
 import { UserRoleService } from '@modules/user-role/user-role.service';
 import { User } from '@common/database/models/user.model';
-import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { ObjectiveTierResolver } from '@modules/assessment-level/objective-tier.resolver';
+import { EObjectiveRung } from '@common/enums/objective-rung.enum';
 import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import {
@@ -71,6 +72,7 @@ export class DivisionService {
     private readonly auditLogService: AuditLogService,
     private readonly auditActorContext: AuditActorContextService,
     private readonly userRepository: UserRepository,
+    private readonly objectiveTierResolver: ObjectiveTierResolver,
   ) {}
 
   private async buildDivisionPersonnelFromCreate(
@@ -213,6 +215,14 @@ export class DivisionService {
         true,
       );
 
+      // AOP-1234 Phase 4: the Division rung (Tier-2 semantics) is now any tier
+      // mapped to DIVISION/STANDALONE_DEPARTMENT, not the hardcoded id 6.
+      // includeRetired: objectives on a retired tier still resolve their scope.
+      const tier2Ids = await this.objectiveTierResolver.tierIdsAtRung(
+        EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
+        true,
+      );
+
       for (const role of user.roles) {
         if (
           [
@@ -235,7 +245,7 @@ export class DivisionService {
           for (const assignment of role.roleAssignments) {
             switch (assignment.entityType) {
               case EUserAssignment.DIVISION:
-                if (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2) {
+                if (tier2Ids.includes(assessmentLevel.id)) {
                   divisionIds.push(assignment.entityId);
                 }
                 break;

@@ -37,6 +37,7 @@ import {
 } from '@modules/objective/interfaces/manipulate-objective.interface';
 import { EObjectiveAssignmentEntityType } from '@common/enums/objective-enum';
 import { EObjectiveRetirementStatus } from '@modules/objective/enums/objective-retirement-status.enum';
+import { ObjectiveTierResolver } from '@modules/assessment-level/objective-tier.resolver';
 import ISOLATION_LEVELS = Transaction.ISOLATION_LEVELS;
 
 @Injectable()
@@ -52,6 +53,7 @@ export class ObjectiveRepository {
     private objectiveEdgeModel: typeof ObjectiveEdge,
     private sequelize: Sequelize,
     private logger: AppLogger,
+    private readonly objectiveTierResolver: ObjectiveTierResolver,
   ) {}
 
   async findAllByIds(ids: number[], transaction?: Transaction) {
@@ -448,9 +450,16 @@ export class ObjectiveRepository {
       }
 
       if (divisionIds.length) {
+        // AOP-1234 Phase 4: division-scoped objectives are those at the Tier-2
+        // rung (Division/Standalone-Dept), resolved from org-level not id 6.
+        // includeRetired: objectives on a retired tier still resolve their scope.
+        const tier2Ids = await this.objectiveTierResolver.tierIdsAtRung(
+          EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
+          true,
+        );
         const objectiveIdsByDivisionIds = await this.getObjectiveIdsByDivisions(
           divisionIds,
-          EAssessmentLevelIdObjective.TIER_2,
+          tier2Ids,
         );
 
         if (objectiveIdsByDivisionIds.length) {
@@ -724,19 +733,19 @@ export class ObjectiveRepository {
 
   private async getObjectiveIdsByDivisions(
     divisionIds: number[],
-    tierId?: EAssessmentLevelIdObjective,
+    tierIds?: number[],
   ): Promise<number[]> {
     if (!divisionIds.length) {
       return [];
     }
 
-    const include = tierId
+    const include = tierIds?.length
       ? [
           {
             model: Objective,
             as: 'objective',
             where: {
-              tierId,
+              tierId: { [Op.in]: tierIds },
             },
             required: true,
           },

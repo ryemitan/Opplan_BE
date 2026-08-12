@@ -30,6 +30,11 @@ import { UserRoleService } from '@modules/user-role/user-role.service';
 import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
 import { User } from '@common/database/models/user.model';
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import {
+  ObjectiveTierResolver,
+  tierIdsAtRungFrom,
+} from '@modules/assessment-level/objective-tier.resolver';
+import { EObjectiveRung } from '@common/enums/objective-rung.enum';
 import { ObjectiveRepository } from '@modules/objective/repositories/objective.repository';
 import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
@@ -74,6 +79,7 @@ export class DepartmentService {
     private readonly auditLogService: AuditLogService,
     private readonly auditActorContext: AuditActorContextService,
     private readonly userRepository: UserRepository,
+    private readonly objectiveTierResolver: ObjectiveTierResolver,
   ) {}
 
   private async buildDepartmentPersonnelFromCreate(
@@ -248,6 +254,23 @@ export class DepartmentService {
         true,
       );
 
+      // AOP-1234 Phase 4: resolve the org-level rungs so any tier mapped to the
+      // Division/Standalone-Dept rung (Tier-2 semantics) or the Reporting-Dept
+      // rung (Tier-2.5 semantics) scopes like its legacy counterpart. One tier
+      // read, both rung views derived; includeRetired so a retired tier's
+      // objectives still resolve their scope.
+      const tiers = await this.objectiveTierResolver.listObjectiveTiers();
+      const isTier2Rung = tierIdsAtRungFrom(
+        tiers,
+        EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
+        true,
+      ).includes(assessmentLevel.id);
+      const isTier25Rung = tierIdsAtRungFrom(
+        tiers,
+        EObjectiveRung.REPORTING_DEPARTMENT,
+        true,
+      ).includes(assessmentLevel.id);
+
       for (const role of user.roles) {
         // Executive roles can see all departments for Tier 2 and Tier 2.5
         if (
@@ -256,8 +279,7 @@ export class DepartmentService {
             ERole.DELEGATED_AUTHORITY,
             ERole.PLATFORM_ADMINISTRATOR,
           ].includes(role.role) &&
-          (assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2 ||
-            assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2_5)
+          (isTier2Rung || isTier25Rung)
         ) {
           canGetAllDepartments = true;
           break;
@@ -271,10 +293,7 @@ export class DepartmentService {
             ERole.PERSONAL_ASSISTANT,
           ].includes(role.role)
         ) {
-          if (
-            assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2 ||
-            assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2_5
-          ) {
+          if (isTier2Rung || isTier25Rung) {
             role.roleAssignments.forEach((assignment) => {
               switch (assignment.entityType) {
                 case EUserAssignment.DEPARTMENT:
@@ -301,9 +320,7 @@ export class DepartmentService {
             switch (assignment.entityType) {
               case EUserAssignment.DIVISION:
                 // Only for Tier 2.5: show departments under division
-                if (
-                  assessmentLevel.id === EAssessmentLevelIdObjective.TIER_2_5
-                ) {
+                if (isTier25Rung) {
                   const childDepartmentIds =
                     await this.divisionService.findAllDepartmentIdsForDivisions(
                       [assignment.entityId],

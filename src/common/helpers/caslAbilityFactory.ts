@@ -33,12 +33,26 @@ import { ERole } from '@modules/user-role/enums/role.enum';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { UserRole } from '@common/database/models/user-role.model';
-import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { DepartmentService } from '@modules/department/department.service';
 import { InjectModel } from '@nestjs/sequelize';
 import { ObjectiveToDepartment } from '@common/database/models/objectives-to-departments.model';
 import { Op } from 'sequelize';
 import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
+import {
+  ObjectiveTierResolver,
+  tierIdsAtRungFrom,
+} from '@modules/assessment-level/objective-tier.resolver';
+import { EObjectiveRung } from '@common/enums/objective-rung.enum';
+
+/**
+ * The objective tier-id sets the CASL rules scope by, keyed on the org-level
+ * rung (AOP-1234 Phase 4). Retired tiers are included — an objective on a
+ * retired tier still needs its permission scope resolved.
+ */
+interface ObjectiveTierScope {
+  tier2Ids: number[];
+  tier25Ids: number[];
+}
 
 @Injectable()
 export class CaslAbilityFactory {
@@ -48,7 +62,28 @@ export class CaslAbilityFactory {
     private readonly objectiveToDepartment: typeof ObjectiveToDepartment,
     @InjectModel(ObjectiveToDivision)
     private readonly objectiveToDivision: typeof ObjectiveToDivision,
+    private readonly objectiveTierResolver: ObjectiveTierResolver,
   ) {}
+
+  /**
+   * The Division/Standalone-Department and Reporting-Department tier-id sets, in
+   * a single tier read (derive both rung views from one `listObjectiveTiers`).
+   */
+  private async resolveObjectiveTierScope(): Promise<ObjectiveTierScope> {
+    const tiers = await this.objectiveTierResolver.listObjectiveTiers();
+    return {
+      tier2Ids: tierIdsAtRungFrom(
+        tiers,
+        EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
+        true,
+      ),
+      tier25Ids: tierIdsAtRungFrom(
+        tiers,
+        EObjectiveRung.REPORTING_DEPARTMENT,
+        true,
+      ),
+    };
+  }
 
   private async getObjectiveIdsByDepartmentIds(departmentIds: number[]) {
     const objectives = await this.objectiveToDepartment.findAll({
@@ -125,19 +160,23 @@ export class CaslAbilityFactory {
   }
 
   // ERole.MANAGING_DIRECTOR && DIVISION_ADMINISTRATOR
-  async defineRoleGroupTwoAbilityToObjective(userRole: UserRole, can: any) {
+  async defineRoleGroupTwoAbilityToObjective(
+    userRole: UserRole,
+    can: any,
+    tierScope: ObjectiveTierScope,
+  ) {
     const divisionIds = userRole.roleAssignments.map(
       (assignment) => assignment.entityId,
     );
 
     can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-      tierId: EAssessmentLevelIdObjective.TIER_2,
+      tierId: { $in: tierScope.tier2Ids },
       divisionIds: { $in: divisionIds },
     });
 
     // Departments under divisions can create Tier 2.5 objectives
     can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-      tierId: EAssessmentLevelIdObjective.TIER_2_5,
+      tierId: { $in: tierScope.tier25Ids },
       departmentIds: {
         $in: await this.departmentService.getDepartmentIdsByDivisionIdsArr(
           divisionIds,
@@ -147,20 +186,24 @@ export class CaslAbilityFactory {
   }
 
   // ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT && DEPARTMENT_ADMINISTRATOR
-  async defineRoleGroupOneAbilityToObjective(userRole: UserRole, can: any) {
+  async defineRoleGroupOneAbilityToObjective(
+    userRole: UserRole,
+    can: any,
+    tierScope: ObjectiveTierScope,
+  ) {
     const departmentIds = userRole.roleAssignments.map(
       (assignment) => assignment.entityId,
     );
 
     // Departments can create Tier 2 objectives (if directly under cluster)
     can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-      tierId: EAssessmentLevelIdObjective.TIER_2,
+      tierId: { $in: tierScope.tier2Ids },
       departmentIds: { $in: departmentIds },
     });
 
     // Departments can create Tier 2.5 objectives (if under division)
     can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-      tierId: EAssessmentLevelIdObjective.TIER_2_5,
+      tierId: { $in: tierScope.tier25Ids },
       departmentIds: { $in: departmentIds },
     });
   }
@@ -465,6 +508,16 @@ export class CaslAbilityFactory {
         }
 
         if (usersRolesWithAccessToObjective.length) {
+          // AOP-1234 Phase 4: the mutating rules below are keyed on the org-level
+          // → objective-assessment-level-id sets instead of the hardcoded legacy
+          // ids (5/6/7), so a new tier at a given rung inherits the same role
+          // scope. VIEW grants all objectives unconditionally, so skip the lookup
+          // on that hot path.
+          const tierScope: ObjectiveTierScope =
+            action === EPermissionAction.VIEW
+              ? { tier2Ids: [], tier25Ids: [] }
+              : await this.resolveObjectiveTierScope();
+
           switch (action) {
             case EPermissionAction.CREATE:
               if (
@@ -485,6 +538,7 @@ export class CaslAbilityFactory {
                 await this.defineRoleGroupTwoAbilityToObjective(
                   roleGroupTwoRole,
                   can,
+                  tierScope,
                 );
               }
 
@@ -497,6 +551,7 @@ export class CaslAbilityFactory {
                 await this.defineRoleGroupOneAbilityToObjective(
                   roleGroupOneRole,
                   can,
+                  tierScope,
                 );
               }
 
@@ -511,12 +566,14 @@ export class CaslAbilityFactory {
                       await this.defineRoleGroupTwoAbilityToObjective(
                         personalAssistantRole,
                         can,
+                        tierScope,
                       );
                       break;
                     case EUserAssignment.DEPARTMENT:
                       await this.defineRoleGroupOneAbilityToObjective(
                         personalAssistantRole,
                         can,
+                        tierScope,
                       );
                       break;
                     default:
@@ -553,7 +610,7 @@ export class CaslAbilityFactory {
                   );
 
                 can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
-                  tierId: EAssessmentLevelIdObjective.TIER_2,
+                  tierId: { $in: tierScope.tier2Ids },
                   objectiveIds: {
                     $in: await this.getObjectiveIdsByDivisionIds(divisionIds),
                   },
@@ -561,7 +618,7 @@ export class CaslAbilityFactory {
 
                 // Departments under divisions can update Tier 2.5 objectives
                 can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
-                  tierId: EAssessmentLevelIdObjective.TIER_2_5,
+                  tierId: { $in: tierScope.tier25Ids },
                   objectiveIds: {
                     $in: await this.getObjectiveIdsByDepartmentIds(
                       departmentIds,
@@ -577,7 +634,7 @@ export class CaslAbilityFactory {
 
               if (roleGroupOneRoleUpdate) {
                 can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
-                  tierId: EAssessmentLevelIdObjective.TIER_2,
+                  tierId: { $in: tierScope.tier2Ids },
                   objectiveIds: {
                     $in: await this.getObjectiveIdsByDepartmentIds(
                       roleGroupOneRoleUpdate.roleAssignments.map(
@@ -606,7 +663,7 @@ export class CaslAbilityFactory {
                         );
 
                       can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
-                        tierId: EAssessmentLevelIdObjective.TIER_2,
+                        tierId: { $in: tierScope.tier2Ids },
                         objectiveIds: {
                           $in: await this.getObjectiveIdsByDivisionIds(
                             divisionIds,
@@ -616,7 +673,7 @@ export class CaslAbilityFactory {
 
                       // Departments under divisions can update Tier 2.5 objectives
                       can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
-                        tierId: EAssessmentLevelIdObjective.TIER_2_5,
+                        tierId: { $in: tierScope.tier25Ids },
                         objectiveIds: {
                           $in: await this.getObjectiveIdsByDepartmentIds(
                             departmentIds,
@@ -632,13 +689,13 @@ export class CaslAbilityFactory {
 
                       // Departments can create Tier 2 objectives (if directly under cluster)
                       can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-                        tierId: EAssessmentLevelIdObjective.TIER_2,
+                        tierId: { $in: tierScope.tier2Ids },
                         departmentIds: { $in: departmentIdsPA },
                       });
 
                       // Departments can create Tier 2.5 objectives (if under division)
                       can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-                        tierId: EAssessmentLevelIdObjective.TIER_2_5,
+                        tierId: { $in: tierScope.tier25Ids },
                         departmentIds: { $in: departmentIdsPA },
                       });
                       break;
@@ -746,13 +803,13 @@ export class CaslAbilityFactory {
 
                       // Departments can create Tier 2 objectives (if directly under cluster)
                       can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-                        tierId: EAssessmentLevelIdObjective.TIER_2,
+                        tierId: { $in: tierScope.tier2Ids },
                         departmentIds: { $in: departmentIdsPADelete },
                       });
 
                       // Departments can create Tier 2.5 objectives (if under division)
                       can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-                        tierId: EAssessmentLevelIdObjective.TIER_2_5,
+                        tierId: { $in: tierScope.tier25Ids },
                         departmentIds: { $in: departmentIdsPADelete },
                       });
                       break;

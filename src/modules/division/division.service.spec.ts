@@ -24,6 +24,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { AuditActorContextService } from '../audit-log/audit-actor-context.service';
 import { UserRepository } from '../user/user.repository';
+import { ObjectiveTierResolver } from '../assessment-level/objective-tier.resolver';
 
 const mockDivisionRepository = () => ({
   create: jest.fn(),
@@ -136,6 +137,13 @@ describe('DivisionService', () => {
           provide: AuditActorContextService,
           useValue: {
             forUser: jest.fn().mockResolvedValue(null),
+          },
+        },
+        {
+          provide: ObjectiveTierResolver,
+          useValue: {
+            tierIdsAtRung: jest.fn().mockResolvedValue([6]),
+            listObjectiveTiers: jest.fn().mockResolvedValue([]),
           },
         },
       ],
