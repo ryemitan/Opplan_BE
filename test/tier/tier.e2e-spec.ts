@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { Sequelize } from 'sequelize-typescript';
 import * as request from 'supertest';
 import {
   activeTestUser,
@@ -13,17 +14,42 @@ import {
 } from '../fixtures/user.fixtures';
 import { seedTestUsers } from '../fixtures/db-seed';
 import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
+import {
+  EAssessmentLevelIdObjective,
+  EAssessmentLevelType,
+} from '@common/enums/assessment-level.enum';
+import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 
 /**
- * E2E for the Tier read surface (AOP-1234, Phase 2):
- *  - GET /v1/tier — Active/Retired tabs, tab counts, name + org-level search.
- *  - GET /v1/tier/:id — single tier, 404 on unknown id.
+ * Remove any tier (and its junction + assessment_level children) a create test
+ * added. `tier`, `tier_organizational_level`, and `assessment_level` are
+ * PRESERVED reference tables (see test/database-cleaner.ts), so cleanTestDatabase
+ * does NOT truncate them — the seeded rows are tier ids 1-4 / assessment_level
+ * ids 1-7. Anything above those id ceilings was created by a test and must be
+ * cleared so it doesn't leak into the read-surface assertions.
+ */
+const clearCreatedTiers = async (app: INestApplication): Promise<void> => {
+  const sequelize = app.get(Sequelize);
+  await sequelize.query('DELETE FROM "assessment_level" WHERE "id" > 7;');
+  await sequelize.query(
+    'DELETE FROM "tier_organizational_level" WHERE "tierId" > 4;',
+  );
+  await sequelize.query('DELETE FROM "tier" WHERE "id" > 4;');
+};
+
+/**
+ * E2E for the Tier management surface (AOP-1234):
+ *  - GET /v1/tier — Active/Retired tabs, tab counts, name + org-level search (Phase 2).
+ *  - GET /v1/tier/:id — single tier, 404 on unknown id (Phase 2).
+ *  - POST /v1/tier — create (Phase 5): org-level children, duplicate-name (274)
+ *    and invalid-combination (275) rejection, Platform-Admin-only.
  *
  * The 4 legacy tiers (Tier 1/2/2.5/3) + their org-level mapping are reference
  * data seeded by migration and preserved across test cleans, so the list is
- * asserted against them directly.
+ * asserted against them directly; create tests clean up their own rows.
  *
- * Permission model: VIEW_TIER (Platform Admin only) — all other roles 403.
+ * Permission model: VIEW_TIER (read) + CREATE_TIER (create), Platform Admin
+ * only — all other roles 403.
  */
 describe('Tier read surface (e2e)', () => {
   let app: INestApplication;
@@ -138,5 +164,216 @@ describe('Tier read surface (e2e)', () => {
       await request(httpServer).get('/v1/tier').expect(403);
       await request(httpServer).get('/v1/tier/1').expect(403);
     }
+  });
+
+  describe('POST /v1/tier (create)', () => {
+    // Created tiers land in preserved reference tables — clear them after each
+    // create test so they don't leak into the read-surface counts above.
+    afterEach(async () => {
+      await clearCreatedTiers(app);
+    });
+
+    const uniqueName = (prefix: string) =>
+      `${prefix} ${Math.floor(Date.now() % 1000000)}-${Math.floor(
+        performance.now(),
+      )}`;
+
+    it('creates a tier with its org-level children (Platform Admin)', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const name = uniqueName('Division Tier');
+
+      const res = await request(httpServer)
+        .post('/v1/tier')
+        .send({
+          name,
+          organizationalLevels: [
+            EOrganizationalLevel.DIVISION,
+            EOrganizationalLevel.STANDALONE_DEPARTMENT,
+          ],
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({
+        name,
+        isRetired: false,
+      });
+      expect(res.body.organizationalLevels.sort()).toEqual(
+        [
+          EOrganizationalLevel.DIVISION,
+          EOrganizationalLevel.STANDALONE_DEPARTMENT,
+        ].sort(),
+      );
+      expect(res.body.id).toBeGreaterThan(4);
+
+      // A non-Unit tier is immediately editable/deletable (no linkage/usage yet).
+      expect(res.body).toMatchObject({ canEdit: true, canDelete: true });
+
+      // It shows up in the read surface (5 tiers now).
+      const list = await request(httpServer).get('/v1/tier');
+      expect(list.body.count).toBe(5);
+    });
+
+    it('rejects a duplicate name case-insensitively → 274', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const name = uniqueName('Dup Tier');
+
+      await request(httpServer)
+        .post('/v1/tier')
+        .send({ name, organizationalLevels: [EOrganizationalLevel.CLUSTER] })
+        .expect(201);
+
+      const dup = await request(httpServer)
+        .post('/v1/tier')
+        .send({
+          name: name.toUpperCase(),
+          organizationalLevels: [EOrganizationalLevel.CLUSTER],
+        });
+
+      expect(dup.status).toBe(409);
+      expect(dup.body.error_code).toBe(274);
+    });
+
+    it('rejects an invalid org-level combination → 275', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+
+      const res = await request(httpServer)
+        .post('/v1/tier')
+        .send({
+          name: uniqueName('Bad Combo'),
+          organizationalLevels: [
+            EOrganizationalLevel.CLUSTER,
+            EOrganizationalLevel.DIVISION,
+          ],
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error_code).toBe(275);
+    });
+
+    it('restricts tier create to Platform Admin', async () => {
+      const payload = {
+        name: uniqueName('Forbidden Tier'),
+        organizationalLevels: [EOrganizationalLevel.CLUSTER],
+      };
+
+      for (const user of [
+        MANAGING_DIRECTOR_USER,
+        HEAD_OF_DEPARTMENT_USER,
+        STANDARD_USER_FIXTURE,
+      ]) {
+        activeTestUser.value = user;
+        await request(httpServer).post('/v1/tier').send(payload).expect(403);
+      }
+
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      await request(httpServer).post('/v1/tier').send(payload).expect(201);
+    });
+
+    it('new tier appears in the correct authoring dropdowns', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+
+      const divisionName = uniqueName('Dropdown Division Tier');
+      await request(httpServer)
+        .post('/v1/tier')
+        .send({
+          name: divisionName,
+          organizationalLevels: [EOrganizationalLevel.DIVISION],
+        })
+        .expect(201);
+
+      const unitName = uniqueName('Dropdown Unit Tier');
+      await request(httpServer)
+        .post('/v1/tier')
+        .send({
+          name: unitName,
+          organizationalLevels: [EOrganizationalLevel.UNIT],
+        })
+        .expect(201);
+
+      // Objective authoring dropdown: the non-Unit tier's objective child now
+      // appears (org-level-driven, not the legacy 5/6/7 cap); the Unit tier —
+      // which has no objective child — does not. (The OP-builder dropdown is
+      // driven off the generic `findAllByTypeOP`, so both op children surface
+      // there; it needs an OP-permissioned fixture and is not asserted here.)
+      const objectiveDropdown = await request(httpServer)
+        .get('/v1/assessment-level')
+        .expect(200);
+      const titles = objectiveDropdown.body.rows.map((r: any) => r.title);
+      expect(titles).toContain(divisionName);
+      expect(titles).not.toContain(unitName);
+    });
+
+    it('a new Division tier inherits Tier-2 objective permission scope', async () => {
+      // Full-stack (the piece deferred from Phase 4): seed the tier via the real
+      // POST /v1/tier — not a raw insert — then prove its objective child is a
+      // usable Division-rung (Tier-2) objective tier end to end.
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+
+      const cluster = await request(httpServer)
+        .post('/v1/cluster')
+        .send({ shortName: uniqueName('CL'), fullName: uniqueName('Cluster') });
+      expect(cluster.status).toBe(201);
+
+      const division = await request(httpServer)
+        .post('/v1/division')
+        .send({
+          shortName: uniqueName('DV'),
+          fullName: uniqueName('Division'),
+          clusterId: cluster.body.id,
+        });
+      expect(division.status).toBe(201);
+
+      // A Cluster (Tier 1) parent — a Division objective must report to one.
+      const parent = await request(httpServer)
+        .post('/v1/objective')
+        .send({
+          tierId: EAssessmentLevelIdObjective.TIER_1,
+          name: uniqueName('Parent Objective'),
+        });
+      expect(parent.status).toBe(201);
+
+      const tier = await request(httpServer)
+        .post('/v1/tier')
+        .send({
+          name: uniqueName('Scope Division Tier'),
+          organizationalLevels: [EOrganizationalLevel.DIVISION],
+        });
+      expect(tier.status).toBe(201);
+
+      // The create response carries no child ids — resolve the tier's objective
+      // child (the id objectives are authored against).
+      const objectiveChild = await app
+        .get(Sequelize)
+        .getRepository(AssessmentLevel)
+        .findOne({
+          where: {
+            tierId: tier.body.id,
+            type: EAssessmentLevelType.OBJECTIVE,
+          },
+        });
+      expect(objectiveChild).not.toBeNull();
+      const objectiveTierId = (objectiveChild as AssessmentLevel).id;
+
+      // Creatable on the new Division tier under the Tier-2 rule (divisionId +
+      // a Cluster parent).
+      const objective = await request(httpServer)
+        .post('/v1/objective')
+        .send({
+          tierId: objectiveTierId,
+          name: uniqueName('Division Tier Objective'),
+          divisionId: division.body.id,
+          parentIds: [parent.body.id],
+        });
+      expect(objective.status).toBe(201);
+
+      // And visible via the by-tier read scoped to the new tier id.
+      const byTier = await request(httpServer)
+        .get(`/v1/objective/by-tier/${objectiveTierId}`)
+        .expect(200);
+      expect(byTier.body.count).toBe(1);
+      expect(byTier.body.rows.map((o: any) => o.id)).toContain(
+        objective.body.id,
+      );
+    });
   });
 });

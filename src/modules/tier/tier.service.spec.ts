@@ -1,8 +1,14 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { Sequelize } from 'sequelize-typescript';
 import { TierService } from './tier.service';
 import { TierRepository } from './repositories/tier.repository';
 import { GetTierListDto } from './dto/get-tier-list.dto';
+import { CreateTierDto } from './dto/create-tier.dto';
 import { ETierStatus } from './enums/tier-status.enum';
 import { ObjectiveService } from '../objective/objective.service';
 import { OperationPlanService } from '../operation-plan/operation-plan.service';
@@ -13,12 +19,18 @@ import { TIER_ERROR_VOCABULARY } from '../../common/error-vocabularies/tier.erro
 const mockTierRepository = () => ({
   findAllWithRelations: jest.fn(),
   findByIdWithRelations: jest.fn(),
+  existsByName: jest.fn().mockResolvedValue(false),
+  createWithChildren: jest.fn(),
 });
 const mockObjectiveService = () => ({
   countObjectivesByTierIds: jest.fn().mockResolvedValue(0),
 });
 const mockOperationPlanService = () => ({
   getOpTierIdsInUse: jest.fn().mockResolvedValue(new Set<number>()),
+});
+const mockTransaction = { commit: jest.fn(), rollback: jest.fn() };
+const mockSequelize = () => ({
+  transaction: jest.fn().mockResolvedValue(mockTransaction),
 });
 
 /** Minimal stored-tier shape the service reads (org levels + assessment children). */
@@ -47,12 +59,16 @@ describe('TierService', () => {
   let operationPlanService: ReturnType<typeof mockOperationPlanService>;
 
   beforeEach(async () => {
+    mockTransaction.commit.mockClear();
+    mockTransaction.rollback.mockClear();
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TierService,
         { provide: TierRepository, useFactory: mockTierRepository },
         { provide: ObjectiveService, useFactory: mockObjectiveService },
         { provide: OperationPlanService, useFactory: mockOperationPlanService },
+        { provide: Sequelize, useFactory: mockSequelize },
       ],
     }).compile();
 
@@ -226,6 +242,90 @@ describe('TierService', () => {
       await expect(service.findOne(999)).rejects.toThrow(
         new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND),
       );
+    });
+  });
+
+  describe('create', () => {
+    const dto = (over: Partial<CreateTierDto> = {}): CreateTierDto =>
+      ({
+        name: 'Regional Tier',
+        organizationalLevels: [
+          EOrganizationalLevel.DIVISION,
+          EOrganizationalLevel.STANDALONE_DEPARTMENT,
+        ],
+        ...over,
+      }) as CreateTierDto;
+
+    it('creates tier with org-level children per policy', async () => {
+      tierRepository.createWithChildren.mockResolvedValue({ id: 42 });
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        makeTier({ id: 42, name: 'Regional Tier' }),
+      );
+
+      const result = await service.create(dto());
+
+      // Re-reads the created row (with capability flags) for the response.
+      expect(result).toMatchObject({ id: 42, name: 'Regional Tier' });
+
+      // A non-Unit tier materializes both an op and an objective child.
+      const [payload, transaction] =
+        tierRepository.createWithChildren.mock.calls[0];
+      expect(payload.children).toEqual([
+        { title: 'Regional Tier', type: EAssessmentLevelType.OP },
+        { title: 'Regional Tier', type: EAssessmentLevelType.OBJECTIVE },
+      ]);
+      expect(payload.orgLevels).toEqual([
+        EOrganizationalLevel.DIVISION,
+        EOrganizationalLevel.STANDALONE_DEPARTMENT,
+      ]);
+      expect(transaction).toBe(mockTransaction);
+      expect(mockTransaction.commit).toHaveBeenCalledTimes(1);
+      expect(mockTransaction.rollback).not.toHaveBeenCalled();
+    });
+
+    it('omits the objective child for a Unit tier', async () => {
+      tierRepository.createWithChildren.mockResolvedValue({ id: 43 });
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        makeTier({ id: 43, name: 'Unit Tier' }),
+      );
+
+      await service.create(
+        dto({
+          name: 'Unit Tier',
+          organizationalLevels: [EOrganizationalLevel.UNIT],
+        }),
+      );
+
+      expect(
+        tierRepository.createWithChildren.mock.calls[0][0].children,
+      ).toEqual([{ title: 'Unit Tier', type: EAssessmentLevelType.OP }]);
+    });
+
+    it('rejects duplicate name across active and retired', async () => {
+      tierRepository.existsByName.mockResolvedValue(true);
+
+      await expect(service.create(dto())).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_NAME_EXISTS),
+      );
+      expect(tierRepository.createWithChildren).not.toHaveBeenCalled();
+    });
+
+    it('rejects an invalid org-level combination', async () => {
+      await expect(
+        service.create(
+          dto({
+            organizationalLevels: [
+              EOrganizationalLevel.CLUSTER,
+              EOrganizationalLevel.DIVISION,
+            ],
+          }),
+        ),
+      ).rejects.toThrow(
+        new BadRequestException(
+          TIER_ERROR_VOCABULARY.TIER_INVALID_ORG_LEVEL_COMBINATION,
+        ),
+      );
+      expect(tierRepository.createWithChildren).not.toHaveBeenCalled();
     });
   });
 });

@@ -4,7 +4,6 @@ import { AssessmentLevelService } from '@modules/assessment-level/assessment.lev
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 import { getAssessmentLevelListResponse } from '@common/response-samples/assessment-level.response';
-import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
 import { CheckPermission } from '@common/decorators/permission.decorator';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { GetUser } from '@common/decorators/get-user.decorator';
@@ -27,9 +26,6 @@ export class AssessmentLevelController {
   findAllForObjectives(
     @GetUser() user: User,
   ): Promise<IPaginationOutput<AssessmentLevel>> {
-    return this.assessmentLevelService.findAllByType(
-      user,
-      EAssessmentLevelType.OBJECTIVE,
-    );
+    return this.assessmentLevelService.findObjectiveAuthoringTiers(user);
   }
 }

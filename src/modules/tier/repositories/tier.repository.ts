@@ -1,9 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
+import { Transaction, col, fn, where } from 'sequelize';
 import { Tier } from '@common/database/models/tier.model';
 import { TierOrganizationalLevel } from '@common/database/models/tier-organizational-level.model';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
+import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
+import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
+
+/** A tier's `assessment_level` child row to materialize on create. */
+export interface TierChildRow {
+  title: string;
+  type: EAssessmentLevelType;
+}
 
 /** Reads eager-load a tier's org-level rows + its `assessment_level` children. */
 const TIER_READ_INCLUDE = [
@@ -22,8 +31,52 @@ export class TierRepository extends PostgresAbstractRepository<Tier> {
   constructor(
     @InjectModel(Tier)
     private readonly tierModel: typeof Tier,
+    @InjectModel(TierOrganizationalLevel)
+    private readonly tierOrgLevelModel: typeof TierOrganizationalLevel,
+    @InjectModel(AssessmentLevel)
+    private readonly assessmentLevelModel: typeof AssessmentLevel,
   ) {
     super(tierModel);
+  }
+
+  /**
+   * Case-insensitive name existence across all tiers (active + retired) —
+   * mirrors the `LOWER(name)` unique index so the service can return the typed
+   * `TIER_NAME_EXISTS` rather than surface a raw 23505.
+   */
+  async existsByName(name: string): Promise<boolean> {
+    const count = await this.tierModel.count({
+      where: where(fn('LOWER', col('name')), name.trim().toLowerCase()),
+    });
+    return count > 0;
+  }
+
+  /**
+   * Insert a tier with its org-level junction rows and `assessment_level`
+   * children in one shot. Always called inside a caller-owned transaction so
+   * the three writes commit or roll back together.
+   */
+  async createWithChildren(
+    data: {
+      name: string;
+      orgLevels: EOrganizationalLevel[];
+      children: TierChildRow[];
+    },
+    transaction: Transaction,
+  ): Promise<Tier> {
+    const tier = await this.tierModel.create(
+      { name: data.name },
+      { transaction },
+    );
+    await this.tierOrgLevelModel.bulkCreate(
+      data.orgLevels.map((orgLevel) => ({ tierId: tier.id, orgLevel })),
+      { transaction },
+    );
+    await this.assessmentLevelModel.bulkCreate(
+      data.children.map((child) => ({ ...child, tierId: tier.id })),
+      { transaction },
+    );
+    return tier;
   }
 
   /**

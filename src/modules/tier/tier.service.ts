@@ -1,11 +1,23 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Sequelize } from 'sequelize-typescript';
+import { UniqueConstraintError } from 'sequelize';
 import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
 import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
 import { TIER_ERROR_VOCABULARY } from '@common/error-vocabularies/tier.error.vocabulary';
+import { isValidOrgLevelCombination } from '@common/validation/is-valid-org-level-combination';
 import { Tier } from '@common/database/models/tier.model';
 import { ObjectiveService } from '@modules/objective/objective.service';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
-import { TierRepository } from '@modules/tier/repositories/tier.repository';
+import {
+  TierChildRow,
+  TierRepository,
+} from '@modules/tier/repositories/tier.repository';
+import { CreateTierDto } from '@modules/tier/dto/create-tier.dto';
 import { GetTierListDto } from '@modules/tier/dto/get-tier-list.dto';
 import { ETierStatus } from '@modules/tier/enums/tier-status.enum';
 import { TierEntity, TierListEntity } from '@modules/tier/entities/tier.entity';
@@ -20,7 +32,72 @@ export class TierService {
     private readonly tierRepository: TierRepository,
     private readonly objectiveService: ObjectiveService,
     private readonly operationPlanService: OperationPlanService,
+    private readonly sequelize: Sequelize,
   ) {}
+
+  /**
+   * Create a managed tier (AOP-1234). Rejects a case-insensitively duplicate
+   * name (`TIER_NAME_EXISTS`, 274) and an invalid org-level combination
+   * (`TIER_INVALID_ORG_LEVEL_COMBINATION`, 275), then inserts the tier, its
+   * org-level junction rows, and its `assessment_level` children (an `op` row
+   * always; an `objective` row unless the tier is Unit) in one transaction.
+   */
+  async create(dto: CreateTierDto): Promise<TierEntity> {
+    if (await this.tierRepository.existsByName(dto.name)) {
+      throw new ConflictException(TIER_ERROR_VOCABULARY.TIER_NAME_EXISTS);
+    }
+    if (!isValidOrgLevelCombination(dto.organizationalLevels)) {
+      throw new BadRequestException(
+        TIER_ERROR_VOCABULARY.TIER_INVALID_ORG_LEVEL_COMBINATION,
+      );
+    }
+
+    const children = this.buildChildRows(dto.name, dto.organizationalLevels);
+
+    const transaction = await this.sequelize.transaction();
+    let createdId: number;
+    try {
+      const created = await this.tierRepository.createWithChildren(
+        {
+          name: dto.name,
+          orgLevels: dto.organizationalLevels,
+          children,
+        },
+        transaction,
+      );
+      createdId = created.id;
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      // The `existsByName` pre-check races: two concurrent creates can both pass
+      // it, then one trips the `LOWER(name)` unique index. Map that to the typed
+      // 274 rather than surfacing a raw 23505 as a 500.
+      if (error instanceof UniqueConstraintError) {
+        throw new ConflictException(TIER_ERROR_VOCABULARY.TIER_NAME_EXISTS);
+      }
+      throw error;
+    }
+
+    return this.findOne(createdId);
+  }
+
+  /**
+   * The `assessment_level` children for a new tier: an `op` row always, plus an
+   * `objective` row unless the tier maps to Unit (Unit has no objective
+   * hierarchy — mirrors the legacy Tier 3). Both carry the tier name as title.
+   */
+  private buildChildRows(
+    name: string,
+    orgLevels: EOrganizationalLevel[],
+  ): TierChildRow[] {
+    const children: TierChildRow[] = [
+      { title: name, type: EAssessmentLevelType.OP },
+    ];
+    if (!orgLevels.includes(EOrganizationalLevel.UNIT)) {
+      children.push({ title: name, type: EAssessmentLevelType.OBJECTIVE });
+    }
+    return children;
+  }
 
   /**
    * The Tier management list: newest-first, with the Active/Retired tab counts

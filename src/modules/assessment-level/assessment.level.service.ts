@@ -1,11 +1,12 @@
 import { Transaction } from 'sequelize';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { AssessmentLevelRepository } from '@modules/assessment-level/assessment.level.repository';
+import { ObjectiveTierResolver } from '@modules/assessment-level/objective-tier.resolver';
 import {
-  EAssessmentLevelIdObjective,
   EAssessmentLevelOP,
   EAssessmentLevelType,
 } from '@common/enums/assessment-level.enum';
+import { EObjectiveRung } from '@common/enums/objective-rung.enum';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { User } from '@common/database/models/user.model';
@@ -17,26 +18,68 @@ import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 export class AssessmentLevelService {
   constructor(
     private readonly assessmentLevelRepository: AssessmentLevelRepository,
+    private readonly objectiveTierResolver: ObjectiveTierResolver,
   ) {}
 
-  async findAllByType(
+  /**
+   * The objective-authoring tier dropdown (`GET /v1/assessment-level`).
+   *
+   * AOP-1234: driven off each tier's **org-level rung** rather than the legacy
+   * ids 5/6/7, so an admin-created objective tier appears for the same roles as
+   * its rung peer (a new Division tier alongside Tier 2, a new Reporting-Dept
+   * tier alongside Tier 2.5). Retired tiers and Unit-only tiers are excluded
+   * (the latter are never objective-usable, so the resolver already drops them).
+   *
+   * Legacy behaviour is preserved exactly: with only the 4 seeded tiers,
+   * full-access roles still get {5,6,7} and division/department roles {6,7}.
+   *
+   * Objective-only by construction: the scoping intersects with the objective
+   * tier set (`listObjectiveTiers`), so there is no `type` parameter — the OP
+   * dropdown is served by `findAllByTypeOP`.
+   */
+  async findObjectiveAuthoringTiers(
     user: User,
-    type: EAssessmentLevelType,
     transaction?: Transaction,
   ): Promise<IPaginationOutput<AssessmentLevel>> {
     const { rows: assessmentLevels } =
-      await this.assessmentLevelRepository.findAllByType(type, transaction);
-    const accessToAssessmentLevels: AssessmentLevel[] = [];
+      await this.assessmentLevelRepository.findAllByType(
+        EAssessmentLevelType.OBJECTIVE,
+        transaction,
+      );
 
-    const tierOne = assessmentLevels.find(
-      (level) => level.id === EAssessmentLevelIdObjective.TIER_1,
+    const accessibleRungs = this.resolveAccessibleObjectiveRungs(user);
+    if (accessibleRungs.size === 0) {
+      return { rows: [], count: 0 };
+    }
+
+    // Non-retired objective tier ids at the accessible rungs — this is where a
+    // newly-created tier's objective child enters the dropdown.
+    const objectiveTiers =
+      await this.objectiveTierResolver.listObjectiveTiers(transaction);
+    const accessibleTierIds = new Set(
+      objectiveTiers
+        .filter((tier) => !tier.isRetired && accessibleRungs.has(tier.rung))
+        .map((tier) => tier.tierId),
     );
-    const tierTwo = assessmentLevels.find(
-      (level) => level.id === EAssessmentLevelIdObjective.TIER_2,
-    );
-    const tierTwoPointFive = assessmentLevels.find(
-      (level) => level.id === EAssessmentLevelIdObjective.TIER_2_5,
-    );
+
+    const result = assessmentLevels
+      .filter((level) => accessibleTierIds.has(level.id))
+      .sort((a, b) => a.id - b.id);
+
+    return {
+      rows: result,
+      count: result.length,
+    };
+  }
+
+  /**
+   * The objective hierarchy rungs a user's roles may author at. Full-access
+   * roles reach every rung; division/department roles and an assigned Personal
+   * Assistant reach the Division-or-Standalone-Department and Reporting-
+   * Department rungs (never Cluster) — mirroring the legacy id-based grants.
+   */
+  private resolveAccessibleObjectiveRungs(user: User): Set<EObjectiveRung> {
+    const rungs = new Set<EObjectiveRung>();
 
     for (const role of user.roles) {
       if (
@@ -46,63 +89,38 @@ export class AssessmentLevelService {
           ERole.DELEGATED_AUTHORITY,
         ].includes(role.role)
       ) {
-        accessToAssessmentLevels.push(tierOne, tierTwo, tierTwoPointFive);
+        rungs.add(EObjectiveRung.CLUSTER);
+        rungs.add(EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT);
+        rungs.add(EObjectiveRung.REPORTING_DEPARTMENT);
         break;
       }
 
       if (
-        [ERole.DIVISION_ADMINISTRATOR, ERole.MANAGING_DIRECTOR].includes(
-          role.role,
-        )
-      ) {
-        // Division can create Tier 2 objectives and manage Tier 2.5 (departments under them)
-        accessToAssessmentLevels.push(tierTwo, tierTwoPointFive);
-      }
-
-      if (
         [
+          ERole.DIVISION_ADMINISTRATOR,
+          ERole.MANAGING_DIRECTOR,
           ERole.DEPARTMENT_ADMINISTRATOR,
           ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
         ].includes(role.role)
       ) {
-        // Department can create Tier 2 (if directly under cluster) or Tier 2.5 (if under division)
-        accessToAssessmentLevels.push(tierTwo, tierTwoPointFive);
+        rungs.add(EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT);
+        rungs.add(EObjectiveRung.REPORTING_DEPARTMENT);
       }
 
       if (role.role === ERole.PERSONAL_ASSISTANT) {
-        const personalAssistantInDivision = role.roleAssignments.find(
-          (assignment) => assignment.entityType === EUserAssignment.DIVISION,
+        const assignedToDivisionOrDepartment = role.roleAssignments.some(
+          (assignment) =>
+            assignment.entityType === EUserAssignment.DIVISION ||
+            assignment.entityType === EUserAssignment.DEPARTMENT,
         );
-        const personalAssistantInDepartment = role.roleAssignments.find(
-          (assignment) => assignment.entityType === EUserAssignment.DEPARTMENT,
-        );
-
-        if (personalAssistantInDivision) {
-          // PA in Division can manage Tier 2 (division level) and Tier 2.5 (departments under division)
-          accessToAssessmentLevels.push(tierTwo, tierTwoPointFive);
-        }
-
-        if (personalAssistantInDepartment) {
-          // PA in Department can manage Tier 2 (if dept directly under cluster) or Tier 2.5 (if dept under division)
-          accessToAssessmentLevels.push(tierTwo, tierTwoPointFive);
+        if (assignedToDivisionOrDepartment) {
+          rungs.add(EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT);
+          rungs.add(EObjectiveRung.REPORTING_DEPARTMENT);
         }
       }
     }
 
-    const tierIds = [];
-    const result = accessToAssessmentLevels
-      .filter((tier) => {
-        if (!tierIds.includes(tier.id)) {
-          tierIds.push(tier.id);
-          return true;
-        }
-      })
-      .sort((a, b) => a.id - b.id);
-
-    return {
-      rows: result,
-      count: result.length,
-    };
+    return rungs;
   }
 
   async findAllByTypeOP(
