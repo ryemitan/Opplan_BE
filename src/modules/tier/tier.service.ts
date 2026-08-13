@@ -18,6 +18,7 @@ import {
   TierRepository,
 } from '@modules/tier/repositories/tier.repository';
 import { CreateTierDto } from '@modules/tier/dto/create-tier.dto';
+import { UpdateTierDto } from '@modules/tier/dto/update-tier.dto';
 import { GetTierListDto } from '@modules/tier/dto/get-tier-list.dto';
 import { ETierStatus } from '@modules/tier/enums/tier-status.enum';
 import { TierEntity, TierListEntity } from '@modules/tier/entities/tier.entity';
@@ -82,9 +83,122 @@ export class TierService {
   }
 
   /**
+   * Edit a managed tier (AOP-1234) — name and/or org-levels — but only while it
+   * is **unlinked** (`TIER_LINKED_CANNOT_EDIT`, 276; also blocks a retired tier,
+   * which is frozen). A name change is re-validated Option-A style
+   * (`TIER_NAME_EXISTS`, 274) and an org-level change re-validated for a legal
+   * combination (`TIER_INVALID_ORG_LEVEL_COMBINATION`, 275). In one transaction:
+   * cascade the (possibly new) name to the child `assessment_level` titles and,
+   * on an org-level change, replace the junction rows and add/drop the objective
+   * child per the child-row policy (safe because the tier is unlinked).
+   */
+  async update(id: number, dto: UpdateTierDto): Promise<TierEntity> {
+    const tier = await this.tierRepository.findByIdWithRelations(id);
+    if (!tier) {
+      throw new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND);
+    }
+
+    // Edit is allowed only while unlinked — the `canEdit` flag is exactly that
+    // predicate (and is false for a retired tier).
+    const flags = (await this.computeFlagsForTiers([tier])).get(tier.id);
+    if (!flags?.canEdit) {
+      throw new ConflictException(
+        TIER_ERROR_VOCABULARY.TIER_LINKED_CANNOT_EDIT,
+      );
+    }
+
+    const nameProvided = dto.name !== undefined && dto.name !== null;
+    const newName = nameProvided ? (dto.name as string) : tier.name;
+
+    // Option A: re-check uniqueness only when the name actually changed
+    // (case-insensitively). A ci-equal rename can't collide with another tier,
+    // and `existsByName` would otherwise match this tier's own row.
+    if (nameProvided && newName.toLowerCase() !== tier.name.toLowerCase()) {
+      if (await this.tierRepository.existsByName(newName)) {
+        throw new ConflictException(TIER_ERROR_VOCABULARY.TIER_NAME_EXISTS);
+      }
+    }
+
+    // Treat an explicit `null` the same as omitted — the DTO's
+    // `@ValidateIf((_o,v)=>v!==null)` lets `null` through, and a `null` here
+    // must mean "unchanged", not "changed to an invalid combination" (275).
+    const orgLevelsChanged = dto.organizationalLevels != null;
+    const newOrgLevels = orgLevelsChanged
+      ? (dto.organizationalLevels as EOrganizationalLevel[])
+      : (tier.organizationalLevels ?? []).map((level) => level.orgLevel);
+
+    if (orgLevelsChanged && !isValidOrgLevelCombination(newOrgLevels)) {
+      throw new BadRequestException(
+        TIER_ERROR_VOCABULARY.TIER_INVALID_ORG_LEVEL_COMBINATION,
+      );
+    }
+
+    const transaction = await this.sequelize.transaction();
+    try {
+      await this.tierRepository.updateWithChildren(
+        {
+          id,
+          name: newName,
+          orgLevels: orgLevelsChanged ? newOrgLevels : undefined,
+          objectiveChild: this.resolveObjectiveChildChange(
+            tier,
+            newOrgLevels,
+            orgLevelsChanged,
+          ),
+        },
+        transaction,
+      );
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      // The `existsByName` pre-check races: mirror create's mapping of the
+      // `LOWER(name)` unique-index trip to the typed 274.
+      if (error instanceof UniqueConstraintError) {
+        throw new ConflictException(TIER_ERROR_VOCABULARY.TIER_NAME_EXISTS);
+      }
+      throw error;
+    }
+
+    return this.findOne(id);
+  }
+
+  /**
+   * The objective-child action for an update: only an org-level change can
+   * add/drop it (Unit-only tiers have no objective child). No change → `keep`.
+   *
+   * Same "objective child unless Unit" policy as `buildChildRows` (create) —
+   * keep the two in sync if the policy changes.
+   */
+  private resolveObjectiveChildChange(
+    tier: Tier,
+    newOrgLevels: EOrganizationalLevel[],
+    orgLevelsChanged: boolean,
+  ): 'add' | 'remove' | 'keep' {
+    if (!orgLevelsChanged) {
+      return 'keep';
+    }
+    const hadObjectiveChild = (tier.assessmentLevels ?? []).some(
+      (child) => child.type === EAssessmentLevelType.OBJECTIVE,
+    );
+    const shouldHaveObjectiveChild = !newOrgLevels.includes(
+      EOrganizationalLevel.UNIT,
+    );
+    if (shouldHaveObjectiveChild && !hadObjectiveChild) {
+      return 'add';
+    }
+    if (!shouldHaveObjectiveChild && hadObjectiveChild) {
+      return 'remove';
+    }
+    return 'keep';
+  }
+
+  /**
    * The `assessment_level` children for a new tier: an `op` row always, plus an
    * `objective` row unless the tier maps to Unit (Unit has no objective
    * hierarchy — mirrors the legacy Tier 3). Both carry the tier name as title.
+   *
+   * Same "objective child unless Unit" policy as `resolveObjectiveChildChange`
+   * (update) — keep the two in sync if the policy changes.
    */
   private buildChildRows(
     name: string,

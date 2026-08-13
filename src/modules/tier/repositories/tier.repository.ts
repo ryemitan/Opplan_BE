@@ -80,6 +80,64 @@ export class TierRepository extends PostgresAbstractRepository<Tier> {
   }
 
   /**
+   * Apply an edit to an **unlinked** tier and keep its `assessment_level`
+   * children in sync, in one caller-owned transaction (AOP-1234 update):
+   *  - set `tier.name` and cascade it to every child `title`;
+   *  - if `orgLevels` is given, replace the junction rows;
+   *  - re-derive the objective child: `add` a new `objective` row, `remove` the
+   *    existing one, or `keep` it as-is (op child is always present).
+   *
+   * Safe to drop/replace children only because the caller has already asserted
+   * the tier is unlinked (no objective links, no OP usage).
+   */
+  async updateWithChildren(
+    data: {
+      id: number;
+      name: string;
+      orgLevels?: EOrganizationalLevel[];
+      objectiveChild: 'add' | 'remove' | 'keep';
+    },
+    transaction: Transaction,
+  ): Promise<void> {
+    await this.tierModel.update(
+      { name: data.name },
+      { where: { id: data.id }, transaction },
+    );
+    // Cascade the (possibly new) name to both children's titles.
+    await this.assessmentLevelModel.update(
+      { title: data.name },
+      { where: { tierId: data.id }, transaction },
+    );
+
+    if (data.orgLevels) {
+      await this.tierOrgLevelModel.destroy({
+        where: { tierId: data.id },
+        transaction,
+      });
+      await this.tierOrgLevelModel.bulkCreate(
+        data.orgLevels.map((orgLevel) => ({ tierId: data.id, orgLevel })),
+        { transaction },
+      );
+    }
+
+    if (data.objectiveChild === 'add') {
+      await this.assessmentLevelModel.create(
+        {
+          title: data.name,
+          type: EAssessmentLevelType.OBJECTIVE,
+          tierId: data.id,
+        },
+        { transaction },
+      );
+    } else if (data.objectiveChild === 'remove') {
+      await this.assessmentLevelModel.destroy({
+        where: { tierId: data.id, type: EAssessmentLevelType.OBJECTIVE },
+        transaction,
+      });
+    }
+  }
+
+  /**
    * Every tier, newest-first, with its org-level rows and assessment-level
    * children. Non-paginated on purpose — the tier set is small (admin-managed)
    * and the list surface applies search/status/paging + tab counts in memory

@@ -21,6 +21,7 @@ const mockTierRepository = () => ({
   findByIdWithRelations: jest.fn(),
   existsByName: jest.fn().mockResolvedValue(false),
   createWithChildren: jest.fn(),
+  updateWithChildren: jest.fn(),
 });
 const mockObjectiveService = () => ({
   countObjectivesByTierIds: jest.fn().mockResolvedValue(0),
@@ -326,6 +327,127 @@ describe('TierService', () => {
         ),
       );
       expect(tierRepository.createWithChildren).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('update', () => {
+    // An unlinked, active tier: default mocks report 0 objective links and no OP
+    // usage, so `canEdit` is true and the guard passes.
+    const unlinkedTier = (over: Partial<Record<string, unknown>> = {}) =>
+      makeTier(over);
+
+    it('updates unlinked tier and cascades name to children', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(unlinkedTier());
+
+      await service.update(2, { name: 'Renamed Tier' });
+
+      const [payload, transaction] =
+        tierRepository.updateWithChildren.mock.calls[0];
+      expect(payload).toMatchObject({
+        id: 2,
+        name: 'Renamed Tier',
+        orgLevels: undefined, // org-levels untouched → junction not replaced
+        objectiveChild: 'keep', // no org-level change → children unchanged
+      });
+      expect(transaction).toBe(mockTransaction);
+      expect(mockTransaction.commit).toHaveBeenCalledTimes(1);
+      expect(mockTransaction.rollback).not.toHaveBeenCalled();
+    });
+
+    it('throws TIER_NOT_FOUND for an unknown id', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(null);
+
+      await expect(service.update(999, { name: 'x' })).rejects.toThrow(
+        new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND),
+      );
+      expect(tierRepository.updateWithChildren).not.toHaveBeenCalled();
+    });
+
+    it('blocks update when tier is linked or used', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(unlinkedTier());
+      // A linked objective makes the tier non-editable.
+      objectiveService.countObjectivesByTierIds.mockResolvedValue(3);
+
+      await expect(service.update(2, { name: 'Renamed Tier' })).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_LINKED_CANNOT_EDIT),
+      );
+      expect(tierRepository.updateWithChildren).not.toHaveBeenCalled();
+    });
+
+    it('re-derives assessment-level children on org-level change', async () => {
+      // Div/Standalone tier (has an objective child) → Unit-only drops it.
+      tierRepository.findByIdWithRelations.mockResolvedValue(unlinkedTier());
+
+      await service.update(2, {
+        organizationalLevels: [EOrganizationalLevel.UNIT],
+      });
+
+      expect(tierRepository.updateWithChildren.mock.calls[0][0]).toMatchObject({
+        orgLevels: [EOrganizationalLevel.UNIT],
+        objectiveChild: 'remove',
+      });
+
+      // Reverse: a Unit-only tier (op child only) → Division adds the objective child.
+      tierRepository.updateWithChildren.mockClear();
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        unlinkedTier({
+          organizationalLevels: [{ orgLevel: EOrganizationalLevel.UNIT }],
+          assessmentLevels: [{ id: 2, type: EAssessmentLevelType.OP }],
+        }),
+      );
+
+      await service.update(2, {
+        organizationalLevels: [EOrganizationalLevel.DIVISION],
+      });
+
+      expect(tierRepository.updateWithChildren.mock.calls[0][0]).toMatchObject({
+        orgLevels: [EOrganizationalLevel.DIVISION],
+        objectiveChild: 'add',
+      });
+    });
+
+    it('rejects an invalid org-level combination on update (275)', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(unlinkedTier());
+
+      await expect(
+        service.update(2, {
+          organizationalLevels: [
+            EOrganizationalLevel.CLUSTER,
+            EOrganizationalLevel.DIVISION,
+          ],
+        }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          TIER_ERROR_VOCABULARY.TIER_INVALID_ORG_LEVEL_COMBINATION,
+        ),
+      );
+      expect(tierRepository.updateWithChildren).not.toHaveBeenCalled();
+    });
+
+    it('rejects duplicate name on update', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(unlinkedTier());
+      tierRepository.existsByName.mockResolvedValue(true);
+
+      await expect(
+        service.update(2, { name: 'Some Other Tier' }),
+      ).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_NAME_EXISTS),
+      );
+      expect(tierRepository.updateWithChildren).not.toHaveBeenCalled();
+    });
+
+    it('skips the uniqueness check for a case-only rename', async () => {
+      // makeTier is "Tier 2"; a ci-equal rename can't collide, so existsByName
+      // (which would match this tier's own row) must not gate the update.
+      tierRepository.findByIdWithRelations.mockResolvedValue(unlinkedTier());
+      tierRepository.existsByName.mockResolvedValue(true);
+
+      await service.update(2, { name: 'TIER 2' });
+
+      expect(tierRepository.existsByName).not.toHaveBeenCalled();
+      expect(tierRepository.updateWithChildren.mock.calls[0][0]).toMatchObject({
+        name: 'TIER 2',
+      });
     });
   });
 });

@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiTags,
   ApiOkResponse,
@@ -12,13 +20,15 @@ import { IdDtoPG } from '@common/validation/common.dto';
 import { tierNotFoundSample } from '@common/response-samples/tier.response';
 import { TierService } from '@modules/tier/tier.service';
 import { CreateTierDto } from '@modules/tier/dto/create-tier.dto';
+import { UpdateTierDto } from '@modules/tier/dto/update-tier.dto';
 import { GetTierListDto } from '@modules/tier/dto/get-tier-list.dto';
 import { TierEntity, TierListEntity } from '@modules/tier/entities/tier.entity';
 
 /**
  * Tier management (AOP-1234) — Platform-Admin only. Phase 2 shipped the read
- * surface (`VIEW_TIER`); Phase 5 adds create (`CREATE_TIER`). The remaining
- * write endpoints (update/delete/retire/reactivate) land in later phases.
+ * surface (`VIEW_TIER`); Phase 5 adds create (`CREATE_TIER`); Phase 7 adds
+ * update (`UPDATE_TIER`). The remaining write endpoints (delete/retire/
+ * reactivate) land in later phases.
  */
 @ApiTags('Tier')
 @Controller('tier')
@@ -45,5 +55,16 @@ export class TierController {
   @ApiNotFoundResponse(tierNotFoundSample)
   findOne(@Param() { id }: IdDtoPG): Promise<TierEntity> {
     return this.tierService.findOne(id);
+  }
+
+  @Patch('/:id')
+  @CheckPermission(EPermissionAction.UPDATE_TIER, TierPermissionEntity)
+  @ApiOkResponse({ type: TierEntity })
+  @ApiNotFoundResponse(tierNotFoundSample)
+  update(
+    @Param() { id }: IdDtoPG,
+    @Body() dto: UpdateTierDto,
+  ): Promise<TierEntity> {
+    return this.tierService.update(id, dto);
   }
 }

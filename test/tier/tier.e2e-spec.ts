@@ -43,13 +43,16 @@ const clearCreatedTiers = async (app: INestApplication): Promise<void> => {
  *  - GET /v1/tier/:id — single tier, 404 on unknown id (Phase 2).
  *  - POST /v1/tier — create (Phase 5): org-level children, duplicate-name (274)
  *    and invalid-combination (275) rejection, Platform-Admin-only.
+ *  - PATCH /v1/tier/:id — update (Phase 7): name cascade to child titles,
+ *    objective-child re-derivation on org-level change, linked-tier block (276),
+ *    Platform-Admin-only, 404 on unknown id.
  *
  * The 4 legacy tiers (Tier 1/2/2.5/3) + their org-level mapping are reference
  * data seeded by migration and preserved across test cleans, so the list is
- * asserted against them directly; create tests clean up their own rows.
+ * asserted against them directly; create/update tests clean up their own rows.
  *
- * Permission model: VIEW_TIER (read) + CREATE_TIER (create), Platform Admin
- * only — all other roles 403.
+ * Permission model: VIEW_TIER (read) + CREATE_TIER (create) + UPDATE_TIER
+ * (update), Platform Admin only — all other roles 403.
  */
 describe('Tier read surface (e2e)', () => {
   let app: INestApplication;
@@ -374,6 +377,177 @@ describe('Tier read surface (e2e)', () => {
       expect(byTier.body.rows.map((o: any) => o.id)).toContain(
         objective.body.id,
       );
+    });
+  });
+
+  describe('PATCH /v1/tier/:id (update)', () => {
+    // Updated tiers live in the preserved reference tables — clear the rows the
+    // test created (tier + junction + assessment_level children) after each run.
+    afterEach(async () => {
+      await clearCreatedTiers(app);
+    });
+
+    const uniqueName = (prefix: string) =>
+      `${prefix} ${Math.floor(Date.now() % 1000000)}-${Math.floor(
+        performance.now(),
+      )}`;
+
+    /** The tier's `assessment_level` children as `{ type, title }` rows. */
+    const childRows = async (
+      tierId: number,
+    ): Promise<{ type: EAssessmentLevelType; title: string }[]> => {
+      const children = await app
+        .get(Sequelize)
+        .getRepository(AssessmentLevel)
+        .findAll({ where: { tierId } });
+      return children.map((c) => ({ type: c.type, title: c.title }));
+    };
+
+    const createTier = async (
+      organizationalLevels: EOrganizationalLevel[],
+      prefix = 'Editable Tier',
+    ) => {
+      const res = await request(httpServer)
+        .post('/v1/tier')
+        .send({ name: uniqueName(prefix), organizationalLevels })
+        .expect(201);
+      return res.body;
+    };
+
+    it('updates an unlinked tier and cascades the new name to its children', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const tier = await createTier([EOrganizationalLevel.DIVISION]);
+
+      const renamed = uniqueName('Renamed Tier');
+      const res = await request(httpServer)
+        .patch(`/v1/tier/${tier.id}`)
+        .send({ name: renamed });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ id: tier.id, name: renamed });
+
+      // The op AND objective child titles both follow the tier name.
+      const titles = await childRows(tier.id);
+      expect(titles).toEqual(
+        expect.arrayContaining([
+          { type: EAssessmentLevelType.OP, title: renamed },
+          { type: EAssessmentLevelType.OBJECTIVE, title: renamed },
+        ]),
+      );
+      expect(titles.every((t) => t.title === renamed)).toBe(true);
+    });
+
+    it('re-derives the objective child when org-levels change', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      // A Division tier starts with both an op and an objective child.
+      const tier = await createTier(
+        [EOrganizationalLevel.DIVISION],
+        'Morphing Tier',
+      );
+
+      // → Unit-only drops the objective child (op child stays).
+      const toUnit = await request(httpServer)
+        .patch(`/v1/tier/${tier.id}`)
+        .send({ organizationalLevels: [EOrganizationalLevel.UNIT] });
+      expect(toUnit.status).toBe(200);
+      expect(toUnit.body.organizationalLevels).toEqual([
+        EOrganizationalLevel.UNIT,
+      ]);
+      expect((await childRows(tier.id)).map((c) => c.type)).toEqual([
+        EAssessmentLevelType.OP,
+      ]);
+
+      // → back to Division re-adds the objective child.
+      const toDivision = await request(httpServer)
+        .patch(`/v1/tier/${tier.id}`)
+        .send({ organizationalLevels: [EOrganizationalLevel.DIVISION] });
+      expect(toDivision.status).toBe(200);
+      expect((await childRows(tier.id)).map((c) => c.type).sort()).toEqual(
+        [EAssessmentLevelType.OP, EAssessmentLevelType.OBJECTIVE].sort(),
+      );
+    });
+
+    it('blocks editing a tier linked to an objective → 276', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+
+      const cluster = await request(httpServer)
+        .post('/v1/cluster')
+        .send({ shortName: uniqueName('CL'), fullName: uniqueName('Cluster') });
+      expect(cluster.status).toBe(201);
+
+      const division = await request(httpServer)
+        .post('/v1/division')
+        .send({
+          shortName: uniqueName('DV'),
+          fullName: uniqueName('Division'),
+          clusterId: cluster.body.id,
+        });
+      expect(division.status).toBe(201);
+
+      const parent = await request(httpServer)
+        .post('/v1/objective')
+        .send({
+          tierId: EAssessmentLevelIdObjective.TIER_1,
+          name: uniqueName('Parent Objective'),
+        });
+      expect(parent.status).toBe(201);
+
+      const tier = await createTier(
+        [EOrganizationalLevel.DIVISION],
+        'Linked Tier',
+      );
+
+      const objectiveChild = await app
+        .get(Sequelize)
+        .getRepository(AssessmentLevel)
+        .findOne({
+          where: { tierId: tier.id, type: EAssessmentLevelType.OBJECTIVE },
+        });
+      const objectiveTierId = (objectiveChild as AssessmentLevel).id;
+
+      // Link an objective to the tier — now it must be locked for edit.
+      const objective = await request(httpServer)
+        .post('/v1/objective')
+        .send({
+          tierId: objectiveTierId,
+          name: uniqueName('Linked Objective'),
+          divisionId: division.body.id,
+          parentIds: [parent.body.id],
+        });
+      expect(objective.status).toBe(201);
+
+      const blocked = await request(httpServer)
+        .patch(`/v1/tier/${tier.id}`)
+        .send({ name: uniqueName('Should Fail') });
+      expect(blocked.status).toBe(409);
+      expect(blocked.body.error_code).toBe(276);
+    });
+
+    it('restricts tier update to Platform Admin and 404s an unknown id', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const tier = await createTier(
+        [EOrganizationalLevel.CLUSTER],
+        'Perm Tier',
+      );
+
+      for (const user of [
+        MANAGING_DIRECTOR_USER,
+        HEAD_OF_DEPARTMENT_USER,
+        STANDARD_USER_FIXTURE,
+      ]) {
+        activeTestUser.value = user;
+        await request(httpServer)
+          .patch(`/v1/tier/${tier.id}`)
+          .send({ name: uniqueName('Forbidden') })
+          .expect(403);
+      }
+
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const notFound = await request(httpServer)
+        .patch('/v1/tier/99999')
+        .send({ name: uniqueName('Ghost') });
+      expect(notFound.status).toBe(404);
+      expect(notFound.body.error_code).toBe(273);
     });
   });
 });
