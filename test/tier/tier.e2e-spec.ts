@@ -19,6 +19,7 @@ import {
   EAssessmentLevelType,
 } from '@common/enums/assessment-level.enum';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
+import { AssessmentLevelRepository } from '@modules/assessment-level/assessment.level.repository';
 
 /**
  * Remove any tier (and its junction + assessment_level children) a create test
@@ -548,6 +549,220 @@ describe('Tier read surface (e2e)', () => {
         .send({ name: uniqueName('Ghost') });
       expect(notFound.status).toBe(404);
       expect(notFound.body.error_code).toBe(273);
+    });
+  });
+
+  describe('PATCH /v1/tier/:id/retire (retire)', () => {
+    afterEach(async () => {
+      await clearCreatedTiers(app);
+    });
+
+    const uniqueName = (prefix: string) =>
+      `${prefix} ${Math.floor(Date.now() % 1000000)}-${Math.floor(
+        performance.now(),
+      )}`;
+
+    const createTier = async (
+      organizationalLevels: EOrganizationalLevel[],
+      prefix = 'Retirable Tier',
+    ) => {
+      const res = await request(httpServer)
+        .post('/v1/tier')
+        .send({ name: uniqueName(prefix), organizationalLevels })
+        .expect(201);
+      return res.body;
+    };
+
+    /** Titles currently in the objective authoring dropdown. */
+    const objectiveDropdownTitles = async (): Promise<string[]> => {
+      const res = await request(httpServer)
+        .get('/v1/assessment-level')
+        .expect(200);
+      return res.body.rows.map((r: any) => r.title);
+    };
+
+    it('retires an eligible tier and drops it from the objective dropdown', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const tier = await createTier([EOrganizationalLevel.DIVISION]);
+
+      // Present while active (unlinked → eligible to retire).
+      expect(await objectiveDropdownTitles()).toContain(tier.name);
+
+      const res = await request(httpServer).patch(`/v1/tier/${tier.id}/retire`);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ id: tier.id, isRetired: true });
+
+      // Retired → gone from the objective authoring dropdown (real tier-join
+      // filter in findAllByType(OBJECTIVE, includeRetired=false)).
+      expect(await objectiveDropdownTitles()).not.toContain(tier.name);
+    });
+
+    it('rejects retiring an already-retired tier → 279', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const tier = await createTier([EOrganizationalLevel.CLUSTER]);
+
+      await request(httpServer).patch(`/v1/tier/${tier.id}/retire`).expect(200);
+
+      const again = await request(httpServer).patch(
+        `/v1/tier/${tier.id}/retire`,
+      );
+      expect(again.status).toBe(409);
+      expect(again.body.error_code).toBe(279);
+    });
+
+    it('blocks retiring a tier with an active linked objective → 278', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+
+      const cluster = await request(httpServer)
+        .post('/v1/cluster')
+        .send({ shortName: uniqueName('CL'), fullName: uniqueName('Cluster') });
+      expect(cluster.status).toBe(201);
+
+      const division = await request(httpServer)
+        .post('/v1/division')
+        .send({
+          shortName: uniqueName('DV'),
+          fullName: uniqueName('Division'),
+          clusterId: cluster.body.id,
+        });
+      expect(division.status).toBe(201);
+
+      const parent = await request(httpServer)
+        .post('/v1/objective')
+        .send({
+          tierId: EAssessmentLevelIdObjective.TIER_1,
+          name: uniqueName('Parent Objective'),
+        });
+      expect(parent.status).toBe(201);
+
+      const tier = await createTier(
+        [EOrganizationalLevel.DIVISION],
+        'Linked Tier',
+      );
+
+      const objectiveChild = await app
+        .get(Sequelize)
+        .getRepository(AssessmentLevel)
+        .findOne({
+          where: { tierId: tier.id, type: EAssessmentLevelType.OBJECTIVE },
+        });
+      const objectiveTierId = (objectiveChild as AssessmentLevel).id;
+
+      const objective = await request(httpServer)
+        .post('/v1/objective')
+        .send({
+          tierId: objectiveTierId,
+          name: uniqueName('Active Objective'),
+          divisionId: division.body.id,
+          parentIds: [parent.body.id],
+        });
+      expect(objective.status).toBe(201);
+
+      // An active linked objective blocks retire.
+      const blocked = await request(httpServer).patch(
+        `/v1/tier/${tier.id}/retire`,
+      );
+      expect(blocked.status).toBe(409);
+      expect(blocked.body.error_code).toBe(278);
+    });
+
+    it('restricts tier retire to Platform Admin', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const tier = await createTier(
+        [EOrganizationalLevel.CLUSTER],
+        'Perm Tier',
+      );
+
+      for (const user of [
+        MANAGING_DIRECTOR_USER,
+        HEAD_OF_DEPARTMENT_USER,
+        STANDARD_USER_FIXTURE,
+      ]) {
+        activeTestUser.value = user;
+        await request(httpServer)
+          .patch(`/v1/tier/${tier.id}/retire`)
+          .expect(403);
+      }
+    });
+
+    it('findAllByType includes retired op tiers only when includeRetired is set', async () => {
+      // Exercises both SQL branches of the tier-join filter against a real DB —
+      // the includeRetired=true branch is otherwise untested (the endpoint's
+      // tier set is gated on OP scope, and the unit spec mocks the repo).
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const tier = await createTier(
+        [EOrganizationalLevel.DIVISION],
+        'SQL Branch Tier',
+      );
+      const repo = app.get(AssessmentLevelRepository, { strict: false });
+
+      // Active tier: its op child is present in both branches.
+      const activeDefault = await repo.findAllByType(EAssessmentLevelType.OP);
+      expect(activeDefault.rows.map((r) => r.tierId)).toContain(tier.id);
+
+      await request(httpServer).patch(`/v1/tier/${tier.id}/retire`).expect(200);
+
+      // Retired tier: excluded by default, included only with includeRetired=true.
+      const activeOnly = await repo.findAllByType(
+        EAssessmentLevelType.OP,
+        false,
+      );
+      expect(activeOnly.rows.map((r) => r.tierId)).not.toContain(tier.id);
+
+      const withRetired = await repo.findAllByType(
+        EAssessmentLevelType.OP,
+        true,
+      );
+      expect(withRetired.rows.map((r) => r.tierId)).toContain(tier.id);
+    });
+
+    it('findRetiredTierLevelIds flags a retired tier op-child id', async () => {
+      // Backs the OP submit guard: create a tier, resolve its op child, and
+      // confirm the id is flagged only once the tier is retired (real SQL).
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const tier = await createTier(
+        [EOrganizationalLevel.DIVISION],
+        'Guarded Tier',
+      );
+      const repo = app.get(AssessmentLevelRepository, { strict: false });
+
+      const opChild = await app
+        .get(Sequelize)
+        .getRepository(AssessmentLevel)
+        .findOne({
+          where: { tierId: tier.id, type: EAssessmentLevelType.OP },
+        });
+      const opChildId = (opChild as AssessmentLevel).id;
+
+      // Active tier → not flagged.
+      expect(await repo.findRetiredTierLevelIds([opChildId])).toEqual([]);
+
+      await request(httpServer).patch(`/v1/tier/${tier.id}/retire`).expect(200);
+
+      // Retired tier → its op-child id is flagged.
+      expect(await repo.findRetiredTierLevelIds([opChildId])).toEqual([
+        opChildId,
+      ]);
+    });
+
+    it('available/assessment-level accepts the includeRetired dashboard flag', async () => {
+      // Wiring smoke: the OP-builder endpoint accepts ?includeRetired without a
+      // whitelist 400 and returns the paginated shape either way. (The retired-
+      // vs-active semantics are unit-covered in assessment.level.service.spec —
+      // the endpoint's tier set is gated on the caller's OP update scope.)
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+
+      const withRetired = await request(httpServer)
+        .get('/v1/operation-plan/available/assessment-level')
+        .query({ includeRetired: true });
+      expect(withRetired.status).toBe(200);
+      expect(Array.isArray(withRetired.body.rows)).toBe(true);
+
+      const activeOnly = await request(httpServer)
+        .get('/v1/operation-plan/available/assessment-level')
+        .query({ includeRetired: false });
+      expect(activeOnly.status).toBe(200);
+      expect(Array.isArray(activeOnly.body.rows)).toBe(true);
     });
   });
 });

@@ -21,6 +21,7 @@ import { User } from '../../common/database/models/user.model';
  */
 const mockRepository = () => ({
   findAllByType: jest.fn(),
+  findRetiredTierLevelIds: jest.fn(),
 });
 const mockResolver = () => ({
   listObjectiveTiers: jest.fn(),
@@ -162,6 +163,57 @@ describe('AssessmentLevelService.findObjectiveAuthoringTiers', () => {
 
       expect(await idsFor(userWith(ERole.DIVISION_ADMINISTRATOR))).toEqual([
         6, 7,
+      ]);
+    });
+  });
+
+  describe('retired-tier exclusion (AOP-1234 Phase 8)', () => {
+    it('excludes retired tiers from authoring dropdowns', async () => {
+      // Objective dropdown: a retired objective tier is dropped, and the query
+      // itself asks the repo for active tiers only (includeRetired=false).
+      repository.findAllByType.mockResolvedValue({ rows: LEGACY_LEVELS });
+      resolver.listObjectiveTiers.mockResolvedValue([
+        ...LEGACY_TIERS,
+        tierInfo(8, EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT, true),
+      ]);
+
+      expect(await idsFor(userWith(ERole.DIVISION_ADMINISTRATOR))).toEqual([
+        6, 7,
+      ]);
+      expect(repository.findAllByType).toHaveBeenCalledWith(
+        EAssessmentLevelType.OBJECTIVE,
+        false,
+        undefined,
+      );
+
+      // OP-builder dropdown: active-only by default; the Dashboard's
+      // includeRetired flag is forwarded to the repo unchanged.
+      repository.findAllByType.mockClear();
+      repository.findAllByType.mockResolvedValue({ rows: [], count: 0 });
+
+      await service.findAllByTypeOP(EAssessmentLevelType.OP);
+      expect(repository.findAllByType).toHaveBeenLastCalledWith(
+        EAssessmentLevelType.OP,
+        false,
+        undefined,
+      );
+
+      await service.findAllByTypeOP(EAssessmentLevelType.OP, true);
+      expect(repository.findAllByType).toHaveBeenLastCalledWith(
+        EAssessmentLevelType.OP,
+        true,
+        undefined,
+      );
+    });
+  });
+
+  describe('getRetiredTierLevelIds', () => {
+    it('returns the retired-tier subset from the repo', async () => {
+      repository.findRetiredTierLevelIds.mockResolvedValue([7]);
+
+      expect(await service.getRetiredTierLevelIds([5, 6, 7])).toEqual([7]);
+      expect(repository.findRetiredTierLevelIds).toHaveBeenCalledWith([
+        5, 6, 7,
       ]);
     });
   });

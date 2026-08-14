@@ -131,4 +131,11 @@ export const OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY = {
     error_code: 258,
     message: 'A required element on the plan has not been filled.',
   },
+
+  // ── Managed tiers (AOP-1234): write-side guard mirroring the retire rule ──
+  OP_REFERENCES_RETIRED_TIER: {
+    error_code: 281,
+    message:
+      'This OP Plan references a retired tier. Please select an active tier before submitting.',
+  },
 } as const satisfies IErrorVocabulary;

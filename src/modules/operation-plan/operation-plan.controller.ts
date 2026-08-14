@@ -98,6 +98,7 @@ import {
   GetAllowedYearsQueryDto,
 } from './dto/get-allowed-years.dto';
 import { GetOperationPlanPermissionsByIdsDto } from './dto/get-operation-plan-permissions-by-ids.dto';
+import { GetAvailableAssessmentLevelDto } from '@modules/operation-plan/dto/get-available-assessment-level.dto';
 import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto';
 import { subsidiaryNotFoundResponse } from '@common/response-samples/subsidiary.response';
 import { PlanIdParamDto } from '@modules/operation-plan/dto/plan-id-param.dto';
@@ -670,8 +671,12 @@ export class OperationPlanController {
   @ApiResponse(getAssessmentLevelListResponse)
   findAvailableAssessmentLevels(
     @GetUser() user: User,
+    @Query() { includeRetired }: GetAvailableAssessmentLevelDto,
   ): Promise<IPaginationOutput<AssessmentLevel>> {
-    return this.operationPlanService.getAvailableAssessmentLevels(user);
+    return this.operationPlanService.getAvailableAssessmentLevels(
+      user,
+      includeRetired,
+    );
   }
 
   @Get('/available/measure')

@@ -44,6 +44,7 @@ export class AssessmentLevelService {
     const { rows: assessmentLevels } =
       await this.assessmentLevelRepository.findAllByType(
         EAssessmentLevelType.OBJECTIVE,
+        false, // retired objective tiers never appear in the authoring dropdown
         transaction,
       );
 
@@ -123,11 +124,30 @@ export class AssessmentLevelService {
     return rungs;
   }
 
+  /**
+   * The OP-builder Tier Tracking Level dropdown (op-type levels). Active tiers
+   * only by default (AOP-1234); the Dashboard passes `includeRetired: true` to
+   * keep retired tiers visible as filter options.
+   */
   async findAllByTypeOP(
     type: EAssessmentLevelType,
+    includeRetired = false,
     transaction?: Transaction,
   ): Promise<IPaginationOutput<AssessmentLevel>> {
-    return this.assessmentLevelRepository.findAllByType(type, transaction);
+    return this.assessmentLevelRepository.findAllByType(
+      type,
+      includeRetired,
+      transaction,
+    );
+  }
+
+  /**
+   * The subset of `assessment_level` ids that belong to a retired tier
+   * (AOP-1234) — used by the OP submit guard to reject a plan tagging a retired
+   * tier.
+   */
+  async getRetiredTierLevelIds(ids: number[]): Promise<number[]> {
+    return this.assessmentLevelRepository.findRetiredTierLevelIds(ids);
   }
 
   async findOneByTypeAndTitle(

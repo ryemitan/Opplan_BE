@@ -154,4 +154,17 @@ export class TierRepository extends PostgresAbstractRepository<Tier> {
   async findByIdWithRelations(id: number): Promise<Tier | null> {
     return this.tierModel.findByPk(id, { include: TIER_READ_INCLUDE });
   }
+
+  /**
+   * Flip a tier's retired flag (AOP-1234 retire/reactivate). A single-column
+   * state transition — the caller has already asserted eligibility, and no
+   * child rows change (retire/reactivate never touch objectives or OP usage).
+   */
+  async setRetired(
+    id: number,
+    isRetired: boolean,
+    transaction?: Transaction,
+  ): Promise<void> {
+    await this.tierModel.update({ isRetired }, { where: { id }, transaction });
+  }
 }

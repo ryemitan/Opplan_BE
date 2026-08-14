@@ -27,8 +27,8 @@ import { TierEntity, TierListEntity } from '@modules/tier/entities/tier.entity';
 /**
  * Tier management (AOP-1234) — Platform-Admin only. Phase 2 shipped the read
  * surface (`VIEW_TIER`); Phase 5 adds create (`CREATE_TIER`); Phase 7 adds
- * update (`UPDATE_TIER`). The remaining write endpoints (delete/retire/
- * reactivate) land in later phases.
+ * update (`UPDATE_TIER`); Phase 8 adds retire (`RETIRE_TIER`). The remaining
+ * write endpoints (delete/reactivate) land in later phases.
  */
 @ApiTags('Tier')
 @Controller('tier')
@@ -66,5 +66,13 @@ export class TierController {
     @Body() dto: UpdateTierDto,
   ): Promise<TierEntity> {
     return this.tierService.update(id, dto);
+  }
+
+  @Patch('/:id/retire')
+  @CheckPermission(EPermissionAction.RETIRE_TIER, TierPermissionEntity)
+  @ApiOkResponse({ type: TierEntity })
+  @ApiNotFoundResponse(tierNotFoundSample)
+  retire(@Param() { id }: IdDtoPG): Promise<TierEntity> {
+    return this.tierService.retire(id);
   }
 }

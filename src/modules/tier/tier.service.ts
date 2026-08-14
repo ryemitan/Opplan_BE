@@ -193,6 +193,33 @@ export class TierService {
   }
 
   /**
+   * Retire a managed tier (AOP-1234). Rejects a tier that is already retired
+   * (`TIER_ALREADY_RETIRED`, 279) and one still in active use
+   * (`TIER_CANNOT_RETIRE`, 278) — i.e. a linked objective is still active, or a
+   * current/future-year OP plan uses it. The `canRetire` capability flag is
+   * exactly that eligibility predicate (a Unit-only tier has no objective child,
+   * so its objective check is vacuously satisfied). Sets `isRetired=true`; the
+   * tier then leaves the authoring dropdowns but stays in the Dashboard filter.
+   */
+  async retire(id: number): Promise<TierEntity> {
+    const tier = await this.tierRepository.findByIdWithRelations(id);
+    if (!tier) {
+      throw new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND);
+    }
+    if (tier.isRetired) {
+      throw new ConflictException(TIER_ERROR_VOCABULARY.TIER_ALREADY_RETIRED);
+    }
+
+    const flags = (await this.computeFlagsForTiers([tier])).get(tier.id);
+    if (!flags?.canRetire) {
+      throw new ConflictException(TIER_ERROR_VOCABULARY.TIER_CANNOT_RETIRE);
+    }
+
+    await this.tierRepository.setRetired(id, true);
+    return this.findOne(id);
+  }
+
+  /**
    * The `assessment_level` children for a new tier: an `op` row always, plus an
    * `objective` row unless the tier maps to Unit (Unit has no objective
    * hierarchy — mirrors the legacy Tier 3). Both carry the tier name as title.

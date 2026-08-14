@@ -20,14 +20,33 @@ export class AssessmentLevelRepository extends PostgresAbstractRepository<Assess
     super(assessmentLevel);
   }
 
+  /**
+   * Assessment levels of `type`, filtered to **active** tiers by default
+   * (AOP-1234): unless `includeRetired`, the query inner-joins `tier` and drops
+   * any level whose parent tier is retired — so retired tiers leave the
+   * authoring dropdowns. The Dashboard passes `includeRetired: true` to keep
+   * retired tiers as filter options. Every `assessment_level` has a NOT NULL
+   * `tierId`, so the inner join never spuriously drops a row.
+   */
   async findAllByType(
     type: EAssessmentLevelType,
+    includeRetired = false,
     transaction?: Transaction,
   ): Promise<IPaginationOutput<AssessmentLevel>> {
     return this.assessmentLevel.findAndCountAll({
       where: {
         type,
       },
+      include: includeRetired
+        ? undefined
+        : [
+            {
+              model: Tier,
+              attributes: [],
+              where: { isRetired: false },
+              required: true,
+            },
+          ],
       transaction,
     });
   }
@@ -62,6 +81,30 @@ export class AssessmentLevelRepository extends PostgresAbstractRepository<Assess
       order: [['id', 'ASC']],
       transaction,
     });
+  }
+
+  /**
+   * The subset of the given `assessment_level` ids whose parent tier is retired
+   * (AOP-1234). Backs the OP submit guard: an OP that tags a retired tier's
+   * op-type child is rejected. Empty input → empty result (no query).
+   */
+  async findRetiredTierLevelIds(ids: number[]): Promise<number[]> {
+    if (!ids.length) {
+      return [];
+    }
+    const rows = await this.assessmentLevel.findAll({
+      where: { id: ids },
+      attributes: ['id'],
+      include: [
+        {
+          model: Tier,
+          attributes: [],
+          where: { isRetired: true },
+          required: true,
+        },
+      ],
+    });
+    return rows.map((row) => row.id);
   }
 
   async findOneByTypeAndTitle(

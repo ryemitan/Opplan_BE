@@ -22,6 +22,7 @@ const mockTierRepository = () => ({
   existsByName: jest.fn().mockResolvedValue(false),
   createWithChildren: jest.fn(),
   updateWithChildren: jest.fn(),
+  setRetired: jest.fn(),
 });
 const mockObjectiveService = () => ({
   countObjectivesByTierIds: jest.fn().mockResolvedValue(0),
@@ -448,6 +449,68 @@ describe('TierService', () => {
       expect(tierRepository.updateWithChildren.mock.calls[0][0]).toMatchObject({
         name: 'TIER 2',
       });
+    });
+  });
+
+  describe('retire', () => {
+    it('retires tier when objectives retired and no active-year OP', async () => {
+      // Default mocks report 0 objective links + no OP usage → canRetire true.
+      tierRepository.findByIdWithRelations.mockResolvedValue(makeTier());
+
+      const entity = await service.retire(2);
+
+      expect(tierRepository.setRetired).toHaveBeenCalledWith(2, true);
+      expect(entity).toMatchObject({ id: 2 });
+
+      // Unit-only tier has no objective child → the objective check is vacuous;
+      // retire depends on OP usage alone.
+      tierRepository.setRetired.mockClear();
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        makeTier({
+          organizationalLevels: [{ orgLevel: EOrganizationalLevel.UNIT }],
+          assessmentLevels: [{ id: 2, type: EAssessmentLevelType.OP }],
+        }),
+      );
+
+      await service.retire(2);
+      expect(tierRepository.setRetired).toHaveBeenCalledWith(2, true);
+    });
+
+    it('blocks retire on active objectives or active-year OP', async () => {
+      // An active linked objective → 278.
+      tierRepository.findByIdWithRelations.mockResolvedValue(makeTier());
+      objectiveService.countObjectivesByTierIds.mockResolvedValue(1);
+      await expect(service.retire(2)).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_CANNOT_RETIRE),
+      );
+
+      // Active-year OP usage → 278.
+      objectiveService.countObjectivesByTierIds.mockResolvedValue(0);
+      operationPlanService.getOpTierIdsInUse.mockResolvedValue(
+        new Set<number>([2]),
+      );
+      await expect(service.retire(2)).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_CANNOT_RETIRE),
+      );
+      expect(tierRepository.setRetired).not.toHaveBeenCalled();
+
+      // Already retired → 279 (checked before eligibility).
+      operationPlanService.getOpTierIdsInUse.mockResolvedValue(
+        new Set<number>(),
+      );
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        makeTier({ isRetired: true }),
+      );
+      await expect(service.retire(2)).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_ALREADY_RETIRED),
+      );
+    });
+
+    it('throws TIER_NOT_FOUND for an unknown id', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(null);
+      await expect(service.retire(999)).rejects.toThrow(
+        new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND),
+      );
     });
   });
 });

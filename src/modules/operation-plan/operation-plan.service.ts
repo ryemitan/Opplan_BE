@@ -3758,7 +3758,7 @@ export class OperationPlanService {
     );
   }
 
-  async getAvailableAssessmentLevels(user: User) {
+  async getAvailableAssessmentLevels(user: User, includeRetired = false) {
     const { divisionIds, departmentIds } =
       (await this.getUserOPUpdatePermissions(user)) as IOPEntityIds;
 
@@ -3769,7 +3769,11 @@ export class OperationPlanService {
       };
     }
 
-    return this.assessmentLevelService.findAllByTypeOP(EAssessmentLevelType.OP);
+    // Active tiers only for OP authoring; the Dashboard passes includeRetired.
+    return this.assessmentLevelService.findAllByTypeOP(
+      EAssessmentLevelType.OP,
+      includeRetired,
+    );
   }
 
   async getMeasuresList(paginationDto: GetAvailableMeasureDto) {
