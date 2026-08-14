@@ -152,3 +152,43 @@ describe('assignSectionUids — budget tree', () => {
     expect(assignSectionUids(sections).fieldsUpdated).toBe(0);
   });
 });
+
+// AOP-6971: sections can hold several tables in `tables[]`; every one of them
+// needs row uids, or comments cannot anchor to their rows.
+describe('assignSectionUids — section tables[]', () => {
+  it('stamps a uid on every table and row in tables[]', () => {
+    const sections = {
+      sec: {
+        tables: [
+          { uid: 'tbl-a', columns: [], data: [{ 'c-1': {} }] },
+          { columns: [], data: [{ 'c-2': {} }, { 'c-2': {} }] },
+        ],
+      },
+    };
+
+    const result = assignSectionUids(sections);
+
+    expect(result.changed).toBe(true);
+    // The pre-seeded table uid is preserved; the second table gets a fresh one.
+    expect(sections.sec.tables[0].uid).toBe('tbl-a');
+    expect(sections.sec.tables[1].uid).toMatch(UUID_V4);
+    for (const table of sections.sec.tables) {
+      for (const row of table.data) {
+        expect((row as { uid?: string }).uid).toMatch(UUID_V4);
+      }
+    }
+  });
+
+  it('stamps a row shared by `table` and `tables[0]` exactly once', () => {
+    // Materialization hands both fields the same row objects, so the two views
+    // must report the same uid rather than drift apart.
+    const row: Record<string, unknown> = {};
+    const shared = { uid: 'tbl-a', columns: [], data: [row] };
+    const sections = { sec: { table: shared, tables: [shared] } };
+
+    const result = assignSectionUids(sections);
+
+    expect(result.fieldsUpdated).toBe(1);
+    expect(row.uid).toMatch(UUID_V4);
+  });
+});

@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import { OperationPlanValidationService } from './operation-plan-validation.service';
 import { OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY as VOCAB } from '../../common/error-vocabularies/operation-plan-validation.error.vocabulary';
 import {
@@ -495,6 +496,238 @@ describe('OperationPlanValidationService — flag-driven engine', () => {
       expect(
         svc.assessmentLevelService.getRetiredTierLevelIds,
       ).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── Per-table required on section tables[] (AOP-6971) ──────────────────────
+
+  const requiredTablesSection = (tables: unknown[]) => ({
+    ...fullValidSections(),
+    'uid-tables': {
+      title: 'Tables',
+      // `requiredParts` cannot say *which* table is required — `tables[]` can.
+      requiredParts: [ETemplateItemType.TABLE],
+      tables,
+    } as Record<string, unknown>,
+  });
+
+  it('rejects a required section table with no filled row', async () => {
+    const error = await service
+      .validateOperationPlanForReview(
+        base({
+          legacyOpPlan: false,
+          sections: requiredTablesSection([
+            {
+              uid: 't1',
+              label: 'Mandatory Table',
+              required: true,
+              kind: 'table',
+              data: [{ i: {} }],
+            },
+          ]),
+        }),
+      )
+      .catch((e) => e);
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    const body = error.getResponse() as {
+      error_code: number;
+      elementType: string;
+      sectionName: string;
+    };
+    expect(body.error_code).toBe(VOCAB.REQUIRED_ELEMENT_NOT_FILLED.error_code);
+    // The admin's label, so the user can tell two tables in a section apart.
+    expect(body.elementType).toBe('Mandatory Table');
+    expect(body.sectionName).toBe('Tables');
+  });
+
+  it('ignores an empty optional table sitting beside a filled required one', async () => {
+    await expect(
+      service.validateOperationPlanForReview(
+        base({
+          legacyOpPlan: false,
+          sections: requiredTablesSection([
+            {
+              uid: 't1',
+              label: 'Optional Table',
+              required: false,
+              kind: 'table',
+              data: [{ i: {} }],
+            },
+            {
+              uid: 't2',
+              label: 'Mandatory Table',
+              required: true,
+              kind: 'table',
+              data: [{ i: filledRichText() }],
+            },
+          ]),
+        }),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it('does not fall back to requiredParts when tables[] is present', async () => {
+    // The legacy `table` field mirrors the FIRST table, which here is the
+    // optional empty one — so the coarse `requiredParts` check, if it still ran,
+    // would wrongly reject this valid plan.
+    const sections = requiredTablesSection([
+      { uid: 't1', required: false, kind: 'table', data: [{ i: {} }] },
+      {
+        uid: 't2',
+        required: true,
+        kind: 'table',
+        data: [{ i: filledRichText() }],
+      },
+    ]);
+    sections['uid-tables'].table = { uid: 't1', data: [{ i: {} }] };
+
+    await expect(
+      service.validateOperationPlanForReview(
+        base({ legacyOpPlan: false, sections }),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it('names the table by kind when the admin left the label blank', async () => {
+    const error = await service
+      .validateOperationPlanForReview(
+        base({
+          legacyOpPlan: false,
+          sections: requiredTablesSection([
+            {
+              uid: 't1',
+              required: true,
+              kind: 'risksMitigants',
+              data: [{ i: {} }],
+            },
+          ]),
+        }),
+      )
+      .catch((e) => e);
+
+    expect((error.getResponse() as { elementType: string }).elementType).toBe(
+      'Risks and Mitigants',
+    );
+  });
+
+  it.each([
+    ['absent', undefined],
+    // Mongoose auto-initializes every declared array path, so a hydrated
+    // pre-`tables[]` section carries `tables: []`. Guarding on presence rather
+    // than emptiness would silently stop enforcing required tables on every
+    // legacy plan.
+    ['an empty Mongoose-initialized array', []],
+  ])('still enforces requiredParts when tables[] is %s', async (_, tables) => {
+    const error = await service
+      .validateOperationPlanForReview(
+        base({
+          legacyOpPlan: false,
+          sections: {
+            ...fullValidSections(),
+            'uid-tables': {
+              title: 'Tables',
+              requiredParts: [ETemplateItemType.TABLE],
+              table: { uid: 't1', data: [{ i: {} }] },
+              ...(tables ? { tables } : {}),
+            },
+          },
+        }),
+      )
+      .catch((e) => e);
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error.getResponse() as { elementType: string }).elementType).toBe(
+      'Table',
+    );
+  });
+
+  // ── Legacy plans after the AOP-6971 migration ─────────────────────────────
+
+  /**
+   * A past-year plan is a legacy plan: it runs the positional validators, and
+   * its Risks table used to live in `section8.table`. Once the migration moves
+   * it to `tables[]`, the editor writes rows there and `table` goes stale — so
+   * the submit gate has to resolve through the array or it judges old rows.
+   */
+  describe('validateSection7 after the table → tables[] migration', () => {
+    const legacyRisksRow = (filled: boolean) => ({
+      uid: 'row-1',
+      risks: filled ? filledRichText() : {},
+      mitigants: filled ? filledRichText() : {},
+    });
+
+    /** A legacy plan whose every positional validator passes but section8. */
+    const legacyPlan = (section8: Record<string, unknown>) =>
+      base({
+        legacyOpPlan: true,
+        sections: {
+          section1: {
+            content: [
+              { type: 'subsection', value: filledRichText() },
+              { type: 'description', value: filledRichText() },
+            ],
+          },
+          section2: { workPrograms: [{ id: 1 }] },
+          section3: {
+            keyProcessesTable: {
+              data: [{ uid: 'kp-1', keyProcesses: filledRichText() }],
+            },
+          },
+          section4: { entities: validEntities() },
+          section6: { manpower: [{ id: 1 }] },
+          section7: {},
+          section8,
+        },
+      });
+
+    it('accepts rows the editor wrote into tables[] while `table` stayed stale', async () => {
+      // The exact post-migration edit: the user fills the Risks table, the rows
+      // land on `tables[0]`, and `table` keeps the empty pre-edit copy. Reading
+      // `table` directly would block a plan the user has actually filled in.
+      await expect(
+        service.validateOperationPlanForReview(
+          legacyPlan({
+            table: { uid: 't1', data: [legacyRisksRow(false)] },
+            tables: [
+              {
+                uid: 't1',
+                required: true,
+                kind: 'risksMitigants',
+                data: [legacyRisksRow(true)],
+              },
+            ],
+          }),
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it('still rejects an unfilled Risks table once migrated', async () => {
+      await expect(
+        service.validateOperationPlanForReview(
+          legacyPlan({
+            table: { uid: 't1', data: [legacyRisksRow(true)] },
+            tables: [
+              {
+                uid: 't1',
+                required: true,
+                kind: 'risksMitigants',
+                data: [legacyRisksRow(false)],
+              },
+            ],
+          }),
+        ),
+      ).rejects.toThrow(
+        new BadRequestException(VOCAB.SECTION_7_TABLE_DATA_NOT_VALID),
+      );
+    });
+
+    it('still reads `table` on a plan the migration has not reached', async () => {
+      await expect(
+        service.validateOperationPlanForReview(
+          legacyPlan({ table: { uid: 't1', data: [legacyRisksRow(true)] } }),
+        ),
+      ).resolves.toBeUndefined();
     });
   });
 });

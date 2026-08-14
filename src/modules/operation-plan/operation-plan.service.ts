@@ -170,6 +170,7 @@ import {
 import { OpPlanTemplateRepository } from '@modules/op-plan-template/repositories/op-plan-template.repository';
 import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-template.error.vocabulary';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
+import { PUBLISH_YEAR_HORIZON } from '@modules/op-plan-template/op-plan-template.constants';
 import {
   getEntitiesSection,
   getManpowerSection,
@@ -659,8 +660,16 @@ export class OperationPlanService {
       });
     }
 
+    // Parity with create(): `getOPById` reads through a `.lean()` query, so the
+    // document carries only `_id`. The clients navigate to the new plan by the
+    // canonical `id` field the rest of the OP API exposes (create, list), so map
+    // it here — without it the caller has no id to open the new plan with
+    // (AOP-6962).
     const fullOPCopy = await this.getOPById(result._id);
-    return fullOPCopy;
+    return {
+      ...fullOPCopy,
+      id: fullOPCopy._id,
+    };
   }
 
   /**
@@ -5889,8 +5898,15 @@ export class OperationPlanService {
       );
     }
 
-    const end = dayjs().year() + 1;
-    const start = Math.max(earliest, end - (window - 1));
+    const currentYear = dayjs().year();
+    // Lower bound: the rolling look-back window, anchored at next year and
+    // floored at `earliest` (unchanged behaviour).
+    const start = Math.max(earliest, currentYear + 1 - (window - 1));
+    // Upper bound: any year a template can be published for is creatable, so we
+    // keep the creation ceiling in lockstep with the template publish horizon
+    // (currentYear + 50). The published-template check
+    // (NO_PUBLISHED_TEMPLATE_FOR_YEAR) remains the real gate on creation.
+    const end = currentYear + PUBLISH_YEAR_HORIZON;
     const length = Math.max(0, end - start + 1);
     return Array.from({ length }, (_, i) => start + i);
   }
