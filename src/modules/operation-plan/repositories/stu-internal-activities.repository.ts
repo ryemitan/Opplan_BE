@@ -27,6 +27,7 @@ export class StuInternalActivitiesRepository extends PostgresAbstractRepository<
                                                                              tier_25,
                                                                              tier_2,
                                                                              tier_3,
+                                                                             tier_id,
                                                                              email,
                                                                              step_status,
                                                                              total_count)
@@ -36,6 +37,7 @@ export class StuInternalActivitiesRepository extends PostgresAbstractRepository<
                                                            tier_25,
                                                            tier_2,
                                                            tier_3,
+                                                           tier_id,
                                                            step_status,
                                                            manpower_ids,
                                                            department_id,
@@ -54,6 +56,7 @@ export class StuInternalActivitiesRepository extends PostgresAbstractRepository<
                                                                 m.tier_25,
                                                                 m.tier_2,
                                                                 m.tier_3,
+                                                                m.tier_id,
                                                                 m.step_status,
                                                                 u.email,
                                                                 u.department_id,
@@ -79,6 +82,7 @@ export class StuInternalActivitiesRepository extends PostgresAbstractRepository<
                                         i.tier_25,
                                         i.tier_2,
                                         i.tier_3,
+                                        i.tier_id,
                                         i.email,
                                         CASE
                                             WHEN i.step_status = 'complete' THEN 'Internal Subactivities Completed'

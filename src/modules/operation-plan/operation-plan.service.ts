@@ -51,6 +51,10 @@ import { ObjectiveService } from '@modules/objective/objective.service';
 import { ObjectiveEntity } from '@modules/objective/entities/objective.entity';
 import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
 import {
+  resolveTierId,
+  resolveObjectiveTierId,
+} from '@modules/operation-plan/utils/resolve-tier-id.util';
+import {
   EAssessmentLevelOP,
   EAssessmentLevelType,
 } from '@common/enums/assessment-level.enum';
@@ -5194,6 +5198,14 @@ export class OperationPlanService {
       ...itemsData,
       ...objectivesData,
     ]);
+    // Op-title → tier.id map for the BI rollup dual-write (AOP-6963): tier_id is
+    // written alongside the four booleans, resolved once for the whole batch.
+    const tierIdByTitle =
+      await this.assessmentLevelService.getOpTitleToTierIdMap();
+    // Objective assessment_level id → tier.id, for the objective rollup's
+    // resolved tier_id columns (AOP-6963 Phase 3).
+    const tierIdByObjectiveLevelId =
+      await this.assessmentLevelService.getObjectiveIdToTierIdMap();
 
     await this.dashboardDataRepository.clearCollection();
     await this.dashboardDataRepository.bulkCreate(
@@ -5230,6 +5242,7 @@ export class OperationPlanService {
           tier_25: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2_5),
           tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
           tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
+          tier_id: resolveTierId(tiers, tierIdByTitle),
           target_date: d.target_date ? new Date(d.target_date) : undefined,
           timeline: d.timeline,
           total_expenses: d.total_expenses,
@@ -5270,6 +5283,7 @@ export class OperationPlanService {
           tier_25: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2_5),
           tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
           tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
+          tier_id: resolveTierId(tiers, tierIdByTitle),
         };
       }),
     );
@@ -5297,9 +5311,17 @@ export class OperationPlanService {
           main_objective_id: o.main_objective_id,
           main_objective_name: o.main_objective_name,
           main_objective_tier: o.main_objective_tier,
+          main_objective_tier_id: resolveObjectiveTierId(
+            o.main_objective_tier,
+            tierIdByObjectiveLevelId,
+          ),
           child_objective_id: o.child_objective_id,
           child_objective_name: o.child_objective_name,
           child_objective_tier: o.child_objective_tier,
+          child_objective_tier_id: resolveObjectiveTierId(
+            o.child_objective_tier,
+            tierIdByObjectiveLevelId,
+          ),
           child_objective_key_activities_count:
             o.child_objective_key_activities_count,
           child_objective_initiatives_count:

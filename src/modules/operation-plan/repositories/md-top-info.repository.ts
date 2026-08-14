@@ -31,6 +31,7 @@ export class MdTopInfoRepository extends PostgresAbstractRepository<MdTopInfoMod
                                                                 tier_25,
                                                                 tier_2,
                                                                 tier_3,
+                                                                tier_id,
                                                                 email,
                                                                 division_id,
                                                                 department_id,
@@ -61,6 +62,7 @@ export class MdTopInfoRepository extends PostgresAbstractRepository<MdTopInfoMod
                                         m.tier_25,
                                         m.tier_2,
                                         m.tier_3,
+                                        m.tier_id,
                                         u.md_email as email,
                                         u.division_id,
                                         case
@@ -73,6 +75,6 @@ export class MdTopInfoRepository extends PostgresAbstractRepository<MdTopInfoMod
                                  from main_data m
                                           join div_users u on u.user_id = any (manpower_ids) and
                                                               (u.department_id = m.department_id or u.division_id = m.division_id)
-                                 group by 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11`);
+                                 group by 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12`);
   }
 }

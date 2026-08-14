@@ -36,6 +36,9 @@ export class HdItemsDataModel extends Model<HdItemsDataModel> {
   @Column(DataType.BOOLEAN)
   tier_3!: boolean;
 
+  @Column(DataType.INTEGER)
+  tier_id?: number;
+
   @AllowNull
   @Column(DataType.TEXT)
   email?: string;

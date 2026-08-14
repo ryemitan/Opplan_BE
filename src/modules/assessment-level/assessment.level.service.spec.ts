@@ -21,6 +21,7 @@ import { User } from '../../common/database/models/user.model';
  */
 const mockRepository = () => ({
   findAllByType: jest.fn(),
+  findAllByTypeWithTier: jest.fn(),
   findRetiredTierLevelIds: jest.fn(),
 });
 const mockResolver = () => ({
@@ -164,6 +165,54 @@ describe('AssessmentLevelService.findObjectiveAuthoringTiers', () => {
       expect(await idsFor(userWith(ERole.DIVISION_ADMINISTRATOR))).toEqual([
         6, 7,
       ]);
+    });
+  });
+
+  describe('getOpTitleToTierIdMap (AOP-6963)', () => {
+    it('maps op-level titles to tier ids, keeping retired tiers, skipping null', async () => {
+      repository.findAllByTypeWithTier.mockResolvedValue([
+        { title: 'Tier 1', tierId: 1 },
+        { title: 'Tier 2', tierId: 2 },
+        // A retired tier's op level is still mapped — retired-tier OP data must
+        // carry a tier_id for the Dashboard filter.
+        { title: 'Retired Tier', tierId: 9 },
+        // Defensive: a level with no tier is skipped, never mapped to null.
+        { title: 'Orphan', tierId: null },
+      ]);
+
+      const map = await service.getOpTitleToTierIdMap();
+
+      expect(map.get('Tier 1')).toBe(1);
+      expect(map.get('Tier 2')).toBe(2);
+      expect(map.get('Retired Tier')).toBe(9);
+      expect(map.has('Orphan')).toBe(false);
+      expect(map.size).toBe(3);
+      expect(repository.findAllByTypeWithTier).toHaveBeenCalledWith(
+        EAssessmentLevelType.OP,
+        undefined,
+      );
+    });
+  });
+
+  describe('getObjectiveIdToTierIdMap (AOP-6963 Phase 3)', () => {
+    it('maps objective assessment_level ids to their managed tier ids', async () => {
+      repository.findAllByTypeWithTier.mockResolvedValue([
+        { id: 5, tierId: 1 },
+        { id: 6, tierId: 2 },
+        { id: 42, tierId: 15 },
+        { id: 99, tierId: null }, // no tier → skipped
+      ]);
+
+      const map = await service.getObjectiveIdToTierIdMap();
+
+      expect(map.get(5)).toBe(1);
+      expect(map.get(6)).toBe(2);
+      expect(map.get(42)).toBe(15);
+      expect(map.has(99)).toBe(false);
+      expect(repository.findAllByTypeWithTier).toHaveBeenCalledWith(
+        EAssessmentLevelType.OBJECTIVE,
+        undefined,
+      );
     });
   });
 

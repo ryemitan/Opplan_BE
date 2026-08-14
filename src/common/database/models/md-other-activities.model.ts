@@ -24,6 +24,9 @@ export class MdOtherActivitiesModel extends Model {
   @Column(DataType.BOOLEAN)
   tier_3?: boolean;
 
+  @Column(DataType.INTEGER)
+  tier_id?: number;
+
   @Column(DataType.STRING)
   email?: string;
 

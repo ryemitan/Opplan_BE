@@ -29,6 +29,7 @@ export class HdTotalActivitiesRepository extends PostgresAbstractRepository<HdTo
                                                                         tier_25,
                                                                         tier_2,
                                                                         tier_3,
+                                                                        tier_id,
                                                                         email,
                                                                         department_id,
                                                                         step_status)
@@ -49,6 +50,7 @@ export class HdTotalActivitiesRepository extends PostgresAbstractRepository<HdTo
                                         m.tier_25,
                                         m.tier_2,
                                         m.tier_3,
+                                        m.tier_id,
                                         u.email,
                                         m.department_id,
                                         case

@@ -26,6 +26,7 @@ export class StuExternalActivitiesRepository extends PostgresAbstractRepository<
         tier_25,
         tier_2,
         tier_3,
+        tier_id,
         email,
         step_status,
         total_count
@@ -44,6 +45,7 @@ export class StuExternalActivitiesRepository extends PostgresAbstractRepository<
                 m.tier_25 ,
                 m.tier_2 ,
                 m.tier_3,
+                m.tier_id,
                 m.step_status,
                 u.email,
                 m.department_id,
@@ -82,6 +84,7 @@ export class StuExternalActivitiesRepository extends PostgresAbstractRepository<
             i.tier_25 ,
             i.tier_2 ,
             i.tier_3 ,
+            i.tier_id,
             i.email,
             CASE
                 WHEN i.step_status = 'complete' THEN 'External Subactivities Completed'

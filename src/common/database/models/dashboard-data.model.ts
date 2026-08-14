@@ -91,6 +91,9 @@ export class DashboardDataModel extends Model {
   @Column(DataType.BOOLEAN)
   tier_3: boolean;
 
+  @Column(DataType.INTEGER)
+  tier_id?: number;
+
   @Column(DataType.DATEONLY)
   target_date?: Date;
 

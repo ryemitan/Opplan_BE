@@ -35,6 +35,8 @@ import { DashboardItemsDataRepository } from '@modules/operation-plan/repositori
 import { Department } from '@common/database/models/department.model';
 import { Division } from '@common/database/models/division.model';
 import { EAssessmentLevelOP } from '@common/enums/assessment-level.enum';
+import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
+import { resolveTierId } from '@modules/operation-plan/utils/resolve-tier-id.util';
 import { StuUserActivitiesRepository } from '@modules/operation-plan/repositories/stu-user-activities.repository';
 import { StuTableInfoRepository } from '@modules/operation-plan/repositories/stu-table-info.repository';
 import { StuInternalActivitiesRepository } from '@modules/operation-plan/repositories/stu-internal-activities.repository';
@@ -94,6 +96,7 @@ export class ProgressReportingService {
     private readonly exGeneralMetricsRepository: ExGeneralMetricsRepository,
     private readonly exTopInfoRepository: ExTopInfoRepository,
     private readonly workEntityStepInfoRepository: WorkEntityStepInfoRepository,
+    private readonly assessmentLevelService: AssessmentLevelService,
     @Inject(forwardRef(() => AuditLogService))
     private readonly auditLogService: AuditLogService,
     private readonly auditActorContext: AuditActorContextService,
@@ -913,6 +916,10 @@ export class ProgressReportingService {
       ...data,
       ...itemsData,
     ]);
+    // Op-title → tier.id map for the BI rollup dual-write (AOP-6963): tier_id is
+    // written alongside the four booleans, resolved once for the whole batch.
+    const tierIdByTitle =
+      await this.assessmentLevelService.getOpTitleToTierIdMap();
 
     await this.dashboardDataRepository.clearCollection();
     await this.dashboardDataRepository.bulkCreate(
@@ -949,6 +956,7 @@ export class ProgressReportingService {
           tier_25: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2_5),
           tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
           tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
+          tier_id: resolveTierId(tiers, tierIdByTitle),
           target_date: d.target_date ? new Date(d.target_date) : undefined,
           timeline: d.timeline,
           total_expenses: d.total_expenses,
@@ -988,6 +996,7 @@ export class ProgressReportingService {
           tier_25: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2_5),
           tier_2: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_2),
           tier_3: tiers.some((t) => t.title === EAssessmentLevelOP.TIER_3),
+          tier_id: resolveTierId(tiers, tierIdByTitle),
         };
       }),
     );

@@ -25,6 +25,7 @@ export class StuTableInfoRepository extends PostgresAbstractRepository<StuTableI
                                                                     tier_25,
                                                                     tier_2,
                                                                     tier_3,
+                                                                    tier_id,
                                                                     email,
                                                                     description,
                                                                     target_date,
@@ -46,6 +47,7 @@ export class StuTableInfoRepository extends PostgresAbstractRepository<StuTableI
                                                                                                             m.tier_25,
                                                                                                             m.tier_2,
                                                                                                             m.tier_3,
+                                                                                                            m.tier_id,
                                                                                                             u.email,
                                                                                                             case
                                                                                                                 when m.division_id is not null
@@ -72,6 +74,7 @@ export class StuTableInfoRepository extends PostgresAbstractRepository<StuTableI
                                                                                                             m.tier_25,
                                                                                                             m.tier_2,
                                                                                                             m.tier_3,
+                                                                                                            m.tier_id,
                                                                                                             u.email,
                                                                                                             case
                                                                                                                 when m.division_id is not null
@@ -99,6 +102,7 @@ export class StuTableInfoRepository extends PostgresAbstractRepository<StuTableI
                                                                                               tier_25,
                                                                                               tier_2,
                                                                                               tier_3,
+                                                                                              tier_id,
                                                                                               email,
                                                                                               description,
                                                                                               target_date,
@@ -111,6 +115,7 @@ export class StuTableInfoRepository extends PostgresAbstractRepository<StuTableI
                                                                                               tier_25,
                                                                                               tier_2,
                                                                                               tier_3,
+                                                                                              tier_id,
                                                                                               email,
                                                                                               description,
                                                                                               target_date,

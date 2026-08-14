@@ -27,6 +27,7 @@ export class ExTopInfoRepository extends PostgresAbstractRepository<ExTopInfoMod
         tier_25,
         tier_2,
         tier_3,
+        tier_id,
         email,
         department_id,
         division_id,
@@ -47,6 +48,7 @@ export class ExTopInfoRepository extends PostgresAbstractRepository<ExTopInfoMod
         m.tier_25,
         m.tier_2,
         m.tier_3,
+        m.tier_id,
         u.email,
         m.department_id,
         COALESCE(m.division_id, dp."divisionId") as division_id,
@@ -62,7 +64,7 @@ export class ExTopInfoRepository extends PostgresAbstractRepository<ExTopInfoMod
           m.department_id = any(u.department_id)
           or COALESCE(m.division_id, dp."divisionId") = any(u.division_id)
         )
-      group by 1,2,3,4,5,6,7,8,9,10,11,12
+      group by 1,2,3,4,5,6,7,8,9,10,11,12,13
     `);
   }
 }

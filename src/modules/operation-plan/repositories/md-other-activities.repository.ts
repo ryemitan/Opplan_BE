@@ -27,6 +27,7 @@ export class MdOtherActivitiesRepository extends PostgresAbstractRepository<MdOt
         tier_25,
         tier_2,
         tier_3,
+        tier_id,
         email,
         department_id,
         division_id,
@@ -42,6 +43,7 @@ export class MdOtherActivitiesRepository extends PostgresAbstractRepository<MdOt
           d.tier_25 ,
           d.tier_2 ,
           d.tier_3,
+          d.tier_id,
           d.step_status,
           unnest(d.manpower_ids) as user_id,
           d.department_id,
@@ -77,6 +79,7 @@ export class MdOtherActivitiesRepository extends PostgresAbstractRepository<MdOt
         m.tier_25 ,
         m.tier_2 ,
         m.tier_3,
+        m.tier_id,
         u.md_email as email,
         m.department_id,
         m.division_id,
@@ -92,6 +95,6 @@ export class MdOtherActivitiesRepository extends PostgresAbstractRepository<MdOt
           and m.user_id != ALL(u.div_user_ids)
       join total_count t on t.year = m.year
       and (m.division_id = t.division_id or m.department_id = t.department_id)
-      group by m.subactivity_id, 1,2,3,4,5,6,7,8,9,10,11`);
+      group by m.subactivity_id, 1,2,3,4,5,6,7,8,9,10,11,12`);
   }
 }

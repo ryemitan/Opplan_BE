@@ -150,6 +150,50 @@ export class AssessmentLevelService {
     return this.assessmentLevelRepository.findRetiredTierLevelIds(ids);
   }
 
+  /**
+   * Op-type `assessment_level.title → tier.id` map (AOP-6963). Feeds the BI
+   * rollup dual-write: the sync path resolves a `tierTrackingLevel` snapshot's
+   * title to its managed tier id. Includes retired tiers — retired-tier OP data
+   * must still carry a `tier_id` for the Dashboard filter.
+   */
+  async getOpTitleToTierIdMap(
+    transaction?: Transaction,
+  ): Promise<Map<string, number>> {
+    const levels = await this.assessmentLevelRepository.findAllByTypeWithTier(
+      EAssessmentLevelType.OP,
+      transaction,
+    );
+    const map = new Map<string, number>();
+    for (const level of levels) {
+      if (level.tierId != null) {
+        map.set(level.title, level.tierId);
+      }
+    }
+    return map;
+  }
+
+  /**
+   * Objective-type `assessment_level.id → tier.id` map (AOP-6963 Phase 3). Feeds
+   * the objective-rollup unification: an objective's tier reference is an
+   * objective assessment_level id, resolved up to its managed tier id so the
+   * objective rollup agrees with the OP-side `tier_id`.
+   */
+  async getObjectiveIdToTierIdMap(
+    transaction?: Transaction,
+  ): Promise<Map<number, number>> {
+    const levels = await this.assessmentLevelRepository.findAllByTypeWithTier(
+      EAssessmentLevelType.OBJECTIVE,
+      transaction,
+    );
+    const map = new Map<number, number>();
+    for (const level of levels) {
+      if (level.tierId != null) {
+        map.set(level.id, level.tierId);
+      }
+    }
+    return map;
+  }
+
   async findOneByTypeAndTitle(
     type: EAssessmentLevelType,
     title: EAssessmentLevelOP,

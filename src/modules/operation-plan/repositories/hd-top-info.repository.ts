@@ -28,6 +28,7 @@ export class HdTopInfoRepository extends PostgresAbstractRepository<HdTopInfoMod
                                                                 tier_25,
                                                                 tier_2,
                                                                 tier_3,
+                                                                tier_id,
                                                                 department_id,
                                                                 email,
                                                                 "Name",
@@ -59,6 +60,7 @@ export class HdTopInfoRepository extends PostgresAbstractRepository<HdTopInfoMod
                                         m.tier_25,
                                         m.tier_2,
                                         m.tier_3,
+                                        m.tier_id,
                                         m.department_id,
                                         u.hd_email           as email,
                                         u."Name",
@@ -67,6 +69,6 @@ export class HdTopInfoRepository extends PostgresAbstractRepository<HdTopInfoMod
                                  from main_data m
                                           JOIN depart_users u ON u.user_id = ANY (m.manpower_ids)
                                      and m.department_id = u.department_id
-                                 group by 1, 2, 3, 4, 5, 6, 7, 8, 9, 10`);
+                                 group by 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11`);
   }
 }
