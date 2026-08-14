@@ -167,4 +167,26 @@ export class TierRepository extends PostgresAbstractRepository<Tier> {
   ): Promise<void> {
     await this.tierModel.update({ isRetired }, { where: { id }, transaction });
   }
+
+  /**
+   * Hard-delete an **unlinked** tier and everything it owns, in one caller-owned
+   * transaction (AOP-1234 delete): its `assessment_level` children and its
+   * org-level junction rows first (both reference `tier.id`), then the `tier`
+   * row. Safe to remove the children only because the caller has already
+   * asserted the tier was never linked or used.
+   */
+  async deleteWithChildren(
+    id: number,
+    transaction: Transaction,
+  ): Promise<void> {
+    await this.assessmentLevelModel.destroy({
+      where: { tierId: id },
+      transaction,
+    });
+    await this.tierOrgLevelModel.destroy({
+      where: { tierId: id },
+      transaction,
+    });
+    await this.tierModel.destroy({ where: { id }, transaction });
+  }
 }

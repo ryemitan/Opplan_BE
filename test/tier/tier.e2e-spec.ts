@@ -47,6 +47,12 @@ const clearCreatedTiers = async (app: INestApplication): Promise<void> => {
  *  - PATCH /v1/tier/:id — update (Phase 7): name cascade to child titles,
  *    objective-child re-derivation on org-level change, linked-tier block (276),
  *    Platform-Admin-only, 404 on unknown id.
+ *  - DELETE /v1/tier/:id — delete (Phase 6): hard-deletes an unlinked tier +
+ *    children (204), linked/used block (277), Platform-Admin-only, 404 on
+ *    unknown id.
+ *  - PATCH /v1/tier/:id/reactivate — reactivate (Phase 9): un-retires a tier and
+ *    returns it to the objective dropdown, not-retired block (280),
+ *    Platform-Admin-only, 404 on unknown id.
  *
  * The 4 legacy tiers (Tier 1/2/2.5/3) + their org-level mapping are reference
  * data seeded by migration and preserved across test cleans, so the list is
@@ -763,6 +769,172 @@ describe('Tier read surface (e2e)', () => {
         .query({ includeRetired: false });
       expect(activeOnly.status).toBe(200);
       expect(Array.isArray(activeOnly.body.rows)).toBe(true);
+    });
+  });
+
+  describe('DELETE /v1/tier/:id (delete)', () => {
+    // Deleted/created tiers live in the preserved reference tables — clear any
+    // rows a test added (a blocked delete leaves the legacy row in place).
+    afterEach(async () => {
+      await clearCreatedTiers(app);
+    });
+
+    const uniqueName = (prefix: string) =>
+      `${prefix} ${Math.floor(Date.now() % 1000000)}-${Math.floor(
+        performance.now(),
+      )}`;
+
+    const createTier = async (
+      organizationalLevels: EOrganizationalLevel[],
+      prefix = 'Deletable Tier',
+    ) => {
+      const res = await request(httpServer)
+        .post('/v1/tier')
+        .send({ name: uniqueName(prefix), organizationalLevels })
+        .expect(201);
+      return res.body;
+    };
+
+    it('deletes an unlinked created tier and its children', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const tier = await createTier([EOrganizationalLevel.DIVISION]);
+
+      await request(httpServer).delete(`/v1/tier/${tier.id}`).expect(204);
+
+      // Gone from the read surface.
+      const list = await request(httpServer).get('/v1/tier');
+      expect(list.body.rows.find((r: any) => r.id === tier.id)).toBeUndefined();
+
+      // Its assessment_level children were removed too.
+      const children = await app
+        .get(Sequelize)
+        .getRepository(AssessmentLevel)
+        .findAll({ where: { tierId: tier.id } });
+      expect(children).toHaveLength(0);
+    });
+
+    it('blocks deleting a seeded legacy tier', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+
+      // A tier is deletable only while unlinked. Link an objective to legacy
+      // Tier 1's objective child (assessment_level id 5) so the used/linked
+      // guard fires — the realistic production state for a seeded tier.
+      const objective = await request(httpServer)
+        .post('/v1/objective')
+        .send({
+          tierId: EAssessmentLevelIdObjective.TIER_1,
+          name: uniqueName('Legacy-linked Objective'),
+        });
+      expect(objective.status).toBe(201);
+
+      const blocked = await request(httpServer).delete('/v1/tier/1');
+      expect(blocked.status).toBe(409);
+      expect(blocked.body.error_code).toBe(277);
+    });
+
+    it('restricts tier delete to Platform Admin and 404s an unknown id', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const tier = await createTier([EOrganizationalLevel.CLUSTER], 'Perm Del');
+
+      for (const user of [
+        MANAGING_DIRECTOR_USER,
+        HEAD_OF_DEPARTMENT_USER,
+        STANDARD_USER_FIXTURE,
+      ]) {
+        activeTestUser.value = user;
+        await request(httpServer).delete(`/v1/tier/${tier.id}`).expect(403);
+      }
+
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const notFound = await request(httpServer).delete('/v1/tier/99999');
+      expect(notFound.status).toBe(404);
+      expect(notFound.body.error_code).toBe(273);
+    });
+  });
+
+  describe('PATCH /v1/tier/:id/reactivate (reactivate)', () => {
+    afterEach(async () => {
+      await clearCreatedTiers(app);
+    });
+
+    const uniqueName = (prefix: string) =>
+      `${prefix} ${Math.floor(Date.now() % 1000000)}-${Math.floor(
+        performance.now(),
+      )}`;
+
+    const createTier = async (
+      organizationalLevels: EOrganizationalLevel[],
+      prefix = 'Reactivatable Tier',
+    ) => {
+      const res = await request(httpServer)
+        .post('/v1/tier')
+        .send({ name: uniqueName(prefix), organizationalLevels })
+        .expect(201);
+      return res.body;
+    };
+
+    /** Titles currently in the objective authoring dropdown. */
+    const objectiveDropdownTitles = async (): Promise<string[]> => {
+      const res = await request(httpServer)
+        .get('/v1/assessment-level')
+        .expect(200);
+      return res.body.rows.map((r: any) => r.title);
+    };
+
+    it('reactivates a retired tier and returns it to the objective dropdown', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const tier = await createTier([EOrganizationalLevel.DIVISION]);
+
+      await request(httpServer).patch(`/v1/tier/${tier.id}/retire`).expect(200);
+      expect(await objectiveDropdownTitles()).not.toContain(tier.name);
+
+      const res = await request(httpServer).patch(
+        `/v1/tier/${tier.id}/reactivate`,
+      );
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ id: tier.id, isRetired: false });
+
+      // Reactivated → reappears in the objective authoring dropdown (the Phase 8
+      // tier-join filter now includes it again).
+      expect(await objectiveDropdownTitles()).toContain(tier.name);
+    });
+
+    it('rejects reactivating an active tier → 280', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const tier = await createTier([EOrganizationalLevel.CLUSTER]);
+
+      const res = await request(httpServer).patch(
+        `/v1/tier/${tier.id}/reactivate`,
+      );
+      expect(res.status).toBe(409);
+      expect(res.body.error_code).toBe(280);
+    });
+
+    it('restricts tier reactivate to Platform Admin and 404s an unknown id', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const tier = await createTier(
+        [EOrganizationalLevel.CLUSTER],
+        'Perm React',
+      );
+      await request(httpServer).patch(`/v1/tier/${tier.id}/retire`).expect(200);
+
+      for (const user of [
+        MANAGING_DIRECTOR_USER,
+        HEAD_OF_DEPARTMENT_USER,
+        STANDARD_USER_FIXTURE,
+      ]) {
+        activeTestUser.value = user;
+        await request(httpServer)
+          .patch(`/v1/tier/${tier.id}/reactivate`)
+          .expect(403);
+      }
+
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+      const notFound = await request(httpServer).patch(
+        '/v1/tier/99999/reactivate',
+      );
+      expect(notFound.status).toBe(404);
+      expect(notFound.body.error_code).toBe(273);
     });
   });
 });

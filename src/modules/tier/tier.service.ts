@@ -220,6 +220,56 @@ export class TierService {
   }
 
   /**
+   * Reactivate a retired tier (AOP-1234) — the inverse of `retire`. Rejects a
+   * tier that is not currently retired (`TIER_NOT_RETIRED`, 280) and simply
+   * clears `isRetired`; the tier reappears in the authoring dropdowns (Phase 8
+   * filter). No objective change: reactivation never touches the retired state
+   * of objectives that linked to the tier while it was active.
+   */
+  async reactivate(id: number): Promise<TierEntity> {
+    const tier = await this.tierRepository.findByIdWithRelations(id);
+    if (!tier) {
+      throw new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND);
+    }
+    if (!tier.isRetired) {
+      throw new ConflictException(TIER_ERROR_VOCABULARY.TIER_NOT_RETIRED);
+    }
+
+    await this.tierRepository.setRetired(id, false);
+    return this.findOne(id);
+  }
+
+  /**
+   * Hard-delete a managed tier (AOP-1234) — permitted only while the tier was
+   * **never linked or used** (`TIER_LINKED_CANNOT_DELETE`, 277; also blocks a
+   * retired tier, which is frozen). The `canDelete` capability flag is exactly
+   * that predicate. In one transaction, removes the tier's `assessment_level`
+   * children and org-level junction rows, then the tier row.
+   */
+  async remove(id: number): Promise<void> {
+    const tier = await this.tierRepository.findByIdWithRelations(id);
+    if (!tier) {
+      throw new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND);
+    }
+
+    const flags = (await this.computeFlagsForTiers([tier])).get(tier.id);
+    if (!flags?.canDelete) {
+      throw new ConflictException(
+        TIER_ERROR_VOCABULARY.TIER_LINKED_CANNOT_DELETE,
+      );
+    }
+
+    const transaction = await this.sequelize.transaction();
+    try {
+      await this.tierRepository.deleteWithChildren(id, transaction);
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    }
+  }
+
+  /**
    * The `assessment_level` children for a new tier: an `op` row always, plus an
    * `objective` row unless the tier maps to Unit (Unit has no objective
    * hierarchy — mirrors the legacy Tier 3). Both carry the tier name as title.
