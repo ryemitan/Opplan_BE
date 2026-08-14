@@ -1,3 +1,4 @@
+import { ManpowerTable } from '@common/database/schemas/manpower-table.schema';
 import { SectionTable, Table } from '@common/database/schemas/table.schema';
 import {
   EOperationPlanEntityType,
@@ -57,6 +58,7 @@ interface SectionContentEntry {
   type: ESectionContentType;
   value: object;
   required?: boolean;
+  label?: string;
 }
 
 /** A single OP section produced from a template section. */
@@ -72,6 +74,9 @@ export interface MaterializedSection {
   content?: SectionContentEntry[];
   entities?: unknown[];
   manpower?: unknown[];
+  // The Manpower element's label and columns (AOP-6968); its rows go to
+  // `manpower`, which the plan user fills in.
+  manpowerTable?: ManpowerTable;
   budgetData?: IBudgetTree;
   keyProcessesTable?: Table;
   table?: Table;
@@ -240,16 +245,36 @@ export const materializeTemplate = (
           section.entities = [];
           break;
         case ETemplateItemType.BUDGET:
-          section.budgetData = materializeTemplateBudget(
-            item.categories,
-            entity.id,
-          );
+          section.budgetData = {
+            ...materializeTemplateBudget(item.categories, entity.id),
+            // AOP-6968: the element label is the heading the OP builder renders
+            // above the element. Every named element below carries it the same
+            // way — omitted, not defaulted, when the admin left it blank, so a
+            // cleared label renders no heading instead of a generic one.
+            ...(item.label ? { label: item.label } : {}),
+          };
           break;
         case ETemplateItemType.KEY_PROCESSES:
-          section.keyProcessesTable = buildTableFromColumns(item.columns);
+          section.keyProcessesTable = {
+            ...buildTableFromColumns(item.columns),
+            ...(item.label ? { label: item.label } : {}),
+          };
           break;
         case ETemplateItemType.MANPOWER_TABLE:
           section.manpower = [];
+          // The label and columns the template defines, kept apart from the
+          // rows above: `manpower` is what the plan user fills in, this is what
+          // the admin configured. Column labels stay raw — their dynamic tokens
+          // ({Organization Entity Short Name}, Total {OP Year}) are resolved for
+          // display by the FE, as they are everywhere else.
+          section.manpowerTable = {
+            ...(item.label ? { label: item.label } : {}),
+            columns: item.columns.map((column) => ({
+              uid: column.uid,
+              label: column.label,
+              mandatory: column.mandatory,
+            })),
+          };
           break;
         case ETemplateItemType.WORK_PROGRAMMES: {
           // AC 2.1/2.2: the element label is the heading shown above the Work
@@ -300,6 +325,9 @@ export const materializeTemplate = (
               resolveTitleFormat(item.predefinedText, ctx) || undefined,
             ),
             required: item.required,
+            // Unlike a Subsection, a Text Area's heading is its element label
+            // rather than its own value (AOP-6968); omitted when left blank.
+            ...(item.label ? { label: item.label } : {}),
           });
           break;
         case ETemplateItemType.TABLE:

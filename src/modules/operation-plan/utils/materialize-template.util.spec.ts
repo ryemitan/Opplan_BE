@@ -579,6 +579,149 @@ describe('materializeTemplate — multiple tables in one section', () => {
   });
 });
 
+describe('materializeTemplate — named element labels (AOP-6968)', () => {
+  const labelTemplate = (
+    items: Record<string, unknown>[],
+  ): MaterializationTemplate =>
+    ({
+      opPlanTitleFormat: [{ kind: 'text', value: 'Plan' }],
+      sections: [
+        {
+          uid: 'sec-labelled',
+          order: 1,
+          visibleForSubsidiary: false,
+          titleFormat: [{ kind: 'text', value: 'Labelled' }],
+          items,
+        },
+      ],
+    }) as MaterializationTemplate;
+
+  const run = (items: Record<string, unknown>[]) =>
+    materializeTemplate(
+      labelTemplate(items),
+      ENTITY,
+      YEAR,
+      EOperationPlanEntityType.DEPARTMENT,
+      'Department',
+      workProgrammes(),
+    ).sections['sec-labelled'];
+
+  const keyProcesses = (label?: string) => ({
+    uid: 'it-kp',
+    type: ETemplateItemType.KEY_PROCESSES,
+    order: 1,
+    required: true,
+    visibleForSubsidiary: false,
+    ...(label === undefined ? {} : { label }),
+    columns: [{ uid: 'kp-c1', label: 'Step', mandatory: true }],
+  });
+
+  const manpower = (label?: string) => ({
+    uid: 'it-manpower',
+    type: ETemplateItemType.MANPOWER_TABLE,
+    order: 2,
+    required: true,
+    visibleForSubsidiary: false,
+    ...(label === undefined ? {} : { label }),
+    columns: [
+      {
+        uid: 'mp-c1',
+        label: '{Organization Entity Short Name}',
+        mandatory: true,
+      },
+      { uid: 'mp-c2', label: 'Head count', mandatory: false },
+    ],
+  });
+
+  const budget = (label?: string) => ({
+    uid: 'it-budget',
+    type: ETemplateItemType.BUDGET,
+    order: 3,
+    required: true,
+    visibleForSubsidiary: false,
+    ...(label === undefined ? {} : { label }),
+    categories: [
+      {
+        uid: 'cat-op',
+        kind: EBudgetCategoryKind.EXPENDITURE,
+        label: 'Operating Expenditure',
+        order: 0,
+        fields: [{ uid: 'f1', label: 'Salaries', order: 0 }],
+        groups: [],
+      },
+    ],
+  });
+
+  const textArea = (label?: string) => ({
+    uid: 'it-text',
+    type: ETemplateItemType.TEXT_AREA,
+    order: 4,
+    required: false,
+    visibleForSubsidiary: false,
+    ...(label === undefined ? {} : { label }),
+    predefinedText: [{ kind: 'text', value: 'Body' }],
+  });
+
+  it('carries the admin-entered label onto every named element', () => {
+    const section = run([
+      keyProcesses('Core Processes'),
+      manpower('Staffing'),
+      budget('Financials'),
+      textArea('Executive Summary'),
+    ]);
+
+    expect(section.keyProcessesTable?.label).toBe('Core Processes');
+    expect(section.manpowerTable?.label).toBe('Staffing');
+    expect(section.budgetData?.label).toBe('Financials');
+    expect(section.content?.[0].label).toBe('Executive Summary');
+  });
+
+  it('omits every label the admin left blank', () => {
+    const section = run([keyProcesses(), manpower(), budget(), textArea()]);
+
+    // Omitted, not defaulted: the builder renders no heading at all rather than
+    // the element's generic name, which is the bug this fixes.
+    expect(section.keyProcessesTable).not.toHaveProperty('label');
+    expect(section.manpowerTable).not.toHaveProperty('label');
+    expect(section.budgetData).not.toHaveProperty('label');
+    expect(section.content?.[0]).not.toHaveProperty('label');
+  });
+
+  it('carries the Manpower columns the template defines, raw', () => {
+    const section = run([manpower('Staffing')]);
+
+    // Rows still start empty — only the column definition is materialized. The
+    // dynamic token stays unresolved: the FE substitutes it at render time, as
+    // it does on the template itself.
+    expect(section.manpower).toEqual([]);
+    expect(section.manpowerTable?.columns).toEqual([
+      {
+        uid: 'mp-c1',
+        label: '{Organization Entity Short Name}',
+        mandatory: true,
+      },
+      { uid: 'mp-c2', label: 'Head count', mandatory: false },
+    ]);
+  });
+
+  it('leaves a Subsection without a label — its heading is its own value', () => {
+    const section = run([
+      {
+        uid: 'it-sub',
+        type: ETemplateItemType.SUBSECTION,
+        order: 1,
+        required: false,
+        visibleForSubsidiary: false,
+        label: 'Ignored builder-side name',
+        predefinedText: [{ kind: 'text', value: 'Mission' }],
+      },
+    ]);
+
+    expect(section.content?.[0].type).toBe(ESectionContentType.SUBSECTION);
+    expect(section.content?.[0]).not.toHaveProperty('label');
+  });
+});
+
 describe('materializeTemplate with the default template structure', () => {
   const sectionByOrder = (
     plan: ReturnType<typeof materializeTemplate>,

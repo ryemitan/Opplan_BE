@@ -21,6 +21,18 @@ export class Table {
   @Prop({ required: false, type: String })
   uid?: string;
 
+  /**
+   * The admin-entered label of the template element this table was materialized
+   * from (AOP-6968) — the heading the OP builder renders above it. Only
+   * {@link Section.keyProcessesTable} populates it; the legacy `Section.table`
+   * field and the legacy Work Programmes triple predate labels and carry none.
+   * Omitted when the admin left it blank, in which case no heading is rendered.
+   * The per-table wrappers {@link SectionTable} and `WorkProgramPillarTable`
+   * declare their own `label` and do not rely on this one.
+   */
+  @Prop({ required: false, type: String })
+  label?: string;
+
   @Prop({ type: [Column], required: true })
   columns: Column[];
 

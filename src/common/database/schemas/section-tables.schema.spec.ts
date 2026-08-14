@@ -97,15 +97,15 @@ describe('Section.tables[] (AOP-6971)', () => {
   });
 
   it('keeps the legacy `table` field to its narrower shape', () => {
-    // `table` mirrors `tables[0]`, but only uid/columns/data belong to it —
-    // label/required/kind live on the `tables[]` entry alone.
+    // `table` mirrors `tables[0]`, but `required`/`kind` live on the `tables[]`
+    // entry alone. `label` is the exception: it is a plain `Table` field since
+    // AOP-6968, because `keyProcessesTable` — also a `Table` — carries one.
     const section = new SectionModel({
       title: 'Tables',
       table: sectionTable(),
     });
 
     expect(section.table?.uid).toBe('tbl-1');
-    expect(section.table).not.toHaveProperty('label');
     expect(section.table).not.toHaveProperty('required');
     expect(section.table).not.toHaveProperty('kind');
   });

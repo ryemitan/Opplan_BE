@@ -24,6 +24,10 @@ import {
   Manpower,
   ManpowerSchema,
 } from '@common/database/schemas/manpower.schema';
+import {
+  ManpowerTable,
+  ManpowerTableSchema,
+} from '@common/database/schemas/manpower-table.schema';
 import { IObjectiveActivityNode } from '@modules/operation-plan/interfaces/activity-entity.interface';
 import {
   WorkProgramSection,
@@ -75,6 +79,19 @@ export class Section {
     required: false,
   })
   manpower?: Types.Array<Manpower>;
+
+  /**
+   * The Manpower element's label and column set as the template defines them
+   * (AOP-6968). Separate from {@link Section.manpower}, which holds the rows the
+   * plan user fills in — the two together are one table. Absent on plans
+   * materialized before this field existed and on non-template plans; readers
+   * fall back to the predefined column set those plans always rendered.
+   */
+  @Prop({
+    type: ManpowerTableSchema,
+    required: false,
+  })
+  manpowerTable?: ManpowerTable;
 
   @Prop({
     type: String,

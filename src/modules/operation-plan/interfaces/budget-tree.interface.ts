@@ -166,6 +166,12 @@ export interface IBudgetCategory {
 export interface IBudgetTree {
   /** Stable identity of the budget block itself (mirrors today's `BudgetData.uid`). */
   uid?: string;
+  /**
+   * The Budget element's admin-entered label (AOP-6968) — the heading the OP
+   * builder renders above the tree. Absent when left blank, and on plans
+   * materialized before the label was carried through.
+   */
+  label?: string;
   /** The fixed categories present on this plan (Revenue optional per visibility). */
   categories: IBudgetCategory[];
 }
