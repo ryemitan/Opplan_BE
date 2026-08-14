@@ -1,11 +1,16 @@
 import { IPagination } from '@common/interfaces/pagination.interface';
 import { EObjectiveAssignmentEntityType } from '@common/enums/objective-enum';
-import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
 import { Division } from '@common/database/models/division.model';
 import { Department } from '@common/database/models/department.model';
 
 export interface ICreateObjectiveFromTier1Params {
   name: string;
+  /**
+   * The resolved objective tier id (AOP-6922). The create/update entry points
+   * used to hardcode the legacy constant per method; they now receive whichever
+   * managed tier the caller asked for, after its rung has been resolved.
+   */
+  tierId: number;
 }
 
 export interface IGetObjectiveByTier extends IPagination {
@@ -19,7 +24,6 @@ export interface IGetObjectiveByTier extends IPagination {
 
 export interface ICreateObjectiveParams
   extends ICreateObjectiveFromTier1Params {
-  tierId: EAssessmentLevelIdObjective;
   divisionId?: number;
   departmentId?: number;
   parentIds?: number[];

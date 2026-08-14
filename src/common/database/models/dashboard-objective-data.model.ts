@@ -56,6 +56,11 @@ export class DashboardObjectiveDataModel extends Model {
   @Column(DataType.INTEGER)
   main_objective_tier?: number;
 
+  // AOP-6963: the managed tier.id resolved from `main_objective_tier`
+  // (an objective assessment_level id), so it agrees with the OP-side `tier_id`.
+  @Column(DataType.INTEGER)
+  main_objective_tier_id?: number;
+
   @Column(DataType.INTEGER)
   child_objective_id?: number;
 
@@ -64,6 +69,10 @@ export class DashboardObjectiveDataModel extends Model {
 
   @Column(DataType.INTEGER)
   child_objective_tier?: number;
+
+  // AOP-6963: the managed tier.id resolved from `child_objective_tier`.
+  @Column(DataType.INTEGER)
+  child_objective_tier_id?: number;
 
   @Default(0)
   @Column(DataType.INTEGER)

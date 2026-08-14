@@ -90,4 +90,7 @@ export class DashboardItemsDataModel extends Model {
   @Default(false)
   @Column(DataType.BOOLEAN)
   tier_3: boolean;
+
+  @Column(DataType.INTEGER)
+  tier_id?: number;
 }

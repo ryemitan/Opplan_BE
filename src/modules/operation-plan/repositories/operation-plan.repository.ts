@@ -11,6 +11,7 @@ import {
 import { IOPEntityIds } from '@common/interfaces/operation-plan.interface';
 import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
 import { statusesMatchingLabel } from '@modules/operation-plan/utils/op-status-search.util';
+import { scanTierIdsInUse } from '@modules/operation-plan/utils/tier-usage-scan.util';
 import { EArchiveReason } from '@modules/operation-plan/enums/archive-reason.enum';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 import { User } from '@common/database/models/user.model';
@@ -262,6 +263,16 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .distinct('templateId', { templateId: { $in: templateIds } })
       .exec()) as (string | null)[];
     return new Set(found.filter((id): id is string => id != null));
+  }
+
+  /**
+   * The set of op-type tier ids referenced by any OP plan, scanned
+   * depth-independently across the whole `sections` tree (AOP-1234).
+   * `activeYearOnly` restricts to current/future planning years for the Retire
+   * check.
+   */
+  async getOpTierIdsInUse(activeYearOnly = false): Promise<Set<number>> {
+    return scanTierIdsInUse(this.operationPlanModel, activeYearOnly);
   }
 
   // Intentionally includes archived plans: archived plans with status

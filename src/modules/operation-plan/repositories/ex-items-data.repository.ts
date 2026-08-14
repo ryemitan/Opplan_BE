@@ -27,6 +27,7 @@ export class ExItemsDataRepository extends PostgresAbstractRepository<ExItemsDat
         tier_25,
         tier_2,
         tier_3,
+        tier_id,
         email,
         department_id,
         division_id,
@@ -48,6 +49,7 @@ export class ExItemsDataRepository extends PostgresAbstractRepository<ExItemsDat
         m.tier_25,
         m.tier_2,
         m.tier_3,
+        m.tier_id,
         u.email,
         m.department_id,
         m.division_id,
@@ -65,7 +67,7 @@ export class ExItemsDataRepository extends PostgresAbstractRepository<ExItemsDat
         on (m.department_id = any(u.department_id) or m.division_id = any(u.division_id))
       left join division d on d.id = m.division_id
       left join department dp on dp.id = m.department_id
-      group by m.object_id, 1,2,3,4,5,6,7,8,9,10,11,12,13,14
+      group by m.object_id, 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
     `);
   }
 }

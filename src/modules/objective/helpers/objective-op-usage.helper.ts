@@ -1,4 +1,4 @@
-import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { EObjectiveRung } from '@common/enums/objective-rung.enum';
 
 export type TRetireDisabledReason =
   | 'active'
@@ -85,18 +85,27 @@ export function deriveObjectiveOpUsageFlags(
   };
 }
 
+/**
+ * Retire eligibility per hierarchy rung (AOP-6922).
+ *
+ * Keyed on the objective's org-level **rung**, not its tier id, so tiers an
+ * admin creates get the same treatment as the legacy tier that shares their
+ * rung. Legacy equivalence: `CLUSTER` = Tier 1, `DIVISION_OR_STANDALONE_DEPARTMENT`
+ * = Tier 2, `REPORTING_DEPARTMENT` (and an unresolvable `null` rung) = Tier 2.5,
+ * which falls through to the raw OP-usage flags.
+ */
 export function deriveObjectiveRetireEligibility(params: {
-  tierId: EAssessmentLevelIdObjective;
+  rung: EObjectiveRung | null;
   opFlags: TObjectiveOpUsageFlags;
   childSummary?: TChildRetirementSummary;
 }): TObjectiveOpUsageFlags {
   const {
-    tierId,
+    rung,
     opFlags,
     childSummary = DEFAULT_CHILD_RETIREMENT_SUMMARY,
   } = params;
 
-  if (tierId === EAssessmentLevelIdObjective.TIER_1) {
+  if (rung === EObjectiveRung.CLUSTER) {
     const canRetire =
       childSummary.hasChildren && !childSummary.hasActiveChildren;
     const retireDisabledReason: TRetireDisabledReason =
@@ -115,7 +124,7 @@ export function deriveObjectiveRetireEligibility(params: {
     };
   }
 
-  if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+  if (rung === EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT) {
     if (opFlags.isUsedInActiveOp) {
       return {
         ...opFlags,

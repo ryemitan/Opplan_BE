@@ -25,6 +25,7 @@ export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuU
                                                                          tier_25,
                                                                          tier_2,
                                                                          tier_3,
+                                                                         tier_id,
                                                                          email,
                                                                          step_status,
                                                                          total_count)
@@ -42,6 +43,7 @@ export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuU
                                                                      m.tier_25,
                                                                      m.tier_2,
                                                                      m.tier_3,
+                                                                     m.tier_id,
                                                                      m.step_status
                                                               FROM main_data m
                                                                        JOIN users_data u
@@ -68,6 +70,7 @@ export class StuUserActivitiesRepository extends PostgresAbstractRepository<StuU
                                         a.tier_25,
                                         a.tier_2,
                                         a.tier_3,
+                                        a.tier_id,
                                         a.email,
                                         CASE
                                             WHEN a.step_status = 'complete' THEN 'Total Subactivities Completed'

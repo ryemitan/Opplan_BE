@@ -20,6 +20,8 @@ import {
 import { InjectModel } from '@nestjs/sequelize';
 import { WorkProgramToSubsidiary } from '@common/database/models/work-programs-to-subsidiaries.model';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
+import { AssessmentLevelService } from '@modules/assessment-level/assessment.level.service';
+import { collectTierTrackingIds } from './utils/tier-usage-scan.util';
 
 /** Human labels for named-field elements, used in configurable-`required` errors. */
 const NAMED_PART_LABELS: Partial<Record<ETemplateItemType, string>> = {
@@ -43,10 +45,17 @@ export class OperationPlanValidationService {
   constructor(
     @InjectModel(WorkProgramToSubsidiary)
     private readonly workProgramToSubsidiary: typeof WorkProgramToSubsidiary,
+    private readonly assessmentLevelService: AssessmentLevelService,
   ) {}
 
   async validateOperationPlanForReview(document: any): Promise<void> {
     this.validateGeneralSection(document);
+
+    // Write-side mirror of the retire rule (AOP-1234): the dropdowns hide
+    // retired tiers, but a stale/direct client can still tag one — reject it
+    // here rather than let a retired tier reach the reports. Applies to every
+    // entity type and both legacy + template plans.
+    await this.validateNoRetiredTiers(document);
 
     // Template-driven plans (legacyOpPlan === false) run the new part-resolving
     // engine; legacy plans (true / absent) keep the untouched positional rules
@@ -88,6 +97,28 @@ export class OperationPlanValidationService {
     if (!document.title || !document.year || !document.entityId) {
       throw new BadRequestException(
         OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.GENERAL_SECTION_MISSING_FIELDS,
+      );
+    }
+  }
+
+  /**
+   * Reject a plan that tags a retired tier (AOP-1234). Collects every op-type
+   * tier id referenced by a `tierTrackingLevel` across the sections tree
+   * (depth-independent) and rejects if any belongs to a retired tier. A plan
+   * with no tier tags (e.g. a subsidiary Work-Programmes-only OP) is a no-op.
+   */
+  private async validateNoRetiredTiers(document: any): Promise<void> {
+    const ids = new Set<number>();
+    collectTierTrackingIds(document.sections, ids);
+    if (!ids.size) {
+      return;
+    }
+    const retired = await this.assessmentLevelService.getRetiredTierLevelIds([
+      ...ids,
+    ]);
+    if (retired.length) {
+      throw new BadRequestException(
+        OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.OP_REFERENCES_RETIRED_TIER,
       );
     }
   }

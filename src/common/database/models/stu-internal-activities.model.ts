@@ -17,6 +17,9 @@ export class StuInternalActivitiesModel extends Model {
   @Column(DataType.BOOLEAN)
   tier_3?: boolean;
 
+  @Column(DataType.INTEGER)
+  tier_id?: number;
+
   @Column(DataType.TEXT)
   email?: string;
 

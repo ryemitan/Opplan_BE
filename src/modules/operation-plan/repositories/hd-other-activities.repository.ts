@@ -27,6 +27,7 @@ export class HdOtherActivitiesRepository extends PostgresAbstractRepository<HdOt
         tier_25,
         tier_2,
         tier_3,
+        tier_id,
         email,
         department_id,
         total_count,
@@ -41,6 +42,7 @@ export class HdOtherActivitiesRepository extends PostgresAbstractRepository<HdOt
           d.tier_25 ,
           d.tier_2 ,
           d.tier_3,
+          d.tier_id,
           d.step_status,
           unnest(d.manpower_ids) as user_id,
           d.department_id 
@@ -78,6 +80,7 @@ export class HdOtherActivitiesRepository extends PostgresAbstractRepository<HdOt
         m.tier_25 ,
         m.tier_2 ,
         m.tier_3,
+        m.tier_id,
         u.hd_email as email,
         m.department_id,
         t.total_count,

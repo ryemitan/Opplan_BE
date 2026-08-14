@@ -7,6 +7,7 @@ PROJECT_LABEL="operation-plan-be-test"
 POSTGRES_HOST="localhost"
 POSTGRES_PORT="5434"
 POSTGRES_USER="test_user"
+POSTGRES_PASSWORD="test_password"
 POSTGRES_DB="operation_plan_test"
 
 MONGO_HOST="localhost"
@@ -21,6 +22,19 @@ log()  { echo "[test-db] $*"; }
 err()  { echo "[test-db] ERROR: $*" >&2; }
 die()  { err "$*"; exit 1; }
 
+# Host-side TCP probe. The in-container checks below prove the daemon is up, but
+# migrations and the app connect through the *published* port, and Docker's port
+# forward can lag the container becoming healthy.
+wait_for_host_port() {
+  local name="$1" host="$2" port="$3"
+  local retries=30
+  until (echo > "/dev/tcp/${host}/${port}") >/dev/null 2>&1; do
+    retries=$((retries - 1))
+    [ $retries -le 0 ] && die "${name} port ${host}:${port} did not open in time"
+    sleep 2
+  done
+}
+
 wait_for_postgres() {
   log "Waiting for Postgres on ${POSTGRES_HOST}:${POSTGRES_PORT}..."
   local retries=30
@@ -29,6 +43,38 @@ wait_for_postgres() {
     [ $retries -le 0 ] && die "Postgres did not become ready in time"
     sleep 2
   done
+
+  wait_for_host_port "Postgres" "${POSTGRES_HOST}" "${POSTGRES_PORT}"
+
+  # The decisive check: a real client handshake from the HOST, the same path the
+  # migrations and the app use. `pg_isready` inside the container is satisfied by
+  # the temporary server `initdb` runs on a fresh volume, which then shuts down
+  # and restarts — a window where a host connection gets `ECONNRESET`. That race
+  # was failing `migrate:up` in global-setup on a clean volume.
+  log "Verifying Postgres accepts host connections..."
+  retries=30
+  until node -e "
+    const { Client } = require('pg');
+    const client = new Client({
+      host: '${POSTGRES_HOST}',
+      port: ${POSTGRES_PORT},
+      user: '${POSTGRES_USER}',
+      password: '${POSTGRES_PASSWORD}',
+      database: '${POSTGRES_DB}',
+      connectionTimeoutMillis: 3000,
+    });
+    client
+      .connect()
+      .then(() => client.query('SELECT 1'))
+      .then(() => client.end())
+      .then(() => process.exit(0))
+      .catch(() => process.exit(1));
+  " >/dev/null 2>&1; do
+    retries=$((retries - 1))
+    [ $retries -le 0 ] && die "Postgres did not accept host connections in time"
+    sleep 2
+  done
+
   log "Postgres is ready."
 }
 
@@ -40,6 +86,7 @@ wait_for_mongo() {
     [ $retries -le 0 ] && die "MongoDB did not become ready in time"
     sleep 2
   done
+  wait_for_host_port "MongoDB" "${MONGO_HOST}" "${MONGO_PORT}"
   log "MongoDB is ready."
 }
 
@@ -51,6 +98,7 @@ wait_for_redis() {
     [ $retries -le 0 ] && die "Redis did not become ready in time"
     sleep 2
   done
+  wait_for_host_port "Redis" "${REDIS_HOST}" "${REDIS_PORT}"
   log "Redis is ready."
 }
 
@@ -60,6 +108,16 @@ cmd_start() {
   log "Starting test infrastructure..."
   docker compose -f "${COMPOSE_FILE}" up -d --wait
   log "All test services are up and healthy."
+
+  # `--wait` only satisfies the compose healthchecks, which probe from INSIDE the
+  # containers. Everything that actually uses these services — migrations, the
+  # Nest app under test — connects through the published host ports, so verify
+  # those too. Without this, a fresh volume can report healthy while Postgres is
+  # still cycling its initdb bootstrap server, and `migrate:up` dies with
+  # `read ECONNRESET`.
+  wait_for_postgres
+  wait_for_mongo
+  wait_for_redis
 }
 
 cmd_stop() {

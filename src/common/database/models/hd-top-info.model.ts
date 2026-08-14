@@ -36,6 +36,9 @@ export class HdTopInfoModel extends Model<HdTopInfoModel> {
   @Column(DataType.BOOLEAN)
   tier_3!: boolean;
 
+  @Column(DataType.INTEGER)
+  tier_id?: number;
+
   @AllowNull
   @Column(DataType.INTEGER)
   department_id?: number;

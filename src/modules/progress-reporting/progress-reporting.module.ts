@@ -55,6 +55,7 @@ import { ExGeneralMetricsModel } from '@common/database/models/ex-general-metric
 import { ExTopInfoModel } from '@common/database/models/ex-top-info.model';
 import { WorkEntityStepInfo } from '@common/database/models/work-entity-step-info.model';
 import { WorkEntityModule } from '@modules/work-entity/work-entity.module';
+import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
 import { WorkEntityStepInfoRepository } from './work-entity-step-info.repository';
 
 @Module({
@@ -90,6 +91,7 @@ import { WorkEntityStepInfoRepository } from './work-entity-step-info.repository
     DivisionModule,
     DepartmentModule,
     WorkEntityModule,
+    AssessmentLevelModule,
   ],
   providers: [
     ProgressReportingService,

@@ -28,6 +28,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { AuditActorContextService } from '../audit-log/audit-actor-context.service';
 import { UserRepository } from '../user/user.repository';
+import { ObjectiveTierResolver } from '../assessment-level/objective-tier.resolver';
+import { EObjectiveRung } from '../../common/enums/objective-rung.enum';
 
 const mockDepartmentRepository = () => ({
   create: jest.fn(),
@@ -87,6 +89,26 @@ const mockUserRepository = () => ({
   getUsersByAssignment: jest.fn().mockResolvedValue([]),
 });
 
+/** The `listObjectiveTiers()` shape the service derives its rung sets from. */
+const toObjectiveTierInfos = (tier2Ids: number[], tier25Ids: number[]) => [
+  ...tier2Ids.map((tierId) => ({
+    tierId,
+    rung: EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
+    isRetired: false,
+  })),
+  ...tier25Ids.map((tierId) => ({
+    tierId,
+    rung: EObjectiveRung.REPORTING_DEPARTMENT,
+    isRetired: false,
+  })),
+];
+
+const mockObjectiveTierResolver = () => ({
+  listObjectiveTiers: jest
+    .fn()
+    .mockResolvedValue(toObjectiveTierInfos([6], [7])),
+});
+
 describe('DepartmentService', () => {
   let departmentService: DepartmentService;
   let departmentRepository: any;
@@ -97,6 +119,7 @@ describe('DepartmentService', () => {
   let userRoleService: any;
   let assessmentLevelService: any;
   let objectiveRepository: any;
+  let objectiveTierResolver: any;
   let sequelize: any;
 
   beforeEach(async () => {
@@ -160,6 +183,10 @@ describe('DepartmentService', () => {
             forUser: jest.fn().mockResolvedValue(null),
           },
         },
+        {
+          provide: ObjectiveTierResolver,
+          useFactory: mockObjectiveTierResolver,
+        },
       ],
     }).compile();
 
@@ -177,6 +204,9 @@ describe('DepartmentService', () => {
       AssessmentLevelService,
     );
     objectiveRepository = module.get<ObjectiveRepository>(ObjectiveRepository);
+    objectiveTierResolver = module.get<ObjectiveTierResolver>(
+      ObjectiveTierResolver,
+    );
     sequelize = module.get<Sequelize>(Sequelize);
   });
 
@@ -625,6 +655,70 @@ describe('DepartmentService', () => {
         rows: [],
         count: 0,
       });
+    });
+  });
+
+  describe('getDepartmentViewPermissionsByTierId (AOP-1234 P4)', () => {
+    const headOfDepartment = (departmentId: number) =>
+      ({
+        roles: [
+          {
+            role: ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+            roleAssignments: [
+              {
+                entityId: departmentId,
+                entityType: EUserAssignment.DEPARTMENT,
+              },
+            ],
+          },
+        ],
+      }) as any;
+
+    it('resolves objective view scope by org-level', async () => {
+      // A NEW Division-rung tier (objective assessment-level id 30) in tier2Ids.
+      assessmentLevelService.findOneById.mockResolvedValue({ id: 30 });
+      objectiveTierResolver.listObjectiveTiers.mockResolvedValue(
+        toObjectiveTierInfos([6, 30], [7]),
+      );
+
+      const { departmentIds, canGetAllDepartments } =
+        await departmentService.getDepartmentViewPermissionsByTierId(
+          30,
+          headOfDepartment(5),
+        );
+
+      expect(departmentIds).toEqual([5]);
+      expect(canGetAllDepartments).toBe(false);
+    });
+
+    it('preserves legacy scope: an id absent from the rung sets yields no departments', async () => {
+      assessmentLevelService.findOneById.mockResolvedValue({ id: 30 });
+      objectiveTierResolver.listObjectiveTiers.mockResolvedValue(
+        toObjectiveTierInfos([6], [7]),
+      );
+
+      const { departmentIds } =
+        await departmentService.getDepartmentViewPermissionsByTierId(
+          30,
+          headOfDepartment(5),
+        );
+
+      expect(departmentIds).toEqual([]);
+    });
+
+    it('preserves legacy scope: Tier-2 (id 6) still resolves the department', async () => {
+      assessmentLevelService.findOneById.mockResolvedValue({ id: 6 });
+      objectiveTierResolver.listObjectiveTiers.mockResolvedValue(
+        toObjectiveTierInfos([6], [7]),
+      );
+
+      const { departmentIds } =
+        await departmentService.getDepartmentViewPermissionsByTierId(
+          6,
+          headOfDepartment(5),
+        );
+
+      expect(departmentIds).toEqual([5]);
     });
   });
 });

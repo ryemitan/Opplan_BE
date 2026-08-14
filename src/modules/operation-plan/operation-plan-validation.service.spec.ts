@@ -21,6 +21,15 @@ describe('OperationPlanValidationService — flag-driven engine', () => {
     OperationPlanValidationService.prototype,
   ) as OperationPlanValidationService;
 
+  // The submit guard (validateNoRetiredTiers) calls assessmentLevelService;
+  // stub it to "no retired tiers" so the completeness fixtures below pass
+  // through it untouched. The guard's own behaviour is tested separately.
+  (
+    service as unknown as { assessmentLevelService: unknown }
+  ).assessmentLevelService = {
+    getRetiredTierLevelIds: jest.fn().mockResolvedValue([]),
+  };
+
   const base = (overrides: Record<string, unknown> = {}): any => ({
     title: 'OP Plan',
     year: 2027,
@@ -440,6 +449,54 @@ describe('OperationPlanValidationService — flag-driven engine', () => {
         base({ legacyOpPlan: false, sections }),
       ),
     ).resolves.toBeUndefined();
+  });
+
+  describe('validateNoRetiredTiers (AOP-1234 submit guard)', () => {
+    // A minimal sections tree carrying tierTrackingLevel tags at some depth.
+    const sectionsWithTiers = (ids: number[]) => ({
+      section4: {
+        entities: [{ tierTrackingLevel: ids.map((id) => ({ id })) }],
+      },
+    });
+
+    const withGuard = (retired: number[]) => {
+      const svc = Object.create(
+        OperationPlanValidationService.prototype,
+      ) as any;
+      svc.assessmentLevelService = {
+        getRetiredTierLevelIds: jest.fn().mockResolvedValue(retired),
+      };
+      return svc;
+    };
+
+    it('rejects a plan that tags a retired tier', async () => {
+      const svc = withGuard([7]);
+      await expect(
+        svc.validateNoRetiredTiers({ sections: sectionsWithTiers([5, 7]) }),
+      ).rejects.toThrow(
+        new BadRequestException(VOCAB.OP_REFERENCES_RETIRED_TIER),
+      );
+      expect(
+        svc.assessmentLevelService.getRetiredTierLevelIds,
+      ).toHaveBeenCalledWith([5, 7]);
+    });
+
+    it('passes when every tagged tier is active', async () => {
+      const svc = withGuard([]);
+      await expect(
+        svc.validateNoRetiredTiers({ sections: sectionsWithTiers([5, 6]) }),
+      ).resolves.toBeUndefined();
+    });
+
+    it('skips the lookup when the plan tags no tiers', async () => {
+      const svc = withGuard([]);
+      await expect(
+        svc.validateNoRetiredTiers({ sections: {} }),
+      ).resolves.toBeUndefined();
+      expect(
+        svc.assessmentLevelService.getRetiredTierLevelIds,
+      ).not.toHaveBeenCalled();
+    });
   });
 
   // ── Per-table required on section tables[] (AOP-6971) ──────────────────────

@@ -1,0 +1,516 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { Sequelize } from 'sequelize-typescript';
+import { TierService } from './tier.service';
+import { TierRepository } from './repositories/tier.repository';
+import { GetTierListDto } from './dto/get-tier-list.dto';
+import { CreateTierDto } from './dto/create-tier.dto';
+import { ETierStatus } from './enums/tier-status.enum';
+import { ObjectiveService } from '../objective/objective.service';
+import { OperationPlanService } from '../operation-plan/operation-plan.service';
+import { EAssessmentLevelType } from '../../common/enums/assessment-level.enum';
+import { EOrganizationalLevel } from '../../common/enums/organizational-level.enum';
+import { TIER_ERROR_VOCABULARY } from '../../common/error-vocabularies/tier.error.vocabulary';
+
+const mockTierRepository = () => ({
+  findAllWithRelations: jest.fn(),
+  findByIdWithRelations: jest.fn(),
+  existsByName: jest.fn().mockResolvedValue(false),
+  createWithChildren: jest.fn(),
+  updateWithChildren: jest.fn(),
+  setRetired: jest.fn(),
+});
+const mockObjectiveService = () => ({
+  countObjectivesByTierIds: jest.fn().mockResolvedValue(0),
+});
+const mockOperationPlanService = () => ({
+  getOpTierIdsInUse: jest.fn().mockResolvedValue(new Set<number>()),
+});
+const mockTransaction = { commit: jest.fn(), rollback: jest.fn() };
+const mockSequelize = () => ({
+  transaction: jest.fn().mockResolvedValue(mockTransaction),
+});
+
+/** Minimal stored-tier shape the service reads (org levels + assessment children). */
+const makeTier = (over: Partial<Record<string, unknown>> = {}) =>
+  ({
+    id: 2,
+    name: 'Tier 2',
+    isRetired: false,
+    createdAt: new Date('2026-08-10T00:00:00.000Z'),
+    updatedAt: new Date('2026-08-10T00:00:00.000Z'),
+    organizationalLevels: [
+      { orgLevel: EOrganizationalLevel.DIVISION },
+      { orgLevel: EOrganizationalLevel.STANDALONE_DEPARTMENT },
+    ],
+    assessmentLevels: [
+      { id: 2, type: EAssessmentLevelType.OP },
+      { id: 6, type: EAssessmentLevelType.OBJECTIVE },
+    ],
+    ...over,
+  }) as any;
+
+describe('TierService', () => {
+  let service: TierService;
+  let tierRepository: ReturnType<typeof mockTierRepository>;
+  let objectiveService: ReturnType<typeof mockObjectiveService>;
+  let operationPlanService: ReturnType<typeof mockOperationPlanService>;
+
+  beforeEach(async () => {
+    mockTransaction.commit.mockClear();
+    mockTransaction.rollback.mockClear();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        TierService,
+        { provide: TierRepository, useFactory: mockTierRepository },
+        { provide: ObjectiveService, useFactory: mockObjectiveService },
+        { provide: OperationPlanService, useFactory: mockOperationPlanService },
+        { provide: Sequelize, useFactory: mockSequelize },
+      ],
+    }).compile();
+
+    service = module.get(TierService);
+    tierRepository = module.get(TierRepository);
+    objectiveService = module.get(ObjectiveService);
+    operationPlanService = module.get(OperationPlanService);
+  });
+
+  describe('findAll', () => {
+    it('returns seeded tiers newest-first with org-levels and tab counts', async () => {
+      const tiers = [
+        makeTier({
+          id: 4,
+          name: 'Tier 3',
+          createdAt: new Date('2026-08-10T04:00:00Z'),
+        }),
+        makeTier({
+          id: 3,
+          name: 'Tier 2.5',
+          createdAt: new Date('2026-08-10T03:00:00Z'),
+        }),
+        makeTier({
+          id: 2,
+          name: 'Tier 2',
+          createdAt: new Date('2026-08-10T02:00:00Z'),
+        }),
+        makeTier({
+          id: 1,
+          name: 'Tier 1',
+          createdAt: new Date('2026-08-10T01:00:00Z'),
+        }),
+      ];
+      tierRepository.findAllWithRelations.mockResolvedValue(tiers);
+
+      const result = await service.findAll({} as GetTierListDto);
+
+      expect(result.count).toBe(4);
+      expect(result.activeCount).toBe(4);
+      expect(result.retiredCount).toBe(0);
+      // Repo order (newest-first) is preserved.
+      expect(result.rows.map((r) => r.id)).toEqual([4, 3, 2, 1]);
+      expect(result.rows[0].organizationalLevels).toEqual([
+        EOrganizationalLevel.DIVISION,
+        EOrganizationalLevel.STANDALONE_DEPARTMENT,
+      ]);
+    });
+
+    it('splits active and retired counts and filters by status', async () => {
+      const tiers = [
+        makeTier({ id: 4, name: 'Tier 3', isRetired: true }),
+        makeTier({ id: 2, name: 'Tier 2', isRetired: false }),
+        makeTier({ id: 1, name: 'Tier 1', isRetired: false }),
+      ];
+      tierRepository.findAllWithRelations.mockResolvedValue(tiers);
+
+      const retired = await service.findAll({
+        status: ETierStatus.RETIRED,
+      } as GetTierListDto);
+      expect(retired.rows.map((r) => r.id)).toEqual([4]);
+      // Tab counts are independent of the status filter.
+      expect(retired.activeCount).toBe(2);
+      expect(retired.retiredCount).toBe(1);
+      expect(retired.count).toBe(1);
+    });
+
+    it('matches search on tier name and organizational level', async () => {
+      const tiers = [
+        makeTier({
+          id: 1,
+          name: 'Tier 1',
+          organizationalLevels: [{ orgLevel: EOrganizationalLevel.CLUSTER }],
+        }),
+        makeTier({
+          id: 2,
+          name: 'Tier 2',
+          organizationalLevels: [
+            { orgLevel: EOrganizationalLevel.DIVISION },
+            { orgLevel: EOrganizationalLevel.STANDALONE_DEPARTMENT },
+          ],
+        }),
+      ];
+      tierRepository.findAllWithRelations.mockResolvedValue(tiers);
+
+      // by name
+      expect(
+        (
+          await service.findAll({ search: 'Tier 1' } as GetTierListDto)
+        ).rows.map((r) => r.id),
+      ).toEqual([1]);
+      // by org-level label (humanized underscore)
+      expect(
+        (
+          await service.findAll({
+            search: 'standalone department',
+          } as GetTierListDto)
+        ).rows.map((r) => r.id),
+      ).toEqual([2]);
+    });
+
+    it('computes capability flags from linkage and usage', async () => {
+      // Tier 2 has objective child 6 and op child 2. Linked objectives exist but
+      // all are retired; no active-year OP usage → edit/delete blocked, retire ok.
+      tierRepository.findAllWithRelations.mockResolvedValue([makeTier()]);
+      objectiveService.countObjectivesByTierIds.mockImplementation(
+        (_ids: number[], onlyActive = false) => (onlyActive ? 0 : 2),
+      );
+      operationPlanService.getOpTierIdsInUse.mockImplementation(
+        (activeYearOnly = false) =>
+          activeYearOnly ? new Set<number>() : new Set<number>([2]),
+      );
+
+      const { rows } = await service.findAll({} as GetTierListDto);
+
+      expect(rows[0]).toMatchObject({
+        canEdit: false,
+        canDelete: false,
+        canRetire: true,
+      });
+      // OP usage scan is batched — run once per variant, not per tier.
+      expect(operationPlanService.getOpTierIdsInUse).toHaveBeenCalledTimes(2);
+      expect(objectiveService.countObjectivesByTierIds).toHaveBeenCalledWith([
+        6,
+      ]);
+      expect(objectiveService.countObjectivesByTierIds).toHaveBeenCalledWith(
+        [6],
+        true,
+      );
+    });
+
+    it('blocks edit/delete on OP usage alone (no objective linkage)', async () => {
+      // No linked objectives, but the tier's op child (id 2) is used by a
+      // past-year OP plan only → edit/delete blocked (any-year), retire allowed
+      // (active-year set empty). Exercises the OP-usage → flag path independent
+      // of objective linkage.
+      tierRepository.findAllWithRelations.mockResolvedValue([makeTier()]);
+      objectiveService.countObjectivesByTierIds.mockResolvedValue(0);
+      operationPlanService.getOpTierIdsInUse.mockImplementation(
+        (activeYearOnly = false) =>
+          activeYearOnly ? new Set<number>() : new Set<number>([2]),
+      );
+
+      const { rows } = await service.findAll({} as GetTierListDto);
+
+      expect(rows[0]).toMatchObject({
+        canEdit: false,
+        canDelete: false,
+        canRetire: true,
+      });
+    });
+  });
+
+  describe('findOne', () => {
+    it('returns a tier with capability flags', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(makeTier());
+
+      const entity = await service.findOne(2);
+
+      expect(entity).toMatchObject({
+        id: 2,
+        name: 'Tier 2',
+        canEdit: true,
+        canDelete: true,
+        canRetire: true,
+      });
+    });
+
+    it('throws TIER_NOT_FOUND for unknown id', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(null);
+
+      await expect(service.findOne(999)).rejects.toThrow(
+        new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND),
+      );
+    });
+  });
+
+  describe('create', () => {
+    const dto = (over: Partial<CreateTierDto> = {}): CreateTierDto =>
+      ({
+        name: 'Regional Tier',
+        organizationalLevels: [
+          EOrganizationalLevel.DIVISION,
+          EOrganizationalLevel.STANDALONE_DEPARTMENT,
+        ],
+        ...over,
+      }) as CreateTierDto;
+
+    it('creates tier with org-level children per policy', async () => {
+      tierRepository.createWithChildren.mockResolvedValue({ id: 42 });
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        makeTier({ id: 42, name: 'Regional Tier' }),
+      );
+
+      const result = await service.create(dto());
+
+      // Re-reads the created row (with capability flags) for the response.
+      expect(result).toMatchObject({ id: 42, name: 'Regional Tier' });
+
+      // A non-Unit tier materializes both an op and an objective child.
+      const [payload, transaction] =
+        tierRepository.createWithChildren.mock.calls[0];
+      expect(payload.children).toEqual([
+        { title: 'Regional Tier', type: EAssessmentLevelType.OP },
+        { title: 'Regional Tier', type: EAssessmentLevelType.OBJECTIVE },
+      ]);
+      expect(payload.orgLevels).toEqual([
+        EOrganizationalLevel.DIVISION,
+        EOrganizationalLevel.STANDALONE_DEPARTMENT,
+      ]);
+      expect(transaction).toBe(mockTransaction);
+      expect(mockTransaction.commit).toHaveBeenCalledTimes(1);
+      expect(mockTransaction.rollback).not.toHaveBeenCalled();
+    });
+
+    it('omits the objective child for a Unit tier', async () => {
+      tierRepository.createWithChildren.mockResolvedValue({ id: 43 });
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        makeTier({ id: 43, name: 'Unit Tier' }),
+      );
+
+      await service.create(
+        dto({
+          name: 'Unit Tier',
+          organizationalLevels: [EOrganizationalLevel.UNIT],
+        }),
+      );
+
+      expect(
+        tierRepository.createWithChildren.mock.calls[0][0].children,
+      ).toEqual([{ title: 'Unit Tier', type: EAssessmentLevelType.OP }]);
+    });
+
+    it('rejects duplicate name across active and retired', async () => {
+      tierRepository.existsByName.mockResolvedValue(true);
+
+      await expect(service.create(dto())).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_NAME_EXISTS),
+      );
+      expect(tierRepository.createWithChildren).not.toHaveBeenCalled();
+    });
+
+    it('rejects an invalid org-level combination', async () => {
+      await expect(
+        service.create(
+          dto({
+            organizationalLevels: [
+              EOrganizationalLevel.CLUSTER,
+              EOrganizationalLevel.DIVISION,
+            ],
+          }),
+        ),
+      ).rejects.toThrow(
+        new BadRequestException(
+          TIER_ERROR_VOCABULARY.TIER_INVALID_ORG_LEVEL_COMBINATION,
+        ),
+      );
+      expect(tierRepository.createWithChildren).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('update', () => {
+    // An unlinked, active tier: default mocks report 0 objective links and no OP
+    // usage, so `canEdit` is true and the guard passes.
+    const unlinkedTier = (over: Partial<Record<string, unknown>> = {}) =>
+      makeTier(over);
+
+    it('updates unlinked tier and cascades name to children', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(unlinkedTier());
+
+      await service.update(2, { name: 'Renamed Tier' });
+
+      const [payload, transaction] =
+        tierRepository.updateWithChildren.mock.calls[0];
+      expect(payload).toMatchObject({
+        id: 2,
+        name: 'Renamed Tier',
+        orgLevels: undefined, // org-levels untouched → junction not replaced
+        objectiveChild: 'keep', // no org-level change → children unchanged
+      });
+      expect(transaction).toBe(mockTransaction);
+      expect(mockTransaction.commit).toHaveBeenCalledTimes(1);
+      expect(mockTransaction.rollback).not.toHaveBeenCalled();
+    });
+
+    it('throws TIER_NOT_FOUND for an unknown id', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(null);
+
+      await expect(service.update(999, { name: 'x' })).rejects.toThrow(
+        new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND),
+      );
+      expect(tierRepository.updateWithChildren).not.toHaveBeenCalled();
+    });
+
+    it('blocks update when tier is linked or used', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(unlinkedTier());
+      // A linked objective makes the tier non-editable.
+      objectiveService.countObjectivesByTierIds.mockResolvedValue(3);
+
+      await expect(service.update(2, { name: 'Renamed Tier' })).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_LINKED_CANNOT_EDIT),
+      );
+      expect(tierRepository.updateWithChildren).not.toHaveBeenCalled();
+    });
+
+    it('re-derives assessment-level children on org-level change', async () => {
+      // Div/Standalone tier (has an objective child) → Unit-only drops it.
+      tierRepository.findByIdWithRelations.mockResolvedValue(unlinkedTier());
+
+      await service.update(2, {
+        organizationalLevels: [EOrganizationalLevel.UNIT],
+      });
+
+      expect(tierRepository.updateWithChildren.mock.calls[0][0]).toMatchObject({
+        orgLevels: [EOrganizationalLevel.UNIT],
+        objectiveChild: 'remove',
+      });
+
+      // Reverse: a Unit-only tier (op child only) → Division adds the objective child.
+      tierRepository.updateWithChildren.mockClear();
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        unlinkedTier({
+          organizationalLevels: [{ orgLevel: EOrganizationalLevel.UNIT }],
+          assessmentLevels: [{ id: 2, type: EAssessmentLevelType.OP }],
+        }),
+      );
+
+      await service.update(2, {
+        organizationalLevels: [EOrganizationalLevel.DIVISION],
+      });
+
+      expect(tierRepository.updateWithChildren.mock.calls[0][0]).toMatchObject({
+        orgLevels: [EOrganizationalLevel.DIVISION],
+        objectiveChild: 'add',
+      });
+    });
+
+    it('rejects an invalid org-level combination on update (275)', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(unlinkedTier());
+
+      await expect(
+        service.update(2, {
+          organizationalLevels: [
+            EOrganizationalLevel.CLUSTER,
+            EOrganizationalLevel.DIVISION,
+          ],
+        }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          TIER_ERROR_VOCABULARY.TIER_INVALID_ORG_LEVEL_COMBINATION,
+        ),
+      );
+      expect(tierRepository.updateWithChildren).not.toHaveBeenCalled();
+    });
+
+    it('rejects duplicate name on update', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(unlinkedTier());
+      tierRepository.existsByName.mockResolvedValue(true);
+
+      await expect(
+        service.update(2, { name: 'Some Other Tier' }),
+      ).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_NAME_EXISTS),
+      );
+      expect(tierRepository.updateWithChildren).not.toHaveBeenCalled();
+    });
+
+    it('skips the uniqueness check for a case-only rename', async () => {
+      // makeTier is "Tier 2"; a ci-equal rename can't collide, so existsByName
+      // (which would match this tier's own row) must not gate the update.
+      tierRepository.findByIdWithRelations.mockResolvedValue(unlinkedTier());
+      tierRepository.existsByName.mockResolvedValue(true);
+
+      await service.update(2, { name: 'TIER 2' });
+
+      expect(tierRepository.existsByName).not.toHaveBeenCalled();
+      expect(tierRepository.updateWithChildren.mock.calls[0][0]).toMatchObject({
+        name: 'TIER 2',
+      });
+    });
+  });
+
+  describe('retire', () => {
+    it('retires tier when objectives retired and no active-year OP', async () => {
+      // Default mocks report 0 objective links + no OP usage → canRetire true.
+      tierRepository.findByIdWithRelations.mockResolvedValue(makeTier());
+
+      const entity = await service.retire(2);
+
+      expect(tierRepository.setRetired).toHaveBeenCalledWith(2, true);
+      expect(entity).toMatchObject({ id: 2 });
+
+      // Unit-only tier has no objective child → the objective check is vacuous;
+      // retire depends on OP usage alone.
+      tierRepository.setRetired.mockClear();
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        makeTier({
+          organizationalLevels: [{ orgLevel: EOrganizationalLevel.UNIT }],
+          assessmentLevels: [{ id: 2, type: EAssessmentLevelType.OP }],
+        }),
+      );
+
+      await service.retire(2);
+      expect(tierRepository.setRetired).toHaveBeenCalledWith(2, true);
+    });
+
+    it('blocks retire on active objectives or active-year OP', async () => {
+      // An active linked objective → 278.
+      tierRepository.findByIdWithRelations.mockResolvedValue(makeTier());
+      objectiveService.countObjectivesByTierIds.mockResolvedValue(1);
+      await expect(service.retire(2)).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_CANNOT_RETIRE),
+      );
+
+      // Active-year OP usage → 278.
+      objectiveService.countObjectivesByTierIds.mockResolvedValue(0);
+      operationPlanService.getOpTierIdsInUse.mockResolvedValue(
+        new Set<number>([2]),
+      );
+      await expect(service.retire(2)).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_CANNOT_RETIRE),
+      );
+      expect(tierRepository.setRetired).not.toHaveBeenCalled();
+
+      // Already retired → 279 (checked before eligibility).
+      operationPlanService.getOpTierIdsInUse.mockResolvedValue(
+        new Set<number>(),
+      );
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        makeTier({ isRetired: true }),
+      );
+      await expect(service.retire(2)).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_ALREADY_RETIRED),
+      );
+    });
+
+    it('throws TIER_NOT_FOUND for an unknown id', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(null);
+      await expect(service.retire(999)).rejects.toThrow(
+        new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND),
+      );
+    });
+  });
+});

@@ -1,7 +1,5 @@
-import {
-  EAssessmentLevelIdObjective,
-  EAssessmentLevelType,
-} from '@common/enums/assessment-level.enum';
+import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
+import { EObjectiveRung } from '@common/enums/objective-rung.enum';
 import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
 import { ObjectiveBriefDto } from '../entities/objective.entity';
 import { EObjectiveAssignmentEntityType } from '@common/enums/objective-enum';
@@ -37,7 +35,15 @@ export interface IDbObjective {
 
 export interface ObjectivNameLookupPayload {
   name: string;
-  entityAssessmentLevel: EAssessmentLevelIdObjective;
+  /** The objective tier id the name is scoped to (any managed tier, AOP-6922). */
+  entityAssessmentLevel: number;
+  /**
+   * The tier's hierarchy rung — decides how the uniqueness scope is built.
+   * `CLUSTER` scopes by tier, the lower rungs scope by org entity.
+   */
+  rung: EObjectiveRung;
+  /** Every objective tier id at the Cluster rung, for the Cluster-rung scope. */
+  clusterRungTierIds?: number[];
   entityId?: number;
   entityType?: EObjectiveAssignmentEntityType;
   id?: number;

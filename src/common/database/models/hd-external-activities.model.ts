@@ -34,6 +34,9 @@ export class HdExternalActivityModel extends Model<HdExternalActivityModel> {
   @Column(DataType.BOOLEAN)
   tier_3!: boolean;
 
+  @Column(DataType.INTEGER)
+  tier_id?: number;
+
   @Column(DataType.TEXT)
   email!: string;
 
