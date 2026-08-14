@@ -1,3 +1,4 @@
+import { TSectionTableKind as TTableKind } from '@common/database/schemas/table.schema';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import { TitleFormat } from '@modules/op-plan-template/types/title-format.type';
 import { MaterializationTemplate } from '@modules/operation-plan/utils/materialize-template.util';
@@ -12,14 +13,14 @@ export interface IContentSlotRef {
   hasPredefinedText: boolean;
 }
 
-/** What the section's single `table` field holds, per the owning template item. */
-export type TSectionTableKind = 'table' | 'risksMitigants' | null;
+/** What the section's first table holds, per the owning template item. */
+export type TSectionTableKind = TTableKind | null;
 
 /**
  * The per-section structure facts the copy mapper needs and the plan document
  * itself cannot express: which content entries are template-defined (vs
  * user-added via "+ Add Field"), which of them carry predefined text, and
- * whether the section's `table` field is a plain custom table or the Risks &
+ * whether the section's first table is a plain custom table or the Risks &
  * Mitigants table (both materialize into the same `Section.table` field, so
  * only the template can tell them apart).
  */
@@ -92,11 +93,15 @@ export const buildTemplateStructureReference = (
             hasPredefinedText: hasConfiguredText(item.predefinedText),
           });
           break;
+        // First table wins, mirroring materialization stamping `section.table`
+        // from the first table item (AOP-6971). Sections holding two or more
+        // tables keep the rest in `tables[]`, which positional copy does not
+        // pair on.
         case ETemplateItemType.TABLE:
-          sectionRef.tableKind = 'table';
+          sectionRef.tableKind ??= 'table';
           break;
         case ETemplateItemType.RISKS_MITIGANTS_TABLE:
-          sectionRef.tableKind = 'risksMitigants';
+          sectionRef.tableKind ??= 'risksMitigants';
           break;
         default:
           break;

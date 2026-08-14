@@ -181,7 +181,7 @@ describe('materializeTemplate', () => {
     expect(plan.sections['sec-wp'].workPrograms).toHaveLength(12);
   });
 
-  it('maps narrative items to content and a table item to the table field', () => {
+  it('maps narrative items to content and a table item to tables[]', () => {
     const plan = materializeTemplate(
       template(),
       ENTITY,
@@ -206,11 +206,14 @@ describe('materializeTemplate', () => {
     );
 
     const risks = plan.sections['sec-risks'];
-    expect(risks.table?.columns.map((c) => c.accessorKey)).toEqual([
+    expect(risks.tables?.[0].columns.map((c) => c.accessorKey)).toEqual([
       'r-c1',
       'r-c2',
     ]);
-    expect(risks.table?.data).toHaveLength(1);
+    expect(risks.tables?.[0].data).toHaveLength(1);
+    // The legacy single-table field is no longer written — `tables[]` is the
+    // only place a materialized table lands (AOP-6971).
+    expect(risks.table).toBeUndefined();
   });
 
   it('filters to visibleForSubsidiary sections and items for a Subsidiary', () => {
@@ -405,6 +408,177 @@ describe('materializeTemplate', () => {
   });
 });
 
+// AOP-6971: a template section may hold several Table elements. They used to
+// collapse into the single `table` field — whichever came last silently won —
+// so every other table vanished from the OP builder.
+describe('materializeTemplate — multiple tables in one section', () => {
+  const tableItem = (overrides: Record<string, unknown>) => ({
+    type: ETemplateItemType.TABLE,
+    visibleForSubsidiary: false,
+    ...overrides,
+  });
+
+  const multiTableTemplate = (
+    items: Record<string, unknown>[],
+  ): MaterializationTemplate =>
+    ({
+      opPlanTitleFormat: [{ kind: 'text', value: 'Plan' }],
+      sections: [
+        {
+          uid: 'sec-tables',
+          order: 1,
+          visibleForSubsidiary: false,
+          titleFormat: [{ kind: 'text', value: 'Tables' }],
+          items,
+        },
+      ],
+    }) as MaterializationTemplate;
+
+  const run = (items: Record<string, unknown>[]) =>
+    materializeTemplate(
+      multiTableTemplate(items),
+      ENTITY,
+      YEAR,
+      EOperationPlanEntityType.DEPARTMENT,
+      'Department',
+      workProgrammes(),
+    ).sections['sec-tables'];
+
+  const optionalThenMandatory = [
+    tableItem({
+      uid: 'tbl-optional',
+      order: 1,
+      label: 'Optional Table',
+      required: false,
+      columns: [{ uid: 'c-opt', label: 'Optional column' }],
+    }),
+    tableItem({
+      uid: 'tbl-mandatory',
+      order: 2,
+      label: 'Mandatory Table',
+      required: true,
+      columns: [{ uid: 'c-req', label: 'Mandatory column' }],
+    }),
+  ];
+
+  it('keeps every table, in item order, with its label and required flag', () => {
+    const section = run(optionalThenMandatory);
+
+    expect(section.tables).toHaveLength(2);
+    expect(section.tables?.map((table) => table.label)).toEqual([
+      'Optional Table',
+      'Mandatory Table',
+    ]);
+    expect(section.tables?.map((table) => table.required)).toEqual([
+      false,
+      true,
+    ]);
+    // Each table keeps its own columns — the regression collapsed both into one.
+    expect(
+      section.tables?.map((table) =>
+        table.columns.map((column) => column.accessorKey),
+      ),
+    ).toEqual([['c-opt'], ['c-req']]);
+    // Every table is seeded with one empty row, as the single-table path is.
+    expect(section.tables?.map((table) => table.data.length)).toEqual([1, 1]);
+  });
+
+  it('seeds each table uid from its template element', () => {
+    const section = run(optionalThenMandatory);
+
+    expect(section.tables?.map((table) => table.uid)).toEqual([
+      'tbl-optional',
+      'tbl-mandatory',
+    ]);
+  });
+
+  it('does not write the legacy `table` field at all', () => {
+    const section = run(optionalThenMandatory);
+
+    // Pre-fix, each table overwrote this single field and the last one won.
+    // `tables[]` is now the only place a table is written; `table` survives on
+    // the schema purely so historical documents keep rendering.
+    expect(section.table).toBeUndefined();
+  });
+
+  it('tags the Risks & Mitigants table by kind so it stays distinguishable', () => {
+    const section = run([
+      tableItem({
+        uid: 'tbl-plain',
+        order: 1,
+        label: 'Plain',
+        required: false,
+        columns: [{ uid: 'c-1', label: 'One' }],
+      }),
+      tableItem({
+        uid: 'tbl-risks',
+        type: ETemplateItemType.RISKS_MITIGANTS_TABLE,
+        order: 2,
+        label: 'Risks',
+        required: false,
+        columns: [{ uid: 'c-2', label: 'Two' }],
+      }),
+    ]);
+
+    expect(section.tables?.map((table) => table.kind)).toEqual([
+      'table',
+      'risksMitigants',
+    ]);
+  });
+
+  it('omits the label when the admin left it blank', () => {
+    const section = run([
+      tableItem({
+        uid: 'tbl-only',
+        order: 1,
+        required: false,
+        columns: [{ uid: 'c-1', label: 'One' }],
+      }),
+    ]);
+
+    expect(section.tables?.[0]).not.toHaveProperty('label');
+  });
+
+  it('does not repeat the table type in requiredParts', () => {
+    const section = run([
+      tableItem({
+        uid: 'tbl-a',
+        order: 1,
+        label: 'A',
+        required: true,
+        columns: [{ uid: 'c-1', label: 'One' }],
+      }),
+      tableItem({
+        uid: 'tbl-b',
+        order: 2,
+        label: 'B',
+        required: true,
+        columns: [{ uid: 'c-2', label: 'Two' }],
+      }),
+    ]);
+
+    expect(section.requiredParts).toEqual([ETemplateItemType.TABLE]);
+  });
+
+  it('materializes a single-table section through tables[] too', () => {
+    const section = run([
+      tableItem({
+        uid: 'tbl-only',
+        order: 1,
+        label: 'Only',
+        required: false,
+        columns: [{ uid: 'c-1', label: 'One' }],
+      }),
+    ]);
+
+    expect(section.tables).toHaveLength(1);
+    expect(
+      section.tables?.[0].columns.map((column) => column.accessorKey),
+    ).toEqual(['c-1']);
+    expect(section.table).toBeUndefined();
+  });
+});
+
 describe('materializeTemplate with the default template structure', () => {
   const sectionByOrder = (
     plan: ReturnType<typeof materializeTemplate>,
@@ -487,7 +661,7 @@ describe('materializeTemplate with the default template structure', () => {
 
     // §7 Risks and Mitigants — table columns.
     expect(
-      sectionByOrder(plan, 7)?.table?.columns.map((c) => c.header),
+      sectionByOrder(plan, 7)?.tables?.[0].columns.map((c) => c.header),
     ).toEqual(['Risks', 'Mitigants']);
   });
 

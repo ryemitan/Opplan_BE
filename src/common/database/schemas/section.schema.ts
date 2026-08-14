@@ -1,5 +1,10 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Table, TableSchema } from '@common/database/schemas/table.schema';
+import {
+  SectionTable,
+  SectionTableSchema,
+  Table,
+  TableSchema,
+} from '@common/database/schemas/table.schema';
 import { Types } from 'mongoose';
 import { Unit } from '@common/database/schemas/unit.schema';
 import { Activity } from '@common/database/schemas/activity.schema';
@@ -35,8 +40,27 @@ export class Section {
   @Prop({ type: [ContentSchema], required: false })
   content?: Content;
 
+  /**
+   * **Legacy, read-only.** The single table field every plan used before
+   * `tables[]` existed, and the only table shape in version snapshots published
+   * back then. Nothing writes it any more — materialization, the builder and
+   * copy-from-plan all go through {@link Section.tables} — but it is still read
+   * as a fallback so historical documents keep rendering. Never write it on a
+   * new plan: a section can hold several tables and this field can only hold
+   * one, which is exactly the bug AOP-6971 fixed.
+   */
   @Prop({ type: TableSchema, required: false })
   table?: Table;
+
+  /**
+   * Every custom table on the section, in template item order (AOP-6971) — the
+   * source of truth. Written at materialization whenever the template section
+   * holds at least one Table / Risks & Mitigants element. Absent on plans
+   * created before this field existed; those carry {@link Section.table} alone
+   * and readers fall back to it.
+   */
+  @Prop({ type: [SectionTableSchema], required: false })
+  tables?: SectionTable[];
 
   @Prop({
     type: [Object],

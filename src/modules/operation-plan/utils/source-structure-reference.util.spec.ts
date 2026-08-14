@@ -130,6 +130,45 @@ describe('buildTemplateStructureReference', () => {
     expect(reference.get('risks')?.tableKind).toBe('risksMitigants');
     expect(reference.get('none')?.tableKind).toBeNull();
   });
+
+  // AOP-6971: with several tables in one section the kind follows the FIRST
+  // item, matching materialization stamping `section.table` from the first
+  // table — a last-wins reference would name a different table than the field
+  // it describes.
+  it('takes the table kind from the first table when a section holds several', () => {
+    const item = (
+      uid: string,
+      type: ETemplateItemType,
+      order: number,
+    ): TemplateItem =>
+      ({
+        uid,
+        type,
+        order,
+        required: false,
+        visibleForSubsidiary: true,
+        columns: [{ uid: 'c1', label: 'Col' }],
+      }) as unknown as TemplateItem;
+
+    const reference = buildTemplateStructureReference(
+      {
+        sections: [
+          section('plain-first', 0, [
+            item('t-1', ETemplateItemType.TABLE, 1),
+            item('r-1', ETemplateItemType.RISKS_MITIGANTS_TABLE, 2),
+          ]),
+          section('risks-first', 1, [
+            item('r-2', ETemplateItemType.RISKS_MITIGANTS_TABLE, 1),
+            item('t-2', ETemplateItemType.TABLE, 2),
+          ]),
+        ],
+      },
+      false,
+    );
+
+    expect(reference.get('plain-first')?.tableKind).toBe('table');
+    expect(reference.get('risks-first')?.tableKind).toBe('risksMitigants');
+  });
 });
 
 describe('LEGACY_STRUCTURE_REFERENCE', () => {

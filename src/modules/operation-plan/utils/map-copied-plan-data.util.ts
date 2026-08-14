@@ -1,4 +1,4 @@
-import { Table } from '@common/database/schemas/table.schema';
+import { SectionTable, Table } from '@common/database/schemas/table.schema';
 import { ESectionContentType } from '@common/enums/operation-plan.enum';
 import { copyBudgetValues } from '@modules/operation-plan/utils/copy-budget-values.util';
 import {
@@ -39,6 +39,7 @@ interface IMappableSection {
   templateSectionUid?: string | null;
   content?: IMappableContent[];
   table?: Table;
+  tables?: SectionTable[];
   keyProcessesTable?: Table;
   budgetData?: unknown;
   manpower?: unknown[];
@@ -51,6 +52,9 @@ interface ITableLike {
   columns?: unknown[];
   data?: Record<string, unknown>[];
 }
+
+/** A section table paired with the kind that decides how it maps. */
+type ITableWithKind = Table & { kind: TSectionTableKind };
 
 /** Structural view of a work-programme row (template-era and legacy alike). */
 interface IWorkProgramRowLike {
@@ -226,37 +230,91 @@ const mapPairedSection = (source: IOrderedSection, target: IOrderedSection) => {
     }
   }
 
-  // Positional custom table (degenerates to 1:1 — one `table` per section).
-  // A risks-kind table never pairs with a plain table: kinds must both be
-  // 'table' (Risks & Mitigants is handled as a unique element).
-  if (
-    source.ref.tableKind === 'table' &&
-    target.ref.tableKind === 'table' &&
-    source.section.table &&
-    target.section.table &&
-    (source.section.table.data?.length ?? 0) > 0
-  ) {
-    target.section.table = copyTableData(
-      source.section.table,
-      target.section.table,
+  // Positional custom tables, paired in order (AOP-6971). Risks & Mitigants is
+  // excluded here — it is unique per plan and maps across sections below.
+  const sourceTables = plainTables(source.section, source.ref);
+  const targetTables = plainTables(target.section, target.ref);
+
+  targetTables.forEach((targetTable, index) => {
+    const sourceTable = sourceTables[index];
+    if (!sourceTable || (sourceTable.data?.length ?? 0) === 0) {
+      return;
+    }
+    writeTableRows(
+      target.section,
+      targetTable,
+      copyTableData(sourceTable, targetTable),
     );
+  });
+};
+
+/**
+ * A section's custom tables, in order. `tables[]` is the source of truth and
+ * describes its own kinds; a document that predates it carries the single
+ * `table` field, whose kind only the structure reference knows — that is the
+ * one thing the reference is still needed for.
+ */
+const sectionTables = (
+  section: IMappableSection,
+  ref?: ISectionStructureRef,
+): ITableWithKind[] => {
+  if (section.tables?.length) {
+    return section.tables.map((table) => ({ ...table, kind: table.kind }));
+  }
+  return section.table
+    ? [{ ...section.table, kind: ref?.tableKind ?? 'table' }]
+    : [];
+};
+
+/** The plain (non-Risks) custom tables of a section, in order. */
+const plainTables = (
+  section: IMappableSection,
+  ref?: ISectionStructureRef,
+): ITableWithKind[] =>
+  sectionTables(section, ref).filter((table) => table.kind === 'table');
+
+/**
+ * Writes copied rows onto the target table in place. Only the rows move —
+ * `uid`, `columns`, `label`, `required` and `kind` always come from the target
+ * template, exactly as {@link copyTableData} guarantees. Updates whichever
+ * field actually holds the table, so a legacy target (single `table`) and a
+ * current one (`tables[]`) are both written correctly.
+ */
+const writeTableRows = (
+  section: IMappableSection,
+  targetTable: ITableWithKind,
+  copied: Table,
+): void => {
+  const entry = section.tables?.find((table) => table.uid === targetTable.uid);
+  if (entry) {
+    entry.data = copied.data;
+    return;
+  }
+  if (section.table) {
+    section.table = copied;
   }
 };
 
-/** The single section owning a `table` of the given kind, per the reference. */
+/** The single section owning a table of the given kind. */
 const findTableSectionByKind = (
   sections: SectionsLike,
   reference: TStructureReference,
   kind: Exclude<TSectionTableKind, null>,
-): IMappableSection | null => {
-  const match = findSectionsWith(sections, (section) => section.table != null)
-    .map(({ key, section }) => section as unknown as IMappableSection)
-    .find(
-      (section) =>
-        reference.get(section.templateSectionUid ?? '')?.tableKind === kind ||
-        false,
+): { section: IMappableSection; table: ITableWithKind } | null => {
+  for (const { section } of findSectionsWith(
+    sections,
+    (section) => section.table != null || !!section.tables?.length,
+  )) {
+    const mappable = section as unknown as IMappableSection;
+    const ref = reference.get(mappable.templateSectionUid ?? '');
+    const table = sectionTables(mappable, ref).find(
+      (candidate) => candidate.kind === kind,
     );
-  return match ?? null;
+    if (table) {
+      return { section: mappable, table };
+    }
+  }
+  return null;
 };
 
 /**
@@ -313,9 +371,10 @@ export const mapCopiedPlanData = (input: IMapCopiedPlanDataInput): void => {
     );
   }
 
-  // Risks & Mitigants shares the `table` field with plain custom tables; the
-  // structure references are the only way to locate it, so it maps as a
-  // unique element only when BOTH references are available.
+  // Risks & Mitigants is unique per plan, so it maps across sections rather
+  // than positionally. A `tables[]` entry names its own kind; a legacy document
+  // needs the structure reference to tell its single table apart from a plain
+  // one, so that path still requires both references.
   if (sourceRef) {
     const sourceRisks = findTableSectionByKind(
       sourceSections,
@@ -328,11 +387,15 @@ export const mapCopiedPlanData = (input: IMapCopiedPlanDataInput): void => {
       'risksMitigants',
     );
     if (
-      sourceRisks?.table &&
-      targetRisks?.table &&
+      sourceRisks &&
+      targetRisks &&
       (sourceRisks.table.data?.length ?? 0) > 0
     ) {
-      targetRisks.table = copyTableData(sourceRisks.table, targetRisks.table);
+      writeTableRows(
+        targetRisks.section,
+        targetRisks.table,
+        copyTableData(sourceRisks.table, targetRisks.table),
+      );
     }
   }
 

@@ -727,3 +727,139 @@ describe('mapCopiedPlanData — unique elements', () => {
     expect(targetSections['tpl-b'].table?.data).toHaveLength(1);
   });
 });
+
+// AOP-6971: `table` and `tables[0]` are two views of the same logical table, so
+// a positional copy must land on both or the plan shows different data
+// depending on which field the reader picks.
+describe('mapCopiedPlanData — section tables[]', () => {
+  const sectionTable = (
+    accessorKey: string,
+    rows: Record<string, unknown>[],
+  ) => ({
+    uid: 'tbl-1',
+    label: 'Mandatory Table',
+    required: true,
+    kind: 'table' as const,
+    columns: [{ header: 'custom col', accessorKey }],
+    data: rows,
+  });
+
+  it('copies rows onto the tables[] entry, preserving label/required/kind', () => {
+    const sourceSections = {
+      section1: {
+        table: table('custom col', 'legacy-col', [
+          { 'legacy-col': richText('copied cell') },
+        ]),
+        order: null,
+        templateSectionUid: null,
+      },
+    };
+    const sourceRef: TStructureReference = new Map([
+      ['section1', ref({ tableKind: 'table' })],
+    ]);
+
+    // A freshly materialized target carries `tables[]` only — the legacy single
+    // field is no longer written (AOP-6971).
+    const targetSections = {
+      'tpl-a': targetSection('tpl-a', 0, {
+        tables: [
+          sectionTable('col-uid-1', [{ 'col-uid-1': createEmptyRichText() }]),
+        ],
+      }),
+    };
+    const targetRef: TStructureReference = new Map([
+      ['tpl-a', ref({ tableKind: 'table' })],
+    ]);
+
+    mapCopiedPlanData(
+      mapInput({ targetSections, targetRef, sourceSections, sourceRef }),
+    );
+
+    const [first] = targetSections['tpl-a'].tables ?? [];
+    // A legacy source (single `table`) still copies into a current target.
+    expect(first.data[0]['col-uid-1']).toEqual(richText('copied cell'));
+    // The target template owns the table's identity; only rows move.
+    expect(first).toMatchObject({
+      uid: 'tbl-1',
+      label: 'Mandatory Table',
+      required: true,
+      kind: 'table',
+    });
+  });
+
+  it('pairs several tables per section in order', () => {
+    const sourceSections = {
+      section1: {
+        tables: [
+          {
+            ...sectionTable('s-1', [{ 's-1': richText('first') }]),
+            uid: 's-a',
+          },
+          {
+            ...sectionTable('s-2', [{ 's-2': richText('second') }]),
+            uid: 's-b',
+          },
+        ],
+        order: null,
+        templateSectionUid: null,
+      },
+    };
+    const targetSections = {
+      'tpl-a': targetSection('tpl-a', 0, {
+        tables: [
+          {
+            ...sectionTable('t-1', [{ 't-1': createEmptyRichText() }]),
+            uid: 'x',
+          },
+          {
+            ...sectionTable('t-2', [{ 't-2': createEmptyRichText() }]),
+            uid: 'y',
+          },
+        ],
+      }),
+    };
+
+    mapCopiedPlanData(
+      mapInput({
+        targetSections,
+        targetRef: new Map([['tpl-a', ref({ tableKind: 'table' })]]),
+        sourceSections,
+        sourceRef: new Map([['section1', ref({ tableKind: 'table' })]]),
+      }),
+    );
+
+    // Second table's rows land on the second table — not merged into the first.
+    const tables = targetSections['tpl-a'].tables ?? [];
+    expect(tables[0].data[0]['t-1']).toEqual(richText('first'));
+    expect(tables[1].data[0]['t-2']).toEqual(richText('second'));
+  });
+
+  it('leaves tables[] alone when nothing was copied', () => {
+    const targetSections = {
+      'tpl-a': targetSection('tpl-a', 0, {
+        table: table('custom col', 'col-uid-1', [
+          { 'col-uid-1': createEmptyRichText() },
+        ]),
+        tables: [
+          sectionTable('col-uid-1', [{ 'col-uid-1': createEmptyRichText() }]),
+        ],
+      }),
+    };
+
+    mapCopiedPlanData(
+      mapInput({
+        targetSections,
+        targetRef: new Map([['tpl-a', ref({ tableKind: 'table' })]]),
+        // Source section carries no table at all → no positional pair.
+        sourceSections: {
+          section1: { content: [], order: null, templateSectionUid: null },
+        },
+        sourceRef: new Map([['section1', ref()]]),
+      }),
+    );
+
+    expect(targetSections['tpl-a'].tables?.[0].data[0]['col-uid-1']).toEqual(
+      createEmptyRichText(),
+    );
+  });
+});

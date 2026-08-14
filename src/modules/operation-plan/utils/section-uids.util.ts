@@ -74,6 +74,23 @@ const assignUidsToTable = (table: unknown): number => {
   return n;
 };
 
+/**
+ * Stamps uids across a section's `tables[]` (AOP-6971) — the table object and
+ * each of its rows. `tables[0]` shares its row objects with the legacy `table`
+ * field on a freshly materialized plan, and `ensureUid` is idempotent, so a
+ * shared row is stamped once and both views report the same uid.
+ */
+const assignUidsToSectionTables = (arr: unknown): number => {
+  if (!Array.isArray(arr)) {
+    return 0;
+  }
+  let n = 0;
+  for (const table of arr) {
+    n += assignUidsToTable(table);
+  }
+  return n;
+};
+
 const assignUidsToObjectArray = (arr: unknown): number => {
   if (!Array.isArray(arr)) {
     return 0;
@@ -232,6 +249,7 @@ export const assignSectionUids = (
 
     fieldsUpdated += assignUidsToObjectArray(section.content);
     fieldsUpdated += assignUidsToTable(section.table);
+    fieldsUpdated += assignUidsToSectionTables(section.tables);
     fieldsUpdated += assignUidsToTable(section.keyProcessesTable);
     fieldsUpdated += assignUidsToEntitiesRecursively(section.entities);
     fieldsUpdated += assignUidsToObjectArray(section.manpower);
