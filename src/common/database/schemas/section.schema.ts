@@ -66,17 +66,31 @@ export class Section {
   @Prop({ type: [SectionTableSchema], required: false })
   tables?: SectionTable[];
 
+  /**
+   * `default: null` is load-bearing, not cosmetic. Mongoose auto-initializes an
+   * array path to `[]` on EVERY section unless a default says otherwise, which
+   * made `Array.isArray(section.entities)` true everywhere and broke the
+   * presence-based resolvers in `section-access.util.ts` — `getEntitiesSection`
+   * returned the first section (Overview) instead of the one holding the OP Plan
+   * Elements on every template plan. Only the section that actually owns the
+   * part is written an array (by materialization), so a null default is what
+   * makes "has this part" answerable. Matches `workPrograms` / `objectives` /
+   * `objectviesActivitiesHierarchy`, which carry it for the same reason.
+   */
   @Prop({
     type: [Object],
     required: false,
+    default: null,
   })
   entities?: Types.Array<
     Unit | Activity | Project | Programme | Initiative | Department
   >;
 
+  /** Null-defaulted for the same reason as {@link Section.entities}. */
   @Prop({
     type: [ManpowerSchema],
     required: false,
+    default: null,
   })
   manpower?: Types.Array<Manpower>;
 
