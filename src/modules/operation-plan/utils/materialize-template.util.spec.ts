@@ -987,6 +987,34 @@ describe('materializeTemplate — configurable Work Programmes (AOP-6181)', () =
     // Legacy shape — the fixed strategic table, not the configurable `tables[]`.
     expect(wp[0]).toHaveProperty('strategicTable');
     expect(wp[0]).not.toHaveProperty('tables');
+    // No configurable marker on the legacy branch, so a legacy plan keeps
+    // reading as legacy.
+    expect(plan.sections['sec-wp']).not.toHaveProperty(
+      'workProgramsConfigurable',
+    );
+  });
+
+  // AOP-6977: the marker is what tells a template-driven Work Programmes
+  // element from the legacy one, and the empty-list case is the whole reason it
+  // exists — pillar `tables[]` cannot say "configurable" when there are no
+  // pillars to carry them.
+  it('marks the section as configurable when the template carries pillars', () => {
+    const plan = run([pillar()]);
+
+    expect(plan.sections['sec-wp'].workProgramsConfigurable).toBe(true);
+  });
+
+  it('marks the section as configurable even when the entity is assigned to no pillar', () => {
+    const plan = run([
+      pillar({
+        assignedEntities: [
+          { id: 999, entityType: EOperationPlanEntityType.DEPARTMENT },
+        ],
+      }),
+    ]);
+
+    expect(plan.sections['sec-wp'].workPrograms).toEqual([]);
+    expect(plan.sections['sec-wp'].workProgramsConfigurable).toBe(true);
   });
 
   // AC 2.1/2.2: the WP element label becomes the section heading (`subtitle`)

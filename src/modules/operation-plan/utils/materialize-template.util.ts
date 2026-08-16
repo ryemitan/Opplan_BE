@@ -82,6 +82,10 @@ export interface MaterializedSection {
   table?: Table;
   tables?: SectionTable[];
   workPrograms?: (WorkProgrammeRow | ConfigurableWorkProgrammePillar)[];
+  // Set only on the configurable (2027+) branch, so readers can tell a
+  // template-driven Work Programmes element from the legacy one even when the
+  // filtered pillar list comes out empty (AOP-6977).
+  workProgramsConfigurable?: boolean;
   requiredParts?: ETemplateItemType[];
 }
 
@@ -295,16 +299,22 @@ export const materializeTemplate = (
           // empty payload (2024–2026 seeded templates) falls back to the
           // byte-identical legacy hardcoded 12-pillar section.
           const pillars = item.pillars ?? [];
-          section.workPrograms =
-            pillars.length === 0
-              ? buildWorkProgrammesSection(workProgrammes)
-              : buildConfigurableWorkProgrammes(
-                  pillars,
-                  entity.id,
-                  entityType,
-                  assignedShortNamesByPillarUid,
-                  ctx,
-                );
+          if (pillars.length === 0) {
+            section.workPrograms = buildWorkProgrammesSection(workProgrammes);
+          } else {
+            section.workPrograms = buildConfigurableWorkProgrammes(
+              pillars,
+              entity.id,
+              entityType,
+              assignedShortNamesByPillarUid,
+              ctx,
+            );
+            // Marks the branch, not its result (AOP-6977): an entity assigned
+            // to no pillar materializes an empty list, which is otherwise
+            // indistinguishable from the legacy shape and would be rendered —
+            // and saved back — as the legacy 12 programmes.
+            section.workProgramsConfigurable = true;
+          }
           break;
         }
         case ETemplateItemType.SUBSECTION:

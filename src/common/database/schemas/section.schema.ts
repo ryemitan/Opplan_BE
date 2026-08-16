@@ -139,6 +139,19 @@ export class Section {
   @Prop({ type: [WorkProgramSectionSchema], required: false, default: null })
   workPrograms?: Types.Array<WorkProgramSection>;
 
+  /**
+   * Whether `workPrograms` holds the configurable (2027+) pillars materialized
+   * from the template's Work Programmes element, as opposed to the legacy
+   * hardcoded 12-programme block (AOP-6977). The two shapes are otherwise told
+   * apart by the presence of pillar `tables`, which an **empty** list cannot
+   * express — and an entity assigned to no pillar legitimately materializes an
+   * empty list (AC 9.3/10.2). Without this flag such a plan reads as legacy and
+   * gets backfilled with the entity's Edit-panel work-programme selections.
+   * Null on legacy plans and on plans materialized before this flag existed.
+   */
+  @Prop({ type: Boolean, required: false, default: null })
+  workProgramsConfigurable?: boolean | null;
+
   @Prop({ type: String, required: false, default: null })
   subtitle?: string;
 
