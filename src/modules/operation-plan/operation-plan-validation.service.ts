@@ -29,7 +29,6 @@ const NAMED_PART_LABELS: Partial<Record<ETemplateItemType, string>> = {
   [ETemplateItemType.BUDGET]: 'Budget',
   [ETemplateItemType.KEY_PROCESSES]: 'Key Processes',
   [ETemplateItemType.MANPOWER_TABLE]: 'Manpower',
-  [ETemplateItemType.WORK_PROGRAMMES]: 'Work Programmes',
   [ETemplateItemType.TABLE]: 'Table',
   [ETemplateItemType.RISKS_MITIGANTS_TABLE]: 'Risks and Mitigants',
 };
@@ -184,6 +183,17 @@ export class OperationPlanValidationService {
       }
       this.validateRequiredSectionTables(section, sectionName);
       for (const type of section?.requiredParts ?? []) {
+        // Work Programmes has no element-level requirement (AOP-6978): whether
+        // an entity must fill anything is decided per pillar/objective by the
+        // template's "Assigned Organizational Entity" config, and enforced
+        // per-table by `validateWorkProgrammesRequiredTables` above. An entity
+        // assigned to no pillar materializes an empty `workPrograms` and must
+        // still be able to submit. Plans stamped before this rule changed keep
+        // the stale entry in `requiredParts`, so skip it here rather than only
+        // at materialization.
+        if (type === ETemplateItemType.WORK_PROGRAMMES) {
+          continue;
+        }
         // `requiredParts` cannot say *which* table is required when a section
         // holds several, so once `tables[]` is populated the per-table pass
         // above is authoritative for both table types (AOP-6971) and this
@@ -276,9 +286,6 @@ export class OperationPlanValidationService {
         // Safe because that stricter check runs first and fail-fasts — this only
         // sees an already-valid table. Keep the built-in as the KP source of truth.
         return this.tableHasContentRow(section.keyProcessesTable);
-      case ETemplateItemType.WORK_PROGRAMMES:
-        // Presence — materialization pre-fills the programme rows.
-        return !!section.workPrograms?.length;
       case ETemplateItemType.TABLE:
       case ETemplateItemType.RISKS_MITIGANTS_TABLE:
         return this.tableHasContentRow(this.resolveSectionTable(section));

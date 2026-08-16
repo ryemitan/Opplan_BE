@@ -98,13 +98,18 @@ const byOrder = <T extends { order: number }>(a: T, b: T): number =>
  * plan `Section` (they become `entities`/`budgetData`/`keyProcessesTable`/… ),
  * so a section-level `requiredParts` list carries their requirement instead.
  * Content items (Subsection/Text Area) carry their own `content[].required`.
+ *
+ * Work Programmes is deliberately absent (AOP-6978): it has no element-level
+ * mandatory/optional setting. Requiredness is configured per pillar/objective
+ * (`workPrograms[].tables[].required`) against the entities assigned to that
+ * pillar, so an entity assigned to none gets an empty — and legitimately
+ * unfillable — Work Programmes element.
  */
 const NAMED_REQUIRED_ELEMENT_TYPES = new Set<ETemplateItemType>([
   ETemplateItemType.OP_PLAN_ELEMENTS,
   ETemplateItemType.BUDGET,
   ETemplateItemType.KEY_PROCESSES,
   ETemplateItemType.MANPOWER_TABLE,
-  ETemplateItemType.WORK_PROGRAMMES,
   ETemplateItemType.TABLE,
   ETemplateItemType.RISKS_MITIGANTS_TABLE,
 ]);

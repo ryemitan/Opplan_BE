@@ -401,6 +401,27 @@ describe('OperationPlanValidationService — flag-driven engine', () => {
     ).toBe(false);
   });
 
+  it('submits a plan whose entity is assigned to no Work Programmes pillar', async () => {
+    // AOP-6978: the entity contributes to no pillar/objective, so
+    // materialization filters every pillar out and leaves `workPrograms: []`.
+    // There is nothing the user could fill, so submission must pass — even
+    // though the plan was stamped with the (now retired) element-level
+    // `requiredParts: [WORK_PROGRAMMES]`.
+    const sections = {
+      ...fullValidSections(),
+      'uid-wp': {
+        title: 'Work programmes',
+        workPrograms: [],
+        requiredParts: [ETemplateItemType.WORK_PROGRAMMES],
+      },
+    };
+    await expect(
+      service.validateOperationPlanForReview(
+        base({ legacyOpPlan: false, sections }),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
   it('rejects a required Work Programmes table with no filled row', async () => {
     const sections = {
       ...fullValidSections(),

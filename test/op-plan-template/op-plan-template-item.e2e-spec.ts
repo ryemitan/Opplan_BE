@@ -1268,14 +1268,22 @@ describe('OpPlanTemplate items via bulk PUT (e2e)', () => {
       expect(ok.status).toBe(200);
     });
 
-    it('rejects a Work Programmes element with required false', async () => {
+    it('accepts a Work Programmes element with any or no required flag', async () => {
+      // AOP-6978: the element has no mandatory/optional setting — requiredness
+      // lives on each pillar table. `required` is legacy and simply ignored, so
+      // both a stale client that still sends it and a current one that omits it
+      // are accepted.
       const { templateId, name, sectionUid } = await setup();
 
-      const res = await putTemplateItems(templateId, name, sectionUid, [
+      const withFalse = await putTemplateItems(templateId, name, sectionUid, [
         makeWorkProgrammesItem('wp1', 1, { required: false }),
       ]);
+      expect(withFalse.status).toBe(200);
 
-      expect(res.status).toBe(400);
+      const omitted = await putTemplateItems(templateId, name, sectionUid, [
+        makeWorkProgrammesItem('wp1', 1, { required: undefined }),
+      ]);
+      expect(omitted.status).toBe(200);
     });
 
     it('removes the Work Programmes element when omitted from the resubmitted sections', async () => {

@@ -385,10 +385,10 @@ describe('materializeTemplate', () => {
       ETemplateItemType.KEY_PROCESSES,
       ETemplateItemType.MANPOWER_TABLE,
     ]);
-    // sec-wp: a single required Work Programmes element.
-    expect(plan.sections['sec-wp'].requiredParts).toEqual([
-      ETemplateItemType.WORK_PROGRAMMES,
-    ]);
+    // sec-wp holds a Work Programmes element flagged `required` by a legacy
+    // template — never stamped, because the element has no element-level
+    // mandatory setting (AOP-6978); requiredness lives on the pillar tables.
+    expect(plan.sections['sec-wp'].requiredParts).toBeUndefined();
   });
 
   it('omits non-required elements from requiredParts', () => {
