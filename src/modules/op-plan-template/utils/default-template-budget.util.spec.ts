@@ -68,10 +68,10 @@ describe('buildDefaultTemplateBudget', () => {
     ]);
   });
 
-  it('carries no values or hiddenForEntityIds (values-less blueprint)', () => {
+  it('carries no values or hiddenForEntities (values-less blueprint)', () => {
     const categories = buildDefaultTemplateBudget();
     for (const c of categories) {
-      expect(c.hiddenForEntityIds).toBeUndefined();
+      expect(c.hiddenForEntities).toBeUndefined();
       const allFields = [...c.fields, ...c.groups.flatMap((g) => g.fields)];
       expect(allFields.every((f) => !('value' in f))).toBe(true);
     }

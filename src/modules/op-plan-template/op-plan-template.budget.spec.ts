@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { OpPlanTemplateService } from './op-plan-template.service';
 import { ETemplateItemType } from './enums/template-item-type.enum';
 import { EBudgetCategoryKind } from '../../common/enums/budget-category-kind.enum';
+import { EOperationPlanEntityType } from '../../common/enums/operation-plan.enum';
 
 /**
  * Unit tests for the budget-element template validation (Add Budget Element).
@@ -195,9 +196,11 @@ describe('OpPlanTemplateService — budget element validation', () => {
       }
     });
 
-    it('rejects hiddenForEntityIds on a non-Revenue category', () => {
+    it('rejects hiddenForEntities on a non-Revenue category', () => {
       const budget = validBudget();
-      budget.categories[1].hiddenForEntityIds = [5];
+      budget.categories[1].hiddenForEntities = [
+        { id: 5, type: EOperationPlanEntityType.DEPARTMENT },
+      ];
       expect(() => validate(sectionsWith(budget))).toThrow(BadRequestException);
       try {
         validate(sectionsWith(budget));
@@ -208,16 +211,21 @@ describe('OpPlanTemplateService — budget element validation', () => {
       }
     });
 
-    it('allows multiple Revenue categories each with hiddenForEntityIds', () => {
+    it('allows multiple Revenue categories each with hiddenForEntities', () => {
       const budget = validBudget({
         categories: [
           {
             ...category('rev1', EBudgetCategoryKind.REVENUE, 0),
-            hiddenForEntityIds: [1],
+            hiddenForEntities: [
+              { id: 1, type: EOperationPlanEntityType.DEPARTMENT },
+            ],
           },
           {
             ...category('rev2', EBudgetCategoryKind.REVENUE, 1),
-            hiddenForEntityIds: [2, 3],
+            hiddenForEntities: [
+              { id: 2, type: EOperationPlanEntityType.DEPARTMENT },
+              { id: 3, type: EOperationPlanEntityType.DIVISION },
+            ],
           },
           category('cap', EBudgetCategoryKind.CAPITAL_EXPENDITURE, 2),
         ],
@@ -225,9 +233,12 @@ describe('OpPlanTemplateService — budget element validation', () => {
       expect(() => validate(sectionsWith(budget))).not.toThrow();
     });
 
-    it('allows hiddenForEntityIds on the Revenue category', () => {
+    it('allows hiddenForEntities on the Revenue category', () => {
       const budget = validBudget();
-      budget.categories[0].hiddenForEntityIds = [5, 9];
+      budget.categories[0].hiddenForEntities = [
+        { id: 5, type: EOperationPlanEntityType.DEPARTMENT },
+        { id: 9, type: EOperationPlanEntityType.DIVISION },
+      ];
       expect(() => validate(sectionsWith(budget))).not.toThrow();
     });
 

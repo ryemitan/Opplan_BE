@@ -1,4 +1,5 @@
 import { EBudgetCategoryKind } from '../../../common/enums/budget-category-kind.enum';
+import { EOperationPlanEntityType } from '../../../common/enums/operation-plan.enum';
 import { TemplateBudgetCategory } from '../../op-plan-template/types/template-budget.type';
 import { materializeTemplateBudget } from './template-budget-to-op-budget.util';
 
@@ -13,7 +14,7 @@ const templateCategories = (): TemplateBudgetCategory[] => [
     order: 0,
     fields: [{ uid: 'tpl-rev-f1', label: 'Interest Income', order: 0 }],
     groups: [],
-    hiddenForEntityIds: [42],
+    hiddenForEntities: [{ id: 42, type: EOperationPlanEntityType.DEPARTMENT }],
   },
   {
     uid: 'tpl-operating',
@@ -50,9 +51,12 @@ const templateCategories = (): TemplateBudgetCategory[] => [
 
 describe('materializeTemplateBudget', () => {
   it('copies the tree with null values and drops categories hidden for the entity', () => {
-    const tree = materializeTemplateBudget(templateCategories(), 42);
+    const tree = materializeTemplateBudget(templateCategories(), {
+      id: 42,
+      type: EOperationPlanEntityType.DEPARTMENT,
+    });
 
-    // Revenue is hidden for entity 42 → dropped.
+    // Revenue is hidden for department 42 → dropped.
     expect(tree.categories.map((c) => c.kind)).toEqual([
       EBudgetCategoryKind.EXPENDITURE,
       EBudgetCategoryKind.CAPITAL_EXPENDITURE,
@@ -80,7 +84,10 @@ describe('materializeTemplateBudget', () => {
   });
 
   it('keeps a hidden Revenue category for an entity not in the hidden list', () => {
-    const tree = materializeTemplateBudget(templateCategories(), 7);
+    const tree = materializeTemplateBudget(templateCategories(), {
+      id: 7,
+      type: EOperationPlanEntityType.DEPARTMENT,
+    });
 
     expect(tree.categories.map((c) => c.kind)).toEqual([
       EBudgetCategoryKind.REVENUE,
@@ -89,8 +96,22 @@ describe('materializeTemplateBudget', () => {
     ]);
   });
 
+  it('keeps Revenue for the division that shares the hidden department id', () => {
+    const tree = materializeTemplateBudget(templateCategories(), {
+      id: 42,
+      type: EOperationPlanEntityType.DIVISION,
+    });
+
+    expect(tree.categories.map((c) => c.kind)).toContain(
+      EBudgetCategoryKind.REVENUE,
+    );
+  });
+
   it('mints fresh uids distinct from the template uids', () => {
-    const tree = materializeTemplateBudget(templateCategories(), 7);
+    const tree = materializeTemplateBudget(templateCategories(), {
+      id: 7,
+      type: EOperationPlanEntityType.DEPARTMENT,
+    });
 
     expect(tree.uid).toMatch(UUID_V4);
     const revenue = tree.categories[0];

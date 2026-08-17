@@ -255,7 +255,10 @@ export const materializeTemplate = (
           break;
         case ETemplateItemType.BUDGET:
           section.budgetData = {
-            ...materializeTemplateBudget(item.categories, entity.id),
+            ...materializeTemplateBudget(item.categories, {
+              id: entity.id,
+              type: entityType,
+            }),
             // AOP-6968: the element label is the heading the OP builder renders
             // above the element. Every named element below carries it the same
             // way — omitted, not defaulted, when the admin left it blank, so a

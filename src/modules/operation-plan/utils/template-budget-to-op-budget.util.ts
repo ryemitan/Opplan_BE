@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import {
   IBudgetCategory,
   IBudgetField,
@@ -50,17 +51,22 @@ const materializeCategory = (
  * Deep-copies a template budget blueprint (`TemplateBudgetCategory[]`) into an
  * OP-plan {@link IBudgetTree}. Every node gets a fresh uid and every field an
  * empty (`null`) value — the template carries structure only, the plan carries
- * the entered amounts. Categories whose `hiddenForEntityIds` includes the
- * owning entity's id are omitted (Revenue visibility, resolved at creation).
+ * the entered amounts. Categories whose `hiddenForEntities` lists the owning
+ * entity are omitted (Revenue visibility, resolved at creation). The entity is
+ * matched on type *and* id: departments and divisions number independently, so
+ * an id alone would hide Revenue for the same-numbered row of the other type.
  */
 export const materializeTemplateBudget = (
   categories: TemplateBudgetCategory[],
-  entityId: number,
+  entity: { id: number; type: EOperationPlanEntityType },
 ): IBudgetTree => ({
   uid: randomUUID(),
   categories: categories
     .filter(
-      (category) => !(category.hiddenForEntityIds ?? []).includes(entityId),
+      (category) =>
+        !(category.hiddenForEntities ?? []).some(
+          (hidden) => hidden.id === entity.id && hidden.type === entity.type,
+        ),
     )
     .map(materializeCategory),
 });
