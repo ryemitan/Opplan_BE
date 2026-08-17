@@ -4809,23 +4809,55 @@ export class OperationPlanService {
     if (!userCopy) return;
 
     const main = await this.getOPById(documentId, true);
-    const differences = compareObjects(main, userCopy);
-    if (!differences?.length) {
-      const copyId = (userCopy._id as Types.ObjectId).toString();
-      await this.operationPlanEventService.removeUserFromEditList(
-        documentId,
-        String(userId),
-      );
-      await this.operationPlanRepository.pullCopyIdFromOPCopies(
-        documentId,
-        userCopy._id as Types.ObjectId,
-      );
-      await this.workEntityStepRepository.delete({
-        where: { documentId: copyId },
-      });
-      await this.operationPlanCommentService.discardDraftsForCopy(copyId);
-      await this.operationPlanCopyRepository.delete(copyId);
+    await this.discardCopyIfUnchanged(documentId, main, userCopy);
+  }
+
+  /**
+   * Discards every copy of the plan that is byte-identical to the main
+   * document, whoever opened it (AOP-6974). An untouched copy is a viewer, not
+   * an editor: leaving other people's untouched copies in place made
+   * approve/reject report "someone is still editing" with no way for the
+   * reviewer to clear it — the plan stayed stuck in review until that person
+   * happened to close the tab. Copies with real changes are left alone, so the
+   * check still protects work in progress.
+   */
+  async discardAllUnchangedCopies(documentId: string): Promise<void> {
+    const copies =
+      await this.operationPlanCopyRepository.getCopiesByDocumentId(documentId);
+    if (!copies.length) {
+      return;
     }
+
+    const main = await this.getOPById(documentId, true);
+    for (const copy of copies) {
+      await this.discardCopyIfUnchanged(documentId, main, copy);
+    }
+  }
+
+  private async discardCopyIfUnchanged(
+    documentId: string,
+    main: object,
+    copy: OperationPlanCopy,
+  ): Promise<void> {
+    const differences = compareObjects(main, copy);
+    if (differences?.length) {
+      return;
+    }
+
+    const copyId = (copy._id as Types.ObjectId).toString();
+    await this.operationPlanEventService.removeUserFromEditList(
+      documentId,
+      String(copy.createdByUser),
+    );
+    await this.operationPlanRepository.pullCopyIdFromOPCopies(
+      documentId,
+      copy._id as Types.ObjectId,
+    );
+    await this.workEntityStepRepository.delete({
+      where: { documentId: copyId },
+    });
+    await this.operationPlanCommentService.discardDraftsForCopy(copyId);
+    await this.operationPlanCopyRepository.delete(copyId);
   }
 
   async publishEditResult(
