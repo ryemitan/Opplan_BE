@@ -141,12 +141,22 @@ export class TierRepository extends PostgresAbstractRepository<Tier> {
    * Every tier, newest-first, with its org-level rows and assessment-level
    * children. Non-paginated on purpose — the tier set is small (admin-managed)
    * and the list surface applies search/status/paging + tab counts in memory
-   * over the whole set.
+   * over the whole set, preserving this order.
+   *
+   * `id DESC` is the tiebreaker, not decoration: the migration-seeded tiers
+   * (Tier 1 / 2 / 2.5 / 3) all share one `createdAt`, and on a tie Postgres
+   * returns rows in whatever order it likes — so they visibly reshuffled
+   * between refetches (i.e. after every create/update). `id` is monotonic, so
+   * within a tie the higher id is the later insert and "newest first" still
+   * holds (AC-1.3.7, AOP-1234).
    */
   async findAllWithRelations(): Promise<Tier[]> {
     return this.tierModel.findAll({
       include: TIER_READ_INCLUDE,
-      order: [['createdAt', 'DESC']],
+      order: [
+        ['createdAt', 'DESC'],
+        ['id', 'DESC'],
+      ],
     });
   }
 
