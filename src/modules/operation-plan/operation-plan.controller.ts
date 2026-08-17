@@ -2,11 +2,13 @@ import {
   BadRequestException,
   Body,
   Controller,
+  DefaultValuePipe,
   Delete,
   Get,
   HttpCode,
   HttpStatus,
   Param,
+  ParseBoolPipe,
   Post,
   Put,
   Query,
@@ -21,6 +23,7 @@ import {
   ApiBody,
   ApiConsumes,
   ApiParam,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -98,7 +101,6 @@ import {
   GetAllowedYearsQueryDto,
 } from './dto/get-allowed-years.dto';
 import { GetOperationPlanPermissionsByIdsDto } from './dto/get-operation-plan-permissions-by-ids.dto';
-import { GetAvailableAssessmentLevelDto } from '@modules/operation-plan/dto/get-available-assessment-level.dto';
 import { GetYearsForFilterQueryDto } from './dto/get-years-for-filter-query.dto';
 import { subsidiaryNotFoundResponse } from '@common/response-samples/subsidiary.response';
 import { PlanIdParamDto } from '@modules/operation-plan/dto/plan-id-param.dto';
@@ -669,9 +671,23 @@ export class OperationPlanController {
     OperationPlanPermissionEntity,
   )
   @ApiResponse(getAssessmentLevelListResponse)
+  @ApiQuery({
+    name: 'includeRetired',
+    type: Boolean,
+    required: false,
+    description:
+      'Include retired tiers (Dashboard filter). Defaults to false — the ' +
+      'OP-builder dropdown shows active tiers only.',
+  })
   findAvailableAssessmentLevels(
     @GetUser() user: User,
-    @Query() { includeRetired }: GetAvailableAssessmentLevelDto,
+    // Read as a single param rather than through a DTO: the route was
+    // param-less until `includeRetired` arrived, and clients still append
+    // stray query params (React Query leaks `queryKey` into the request).
+    // A DTO here would make the global `forbidNonWhitelisted` pipe 400 those
+    // requests and empty the Tier dropdown (AOP-6991).
+    @Query('includeRetired', new DefaultValuePipe(false), ParseBoolPipe)
+    includeRetired: boolean,
   ): Promise<IPaginationOutput<AssessmentLevel>> {
     return this.operationPlanService.getAvailableAssessmentLevels(
       user,

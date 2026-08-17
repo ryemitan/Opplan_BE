@@ -764,5 +764,19 @@ describe('Tier read surface (e2e)', () => {
       expect(activeOnly.status).toBe(200);
       expect(Array.isArray(activeOnly.body.rows)).toBe(true);
     });
+
+    it('available/assessment-level ignores stray query params (AOP-6991)', async () => {
+      // The route was param-less before `includeRetired`, and the FE still
+      // appends React Query's `queryKey` to it. The global forbidNonWhitelisted
+      // pipe turned that into a 400 that emptied the Tier dropdown.
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+
+      const res = await request(httpServer)
+        .get('/v1/operation-plan/available/assessment-level')
+        .query({ 'queryKey[]': 'op-plan-assessment-levels' });
+
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body.rows)).toBe(true);
+    });
   });
 });
