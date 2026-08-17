@@ -128,7 +128,8 @@ export const buildDefaultTemplateStructure = (): DefaultTemplateStructure => {
           label:
             'KEY STRATEGIC INITIATIVES & ACTIVITIES (AT THE CORPORATE LEVEL) ' +
             'UNDER THE RELEVANT STRATEGIC PILLARS/OBJECTIVES: TIER 1',
-          required: true,
+          // No `required`: the element has no mandatory/optional setting
+          // (AOP-6978) — it is configured per pillar table instead.
           visibleForSubsidiary: true,
         },
       ],

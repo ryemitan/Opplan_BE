@@ -303,10 +303,13 @@ describe('Operation Plan from the default template structure (e2e)', () => {
       'Deliverables',
       'Primary Customers',
     ]);
-    expect(sections[6].table.columns.map((c: any) => c.header)).toEqual([
+    // The Risks table lands on `tables[]` — the legacy single field is no
+    // longer written (AOP-6971).
+    expect(sections[6].tables[0].columns.map((c: any) => c.header)).toEqual([
       'Risks',
       'Mitigants',
     ]);
+    expect(sections[6].tables[0].kind).toBe('risksMitigants');
 
     // §6 Budget materialized, §2 Work Programmes populated.
     expect(sections[5].budgetData).toBeTruthy();

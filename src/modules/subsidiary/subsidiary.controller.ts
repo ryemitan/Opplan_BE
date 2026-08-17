@@ -25,6 +25,7 @@ import {
   createSubsidiaryResponse,
   deleteSubsidiaryResponse,
   getSubsidiariesListResponse,
+  getSubsidiaryResponse,
   subsidiaryNotFoundResponse,
   updateSubsidiaryResponse,
 } from '@common/response-samples/subsidiary.response';
@@ -66,6 +67,14 @@ export class SubsidiaryController {
     @Query() paginationDto: GetAllSubsidiariesDto,
   ): Promise<{ rows: TSubsidiaryResponse[]; count: number }> {
     return this.subsidiaryService.findAll(paginationDto, user);
+  }
+
+  @Get(':id')
+  @ApiResponse(getSubsidiaryResponse)
+  @ApiResponse(subsidiaryNotFoundResponse)
+  @CheckPermission(EPermissionAction.VIEW, SubsidiaryPermissionEntity)
+  findById(@Param() idDto: IdDtoPG): Promise<TSubsidiaryResponse> {
+    return this.subsidiaryService.findById(idDto.id);
   }
 
   @Put(':id')

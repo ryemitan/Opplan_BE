@@ -453,4 +453,126 @@ describe('Operation Plan from published template (e2e)', () => {
     );
     expect(narrative).toBeDefined();
   });
+  // ─── Multiple tables in one section (AOP-6971) ─────────────────────────────
+
+  /**
+   * Section holding TWO Table elements — one optional, one mandatory. Both
+   * carry a label, which the template's own cross-item rule requires once a
+   * section holds two or more tables.
+   */
+  const twoTableSections = () => [
+    standardMandatorySection(),
+    {
+      uid: 'sec-tables',
+      titleFormat: [{ kind: 'text', value: 'Tables' }],
+      order: 2,
+      items: [
+        {
+          uid: 'tbl-optional',
+          type: ETemplateItemType.TABLE,
+          order: 1,
+          label: 'Optional Table',
+          required: false,
+          visibleForSubsidiary: false,
+          columns: [{ uid: 'c-opt', label: 'Optional column' }],
+        },
+        {
+          uid: 'tbl-mandatory',
+          type: ETemplateItemType.TABLE,
+          order: 2,
+          label: 'Mandatory Table',
+          required: true,
+          visibleForSubsidiary: false,
+          columns: [{ uid: 'c-req', label: 'Mandatory column' }],
+        },
+      ],
+    },
+  ];
+
+  async function createOpFromTwoTableTemplate(): Promise<string> {
+    await publishTemplate(httpServer, twoTableSections(), TEMPLATE_YEAR);
+
+    const clusterId = await createCluster();
+    const divisionId = await createDivision(clusterId);
+    const departmentId = await createDepartment(divisionId);
+    asDeptUser(departmentId);
+
+    const res = await request(httpServer).post('/v1/operation-plan').send({
+      entityType: EOperationPlanEntityType.DEPARTMENT,
+      entityId: departmentId,
+      year: TEMPLATE_YEAR,
+    });
+    expect(res.status).toBe(201);
+    return res.body.id as string;
+  }
+
+  it('persists BOTH tables of a two-table section on the created OP', async () => {
+    const opId = await createOpFromTwoTableTemplate();
+
+    const sections = await readSections(opId);
+    const tablesSection = sections.find(
+      (s: any) => s.templateSectionUid === 'sec-tables',
+    ) as any;
+    expect(tablesSection).toBeDefined();
+
+    // The regression: only one table survived materialization.
+    expect(tablesSection.tables).toHaveLength(2);
+    expect(tablesSection.tables.map((t: any) => t.uid)).toEqual([
+      'tbl-optional',
+      'tbl-mandatory',
+    ]);
+    expect(tablesSection.tables.map((t: any) => t.label)).toEqual([
+      'Optional Table',
+      'Mandatory Table',
+    ]);
+    expect(tablesSection.tables.map((t: any) => t.required)).toEqual([
+      false,
+      true,
+    ]);
+    expect(tablesSection.tables.map((t: any) => t.kind)).toEqual([
+      'table',
+      'table',
+    ]);
+    // Each table kept its own column — they used to collapse into one.
+    expect(
+      tablesSection.tables.map((t: any) =>
+        t.columns.map((c: any) => c.accessorKey),
+      ),
+    ).toEqual([['c-opt'], ['c-req']]);
+    // Every table is seeded with one empty row, as the single-table path is.
+    expect(tablesSection.tables.map((t: any) => t.data.length)).toEqual([1, 1]);
+  });
+
+  it('does not write the legacy `table` field', async () => {
+    const opId = await createOpFromTwoTableTemplate();
+
+    const sections = await readSections(opId);
+    const tablesSection = sections.find(
+      (s: any) => s.templateSectionUid === 'sec-tables',
+    ) as any;
+
+    // `tables[]` is the only place a materialized table lands. Mongoose leaves
+    // the unset single-table path absent rather than defaulting it.
+    expect(tablesSection.table).toBeUndefined();
+  });
+
+  it('carries both tables onto the edit copy the builder reads', async () => {
+    const opId = await createOpFromTwoTableTemplate();
+
+    const start = await request(httpServer).post(
+      `/v1/operation-plan/${opId}/edit/start`,
+    );
+    expect(start.status).toBe(201);
+
+    // This is the payload the OP builder renders — the bug reproduced here.
+    const copySections = await readCopySections(start.body.id);
+    const tablesSection = copySections.find(
+      (s: any) => s.templateSectionUid === 'sec-tables',
+    ) as any;
+    expect(tablesSection.tables).toHaveLength(2);
+    expect(tablesSection.tables.map((t: any) => t.label)).toEqual([
+      'Optional Table',
+      'Mandatory Table',
+    ]);
+  });
 });

@@ -544,8 +544,9 @@ export class WorkProgrammePillarDto {
 
 /**
  * A Work Programmes element inside a template section's `items[]`. A
- * template-wide singleton (enforced at the service layer) that is always
- * mandatory (`required` pinned `true`, like the OP Plan Elements element).
+ * template-wide singleton (enforced at the service layer) with no element-level
+ * mandatory/optional setting (AOP-6978) — requiredness is configured per
+ * pillar/objective table against its assigned organizational entities.
  * `label` is an optional element label. `pillars` is the configurable
  * structure (AOP-6181): an ordered list of pillars/objectives with their
  * tables/columns and assigned org entities. Optional — an absent or empty
@@ -575,12 +576,17 @@ export class WorkProgrammesItemDto {
   label?: string;
 
   @ApiProperty({
-    enum: [true],
+    required: false,
+    deprecated: true,
     description:
-      'Always true — the Work Programmes element cannot be optional.',
+      'Ignored (AOP-6978). The Work Programmes element has no element-level ' +
+      'mandatory/optional setting — requiredness lives on each pillar table ' +
+      '(`pillars[].tables[].required`). Accepted for backwards compatibility ' +
+      'with clients that still send it.',
   })
-  @Equals(true)
-  required: true;
+  @IsOptional()
+  @IsBoolean()
+  required?: boolean;
 
   @ApiProperty({
     required: false,

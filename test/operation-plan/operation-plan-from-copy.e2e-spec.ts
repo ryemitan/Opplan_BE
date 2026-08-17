@@ -382,6 +382,9 @@ describe('Operation Plan from copy (e2e)', () => {
     expect(res.status).toBe(201);
     expect(res.body.status).toBe(EOperationPlanStatus.DRAFT);
     expect(res.body.templateId).toBe(templateId);
+    // The response must expose the canonical `id` — clients open the new plan
+    // with it, and its absence left the copy flow stranded on the list (AOP-6962).
+    expect(res.body.id).toBe(String(res.body._id));
     // Title comes from the target template's name format, not the source.
     expect(res.body.title).toBe(`OP Plan ${TARGET_YEAR}`);
     expect(res.body.title).not.toBe('Original Legacy Title');

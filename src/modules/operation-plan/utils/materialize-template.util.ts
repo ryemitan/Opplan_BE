@@ -1,4 +1,5 @@
-import { Table } from '@common/database/schemas/table.schema';
+import { ManpowerTable } from '@common/database/schemas/manpower-table.schema';
+import { SectionTable, Table } from '@common/database/schemas/table.schema';
 import {
   EOperationPlanEntityType,
   ESectionContentType,
@@ -57,6 +58,7 @@ interface SectionContentEntry {
   type: ESectionContentType;
   value: object;
   required?: boolean;
+  label?: string;
 }
 
 /** A single OP section produced from a template section. */
@@ -72,10 +74,18 @@ export interface MaterializedSection {
   content?: SectionContentEntry[];
   entities?: unknown[];
   manpower?: unknown[];
+  // The Manpower element's label and columns (AOP-6968); its rows go to
+  // `manpower`, which the plan user fills in.
+  manpowerTable?: ManpowerTable;
   budgetData?: IBudgetTree;
   keyProcessesTable?: Table;
   table?: Table;
+  tables?: SectionTable[];
   workPrograms?: (WorkProgrammeRow | ConfigurableWorkProgrammePillar)[];
+  // Set only on the configurable (2027+) branch, so readers can tell a
+  // template-driven Work Programmes element from the legacy one even when the
+  // filtered pillar list comes out empty (AOP-6977).
+  workProgramsConfigurable?: boolean;
   requiredParts?: ETemplateItemType[];
 }
 
@@ -92,13 +102,18 @@ const byOrder = <T extends { order: number }>(a: T, b: T): number =>
  * plan `Section` (they become `entities`/`budgetData`/`keyProcessesTable`/… ),
  * so a section-level `requiredParts` list carries their requirement instead.
  * Content items (Subsection/Text Area) carry their own `content[].required`.
+ *
+ * Work Programmes is deliberately absent (AOP-6978): it has no element-level
+ * mandatory/optional setting. Requiredness is configured per pillar/objective
+ * (`workPrograms[].tables[].required`) against the entities assigned to that
+ * pillar, so an entity assigned to none gets an empty — and legitimately
+ * unfillable — Work Programmes element.
  */
 const NAMED_REQUIRED_ELEMENT_TYPES = new Set<ETemplateItemType>([
   ETemplateItemType.OP_PLAN_ELEMENTS,
   ETemplateItemType.BUDGET,
   ETemplateItemType.KEY_PROCESSES,
   ETemplateItemType.MANPOWER_TABLE,
-  ETemplateItemType.WORK_PROGRAMMES,
   ETemplateItemType.TABLE,
   ETemplateItemType.RISKS_MITIGANTS_TABLE,
 ]);
@@ -110,7 +125,7 @@ const NAMED_REQUIRED_ELEMENT_TYPES = new Set<ETemplateItemType>([
  * optional column `tooltip` is carried through when present (Work Programmes
  * columns, AOP-6181) and omitted otherwise.
  */
-const buildTableFromColumns = (
+export const buildTableFromColumns = (
   columns: { uid: string; label: string; tooltip?: string }[],
 ): Table => ({
   columns: columns.map((column) => ({
@@ -231,6 +246,7 @@ export const materializeTemplate = (
       templateSectionUid: templateSection.uid,
     };
     const content: SectionContentEntry[] = [];
+    const tables: SectionTable[] = [];
 
     for (const item of items) {
       switch (item.type) {
@@ -238,16 +254,39 @@ export const materializeTemplate = (
           section.entities = [];
           break;
         case ETemplateItemType.BUDGET:
-          section.budgetData = materializeTemplateBudget(
-            item.categories,
-            entity.id,
-          );
+          section.budgetData = {
+            ...materializeTemplateBudget(item.categories, {
+              id: entity.id,
+              type: entityType,
+            }),
+            // AOP-6968: the element label is the heading the OP builder renders
+            // above the element. Every named element below carries it the same
+            // way — omitted, not defaulted, when the admin left it blank, so a
+            // cleared label renders no heading instead of a generic one.
+            ...(item.label ? { label: item.label } : {}),
+          };
           break;
         case ETemplateItemType.KEY_PROCESSES:
-          section.keyProcessesTable = buildTableFromColumns(item.columns);
+          section.keyProcessesTable = {
+            ...buildTableFromColumns(item.columns),
+            ...(item.label ? { label: item.label } : {}),
+          };
           break;
         case ETemplateItemType.MANPOWER_TABLE:
           section.manpower = [];
+          // The label and columns the template defines, kept apart from the
+          // rows above: `manpower` is what the plan user fills in, this is what
+          // the admin configured. Column labels stay raw — their dynamic tokens
+          // ({Organization Entity Short Name}, Total {OP Year}) are resolved for
+          // display by the FE, as they are everywhere else.
+          section.manpowerTable = {
+            ...(item.label ? { label: item.label } : {}),
+            columns: item.columns.map((column) => ({
+              uid: column.uid,
+              label: column.label,
+              mandatory: column.mandatory,
+            })),
+          };
           break;
         case ETemplateItemType.WORK_PROGRAMMES: {
           // AC 2.1/2.2: the element label is the heading shown above the Work
@@ -263,16 +302,22 @@ export const materializeTemplate = (
           // empty payload (2024–2026 seeded templates) falls back to the
           // byte-identical legacy hardcoded 12-pillar section.
           const pillars = item.pillars ?? [];
-          section.workPrograms =
-            pillars.length === 0
-              ? buildWorkProgrammesSection(workProgrammes)
-              : buildConfigurableWorkProgrammes(
-                  pillars,
-                  entity.id,
-                  entityType,
-                  assignedShortNamesByPillarUid,
-                  ctx,
-                );
+          if (pillars.length === 0) {
+            section.workPrograms = buildWorkProgrammesSection(workProgrammes);
+          } else {
+            section.workPrograms = buildConfigurableWorkProgrammes(
+              pillars,
+              entity.id,
+              entityType,
+              assignedShortNamesByPillarUid,
+              ctx,
+            );
+            // Marks the branch, not its result (AOP-6977): an entity assigned
+            // to no pillar materializes an empty list, which is otherwise
+            // indistinguishable from the legacy shape and would be rendered —
+            // and saved back — as the legacy 12 programmes.
+            section.workProgramsConfigurable = true;
+          }
           break;
         }
         case ETemplateItemType.SUBSECTION:
@@ -298,12 +343,38 @@ export const materializeTemplate = (
               resolveTitleFormat(item.predefinedText, ctx) || undefined,
             ),
             required: item.required,
+            // Unlike a Subsection, a Text Area's heading is its element label
+            // rather than its own value (AOP-6968); omitted when left blank.
+            ...(item.label ? { label: item.label } : {}),
           });
           break;
         case ETemplateItemType.TABLE:
-        case ETemplateItemType.RISKS_MITIGANTS_TABLE:
-          section.table = buildTableFromColumns(item.columns);
+        case ETemplateItemType.RISKS_MITIGANTS_TABLE: {
+          // A section may hold several Table elements, so each one is
+          // materialized into `tables[]` (AOP-6971) — the single `table` field
+          // below can only hold one and used to be overwritten by whichever
+          // table came last, silently dropping the rest.
+          //
+          // The uid is seeded from the template element rather than left to the
+          // uid pass (the Work Programmes pillar tables seed theirs the same
+          // way), so a table keeps one identity across the plan's lifetime.
+          const built: Table = {
+            uid: item.uid,
+            ...buildTableFromColumns(item.columns),
+          };
+          tables.push({
+            ...built,
+            // Draft-optional on a single-table section — omitted, not defaulted,
+            // when the admin left it blank.
+            ...(item.label ? { label: item.label } : {}),
+            required: item.required,
+            kind:
+              item.type === ETemplateItemType.RISKS_MITIGANTS_TABLE
+                ? 'risksMitigants'
+                : 'table',
+          });
           break;
+        }
         case ETemplateItemType.ADD_FIELD:
           // A positional button marker (AOP-6768): it holds the "+ Add Field"
           // button's slot in the ordered content[], so user-added
@@ -330,18 +401,30 @@ export const materializeTemplate = (
       section.content = content;
     }
 
+    if (tables.length > 0) {
+      section.tables = tables;
+    }
+
     // Named-field elements have no per-item slot for `required`; record the
     // required ones on the section so the validation engine (AOP-6708) can
     // enforce them. `'required' in item` narrows away variants (e.g. Add Field)
     // that carry no flag.
-    const requiredParts = items
-      .filter(
-        (item) =>
-          NAMED_REQUIRED_ELEMENT_TYPES.has(item.type) &&
-          'required' in item &&
-          item.required,
-      )
-      .map((item) => item.type);
+    // Deduped: a section may hold several required Table elements, and this
+    // list is a set of *types*. Per-table requirements are carried faithfully
+    // by `tables[].required` — this stays a coarse "the section has a required
+    // table" marker for readers that predate `tables[]`.
+    const requiredParts = [
+      ...new Set(
+        items
+          .filter(
+            (item) =>
+              NAMED_REQUIRED_ELEMENT_TYPES.has(item.type) &&
+              'required' in item &&
+              item.required,
+          )
+          .map((item) => item.type),
+      ),
+    ];
     if (requiredParts.length > 0) {
       section.requiredParts = requiredParts;
     }

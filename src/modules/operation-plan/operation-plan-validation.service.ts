@@ -29,7 +29,6 @@ const NAMED_PART_LABELS: Partial<Record<ETemplateItemType, string>> = {
   [ETemplateItemType.BUDGET]: 'Budget',
   [ETemplateItemType.KEY_PROCESSES]: 'Key Processes',
   [ETemplateItemType.MANPOWER_TABLE]: 'Manpower',
-  [ETemplateItemType.WORK_PROGRAMMES]: 'Work Programmes',
   [ETemplateItemType.TABLE]: 'Table',
   [ETemplateItemType.RISKS_MITIGANTS_TABLE]: 'Risks and Mitigants',
 };
@@ -182,13 +181,72 @@ export class OperationPlanValidationService {
           );
         }
       }
+      this.validateRequiredSectionTables(section, sectionName);
       for (const type of section?.requiredParts ?? []) {
+        // Work Programmes has no element-level requirement (AOP-6978): whether
+        // an entity must fill anything is decided per pillar/objective by the
+        // template's "Assigned Organizational Entity" config, and enforced
+        // per-table by `validateWorkProgrammesRequiredTables` above. An entity
+        // assigned to no pillar materializes an empty `workPrograms` and must
+        // still be able to submit. Plans stamped before this rule changed keep
+        // the stale entry in `requiredParts`, so skip it here rather than only
+        // at materialization.
+        if (type === ETemplateItemType.WORK_PROGRAMMES) {
+          continue;
+        }
+        // `requiredParts` cannot say *which* table is required when a section
+        // holds several, so once `tables[]` is populated the per-table pass
+        // above is authoritative for both table types (AOP-6971) and this
+        // coarse check would only duplicate — or misattribute — its verdict.
+        // Emptiness is the test, not presence: Mongoose auto-initializes every
+        // declared array path, so a hydrated legacy section carries
+        // `tables: []` and must still fall through to `requiredParts`.
+        if (
+          section?.tables?.length > 0 &&
+          (type === ETemplateItemType.TABLE ||
+            type === ETemplateItemType.RISKS_MITIGANTS_TABLE)
+        ) {
+          continue;
+        }
         if (!this.isNamedPartFilled(section, type)) {
           this.throwRequiredNotFilled(
             NAMED_PART_LABELS[type as ETemplateItemType] ?? 'element',
             sectionName,
           );
         }
+      }
+    }
+  }
+
+  /**
+   * Per-table `required` enforcement for a section's `tables[]` (AOP-6971):
+   * every table the template flagged `required` must carry at least one filled
+   * row. A section may hold several tables with different flags, which the
+   * type-level `requiredParts` cannot express. The error names the admin's
+   * table label when there is one, so the user can tell two tables apart.
+   * Plans materialized before `tables[]` existed carry an empty array here
+   * (Mongoose auto-initializes it) → no-op, and `requiredParts` keeps covering
+   * them.
+   */
+  private validateRequiredSectionTables(
+    section: any,
+    sectionName: string,
+  ): void {
+    if (!section?.tables?.length) {
+      return;
+    }
+    for (const table of section.tables) {
+      if (table?.required && !this.tableHasContentRow(table)) {
+        this.throwRequiredNotFilled(
+          table.label?.trim() ||
+            NAMED_PART_LABELS[
+              table.kind === 'risksMitigants'
+                ? ETemplateItemType.RISKS_MITIGANTS_TABLE
+                : ETemplateItemType.TABLE
+            ] ||
+            'Table',
+          sectionName,
+        );
       }
     }
   }
@@ -228,15 +286,22 @@ export class OperationPlanValidationService {
         // Safe because that stricter check runs first and fail-fasts — this only
         // sees an already-valid table. Keep the built-in as the KP source of truth.
         return this.tableHasContentRow(section.keyProcessesTable);
-      case ETemplateItemType.WORK_PROGRAMMES:
-        // Presence — materialization pre-fills the programme rows.
-        return !!section.workPrograms?.length;
       case ETemplateItemType.TABLE:
       case ETemplateItemType.RISKS_MITIGANTS_TABLE:
-        return this.tableHasContentRow(section.table);
+        return this.tableHasContentRow(this.resolveSectionTable(section));
       default:
         return true;
     }
+  }
+
+  /**
+   * A section's custom table, wherever it lives (AOP-6971). `tables[]` is the
+   * source of truth and the only field the editor writes; the single `table`
+   * field is the legacy shape, still carried by documents the migration has not
+   * reached. Both point at the same table, so the first entry is the answer.
+   */
+  private resolveSectionTable(section: any): any {
+    return section?.tables?.length ? section.tables[0] : section?.table;
   }
 
   private tableHasContentRow(table: any): boolean {
@@ -517,7 +582,11 @@ export class OperationPlanValidationService {
         OPERATION_PLAN_VALIDATION_ERROR_VOCABULARY.SECTION_7_NOT_FOUND,
       );
     }
-    const table = s.table?.data;
+    // Resolve through `tables[]` first: once AOP-6971's migration has run, a
+    // legacy plan carries its Risks table there, the editor binds its rows to
+    // that entry, and `table` stops being updated — reading it directly would
+    // gate submission on stale rows.
+    const table = this.resolveSectionTable(s)?.data;
     const rows = table?.filter(
       (r: any) =>
         this.hasRichTextContent(r.risks) &&

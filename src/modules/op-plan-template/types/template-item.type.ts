@@ -257,8 +257,9 @@ export type WorkProgrammePillar = {
 
 /**
  * The Work Programmes content element. At most one may exist across the whole
- * template (singleton, enforced at the service layer). Always mandatory
- * (`required: true` — cannot be optional). `label` is an optional element
+ * template (singleton, enforced at the service layer). It has no element-level
+ * mandatory/optional setting (AOP-6978) — a stored `required` is legacy data
+ * and is ignored. `label` is an optional element
  * label (defaults to the TIER-1 heading). `pillars` is the configurable
  * structure introduced by AOP-6181: an ordered list of pillars/objectives, each
  * with its tables/columns and its assigned org entities. It is optional — an
@@ -271,9 +272,10 @@ export type WorkProgrammesItem = {
   type: ETemplateItemType.WORK_PROGRAMMES;
   order: number;
   label?: string;
-  required: true;
+  /** Legacy, ignored (AOP-6978) — kept so stored templates still type-check. */
+  required?: boolean;
   // Subsidiaries always have access to Work Programmes — pinned true and
-  // silently forced at save time (AOP-6736), mirroring the `required` pin.
+  // silently forced at save time (AOP-6736).
   visibleForSubsidiary: true;
   pillars?: WorkProgrammePillar[];
 };

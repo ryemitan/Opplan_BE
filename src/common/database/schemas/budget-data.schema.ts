@@ -23,6 +23,14 @@ export class BudgetData {
   @Prop({ type: String, required: false })
   uid?: string;
 
+  /**
+   * The admin-entered label of the Budget element (AOP-6968) — the heading the
+   * OP builder renders above the budget tree. Stamped at materialization and
+   * omitted when the admin left it blank, in which case no heading is rendered.
+   */
+  @Prop({ type: String, required: false })
+  label?: string;
+
   /** The fixed categories present on this plan (Revenue optional per visibility). */
   @Prop({ type: [BudgetCategorySchema], required: true, default: [] })
   categories: BudgetCategory[];

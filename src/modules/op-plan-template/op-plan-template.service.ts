@@ -857,7 +857,7 @@ export class OpPlanTemplateService {
    *  - at most one budget element across the whole template,
    *  - every category is a valid type (Revenue / Expenditure / Capital),
    *  - exactly one Capital Expenditure category (the fixed one),
-   *  - `hiddenForEntityIds` only on Revenue categories,
+   *  - `hiddenForEntities` only on Revenue categories,
    *  - unique uids across the element.
    * Categories are otherwise dynamic (any number of Revenue/Expenditure, in any
    * order). (Structural shape + nesting cap are enforced by the DTO.
@@ -901,7 +901,7 @@ export class OpPlanTemplateService {
     const hiddenOnNonRevenue = budget.categories.some(
       (category) =>
         category.kind !== EBudgetCategoryKind.REVENUE &&
-        (category.hiddenForEntityIds?.length ?? 0) > 0,
+        (category.hiddenForEntities?.length ?? 0) > 0,
     );
     if (hiddenOnNonRevenue) {
       throw new BadRequestException(

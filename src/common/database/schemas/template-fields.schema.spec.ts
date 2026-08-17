@@ -45,6 +45,19 @@ describe('Template prerequisite schema fields (P1)', () => {
       expect(section.order).toBe(3);
       expect(section.templateSectionUid).toBe('tmpl-sec-uid-1');
     });
+
+    // AOP-6977: the marker only works if it survives storage — a field missing
+    // from the strict schema is dropped on write, which is precisely the
+    // "reads as legacy" failure it exists to prevent.
+    it('defaults workProgramsConfigurable to null and accepts true', () => {
+      expect(new SectionModel({ title: 'WP' }).workProgramsConfigurable).toBe(
+        null,
+      );
+      expect(
+        new SectionModel({ title: 'WP', workProgramsConfigurable: true })
+          .workProgramsConfigurable,
+      ).toBe(true);
+    });
   });
 
   describe('templateId', () => {

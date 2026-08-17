@@ -72,8 +72,8 @@
  * is untouched. This is the migration's acceptance test.
  *
  * ── Revenue visibility (template-side; resolved at creation) ─────────────────
- * The template's Revenue category carries a list of org-entity ids for which it
- * is hidden (see {@link IBudgetCategoryDefinition.hiddenForEntityIds}). At
+ * The template's Revenue category carries a list of org entities for which it
+ * is hidden (see {@link IBudgetCategoryDefinition.hiddenForEntities}). At
  * OP-plan creation, if the plan's entity is in that list, the Revenue category
  * is simply NOT materialized — so the OP-plan data below carries no hidden-list
  * and no "is hidden" flag; hiding Revenue also hides the derived Net Income/Loss.
@@ -166,6 +166,12 @@ export interface IBudgetCategory {
 export interface IBudgetTree {
   /** Stable identity of the budget block itself (mirrors today's `BudgetData.uid`). */
   uid?: string;
+  /**
+   * The Budget element's admin-entered label (AOP-6968) — the heading the OP
+   * builder renders above the tree. Absent when left blank, and on plans
+   * materialized before the label was carried through.
+   */
+  label?: string;
   /** The fixed categories present on this plan (Revenue optional per visibility). */
   categories: IBudgetCategory[];
 }
@@ -185,10 +191,11 @@ export interface IBudgetCategoryDefinition {
   kind: EBudgetCategoryKind;
   label: string;
   /**
-   * REVENUE only: org-entity ids (departments/divisions) for which the Revenue
-   * category — and, by consequence, Net Income/Loss — is hidden. Consumed at
-   * OP-plan creation to decide whether to materialize the Revenue category;
-   * never copied onto the OP-plan data ({@link IBudgetTree}).
+   * REVENUE only: the org entities (departments/divisions, each addressed by
+   * type and id) for which the Revenue category — and, by consequence, Net
+   * Income/Loss — is hidden. Consumed at OP-plan creation to decide whether to
+   * materialize the Revenue category; never copied onto the OP-plan data
+   * ({@link IBudgetTree}).
    */
-  hiddenForEntityIds?: number[];
+  hiddenForEntities?: { id: number; type: string }[];
 }

@@ -482,19 +482,12 @@ export class OperationalPlanReviewService {
           OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
         );
       }
-      const review = await this.operationalPlanReviewRepository.findReview({
-        where: {
-          documentId,
-          status: {
-            [Op.in]: [
-              EOperationalPlanReviewStatus.PENDING,
-              EOperationalPlanReviewStatus.ALTERED,
-            ],
-          },
-          isClosed: false,
-        },
-        throwError: true,
-      });
+      const review = await this.resolveReviewToReject(
+        documentId,
+        document,
+        user,
+        transaction,
+      );
 
       await this.checkIfUserCanApproveRejectOp(review, user, 'reject');
 
@@ -615,6 +608,88 @@ export class OperationalPlanReviewService {
     }
   }
 
+  /**
+   * The open review row a reject acts on — normally the latest PENDING/ALTERED
+   * one that is not closed.
+   *
+   * A plan whose status names a review stage but has no open row left is stuck
+   * (AOP-6974): the reviewer can neither approve nor reject it, and it can never
+   * return to Draft to be re-submitted either, so the plan is dead in the water.
+   * Recreate the row the status implies instead of refusing, so the reject can
+   * run its normal course and the feedback still has a review to hang on. The
+   * recreated row has no `previousReviewId` — the history that would have named
+   * it is gone — so the walk-back lands the plan on the status
+   * `getPreviousDocumentStatus` derives from the org structure, exactly as a
+   * first-stage reject does. Mirrors the self-heal `recallDocument` already
+   * performs for the same class of orphaned state.
+   */
+  private async resolveReviewToReject(
+    documentId: string,
+    document: OperationPlan,
+    user: User,
+    transaction: Transaction,
+  ): Promise<OperationalPlanReview> {
+    const openReview = await this.operationalPlanReviewRepository.findReview({
+      where: {
+        documentId,
+        status: {
+          [Op.in]: [
+            EOperationalPlanReviewStatus.PENDING,
+            EOperationalPlanReviewStatus.ALTERED,
+          ],
+        },
+        isClosed: false,
+      },
+      transaction,
+    });
+    if (openReview) {
+      return openReview;
+    }
+
+    const reviewStage = this.reviewStageForDocumentStatus(document.status);
+    if (!reviewStage) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_FIND_REVIEW,
+      );
+    }
+
+    this.logger.warn('OP_REJECT_ORPHANED_REVIEW_RECREATED', {
+      documentId,
+      documentStatus: document.status,
+      reviewStage,
+    });
+
+    return this.operationalPlanReviewRepository.create(
+      {
+        documentId,
+        reviewStage,
+        requesterId: user.id,
+        status: EOperationalPlanReviewStatus.PENDING,
+      },
+      transaction,
+    );
+  }
+
+  /** The review stage a document status implies, or null outside review. */
+  private reviewStageForDocumentStatus(
+    status: EOperationPlanStatus,
+  ): EOperationalPlanReviewStage | null {
+    switch (status) {
+      case EOperationPlanStatus.DEPARTMENT_REVIEW:
+        return EOperationalPlanReviewStage.DEPARTMENT_REVIEW;
+      case EOperationPlanStatus.DIVISION_REVIEW:
+        return EOperationalPlanReviewStage.DIVISION_REVIEW;
+      case EOperationPlanStatus.SUBSIDIARY_REVIEW:
+        return EOperationalPlanReviewStage.SUBSIDIARY_REVIEW;
+      case EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW:
+        return EOperationalPlanReviewStage.PLATFORM_ADMINISTRATOR_REVIEW;
+      case EOperationPlanStatus.EXECUTIVE_REVIEW:
+        return EOperationalPlanReviewStage.EXECUTIVE_REVIEW;
+      default:
+        return null;
+    }
+  }
+
   async requestExecutiveReview(documentId: string, user: User) {
     const transaction = await this.sequelize.transaction();
     try {
@@ -727,9 +802,11 @@ export class OperationalPlanReviewService {
     const document = await this.operationPlanRepository.findOne(
       review.documentId,
     );
-    await this.operationPlanService.discardUnchangedCopiesForUser(
+    // Every untouched copy goes, not just the reviewer's own (AOP-6974): an
+    // open-but-unchanged copy someone left behind is not editing, and only its
+    // owner could ever clear it, which left the plan stuck in review.
+    await this.operationPlanService.discardAllUnchangedCopies(
       review.documentId,
-      user.id,
     );
 
     const copies = await this.operationPlanService.getCopiesByOpId(
@@ -1273,7 +1350,12 @@ export class OperationalPlanReviewService {
         } else if (subsidiaryId) {
           return EOperationPlanStatus.SUBSIDIARY_REVIEW;
         }
-        break;
+        // No org level to walk back to. Breaking out returned `undefined`, and
+        // the caller wrote that straight onto the plan's `status` — a corrupted
+        // document instead of a failed request (AOP-6974).
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.REJECT_NOT_AVAILABLE,
+        );
       case EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW:
         if (divisionId) {
           return EOperationPlanStatus.DIVISION_REVIEW;
@@ -1282,7 +1364,9 @@ export class OperationalPlanReviewService {
         } else if (subsidiaryId) {
           return EOperationPlanStatus.SUBSIDIARY_REVIEW;
         }
-        break;
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.REJECT_NOT_AVAILABLE,
+        );
       case EOperationPlanStatus.DIVISION_REVIEW:
         if (departmentId) {
           return EOperationPlanStatus.DEPARTMENT_REVIEW;
@@ -2297,7 +2381,12 @@ export class OperationalPlanReviewService {
         } else if (subsidiaryId) {
           return EOperationPlanStatus.SUBSIDIARY_REVIEW;
         }
-        break;
+        // Same `undefined` hazard as `getPreviousDocumentStatus`: the caller
+        // writes the result onto the plan's `status`, so refuse the recall
+        // rather than corrupt the document (AOP-6974).
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILABLE,
+        );
       case EOperationPlanStatus.PLATFORM_ADMINISTRATOR_REVIEW:
         if (divisionId) {
           return EOperationPlanStatus.DIVISION_REVIEW;
@@ -2306,7 +2395,9 @@ export class OperationalPlanReviewService {
         } else if (subsidiaryId) {
           return EOperationPlanStatus.SUBSIDIARY_REVIEW;
         }
-        break;
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.RECALL_NOT_AVAILABLE,
+        );
       case EOperationPlanStatus.DIVISION_REVIEW:
         if (departmentId) {
           return EOperationPlanStatus.DEPARTMENT_REVIEW;

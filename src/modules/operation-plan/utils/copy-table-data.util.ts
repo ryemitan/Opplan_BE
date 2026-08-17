@@ -15,8 +15,8 @@ export const normalizeLabel = (label: string): string =>
  * column uid, legacy tables by hardcoded camelCase accessors).
  *
  * Semantics (AOP-6775 AC 3.2.4 / 3.2.6 / 4.2.2):
- *  - the target's `columns` and table `uid` are kept verbatim — structure
- *    always comes from the target template, never the source;
+ *  - the target's `columns`, `label` and table `uid` are kept verbatim —
+ *    structure always comes from the target template, never the source;
  *  - one output row per source row, each cell re-keyed from the paired source
  *    column's `accessorKey` to the target column's `accessorKey`;
  *  - source-only columns are dropped; target-only columns are seeded with an
@@ -57,6 +57,10 @@ export const copyTableData = (source: Table, target: Table): Table => {
 
   return {
     ...(target.uid !== undefined ? { uid: target.uid } : {}),
+    // The heading belongs to the target's own template element (AOP-6968);
+    // rebuilding the table without it would blank the Key Processes label on
+    // every plan copied from an existing one.
+    ...(target.label !== undefined ? { label: target.label } : {}),
     columns: target.columns,
     data,
   };

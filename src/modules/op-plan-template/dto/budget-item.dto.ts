@@ -14,6 +14,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { EBudgetCategoryKind } from '@common/enums/budget-category-kind.enum';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 
 /**
@@ -29,6 +30,18 @@ const TEMPLATE_BUDGET_CATEGORY_KINDS: EBudgetCategoryKind[] = [
 ];
 
 /**
+ * Revenue visibility is configured per department/division. Departments and
+ * divisions are separate tables with their own id sequences, so an entity is
+ * addressed by type *and* id — an id alone would hide Revenue for the
+ * same-numbered row of the other type. Subsidiaries are excluded: the Budget
+ * element is not part of a Subsidiary OP Plan.
+ */
+const BUDGET_VISIBILITY_ENTITY_TYPES: EOperationPlanEntityType[] = [
+  EOperationPlanEntityType.DEPARTMENT,
+  EOperationPlanEntityType.DIVISION,
+];
+
+/**
  * Budget element blueprint, validated on the bulk `PUT /op-plan-templates/:id`
  * path. Structural shape only — cross-cutting rules (single budget per template,
  * exactly one Capital Expenditure category, uid uniqueness, publish-time
@@ -37,6 +50,20 @@ const TEMPLATE_BUDGET_CATEGORY_KINDS: EBudgetCategoryKind[] = [
  * category → group → sub-group: `BudgetSubGroupDto` has no `groups`, so a deeper
  * level is rejected by the global `forbidNonWhitelisted` pipe.
  */
+
+class BudgetVisibilityEntityDto {
+  @ApiProperty({
+    enum: BUDGET_VISIBILITY_ENTITY_TYPES,
+    description: 'Organizational entity type the id belongs to.',
+  })
+  @IsIn(BUDGET_VISIBILITY_ENTITY_TYPES)
+  type: EOperationPlanEntityType;
+
+  @ApiProperty({ description: 'Department or division id.' })
+  @IsInt()
+  @Min(1)
+  id: number;
+}
 
 class BudgetFieldDto {
   @ApiProperty()
@@ -144,15 +171,16 @@ class BudgetCategoryDto {
   groups: BudgetGroupDto[];
 
   @ApiPropertyOptional({
-    type: [Number],
+    type: [BudgetVisibilityEntityDto],
     description:
-      'Revenue categories only — department/division ids this Revenue category ' +
-      '(and the derived Net Income/Loss) is hidden for.',
+      'Revenue categories only — the departments/divisions this Revenue ' +
+      'category (and the derived Net Income/Loss) is hidden for.',
   })
   @IsOptional()
   @IsArray()
-  @IsInt({ each: true })
-  hiddenForEntityIds?: number[];
+  @ValidateNested({ each: true })
+  @Type(() => BudgetVisibilityEntityDto)
+  hiddenForEntities?: BudgetVisibilityEntityDto[];
 }
 
 export class BudgetItemDto {

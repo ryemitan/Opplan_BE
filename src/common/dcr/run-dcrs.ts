@@ -19,6 +19,10 @@ import { DCR_20260713_SUBSIDIARY_VISIBILITY_BACKFILL } from './dcrs/20260713-sub
 import { DCR_20260720_DEFAULT_TEMPLATE_MIGRATION } from './dcrs/20260720-default-template-migration.dcr';
 import { DCR_20260805_RESTORE_DEFAULT_TEMPLATE_FLAGS } from './dcrs/20260805-restore-default-template-flags.dcr';
 import { DCR_20260810_RESTORE_STANDARD_TEMPLATE_STRUCTURE } from './dcrs/20260810-restore-standard-template-structure.dcr';
+import { DCR_20260813_BACKFILL_SECTION_TABLES } from './dcrs/20260813-backfill-section-tables.dcr';
+import { DCR_20260814_MIGRATE_SECTION_TABLE_TO_TABLES } from './dcrs/20260814-migrate-section-table-to-tables.dcr';
+import { DCR_20260815_BACKFILL_ELEMENT_LABELS } from './dcrs/20260815-backfill-element-labels.dcr';
+import { DCR_20260816_NULL_SPURIOUS_SECTION_ARRAYS } from './dcrs/20260816-null-spurious-section-arrays.dcr';
 
 const DCRS = [
   DCR_20251104_OP_REVIEWS_UPDATE,
@@ -35,6 +39,10 @@ const DCRS = [
   DCR_20260720_DEFAULT_TEMPLATE_MIGRATION,
   DCR_20260805_RESTORE_DEFAULT_TEMPLATE_FLAGS,
   DCR_20260810_RESTORE_STANDARD_TEMPLATE_STRUCTURE,
+  DCR_20260813_BACKFILL_SECTION_TABLES,
+  DCR_20260814_MIGRATE_SECTION_TABLE_TO_TABLES,
+  DCR_20260815_BACKFILL_ELEMENT_LABELS,
+  DCR_20260816_NULL_SPURIOUS_SECTION_ARRAYS,
 ].sort((a, b) => a.key.localeCompare(b.key));
 
 async function run() {

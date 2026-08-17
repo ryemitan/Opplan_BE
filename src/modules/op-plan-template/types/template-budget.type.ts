@@ -1,4 +1,5 @@
 import { EBudgetCategoryKind } from '@common/enums/budget-category-kind.enum';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 
 /**
  * Template-side (blueprint) budget structure — the values-less counterpart of
@@ -14,6 +15,16 @@ import { EBudgetCategoryKind } from '@common/enums/budget-category-kind.enum';
  * carries only identity + label + order. `order` is contiguous within its
  * sibling list.
  */
+
+/**
+ * A department or division a Revenue category is hidden for. Both are addressed
+ * by type *and* id: they live in separate tables with independent id sequences,
+ * so an id on its own would match the same-numbered row of the other type.
+ */
+export type TemplateBudgetVisibilityEntity = {
+  id: number;
+  type: EOperationPlanEntityType.DEPARTMENT | EOperationPlanEntityType.DIVISION;
+};
 
 /** A leaf line item (always currency); no value on the template. */
 export type TemplateBudgetField = {
@@ -45,7 +56,7 @@ export type TemplateBudgetGroup = {
  * category which is fixed and always present. `kind` is the semantic type:
  * `REVENUE` or `EXPENDITURE` (many of each allowed), plus the one
  * `CAPITAL_EXPENDITURE`. `label` is user-editable (renamable). `order` is
- * contiguous within the category list (0-based). `hiddenForEntityIds` is
+ * contiguous within the category list (0-based). `hiddenForEntities` is
  * Revenue-only — the departments/divisions a Revenue category (and, by
  * consequence, the derived Net Income/Loss) is hidden for; resolved at OP-plan
  * creation.
@@ -57,5 +68,5 @@ export type TemplateBudgetCategory = {
   order: number;
   fields: TemplateBudgetField[];
   groups: TemplateBudgetGroup[];
-  hiddenForEntityIds?: number[];
+  hiddenForEntities?: TemplateBudgetVisibilityEntity[];
 };

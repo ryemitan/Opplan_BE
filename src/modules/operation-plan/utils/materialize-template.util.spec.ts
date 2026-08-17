@@ -181,7 +181,7 @@ describe('materializeTemplate', () => {
     expect(plan.sections['sec-wp'].workPrograms).toHaveLength(12);
   });
 
-  it('maps narrative items to content and a table item to the table field', () => {
+  it('maps narrative items to content and a table item to tables[]', () => {
     const plan = materializeTemplate(
       template(),
       ENTITY,
@@ -206,11 +206,14 @@ describe('materializeTemplate', () => {
     );
 
     const risks = plan.sections['sec-risks'];
-    expect(risks.table?.columns.map((c) => c.accessorKey)).toEqual([
+    expect(risks.tables?.[0].columns.map((c) => c.accessorKey)).toEqual([
       'r-c1',
       'r-c2',
     ]);
-    expect(risks.table?.data).toHaveLength(1);
+    expect(risks.tables?.[0].data).toHaveLength(1);
+    // The legacy single-table field is no longer written — `tables[]` is the
+    // only place a materialized table lands (AOP-6971).
+    expect(risks.table).toBeUndefined();
   });
 
   it('filters to visibleForSubsidiary sections and items for a Subsidiary', () => {
@@ -382,10 +385,10 @@ describe('materializeTemplate', () => {
       ETemplateItemType.KEY_PROCESSES,
       ETemplateItemType.MANPOWER_TABLE,
     ]);
-    // sec-wp: a single required Work Programmes element.
-    expect(plan.sections['sec-wp'].requiredParts).toEqual([
-      ETemplateItemType.WORK_PROGRAMMES,
-    ]);
+    // sec-wp holds a Work Programmes element flagged `required` by a legacy
+    // template — never stamped, because the element has no element-level
+    // mandatory setting (AOP-6978); requiredness lives on the pillar tables.
+    expect(plan.sections['sec-wp'].requiredParts).toBeUndefined();
   });
 
   it('omits non-required elements from requiredParts', () => {
@@ -402,6 +405,320 @@ describe('materializeTemplate', () => {
     expect(plan.sections['sec-risks'].requiredParts).toBeUndefined();
     // A content-only narrative section has no named required elements.
     expect(plan.sections['sec-narrative'].requiredParts).toBeUndefined();
+  });
+});
+
+// AOP-6971: a template section may hold several Table elements. They used to
+// collapse into the single `table` field — whichever came last silently won —
+// so every other table vanished from the OP builder.
+describe('materializeTemplate — multiple tables in one section', () => {
+  const tableItem = (overrides: Record<string, unknown>) => ({
+    type: ETemplateItemType.TABLE,
+    visibleForSubsidiary: false,
+    ...overrides,
+  });
+
+  const multiTableTemplate = (
+    items: Record<string, unknown>[],
+  ): MaterializationTemplate =>
+    ({
+      opPlanTitleFormat: [{ kind: 'text', value: 'Plan' }],
+      sections: [
+        {
+          uid: 'sec-tables',
+          order: 1,
+          visibleForSubsidiary: false,
+          titleFormat: [{ kind: 'text', value: 'Tables' }],
+          items,
+        },
+      ],
+    }) as MaterializationTemplate;
+
+  const run = (items: Record<string, unknown>[]) =>
+    materializeTemplate(
+      multiTableTemplate(items),
+      ENTITY,
+      YEAR,
+      EOperationPlanEntityType.DEPARTMENT,
+      'Department',
+      workProgrammes(),
+    ).sections['sec-tables'];
+
+  const optionalThenMandatory = [
+    tableItem({
+      uid: 'tbl-optional',
+      order: 1,
+      label: 'Optional Table',
+      required: false,
+      columns: [{ uid: 'c-opt', label: 'Optional column' }],
+    }),
+    tableItem({
+      uid: 'tbl-mandatory',
+      order: 2,
+      label: 'Mandatory Table',
+      required: true,
+      columns: [{ uid: 'c-req', label: 'Mandatory column' }],
+    }),
+  ];
+
+  it('keeps every table, in item order, with its label and required flag', () => {
+    const section = run(optionalThenMandatory);
+
+    expect(section.tables).toHaveLength(2);
+    expect(section.tables?.map((table) => table.label)).toEqual([
+      'Optional Table',
+      'Mandatory Table',
+    ]);
+    expect(section.tables?.map((table) => table.required)).toEqual([
+      false,
+      true,
+    ]);
+    // Each table keeps its own columns — the regression collapsed both into one.
+    expect(
+      section.tables?.map((table) =>
+        table.columns.map((column) => column.accessorKey),
+      ),
+    ).toEqual([['c-opt'], ['c-req']]);
+    // Every table is seeded with one empty row, as the single-table path is.
+    expect(section.tables?.map((table) => table.data.length)).toEqual([1, 1]);
+  });
+
+  it('seeds each table uid from its template element', () => {
+    const section = run(optionalThenMandatory);
+
+    expect(section.tables?.map((table) => table.uid)).toEqual([
+      'tbl-optional',
+      'tbl-mandatory',
+    ]);
+  });
+
+  it('does not write the legacy `table` field at all', () => {
+    const section = run(optionalThenMandatory);
+
+    // Pre-fix, each table overwrote this single field and the last one won.
+    // `tables[]` is now the only place a table is written; `table` survives on
+    // the schema purely so historical documents keep rendering.
+    expect(section.table).toBeUndefined();
+  });
+
+  it('tags the Risks & Mitigants table by kind so it stays distinguishable', () => {
+    const section = run([
+      tableItem({
+        uid: 'tbl-plain',
+        order: 1,
+        label: 'Plain',
+        required: false,
+        columns: [{ uid: 'c-1', label: 'One' }],
+      }),
+      tableItem({
+        uid: 'tbl-risks',
+        type: ETemplateItemType.RISKS_MITIGANTS_TABLE,
+        order: 2,
+        label: 'Risks',
+        required: false,
+        columns: [{ uid: 'c-2', label: 'Two' }],
+      }),
+    ]);
+
+    expect(section.tables?.map((table) => table.kind)).toEqual([
+      'table',
+      'risksMitigants',
+    ]);
+  });
+
+  it('omits the label when the admin left it blank', () => {
+    const section = run([
+      tableItem({
+        uid: 'tbl-only',
+        order: 1,
+        required: false,
+        columns: [{ uid: 'c-1', label: 'One' }],
+      }),
+    ]);
+
+    expect(section.tables?.[0]).not.toHaveProperty('label');
+  });
+
+  it('does not repeat the table type in requiredParts', () => {
+    const section = run([
+      tableItem({
+        uid: 'tbl-a',
+        order: 1,
+        label: 'A',
+        required: true,
+        columns: [{ uid: 'c-1', label: 'One' }],
+      }),
+      tableItem({
+        uid: 'tbl-b',
+        order: 2,
+        label: 'B',
+        required: true,
+        columns: [{ uid: 'c-2', label: 'Two' }],
+      }),
+    ]);
+
+    expect(section.requiredParts).toEqual([ETemplateItemType.TABLE]);
+  });
+
+  it('materializes a single-table section through tables[] too', () => {
+    const section = run([
+      tableItem({
+        uid: 'tbl-only',
+        order: 1,
+        label: 'Only',
+        required: false,
+        columns: [{ uid: 'c-1', label: 'One' }],
+      }),
+    ]);
+
+    expect(section.tables).toHaveLength(1);
+    expect(
+      section.tables?.[0].columns.map((column) => column.accessorKey),
+    ).toEqual(['c-1']);
+    expect(section.table).toBeUndefined();
+  });
+});
+
+describe('materializeTemplate — named element labels (AOP-6968)', () => {
+  const labelTemplate = (
+    items: Record<string, unknown>[],
+  ): MaterializationTemplate =>
+    ({
+      opPlanTitleFormat: [{ kind: 'text', value: 'Plan' }],
+      sections: [
+        {
+          uid: 'sec-labelled',
+          order: 1,
+          visibleForSubsidiary: false,
+          titleFormat: [{ kind: 'text', value: 'Labelled' }],
+          items,
+        },
+      ],
+    }) as MaterializationTemplate;
+
+  const run = (items: Record<string, unknown>[]) =>
+    materializeTemplate(
+      labelTemplate(items),
+      ENTITY,
+      YEAR,
+      EOperationPlanEntityType.DEPARTMENT,
+      'Department',
+      workProgrammes(),
+    ).sections['sec-labelled'];
+
+  const keyProcesses = (label?: string) => ({
+    uid: 'it-kp',
+    type: ETemplateItemType.KEY_PROCESSES,
+    order: 1,
+    required: true,
+    visibleForSubsidiary: false,
+    ...(label === undefined ? {} : { label }),
+    columns: [{ uid: 'kp-c1', label: 'Step', mandatory: true }],
+  });
+
+  const manpower = (label?: string) => ({
+    uid: 'it-manpower',
+    type: ETemplateItemType.MANPOWER_TABLE,
+    order: 2,
+    required: true,
+    visibleForSubsidiary: false,
+    ...(label === undefined ? {} : { label }),
+    columns: [
+      {
+        uid: 'mp-c1',
+        label: '{Organization Entity Short Name}',
+        mandatory: true,
+      },
+      { uid: 'mp-c2', label: 'Head count', mandatory: false },
+    ],
+  });
+
+  const budget = (label?: string) => ({
+    uid: 'it-budget',
+    type: ETemplateItemType.BUDGET,
+    order: 3,
+    required: true,
+    visibleForSubsidiary: false,
+    ...(label === undefined ? {} : { label }),
+    categories: [
+      {
+        uid: 'cat-op',
+        kind: EBudgetCategoryKind.EXPENDITURE,
+        label: 'Operating Expenditure',
+        order: 0,
+        fields: [{ uid: 'f1', label: 'Salaries', order: 0 }],
+        groups: [],
+      },
+    ],
+  });
+
+  const textArea = (label?: string) => ({
+    uid: 'it-text',
+    type: ETemplateItemType.TEXT_AREA,
+    order: 4,
+    required: false,
+    visibleForSubsidiary: false,
+    ...(label === undefined ? {} : { label }),
+    predefinedText: [{ kind: 'text', value: 'Body' }],
+  });
+
+  it('carries the admin-entered label onto every named element', () => {
+    const section = run([
+      keyProcesses('Core Processes'),
+      manpower('Staffing'),
+      budget('Financials'),
+      textArea('Executive Summary'),
+    ]);
+
+    expect(section.keyProcessesTable?.label).toBe('Core Processes');
+    expect(section.manpowerTable?.label).toBe('Staffing');
+    expect(section.budgetData?.label).toBe('Financials');
+    expect(section.content?.[0].label).toBe('Executive Summary');
+  });
+
+  it('omits every label the admin left blank', () => {
+    const section = run([keyProcesses(), manpower(), budget(), textArea()]);
+
+    // Omitted, not defaulted: the builder renders no heading at all rather than
+    // the element's generic name, which is the bug this fixes.
+    expect(section.keyProcessesTable).not.toHaveProperty('label');
+    expect(section.manpowerTable).not.toHaveProperty('label');
+    expect(section.budgetData).not.toHaveProperty('label');
+    expect(section.content?.[0]).not.toHaveProperty('label');
+  });
+
+  it('carries the Manpower columns the template defines, raw', () => {
+    const section = run([manpower('Staffing')]);
+
+    // Rows still start empty — only the column definition is materialized. The
+    // dynamic token stays unresolved: the FE substitutes it at render time, as
+    // it does on the template itself.
+    expect(section.manpower).toEqual([]);
+    expect(section.manpowerTable?.columns).toEqual([
+      {
+        uid: 'mp-c1',
+        label: '{Organization Entity Short Name}',
+        mandatory: true,
+      },
+      { uid: 'mp-c2', label: 'Head count', mandatory: false },
+    ]);
+  });
+
+  it('leaves a Subsection without a label — its heading is its own value', () => {
+    const section = run([
+      {
+        uid: 'it-sub',
+        type: ETemplateItemType.SUBSECTION,
+        order: 1,
+        required: false,
+        visibleForSubsidiary: false,
+        label: 'Ignored builder-side name',
+        predefinedText: [{ kind: 'text', value: 'Mission' }],
+      },
+    ]);
+
+    expect(section.content?.[0].type).toBe(ESectionContentType.SUBSECTION);
+    expect(section.content?.[0]).not.toHaveProperty('label');
   });
 });
 
@@ -487,7 +804,7 @@ describe('materializeTemplate with the default template structure', () => {
 
     // §7 Risks and Mitigants — table columns.
     expect(
-      sectionByOrder(plan, 7)?.table?.columns.map((c) => c.header),
+      sectionByOrder(plan, 7)?.tables?.[0].columns.map((c) => c.header),
     ).toEqual(['Risks', 'Mitigants']);
   });
 
@@ -670,6 +987,34 @@ describe('materializeTemplate — configurable Work Programmes (AOP-6181)', () =
     // Legacy shape — the fixed strategic table, not the configurable `tables[]`.
     expect(wp[0]).toHaveProperty('strategicTable');
     expect(wp[0]).not.toHaveProperty('tables');
+    // No configurable marker on the legacy branch, so a legacy plan keeps
+    // reading as legacy.
+    expect(plan.sections['sec-wp']).not.toHaveProperty(
+      'workProgramsConfigurable',
+    );
+  });
+
+  // AOP-6977: the marker is what tells a template-driven Work Programmes
+  // element from the legacy one, and the empty-list case is the whole reason it
+  // exists — pillar `tables[]` cannot say "configurable" when there are no
+  // pillars to carry them.
+  it('marks the section as configurable when the template carries pillars', () => {
+    const plan = run([pillar()]);
+
+    expect(plan.sections['sec-wp'].workProgramsConfigurable).toBe(true);
+  });
+
+  it('marks the section as configurable even when the entity is assigned to no pillar', () => {
+    const plan = run([
+      pillar({
+        assignedEntities: [
+          { id: 999, entityType: EOperationPlanEntityType.DEPARTMENT },
+        ],
+      }),
+    ]);
+
+    expect(plan.sections['sec-wp'].workPrograms).toEqual([]);
+    expect(plan.sections['sec-wp'].workProgramsConfigurable).toBe(true);
   });
 
   // AC 2.1/2.2: the WP element label becomes the section heading (`subtitle`)
