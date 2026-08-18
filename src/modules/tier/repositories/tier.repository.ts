@@ -141,12 +141,22 @@ export class TierRepository extends PostgresAbstractRepository<Tier> {
    * Every tier, newest-first, with its org-level rows and assessment-level
    * children. Non-paginated on purpose — the tier set is small (admin-managed)
    * and the list surface applies search/status/paging + tab counts in memory
-   * over the whole set.
+   * over the whole set, preserving this order.
+   *
+   * `id DESC` is the tiebreaker, not decoration: the migration-seeded tiers
+   * (Tier 1 / 2 / 2.5 / 3) all share one `createdAt`, and on a tie Postgres
+   * returns rows in whatever order it likes — so they visibly reshuffled
+   * between refetches (i.e. after every create/update). `id` is monotonic, so
+   * within a tie the higher id is the later insert and "newest first" still
+   * holds (AC-1.3.7, AOP-1234).
    */
   async findAllWithRelations(): Promise<Tier[]> {
     return this.tierModel.findAll({
       include: TIER_READ_INCLUDE,
-      order: [['createdAt', 'DESC']],
+      order: [
+        ['createdAt', 'DESC'],
+        ['id', 'DESC'],
+      ],
     });
   }
 
@@ -166,5 +176,27 @@ export class TierRepository extends PostgresAbstractRepository<Tier> {
     transaction?: Transaction,
   ): Promise<void> {
     await this.tierModel.update({ isRetired }, { where: { id }, transaction });
+  }
+
+  /**
+   * Hard-delete an **unlinked** tier and everything it owns, in one caller-owned
+   * transaction (AOP-1234 delete): its `assessment_level` children and its
+   * org-level junction rows first (both reference `tier.id`), then the `tier`
+   * row. Safe to remove the children only because the caller has already
+   * asserted the tier was never linked or used.
+   */
+  async deleteWithChildren(
+    id: number,
+    transaction: Transaction,
+  ): Promise<void> {
+    await this.assessmentLevelModel.destroy({
+      where: { tierId: id },
+      transaction,
+    });
+    await this.tierOrgLevelModel.destroy({
+      where: { tierId: id },
+      transaction,
+    });
+    await this.tierModel.destroy({ where: { id }, transaction });
   }
 }

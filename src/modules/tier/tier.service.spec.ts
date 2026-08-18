@@ -23,6 +23,7 @@ const mockTierRepository = () => ({
   createWithChildren: jest.fn(),
   updateWithChildren: jest.fn(),
   setRetired: jest.fn(),
+  deleteWithChildren: jest.fn(),
 });
 const mockObjectiveService = () => ({
   countObjectivesByTierIds: jest.fn().mockResolvedValue(0),
@@ -511,6 +512,106 @@ describe('TierService', () => {
       await expect(service.retire(999)).rejects.toThrow(
         new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND),
       );
+    });
+  });
+
+  describe('remove', () => {
+    it('deletes an unlinked tier and its children', async () => {
+      // Default mocks report 0 objective links + no OP usage → canDelete true.
+      tierRepository.findByIdWithRelations.mockResolvedValue(makeTier());
+
+      await service.remove(2);
+
+      const [id, transaction] = tierRepository.deleteWithChildren.mock.calls[0];
+      expect(id).toBe(2);
+      expect(transaction).toBe(mockTransaction);
+      expect(mockTransaction.commit).toHaveBeenCalledTimes(1);
+      expect(mockTransaction.rollback).not.toHaveBeenCalled();
+    });
+
+    it('blocks delete when tier is linked or used', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(makeTier());
+      // A linked objective (any status) makes the tier non-deletable → 277.
+      objectiveService.countObjectivesByTierIds.mockResolvedValue(2);
+
+      await expect(service.remove(2)).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_LINKED_CANNOT_DELETE),
+      );
+      expect(tierRepository.deleteWithChildren).not.toHaveBeenCalled();
+
+      // Any-year OP usage also blocks delete (unlike retire's active-year rule).
+      objectiveService.countObjectivesByTierIds.mockResolvedValue(0);
+      operationPlanService.getOpTierIdsInUse.mockResolvedValue(
+        new Set<number>([2]),
+      );
+      await expect(service.remove(2)).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_LINKED_CANNOT_DELETE),
+      );
+
+      // A retired tier is frozen — never deletable.
+      operationPlanService.getOpTierIdsInUse.mockResolvedValue(
+        new Set<number>(),
+      );
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        makeTier({ isRetired: true }),
+      );
+      await expect(service.remove(2)).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_LINKED_CANNOT_DELETE),
+      );
+      expect(tierRepository.deleteWithChildren).not.toHaveBeenCalled();
+    });
+
+    it('throws TIER_NOT_FOUND for an unknown id', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(null);
+      await expect(service.remove(999)).rejects.toThrow(
+        new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND),
+      );
+      expect(tierRepository.deleteWithChildren).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reactivate', () => {
+    it('reactivates a retired tier', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        makeTier({ isRetired: true }),
+      );
+
+      const entity = await service.reactivate(2);
+
+      expect(tierRepository.setRetired).toHaveBeenCalledWith(2, false);
+      expect(entity).toMatchObject({ id: 2 });
+    });
+
+    it('rejects reactivate on an active tier', async () => {
+      // Not retired → 280, checked before any write.
+      tierRepository.findByIdWithRelations.mockResolvedValue(makeTier());
+
+      await expect(service.reactivate(2)).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_NOT_RETIRED),
+      );
+      expect(tierRepository.setRetired).not.toHaveBeenCalled();
+    });
+
+    it('reactivation does not touch objectives', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        makeTier({ isRetired: true }),
+      );
+
+      await service.reactivate(2);
+
+      // Only the isRetired flag flips — no child/objective rows are rewritten
+      // (reactivation never changes objectives' retired state).
+      expect(tierRepository.setRetired).toHaveBeenCalledWith(2, false);
+      expect(tierRepository.updateWithChildren).not.toHaveBeenCalled();
+      expect(tierRepository.deleteWithChildren).not.toHaveBeenCalled();
+    });
+
+    it('throws TIER_NOT_FOUND for an unknown id', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(null);
+      await expect(service.reactivate(999)).rejects.toThrow(
+        new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND),
+      );
+      expect(tierRepository.setRetired).not.toHaveBeenCalled();
     });
   });
 });

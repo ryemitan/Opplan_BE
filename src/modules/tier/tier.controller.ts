@@ -1,7 +1,9 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -11,6 +13,7 @@ import {
   ApiTags,
   ApiOkResponse,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
 } from '@nestjs/swagger';
 import { CheckPermission } from '@common/decorators/permission.decorator';
@@ -27,8 +30,9 @@ import { TierEntity, TierListEntity } from '@modules/tier/entities/tier.entity';
 /**
  * Tier management (AOP-1234) — Platform-Admin only. Phase 2 shipped the read
  * surface (`VIEW_TIER`); Phase 5 adds create (`CREATE_TIER`); Phase 7 adds
- * update (`UPDATE_TIER`); Phase 8 adds retire (`RETIRE_TIER`). The remaining
- * write endpoints (delete/reactivate) land in later phases.
+ * update (`UPDATE_TIER`); Phase 8 adds retire (`RETIRE_TIER`); Phase 6 adds
+ * delete (`DELETE_TIER`); Phase 9 adds reactivate (`REACTIVATE_TIER`),
+ * completing the CRUD-tier lifecycle surface.
  */
 @ApiTags('Tier')
 @Controller('tier')
@@ -74,5 +78,22 @@ export class TierController {
   @ApiNotFoundResponse(tierNotFoundSample)
   retire(@Param() { id }: IdDtoPG): Promise<TierEntity> {
     return this.tierService.retire(id);
+  }
+
+  @Patch('/:id/reactivate')
+  @CheckPermission(EPermissionAction.REACTIVATE_TIER, TierPermissionEntity)
+  @ApiOkResponse({ type: TierEntity })
+  @ApiNotFoundResponse(tierNotFoundSample)
+  reactivate(@Param() { id }: IdDtoPG): Promise<TierEntity> {
+    return this.tierService.reactivate(id);
+  }
+
+  @Delete('/:id')
+  @CheckPermission(EPermissionAction.DELETE_TIER, TierPermissionEntity)
+  @HttpCode(204)
+  @ApiNoContentResponse()
+  @ApiNotFoundResponse(tierNotFoundSample)
+  remove(@Param() { id }: IdDtoPG): Promise<void> {
+    return this.tierService.remove(id);
   }
 }
