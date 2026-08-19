@@ -16,6 +16,7 @@ import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '../../common/error-vocabulari
 import { EOpPlanTemplateStatus } from '../op-plan-template/enums/op-plan-template-status.enum';
 import { ETemplateTitleToken } from '../op-plan-template/enums/template-title-token.enum';
 import { EUserAssignment } from '../user/enums/user-assignment.enum';
+import { EPdfType } from '../pdf/enums/pdf-type.enum';
 
 /**
  * Slim unit tests for `createOpPlanFromCopy` (template-aware copy, AOP-6775).
@@ -1130,5 +1131,106 @@ describe('OperationPlanService.getAllowedOpYears', () => {
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_CONFIG_NOT_FOUND,
       ),
     );
+  });
+});
+
+/**
+ * AOP-6994: the approval-time render picks the renderer layout by plan kind. A
+ * plan materialized from a template must not be handed to the legacy layouts —
+ * they walk the hardcoded structure and produce a near-empty document for it.
+ */
+describe('OperationPlanService.saveOpPdf', () => {
+  const buildService = (
+    document: Record<string, unknown>,
+  ): {
+    service: OperationPlanService;
+    generatePDF: jest.Mock;
+    update: jest.Mock;
+  } => {
+    const service = Object.create(
+      OperationPlanService.prototype,
+    ) as OperationPlanService;
+
+    const generatePDF = jest
+      .fn()
+      .mockResolvedValue({ fileName: 'plan-18-08-2026.pdf' });
+    const update = jest.fn().mockResolvedValue(undefined);
+
+    Object.assign(service, {
+      operationPlanRepository: {
+        findOne: jest.fn().mockResolvedValue(document),
+        update,
+      },
+      pdfService: { generatePDF },
+    });
+
+    return { service, generatePDF, update };
+  };
+
+  const typeFor = async (document: Record<string, unknown>) => {
+    const { service, generatePDF } = buildService({
+      title: 'Department Plan of Ultramar for 2035',
+      ...document,
+    });
+
+    await service.saveOpPdf('planId', 'token');
+
+    return generatePDF.mock.calls[0][0].type;
+  };
+
+  it('asks for the template layout for a plan built from a template', async () => {
+    await expect(
+      typeFor({
+        entityType: EOperationPlanEntityType.DEPARTMENT,
+        legacyOpPlan: false,
+      }),
+    ).resolves.toBe(EPdfType.OPERATIONAL_PLAN_FROM_TEMPLATE);
+  });
+
+  it('asks for the template layout for a subsidiary plan built from a template', async () => {
+    // The template layout is one route for every entity type; the entity split
+    // only exists between the two legacy layouts.
+    await expect(
+      typeFor({
+        entityType: EOperationPlanEntityType.SUBSIDIARY,
+        legacyOpPlan: false,
+      }),
+    ).resolves.toBe(EPdfType.OPERATIONAL_PLAN_FROM_TEMPLATE);
+  });
+
+  it('keeps the legacy layouts for a legacy plan', async () => {
+    await expect(
+      typeFor({
+        entityType: EOperationPlanEntityType.DEPARTMENT,
+        legacyOpPlan: true,
+      }),
+    ).resolves.toBe(EPdfType.OPERATIONAL_PLAN);
+
+    await expect(
+      typeFor({
+        entityType: EOperationPlanEntityType.SUBSIDIARY,
+        legacyOpPlan: true,
+      }),
+    ).resolves.toBe(EPdfType.SUBSIDIARY_OPERATIONAL_PLAN);
+  });
+
+  it('treats an untagged document as legacy, the way the schema default does', async () => {
+    await expect(
+      typeFor({ entityType: EOperationPlanEntityType.DIVISION }),
+    ).resolves.toBe(EPdfType.OPERATIONAL_PLAN);
+  });
+
+  it('marks the plan as generating so the review screen waits for the file', async () => {
+    const { service, update } = buildService({
+      title: 'Department Plan of Ultramar for 2035',
+      entityType: EOperationPlanEntityType.DEPARTMENT,
+      legacyOpPlan: false,
+    });
+
+    await service.saveOpPdf('planId', 'token');
+
+    expect(update).toHaveBeenCalledWith('planId', {
+      pdfFilename: 'generating',
+    });
   });
 });

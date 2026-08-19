@@ -12,6 +12,7 @@ import {
 import { seedTestUsers } from '../fixtures/db-seed';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import { EBudgetCategoryKind } from '@common/enums/budget-category-kind.enum';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 
 /**
  * E2E for the Budget element (Add Budget Element, AOP-1511). Mirrors the QA doc
@@ -287,10 +288,13 @@ describe('OpPlanTemplate budget element (e2e)', () => {
       expect(res.status).toBe(400);
     });
 
-    it('allows hiddenForEntityIds on a Revenue category — 200 (AC 7.1)', async () => {
+    it('allows hiddenForEntities on a Revenue category — 200 (AC 7.1)', async () => {
       const { templateId, name, sectionUid } = await setup();
       const cats = validCategories();
-      (cats[0] as any).hiddenForEntityIds = [1, 2];
+      (cats[0] as any).hiddenForEntities = [
+        { id: 1, type: EOperationPlanEntityType.DEPARTMENT },
+        { id: 2, type: EOperationPlanEntityType.DIVISION },
+      ];
 
       const res = await putItems(templateId, name, sectionUid, [
         makeBudget({ categories: cats }),
@@ -299,10 +303,12 @@ describe('OpPlanTemplate budget element (e2e)', () => {
       expect(res.status).toBe(200);
     });
 
-    it('rejects hiddenForEntityIds on a non-Revenue category — 400 (AC 7.1)', async () => {
+    it('rejects hiddenForEntities on a non-Revenue category — 400 (AC 7.1)', async () => {
       const { templateId, name, sectionUid } = await setup();
       const cats = validCategories();
-      (cats[1] as any).hiddenForEntityIds = [5];
+      (cats[1] as any).hiddenForEntities = [
+        { id: 5, type: EOperationPlanEntityType.DEPARTMENT },
+      ];
 
       const res = await putItems(templateId, name, sectionUid, [
         makeBudget({ categories: cats }),

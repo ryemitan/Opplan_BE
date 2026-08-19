@@ -4179,16 +4179,33 @@ export class OperationPlanService {
     }
   }
 
+  /**
+   * The type decides which layout the renderer uses, so a plan materialized from
+   * a template has to ask for its own: the legacy layouts are built around the
+   * hardcoded structure and would render a template plan as a near-empty
+   * document (AOP-6994). Entity type only splits the legacy pair — the template
+   * layout is one route for every entity type.
+   */
+  private resolveOpPdfType(document: {
+    entityType: EOperationPlanEntityType;
+    legacyOpPlan?: boolean;
+  }): EPdfType {
+    if (document.legacyOpPlan === false) {
+      return EPdfType.OPERATIONAL_PLAN_FROM_TEMPLATE;
+    }
+
+    return document.entityType === EOperationPlanEntityType.SUBSIDIARY
+      ? EPdfType.SUBSIDIARY_OPERATIONAL_PLAN
+      : EPdfType.OPERATIONAL_PLAN;
+  }
+
   async saveOpPdf(documentId: string, token: string) {
     const document = await this.operationPlanRepository.findOne(documentId);
     const { fileName } = await this.pdfService.generatePDF(
       {
         documentId,
         filename: document.title,
-        type:
-          document.entityType === EOperationPlanEntityType.SUBSIDIARY
-            ? EPdfType.SUBSIDIARY_OPERATIONAL_PLAN
-            : EPdfType.OPERATIONAL_PLAN,
+        type: this.resolveOpPdfType(document),
         isCopy: false,
       },
       token,
