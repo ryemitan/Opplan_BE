@@ -3,6 +3,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
 import { OpPlanTemplateRepository } from '@modules/op-plan-template/repositories/op-plan-template.repository';
+import { WorkProgramService } from '@modules/work-program/work-program.service';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 import { OperationalPlanVersion } from '@common/database/schemas/operation-plan-version.schema';
@@ -38,15 +39,24 @@ const makeModels = (): Models => ({
   version: makeModel(),
 });
 
+/** The organizational work programmes the Work Programmes pillars are seeded from. */
+const WORK_PROGRAMME_NAMES = ['Pillar 1', 'Pillar 2', 'Pillar 3', 'Pillar 4'];
+
 const makeApp = (
   repo: RepoMock,
   models: Models = makeModels(),
 ): INestApplicationContext => {
   const logger = { log: jest.fn(), error: jest.fn() };
+  const workProgramService = {
+    findMany: jest
+      .fn()
+      .mockResolvedValue(WORK_PROGRAMME_NAMES.map((name) => ({ name }))),
+  };
   return {
     get: (token: unknown) => {
       if (token === AppLogger) return logger;
       if (token === OpPlanTemplateRepository) return repo;
+      if (token === WorkProgramService) return workProgramService;
       if (token === getModelToken(OperationPlan.name)) return models.op;
       if (token === getModelToken(OperationPlanCopy.name)) return models.copy;
       if (token === getModelToken(OperationalPlanVersion.name)) {

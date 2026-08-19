@@ -5,6 +5,7 @@ import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-t
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import { OpPlanTemplateRepository } from '@modules/op-plan-template/repositories/op-plan-template.repository';
 import { buildDefaultTemplateStructure } from '@modules/op-plan-template/utils/default-template-structure.util';
+import { WorkProgramService } from '@modules/work-program/work-program.service';
 import { DCR_20260810_RESTORE_STANDARD_TEMPLATE_STRUCTURE } from './20260810-restore-standard-template-structure.dcr';
 
 type RepoMock = {
@@ -17,12 +18,27 @@ const makeRepo = (template: Record<string, unknown> | null): RepoMock => ({
   updateById: jest.fn().mockResolvedValue({}),
 });
 
+/** The pillar names the Work Programmes element is seeded from (AOP-7079). */
+const WORK_PROGRAMME_NAMES = [
+  'Pillar 1',
+  'Pillar 2',
+  'Pillar 3',
+  'Pillar 4',
+  'Objective 5',
+];
+
 const makeApp = (repo: RepoMock): INestApplicationContext => {
   const logger = { log: jest.fn(), error: jest.fn() };
+  const workProgramService = {
+    findMany: jest
+      .fn()
+      .mockResolvedValue(WORK_PROGRAMME_NAMES.map((name) => ({ name }))),
+  };
   return {
     get: (token: unknown) => {
       if (token === AppLogger) return logger;
       if (token === OpPlanTemplateRepository) return repo;
+      if (token === WorkProgramService) return workProgramService;
       throw new Error(`unexpected token: ${String(token)}`);
     },
   } as unknown as INestApplicationContext;
@@ -73,7 +89,7 @@ describe('DCR 20260810-restore-standard-template-structure', () => {
       1, 2, 3, 4, 5, 6, 7,
     ]);
     expect(patch.opPlanTitleFormat).toEqual(
-      buildDefaultTemplateStructure().opPlanTitleFormat,
+      buildDefaultTemplateStructure(WORK_PROGRAMME_NAMES).opPlanTitleFormat,
     );
   });
 
@@ -128,7 +144,8 @@ describe('DCR 20260810-restore-standard-template-structure', () => {
   it('leaves a partially populated template untouched rather than destroying content', async () => {
     // An admin legitimately removed the optional Risks & Mitigants table from an
     // otherwise-migrated template — an overwrite here would be data loss.
-    const complete = buildDefaultTemplateStructure().sections;
+    const complete =
+      buildDefaultTemplateStructure(WORK_PROGRAMME_NAMES).sections;
     const withoutRisks = complete.map((section) => ({
       ...section,
       items: section.items.filter(
@@ -191,7 +208,9 @@ describe('DCR 20260810-restore-standard-template-structure', () => {
 
   it('leaves a structurally complete Standard Template untouched', async () => {
     const repo = makeRepo(
-      standardTemplate(buildDefaultTemplateStructure().sections),
+      standardTemplate(
+        buildDefaultTemplateStructure(WORK_PROGRAMME_NAMES).sections,
+      ),
     );
 
     await run(repo);

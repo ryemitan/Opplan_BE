@@ -2453,6 +2453,17 @@ export class OperationPlanService {
       }
     }
 
+    // The seeded legacy-year templates carry pillars with no assignments
+    // (AOP-7079), so this runs on every 2024–2026 OP creation — skip the three
+    // lookups when there is nothing to resolve.
+    const hasAssignments = Object.values(idsByType).some((ids) => ids.size > 0);
+    if (!hasAssignments) {
+      for (const pillar of pillars) {
+        result.set(pillar.uid, '');
+      }
+      return result;
+    }
+
     const [divisions, departments, subsidiaries] = await Promise.all([
       this.divisionService.findByIds([
         ...idsByType[EOperationPlanEntityType.DIVISION],

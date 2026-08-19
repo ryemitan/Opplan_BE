@@ -3,6 +3,7 @@ import { EOperationPlanEntityType } from '../../../common/enums/operation-plan.e
 import { ESectionContentType } from '../../../common/enums/operation-plan.enum';
 import { ETemplateItemType } from '../../op-plan-template/enums/template-item-type.enum';
 import { ETemplateTitleToken } from '../../op-plan-template/enums/template-title-token.enum';
+import { FIRST_TEMPLATE_YEAR } from '../../op-plan-template/op-plan-template.constants';
 import {
   MaterializationTemplate,
   materializeTemplate,
@@ -15,6 +16,24 @@ const UUID_V4 =
 
 const ENTITY = { id: 7, fullName: 'Treasury and Markets', shortName: 'TRME' };
 const YEAR = 2027;
+// A pre-template planning year: its seeded template carries pillars for the
+// builder, but materialization keeps the legacy hardcoded block (AOP-7079).
+const LEGACY_YEAR = 2026;
+/** Pillar names for the default blueprint — one per seeded work programme. */
+const WORK_PROGRAMME_NAMES = [
+  'Pillar 1',
+  'Pillar 2',
+  'Pillar 3',
+  'Pillar 4',
+  'Objective 5',
+  'Objective 6',
+  'Objective 7',
+  'Objective 8',
+  'Objective 9',
+  'Objective 10',
+  'DIGITAL BUSINESS',
+  'AFREXIMBANK SUBSIDIARIES',
+];
 const workProgrammes = (): WorkProgrammeInput[] =>
   Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: `WP ${i + 1}` }));
 
@@ -730,16 +749,19 @@ describe('materializeTemplate with the default template structure', () => {
 
   it('default structure reproduces the legacy Department OP structure', () => {
     const plan = materializeTemplate(
-      buildDefaultTemplateStructure(),
+      {
+        ...buildDefaultTemplateStructure(WORK_PROGRAMME_NAMES),
+        year: LEGACY_YEAR,
+      },
       ENTITY,
-      YEAR,
+      LEGACY_YEAR,
       EOperationPlanEntityType.DEPARTMENT,
       'Department',
       workProgrammes(),
     );
 
     expect(plan.title).toBe(
-      'Treasury and Markets Department (TRME) 2027 Operational Plan',
+      'Treasury and Markets Department (TRME) 2026 Operational Plan',
     );
 
     // Seven sections, in legacy order, with the legacy titles.
@@ -750,8 +772,8 @@ describe('materializeTemplate with the default template structure', () => {
       'Overview of the TRME Department',
       'Work Programmes',
       'TRME Collaboration and Synergies across the Bank',
-      "TRME's Operational Plan for 2027",
-      "Manpower Resources needed to support TRME's 2027 Operational Plan",
+      "TRME's Operational Plan for 2026",
+      "Manpower Resources needed to support TRME's 2026 Operational Plan",
       'Budget',
       'Risks and Mitigants',
     ]);
@@ -814,7 +836,7 @@ describe('materializeTemplate with the default template structure', () => {
       label: string,
     ): string => {
       const plan = materializeTemplate(
-        buildDefaultTemplateStructure(),
+        buildDefaultTemplateStructure(WORK_PROGRAMME_NAMES),
         ENTITY,
         YEAR,
         entityType,
@@ -840,9 +862,12 @@ describe('materializeTemplate with the default template structure', () => {
 
   it('default structure yields Work-Programmes-only for a Subsidiary', () => {
     const plan = materializeTemplate(
-      buildDefaultTemplateStructure(),
+      {
+        ...buildDefaultTemplateStructure(WORK_PROGRAMME_NAMES),
+        year: LEGACY_YEAR,
+      },
       ENTITY,
-      YEAR,
+      LEGACY_YEAR,
       EOperationPlanEntityType.SUBSIDIARY,
       'Subsidiary',
       workProgrammes(),
@@ -857,8 +882,12 @@ describe('materializeTemplate with the default template structure', () => {
 
 describe('materializeTemplate — configurable Work Programmes (AOP-6181)', () => {
   // A template whose Work Programmes element carries configurable pillars.
-  const wpTemplate = (pillars: unknown[]): MaterializationTemplate =>
+  const wpTemplate = (
+    pillars: unknown[],
+    year?: number,
+  ): MaterializationTemplate =>
     ({
+      ...(year === undefined ? {} : { year }),
       opPlanTitleFormat: [{ kind: 'text', value: 'Plan' }],
       sections: [
         {
@@ -908,11 +937,11 @@ describe('materializeTemplate — configurable Work Programmes (AOP-6181)', () =
     ...overrides,
   });
 
-  const run = (pillars: unknown[], names?: Map<string, string>) =>
+  const run = (pillars: unknown[], names?: Map<string, string>, year = YEAR) =>
     materializeTemplate(
-      wpTemplate(pillars),
+      wpTemplate(pillars, year),
       ENTITY, // id 7
-      YEAR,
+      year,
       EOperationPlanEntityType.DEPARTMENT,
       'Department',
       workProgrammes(),
@@ -992,6 +1021,51 @@ describe('materializeTemplate — configurable Work Programmes (AOP-6181)', () =
     expect(plan.sections['sec-wp']).not.toHaveProperty(
       'workProgramsConfigurable',
     );
+  });
+
+  // AOP-7079: the seeded 2024–2026 templates carry pillars so the template
+  // builder has something to render, but those pillars are unassigned by design
+  // and the legacy-year OP document must stay identical to the pre-template era,
+  // so the year — not the payload — decides the branch for them.
+  it('keeps the legacy hardcoded section for a legacy-year template despite pillars', () => {
+    const plan = run([pillar()], new Map([['p1', 'CT4']]), LEGACY_YEAR);
+
+    const wp = plan.sections['sec-wp'].workPrograms as any[];
+    expect(wp).toHaveLength(12);
+    expect(wp[0]).toHaveProperty('strategicTable');
+    expect(wp[0]).not.toHaveProperty('tables');
+    expect(plan.sections['sec-wp']).not.toHaveProperty(
+      'workProgramsConfigurable',
+    );
+  });
+
+  it('uses the configurable pillars for a FIRST_TEMPLATE_YEAR template', () => {
+    const plan = run([pillar()], new Map([['p1', 'CT4']]), FIRST_TEMPLATE_YEAR);
+
+    const wp = plan.sections['sec-wp'].workPrograms as any[];
+    expect(wp).toHaveLength(1);
+    expect(wp[0].name).toBe('Pillar 1');
+    expect(plan.sections['sec-wp'].workProgramsConfigurable).toBe(true);
+  });
+
+  it('uses the configurable pillars for a yearless template previewed in a legacy year', () => {
+    // The preview flow has no template year to resolve tokens with, so it passes
+    // the calendar year — which must not drag an Unpublished template (the
+    // Standard Template) onto the legacy branch.
+    const plan = materializeTemplate(
+      wpTemplate([pillar()]),
+      ENTITY,
+      LEGACY_YEAR,
+      EOperationPlanEntityType.DEPARTMENT,
+      'Department',
+      workProgrammes(),
+      new Map([['p1', 'CT4']]),
+    );
+
+    const wp = plan.sections['sec-wp'].workPrograms as any[];
+    expect(wp).toHaveLength(1);
+    expect(wp[0].name).toBe('Pillar 1');
+    expect(plan.sections['sec-wp'].workProgramsConfigurable).toBe(true);
   });
 
   // AOP-6977: the marker is what tells a template-driven Work Programmes

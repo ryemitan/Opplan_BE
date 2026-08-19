@@ -23,6 +23,7 @@ import { DCR_20260813_BACKFILL_SECTION_TABLES } from './dcrs/20260813-backfill-s
 import { DCR_20260814_MIGRATE_SECTION_TABLE_TO_TABLES } from './dcrs/20260814-migrate-section-table-to-tables.dcr';
 import { DCR_20260815_BACKFILL_ELEMENT_LABELS } from './dcrs/20260815-backfill-element-labels.dcr';
 import { DCR_20260816_NULL_SPURIOUS_SECTION_ARRAYS } from './dcrs/20260816-null-spurious-section-arrays.dcr';
+import { DCR_20260819_BACKFILL_TEMPLATE_WORK_PROGRAMME_PILLARS } from './dcrs/20260819-backfill-template-work-programme-pillars.dcr';
 
 const DCRS = [
   DCR_20251104_OP_REVIEWS_UPDATE,
@@ -43,6 +44,7 @@ const DCRS = [
   DCR_20260814_MIGRATE_SECTION_TABLE_TO_TABLES,
   DCR_20260815_BACKFILL_ELEMENT_LABELS,
   DCR_20260816_NULL_SPURIOUS_SECTION_ARRAYS,
+  DCR_20260819_BACKFILL_TEMPLATE_WORK_PROGRAMME_PILLARS,
 ].sort((a, b) => a.key.localeCompare(b.key));
 
 async function run() {

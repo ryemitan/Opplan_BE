@@ -12,6 +12,7 @@ import {
   WorkProgrammePillarTableDto,
   WorkProgrammePillarColumnDto,
 } from './dto/template-item.dto';
+import { WorkProgrammesItem } from './types/template-item.type';
 import { buildDefaultTemplateStructure } from './utils/default-template-structure.util';
 import { OP_PLAN_TEMPLATE_ERROR_VOCABULARY } from '@common/error-vocabularies/op-plan-template.error.vocabulary';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
@@ -303,15 +304,31 @@ describe('OpPlanTemplateService — Work Programmes element', () => {
     expect(draftPillar).toHaveLength(0);
   });
 
-  it('seeds the default Work Programmes element label', () => {
-    const structure = buildDefaultTemplateStructure();
+  it('seeds the default Work Programmes element label and its pillars', () => {
+    const structure = buildDefaultTemplateStructure([
+      'Pillar 1',
+      'Pillar 2',
+      'Pillar 3',
+      'Pillar 4',
+    ]);
     const wpItem = structure.sections
       .flatMap((section) => section.items)
-      .find((item) => item.type === ETemplateItemType.WORK_PROGRAMMES);
+      .find(
+        (item): item is WorkProgrammesItem =>
+          item.type === ETemplateItemType.WORK_PROGRAMMES,
+      );
 
     expect(wpItem?.label).toBe(
       'KEY STRATEGIC INITIATIVES & ACTIVITIES (AT THE CORPORATE LEVEL) ' +
         'UNDER THE RELEVANT STRATEGIC PILLARS/OBJECTIVES: TIER 1',
     );
+    // AOP-7079: an element with no pillars renders as an empty section in the
+    // builder and fails publish validation.
+    expect(wpItem?.pillars?.map((pillar) => pillar.name)).toEqual([
+      'Pillar 1',
+      'Pillar 2',
+      'Pillar 3',
+      'Pillar 4',
+    ]);
   });
 });

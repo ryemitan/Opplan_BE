@@ -85,6 +85,13 @@ describe('Operation Plan from the default template structure (e2e)', () => {
     };
   }
 
+  /**
+   * Pillar names for the blueprint's Work Programmes element — the seeded
+   * `work_program` rows this spec's assertions do not depend on (the pillars are
+   * replaced below), so a short stand-in list is enough.
+   */
+  const WORK_PROGRAMME_NAMES = ['Pillar 1', 'Pillar 2', 'Pillar 3', 'Pillar 4'];
+
   const sortByOrder = (sections: Record<string, any>[]) =>
     [...sections].sort((a, b) => a.order - b.order);
 
@@ -100,11 +107,11 @@ describe('Operation Plan from the default template structure (e2e)', () => {
     // be created BEFORE publishing (assignments are frozen at publish, AC 9).
     assignedEntity?: { id: number; entityType: EOperationPlanEntityType },
   ): Promise<string> {
-    const structure = buildDefaultTemplateStructure();
-    // AOP-6181: the default Work Programmes element is empty by design (AC 1.2),
-    // but the API now requires ≥1 complete pillar to publish (AC 6.3 / 266).
-    // Inject a minimal valid pillar so the default structure is API-publishable
-    // (the DCR seeds legacy templates directly and bypasses this gate).
+    const structure = buildDefaultTemplateStructure(WORK_PROGRAMME_NAMES);
+    // The blueprint seeds one pillar per organizational work programme, all
+    // unassigned (AOP-7079). Replace them with a single pillar assigned to
+    // `assignedEntity`, so this spec can pin what a configurable Work Programmes
+    // section materializes for the entity it belongs to (AOP-6181 AC 9).
     for (const section of structure.sections) {
       for (const item of section.items as Array<Record<string, unknown>>) {
         if (item.type === 'workProgrammes') {
