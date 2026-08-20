@@ -40,6 +40,14 @@ export const departmentBaseWithoutJoins: IDepartmentBaseResponseWithoutJoins = {
   updatedAt: new Date(),
 };
 
+/**
+ * The department shape returned by the department endpoints themselves, i.e.
+ * everything `departmentMapper` produces. The AOP-6910 provenance/eligibility
+ * fields live here rather than on `departmentBaseWithoutJoins` on purpose: that
+ * sample is reused as the *nested* department example by the cluster, division,
+ * objective and user responses, whose departments come from plain Sequelize
+ * includes and never pass through the mapper or `withUpgradeEligibility`.
+ */
 export const departmentBase: IDepartmentBaseResponse = {
   ...departmentBaseWithoutJoins,
   personalAssistant: [userBaseWithoutJoins],
@@ -48,6 +56,11 @@ export const departmentBase: IDepartmentBaseResponse = {
   division: divisionWithoutJoins,
   officeManager: [userBaseWithoutJoins],
   assignmentsOnUserLevelCount: 1,
+  // Populated only on rows archived by an upgrade (AC 12.d / 12.g).
+  archivedBy: null,
+  archivedRoles: [],
+  // List responses only — the detail route does not compute eligibility.
+  canUpgrade: true,
 };
 
 export const getDepartmentListResponse: IBaseResponseSample & {

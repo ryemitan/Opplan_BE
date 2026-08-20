@@ -19,17 +19,44 @@ export interface IConversionGatePlan {
 }
 
 /**
- * Returns the plans that block a promote/demote: those for the current year or
- * any future year whose status is not in CONVERSION_GATE_ALLOWED_STATUSES.
- * Past-year plans never block. Pure — the caller supplies `currentYear`.
+ * Returns the plans that block a promote/demote: those whose status is not in
+ * CONVERSION_GATE_ALLOWED_STATUSES. Pure — the caller supplies `currentYear`.
+ *
+ * `includePastYears` (AOP-6910 AC 2.b/3.a) widens the scan to **every** year:
+ * a department with any own OP plan in a pre-Cleared status blocks the upgrade,
+ * however old. It defaults to `false` so the original current-or-future rule —
+ * and with it the P5 demotion gate (AOP-6754) — is untouched.
  */
+/**
+ * Groups the batched `(entityId, year, status)` rows by entity so a caller can
+ * run `findBlockingConversionPlans` per row from a single query. Entities with
+ * no plans are simply absent — callers default to `[]` (AOP-6910 AC 3.a).
+ */
+export function groupConversionGatePlansByEntity(
+  rows: Array<IConversionGatePlan & { entityId: number }>,
+): Map<number, IConversionGatePlan[]> {
+  const byEntity = new Map<number, IConversionGatePlan[]>();
+
+  for (const { entityId, year, status } of rows) {
+    const existing = byEntity.get(entityId);
+    if (existing) {
+      existing.push({ year, status });
+    } else {
+      byEntity.set(entityId, [{ year, status }]);
+    }
+  }
+
+  return byEntity;
+}
+
 export function findBlockingConversionPlans(
   plans: IConversionGatePlan[],
   currentYear: number,
+  includePastYears = false,
 ): IConversionGatePlan[] {
   return plans.filter(
     (plan) =>
-      plan.year >= currentYear &&
+      (includePastYears || plan.year >= currentYear) &&
       !CONVERSION_GATE_ALLOWED_STATUSES.includes(plan.status),
   );
 }

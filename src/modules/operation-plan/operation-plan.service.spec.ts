@@ -1132,3 +1132,249 @@ describe('OperationPlanService.getAllowedOpYears', () => {
     );
   });
 });
+
+/**
+ * AOP-6910 AC 10.a.iii.1 — the public, non-throwing archived-entity check that
+ * backs both the reopen guard and the `belongsToArchivedEntity` flag on the
+ * OP-plan detail response. Deliberately separate from
+ * `assertMainNotArchivedById`, which throws the generic ENTITY_ARCHIVED.
+ */
+describe('OperationPlanService.belongsToArchivedEntity', () => {
+  const buildService = (overrides: {
+    department?: boolean;
+    division?: boolean;
+  }) => {
+    const service = Object.create(
+      OperationPlanService.prototype,
+    ) as OperationPlanService;
+    const mocks = {
+      departmentService: {
+        isArchivedById: jest
+          .fn()
+          .mockResolvedValue(overrides.department ?? false),
+      },
+      divisionService: {
+        isArchivedById: jest
+          .fn()
+          .mockResolvedValue(overrides.division ?? false),
+      },
+    };
+    Object.assign(service, mocks);
+    return { service, mocks };
+  };
+
+  it('marks a plan belonging to an archived entity', async () => {
+    const { service, mocks } = buildService({ department: true });
+
+    await expect(
+      service.belongsToArchivedEntity(EOperationPlanEntityType.DEPARTMENT, 7),
+    ).resolves.toBe(true);
+    expect(mocks.departmentService.isArchivedById).toHaveBeenCalledWith(7);
+  });
+
+  it('marks a plan belonging to a live entity as not archived', async () => {
+    const { service } = buildService({ department: false });
+
+    await expect(
+      service.belongsToArchivedEntity(EOperationPlanEntityType.DEPARTMENT, 7),
+    ).resolves.toBe(false);
+  });
+
+  it('resolves an archived DIVISION through the division service', async () => {
+    const { service, mocks } = buildService({ division: true });
+
+    await expect(
+      service.belongsToArchivedEntity(EOperationPlanEntityType.DIVISION, 3),
+    ).resolves.toBe(true);
+    expect(mocks.divisionService.isArchivedById).toHaveBeenCalledWith(3);
+    expect(mocks.departmentService.isArchivedById).not.toHaveBeenCalled();
+  });
+
+  it('never treats a SUBSIDIARY plan as archived (no archive flow)', async () => {
+    const { service, mocks } = buildService({
+      department: true,
+      division: true,
+    });
+
+    await expect(
+      service.belongsToArchivedEntity(EOperationPlanEntityType.SUBSIDIARY, 9),
+    ).resolves.toBe(false);
+    expect(mocks.departmentService.isArchivedById).not.toHaveBeenCalled();
+    expect(mocks.divisionService.isArchivedById).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * AOP-6910 AC 10.a.vi — a Division created by upgrading a Department cannot
+ * create PAST-year OP plans: those years belong to the archived predecessor's
+ * history. Manually-created divisions keep the full window.
+ */
+describe('OperationPlanService.getAllowedOpYearsByEntityIdAndType', () => {
+  const CURRENT_YEAR = new Date().getFullYear();
+  const WINDOW = [
+    CURRENT_YEAR - 2,
+    CURRENT_YEAR - 1,
+    CURRENT_YEAR,
+    CURRENT_YEAR + 1,
+  ];
+
+  const buildService = (overrides: { converted?: boolean } = {}) => {
+    const service = Object.create(
+      OperationPlanService.prototype,
+    ) as OperationPlanService;
+    const mocks = {
+      operationPlanRepository: {
+        getOPYearsByEntity: jest.fn().mockResolvedValue([]),
+      },
+      divisionService: {
+        isConvertedFromDepartment: jest
+          .fn()
+          .mockResolvedValue(overrides.converted ?? false),
+      },
+    };
+    Object.assign(service, mocks);
+    // The configured window is not under test — pin it so the filtering is.
+    (service as any).getAllowedOpYears = jest.fn().mockReturnValue([...WINDOW]);
+    return { service, mocks };
+  };
+
+  const allowedFor = (
+    service: OperationPlanService,
+    entityType: EOperationPlanEntityType,
+  ) =>
+    service.getAllowedOpYearsByEntityIdAndType(
+      { entityId: 5 } as never,
+      { entityType } as never,
+    );
+
+  it('excludes past years for a converted division', async () => {
+    const { service, mocks } = buildService({ converted: true });
+
+    const years = await allowedFor(service, EOperationPlanEntityType.DIVISION);
+
+    expect(years).toEqual([CURRENT_YEAR, CURRENT_YEAR + 1]);
+    expect(
+      mocks.divisionService.isConvertedFromDepartment,
+    ).toHaveBeenCalledWith(5);
+  });
+
+  it('keeps past years for a manual division', async () => {
+    const { service } = buildService({ converted: false });
+
+    const years = await allowedFor(service, EOperationPlanEntityType.DIVISION);
+
+    expect(years).toEqual(WINDOW);
+  });
+
+  it('never probes the converted flag for a DEPARTMENT', async () => {
+    const { service, mocks } = buildService({ converted: true });
+
+    const years = await allowedFor(
+      service,
+      EOperationPlanEntityType.DEPARTMENT,
+    );
+
+    expect(years).toEqual(WINDOW);
+    expect(
+      mocks.divisionService.isConvertedFromDepartment,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('still removes years the entity already has a plan for', async () => {
+    const { service, mocks } = buildService({ converted: true });
+    mocks.operationPlanRepository.getOPYearsByEntity.mockResolvedValue([
+      CURRENT_YEAR,
+    ]);
+
+    const years = await allowedFor(service, EOperationPlanEntityType.DIVISION);
+
+    // Past years dropped by the restriction, CURRENT_YEAR dropped as taken.
+    expect(years).toEqual([CURRENT_YEAR + 1]);
+  });
+});
+
+/**
+ * AOP-6910 AC 10.a.vi, server-side half. The year picker hides past years for a
+ * converted division; this refuses them, so a direct API call cannot back-fill
+ * a year the UI never offered. Same `Object.create(prototype)` shape as above.
+ */
+describe('OperationPlanService.create — converted-division past-year guard', () => {
+  const CURRENT_YEAR = new Date().getFullYear();
+
+  const buildService = (overrides: { converted?: boolean } = {}) => {
+    const service = Object.create(
+      OperationPlanService.prototype,
+    ) as OperationPlanService;
+    const mocks = {
+      divisionService: {
+        isConvertedFromDepartment: jest
+          .fn()
+          .mockResolvedValue(overrides.converted ?? false),
+      },
+    };
+    Object.assign(service, mocks);
+    (service as any).getOpPlanEntity = jest
+      .fn()
+      .mockResolvedValue({ canHasAnOpPlan: true });
+    (service as any).getAllowedOpYears = jest
+      .fn()
+      .mockReturnValue([CURRENT_YEAR - 1, CURRENT_YEAR, CURRENT_YEAR + 1]);
+    // Past the year gates the flow needs more collaborators; failing here proves
+    // the guard let the request through.
+    (service as any).getExistingOPYearsAcrossChain = jest
+      .fn()
+      .mockRejectedValue(new Error('reached the duplicate-year check'));
+    return { service, mocks };
+  };
+
+  const create = (service: OperationPlanService, year: number) =>
+    service.create(
+      {
+        entityType: EOperationPlanEntityType.DIVISION,
+        entityId: 5,
+        year,
+      } as never,
+      {} as never,
+    );
+
+  it('rejects a past year for a converted division', async () => {
+    const { service, mocks } = buildService({ converted: true });
+
+    await expect(create(service, CURRENT_YEAR - 1)).rejects.toThrow(
+      new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_YEAR_NOT_ALLOWED,
+      ),
+    );
+    expect(
+      mocks.divisionService.isConvertedFromDepartment,
+    ).toHaveBeenCalledWith(5);
+  });
+
+  it('allows the current year for a converted division', async () => {
+    const { service } = buildService({ converted: true });
+
+    // Reaches the duplicate-year check ⇒ the past-year guard did not fire.
+    await expect(create(service, CURRENT_YEAR)).rejects.toThrow(
+      'reached the duplicate-year check',
+    );
+  });
+
+  it('allows a past year for a manually-created division', async () => {
+    const { service } = buildService({ converted: false });
+
+    await expect(create(service, CURRENT_YEAR - 1)).rejects.toThrow(
+      'reached the duplicate-year check',
+    );
+  });
+
+  it('never probes the converted flag for a future year', async () => {
+    const { service, mocks } = buildService({ converted: true });
+
+    await expect(create(service, CURRENT_YEAR + 1)).rejects.toThrow(
+      'reached the duplicate-year check',
+    );
+    expect(
+      mocks.divisionService.isConvertedFromDepartment,
+    ).not.toHaveBeenCalled();
+  });
+});

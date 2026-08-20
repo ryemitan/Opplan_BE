@@ -504,5 +504,171 @@ describe('Division (e2e)', () => {
         .expect(200);
       expect(detail.body.isArchived).toBe(false);
     });
+    // ─── Converted-division delete guard (AOP-6910 AC 13) ────────────────────
+
+    /**
+     * Produces a real upgrade successor by calling the **actual** convert
+     * endpoint, then flags the archived predecessor's `hasAnOpPlan`.
+     *
+     * The first version of this helper hand-wired the link with
+     * `divisionModel.update({ convertedToDepartmentId })` — a state the upgrade
+     * never produces (that column belongs to the demotion). Both the guard and
+     * the flag read the predecessor, so the fabricated fixture made two broken
+     * features look green until a live QA run caught them. Going through the
+     * endpoint means the fixture can never drift from the product again.
+     */
+    async function upgradeDepartmentToDivision(
+      clusterId: number,
+      predecessorHasOpPlan: boolean,
+    ): Promise<{ departmentId: number; divisionId: number }> {
+      const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+      const dept = await request(httpServer)
+        .post('/v1/department')
+        .send({
+          shortName: `PRE-${suffix}`,
+          fullName: `Predecessor ${suffix}`,
+          clusterId,
+        });
+      expect(dept.status).toBe(201);
+      const departmentId = dept.body.id as number;
+
+      const converted = await request(httpServer)
+        .post(`/v1/department/${departmentId}/convert-to-division`)
+        .send({ clusterId, acknowledgeMissingPlans: true });
+      expect(converted.status).toBe(201);
+      const divisionId = converted.body.id as number;
+
+      // The archived predecessor's plan history is what AC 13 keys on. Set after
+      // the upgrade so the conversion approval gate does not reject it.
+      await departmentModel.update(
+        { hasAnOpPlan: predecessorHasOpPlan },
+        { where: { id: departmentId } },
+      );
+      return { departmentId, divisionId };
+    }
+
+    it('records the predecessor link on the department, not the division', async () => {
+      const cluster = await createCluster();
+      const { departmentId, divisionId } = await upgradeDepartmentToDivision(
+        cluster.id,
+        false,
+      );
+
+      // The direction that actually exists after an upgrade.
+      const dept = await departmentModel.findByPk(departmentId);
+      expect(dept?.isArchived).toBe(true);
+      expect(dept?.convertedToDivisionId).toBe(divisionId);
+
+      // The demotion's column stays NULL — anything reading it to mean
+      // "came from a department" is broken.
+      const division = await divisionModel.findByPk(divisionId);
+      expect(division?.convertedToDepartmentId).toBeNull();
+    });
+
+    it('blocks deleting a converted division with historical OP plans', async () => {
+      const cluster = await createCluster();
+      const { divisionId } = await upgradeDepartmentToDivision(
+        cluster.id,
+        true,
+      );
+
+      const res = await request(httpServer).delete(
+        `/v1/division/${divisionId}`,
+      );
+
+      expect(res.status).toBe(400);
+      expect(res.body.error_code).toBe(
+        DIVISION_ERROR_VOCABULARY
+          .DIVISION_LINKED_TO_ARCHIVED_DEPARTMENT_CANNOT_DELETE.error_code,
+      );
+
+      // Still live, and the response advertises why Delete is disabled.
+      const detail = await request(httpServer)
+        .get(`/v1/division/${divisionId}`)
+        .expect(200);
+      expect(detail.body.isArchived).toBe(false);
+      expect(detail.body.canDelete).toBe(false);
+      expect(detail.body.deleteBlockReason).toBe('PREDECESSOR_HAS_OP_PLANS');
+    });
+
+    it('allows deleting a converted division whose predecessor never planned', async () => {
+      const cluster = await createCluster();
+      const { divisionId } = await upgradeDepartmentToDivision(
+        cluster.id,
+        false,
+      );
+
+      const detail = await request(httpServer)
+        .get(`/v1/division/${divisionId}`)
+        .expect(200);
+      expect(detail.body.canDelete).toBe(true);
+      expect(detail.body.deleteBlockReason).toBeUndefined();
+
+      await request(httpServer)
+        .delete(`/v1/division/${divisionId}`)
+        .expect(200);
+    });
+
+    // ─── Past-year restriction (AOP-6910 AC 10.a.vi) ─────────────────────────
+
+    it('hides past years from a real upgrade successor but not a manual division', async () => {
+      const cluster = await createCluster();
+      const { divisionId } = await upgradeDepartmentToDivision(
+        cluster.id,
+        false,
+      );
+      const { id: manualDivisionId } = await createDivision(cluster.id);
+      const currentYear = new Date().getFullYear();
+
+      const converted = await request(httpServer)
+        .get(`/v1/operation-plan/available/years/${divisionId}`)
+        .query({ entityType: 'Division' })
+        .expect(200);
+      expect(
+        (converted.body as number[]).filter((y) => y < currentYear),
+      ).toEqual([]);
+
+      const manual = await request(httpServer)
+        .get(`/v1/operation-plan/available/years/${manualDivisionId}`)
+        .query({ entityType: 'Division' })
+        .expect(200);
+      expect(
+        (manual.body as number[]).filter((y) => y < currentYear).length,
+      ).toBeGreaterThan(0);
+    });
+
+    // ─── canDelete must agree with the endpoint ──────────────────────────────
+
+    it('flags a division whose only child department is archived as undeletable', async () => {
+      // department.divisionId is ON DELETE CASCADE, so deleting this division
+      // would delete the archived child with it — deleteById blocks, and the
+      // flag must say so rather than reporting canDelete: true.
+      const cluster = await createCluster();
+      const { id: parentDivisionId } = await createDivision(cluster.id);
+      const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+      const child = await request(httpServer)
+        .post('/v1/department')
+        .send({
+          shortName: `CH-${suffix}`,
+          fullName: `Child ${suffix}`,
+          divisionId: parentDivisionId,
+        });
+      expect(child.status).toBe(201);
+      await request(httpServer)
+        .post(`/v1/department/${child.body.id}/convert-to-division`)
+        .send({ clusterId: cluster.id, acknowledgeMissingPlans: true })
+        .expect(201);
+
+      const detail = await request(httpServer)
+        .get(`/v1/division/${parentDivisionId}`)
+        .expect(200);
+      expect(detail.body.canDelete).toBe(false);
+      expect(detail.body.deleteBlockReason).toBe('HAS_ASSOCIATIONS');
+
+      const res = await request(httpServer).delete(
+        `/v1/division/${parentDivisionId}`,
+      );
+      expect(res.status).toBe(400);
+    });
   });
 });

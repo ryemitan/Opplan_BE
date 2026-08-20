@@ -18,6 +18,7 @@ import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.e
 import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '@common/error-vocabularies/entity-conversion.error.vocabulary';
 import { TDivisionResponse } from '@common/types/division.types';
 import { TDepartmentResponse } from '@common/types/department.types';
+import { IArchivedRoleSnapshot } from '@common/interfaces/department.interface';
 import { DivisionRepository } from '@modules/division/division.repository';
 import { DivisionService } from '@modules/division/division.service';
 import { DepartmentRepository } from '@modules/department/department.repository';
@@ -43,6 +44,9 @@ import {
   UPGRADE_ROLE_MAP,
 } from '@modules/entity-conversion/constants/role-conversion-map';
 import { ConvertDivisionToDepartmentDto } from '@modules/entity-conversion/dto/convert-division-to-department.dto';
+import { ConvertDepartmentToDivisionDto } from '@modules/entity-conversion/dto/convert-department-to-division.dto';
+import { UpgradePreflightEntity } from '@modules/entity-conversion/entities/upgrade-preflight.entity';
+import { computeMissingOpPlanYears } from '@modules/entity-conversion/utils/upgrade-preflight.util';
 import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 
@@ -64,8 +68,14 @@ export class EntityConversionService {
     private readonly logger: AppLogger,
   ) {}
 
+  /**
+   * AOP-4875 P4 / AOP-6910 — promote a Department **or Management Unit** to a
+   * Division. `dto.clusterId` picks the target cluster (AC 4.c.i) and
+   * `dto.keepUnitsOnDepartment` decides whether the Units follow (AC 6).
+   */
   async convertDepartmentToDivision(
     id: number,
+    dto: ConvertDepartmentToDivisionDto,
     sessionUser?: User,
   ): Promise<TDivisionResponse> {
     const transaction = await this.sequelize.transaction();
@@ -87,7 +97,14 @@ export class EntityConversionService {
           DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_NOT_FOUND,
         );
       }
-      if (department.type !== EDepartmentType.DEPARTMENT) {
+      // AC 1.d: a Management Unit is a `department` row that shares the exact
+      // same personnel roles as a Department (single combined HoD/MU role), so
+      // UPGRADE_ROLE_MAP already covers it — only the type guard had to relax.
+      // Defensive: an unrecognised type still aborts.
+      if (
+        department.type !== EDepartmentType.DEPARTMENT &&
+        department.type !== EDepartmentType.MANAGEMENT_UNIT
+      ) {
         throw new BadRequestException(
           ENTITY_CONVERSION_ERROR_VOCABULARY.SOURCE_ENTITY_NOT_CONVERTIBLE,
         );
@@ -98,13 +115,19 @@ export class EntityConversionService {
         );
       }
 
-      // Approval gate (AOP-4875 OQ-9): block while any current/future-year OP
-      // plan is not yet Cleared / Executive Review / Approved. Mongo read — not
-      // part of the PG transaction, but a throw here rolls back via the catch.
+      // Approval gate (AOP-4875 OQ-9, widened by AOP-6910 AC 2.b/3.a): block
+      // while ANY OP plan — past years included — is not yet Cleared / Executive
+      // Review / Approved. Mongo read — not part of the PG transaction, but a
+      // throw here rolls back via the catch.
       await this.operationPlanService.assertEntityConvertible(
         EOperationPlanEntityType.DEPARTMENT,
         id,
+        true,
       );
+
+      // Missing-plans backstop (AC 4.a). The primary path is the preflight GET;
+      // this catches a client that skipped it or raced a plan deletion.
+      await this.assertMissingOpPlanYearsAcknowledged(department, dto);
 
       // Read + validate the role remap before mutating anything. Captured at
       // function scope so the post-commit audit can resolve personnel names from
@@ -119,11 +142,18 @@ export class EntityConversionService {
         UPGRADE_ROLE_MAP,
       );
 
+      // AC 12.g — freeze the personnel roles BEFORE `applyRoleRemap` moves them
+      // to the division, so the archived row keeps a display-only record of who
+      // held which role at archive time.
+      const archivedRoleSnapshot =
+        await this.buildArchivedRoleSnapshot(assignments);
+
       const isReporting = typeof department.divisionId === 'number';
       clusterId = await this.resolveTargetClusterId(
         department,
         isReporting,
         transaction,
+        dto.clusterId,
       );
 
       division = await this.divisionRepository.create(
@@ -145,11 +175,16 @@ export class EntityConversionService {
         transaction,
       );
 
-      await this.conversionRepository.moveUnitsToDivision(
-        id,
-        divisionId,
-        transaction,
-      );
+      // AC 6: the unit placement is a single global choice. When the admin keeps
+      // them on the source they stay pointed at the (now-archived) department and
+      // stay ACTIVE — no isArchived write on units — so they can be re-homed later.
+      if (!dto.keepUnitsOnDepartment) {
+        await this.conversionRepository.moveUnitsToDivision(
+          id,
+          divisionId,
+          transaction,
+        );
+      }
       await this.conversionRepository.moveWorkEntitiesToDivision(
         id,
         divisionId,
@@ -173,6 +208,8 @@ export class EntityConversionService {
         id,
         divisionId,
         transaction,
+        // AC 12.d — the session user is the one performing the upgrade.
+        { archivedById: sessionUser?.id ?? null, archivedRoleSnapshot },
       );
 
       await transaction.commit();
@@ -210,6 +247,122 @@ export class EntityConversionService {
         { message: error?.message, divisionId },
       );
       return division.toJSON() as unknown as TDivisionResponse;
+    }
+  }
+
+  /**
+   * AOP-6910 AC 12.g — freeze `[{ userId, fullName, role }]` from the pre-remap
+   * assignments. Names are resolved (and denormalised) here rather than at read
+   * time so the snapshot survives a later rename or user deletion; the archived
+   * department is immutable afterwards.
+   *
+   * A user with several roles on the department yields one entry per role, which
+   * is what the departments list renders. Returns `null` — not `[]` — when the
+   * department had no assignments, so "nothing was captured" and "captured an
+   * empty set" stay distinguishable from a row archived before this migration.
+   */
+  private async buildArchivedRoleSnapshot(
+    assignments: IEntityRoleAssignment[],
+  ): Promise<IArchivedRoleSnapshot[] | null> {
+    if (!assignments.length) {
+      return null;
+    }
+
+    const idToName = await buildIdToFullNameMap(
+      this.userService,
+      assignments.map((assignment) => assignment.userId),
+    );
+
+    return assignments.map(({ userId, role }) => ({
+      userId,
+      role,
+      fullName: idToName.get(userId) ?? `#${userId}`,
+    }));
+  }
+
+  /**
+   * AOP-6910 AC 4.a — pre-upgrade check for the "Missing Operational Plans"
+   * warning. Read-only; the FE calls it when "Upgrade to Division" is clicked
+   * and, on proceed, re-calls the convert endpoint with
+   * `acknowledgeMissingPlans: true`.
+   */
+  async getUpgradePreflight(id: number): Promise<UpgradePreflightEntity> {
+    const department = await this.departmentRepository.findOne(id);
+    if (!department) {
+      throw new NotFoundException(
+        DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_NOT_FOUND,
+      );
+    }
+    // Mirror the convert guard so both halves of the flow agree — otherwise the
+    // FE would render the upgrade warning for a source the POST rejects anyway.
+    if (department.isArchived) {
+      throw new BadRequestException(
+        ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
+      );
+    }
+
+    return this.resolveUpgradePreflight(department);
+  }
+
+  /**
+   * AC 4.a as two distinct steps — `hasOwnOpPlan` is only true when the source
+   * genuinely owns plans, so the field means what its name says:
+   *
+   *   i.  the "Does this department have an OP plan?" toggle (`canHasAnOpPlan`)
+   *       gates the whole check — off means it contributes to its parent;
+   *   ii. only when the source **HAS** at least one plan of its own does the
+   *       2024..current gap check run.
+   *
+   * A toggle-on department with no plans at all therefore reports
+   * `{ hasOwnOpPlan: false, missingYears: [] }`: there is no plan history for a
+   * gap to exist in, so no "Missing Operational Plans" warning is raised. Both
+   * false cases proceed straight to the confirmation dialog (AC 4.b).
+   */
+  private async resolveUpgradePreflight(
+    department: Department,
+  ): Promise<UpgradePreflightEntity> {
+    if (!department.canHasAnOpPlan) {
+      return { hasOwnOpPlan: false, missingYears: [] };
+    }
+
+    const presentYears =
+      await this.operationPlanService.getOpPlanYearsAcrossConversionChain(
+        EOperationPlanEntityType.DEPARTMENT,
+        department.id,
+      );
+    if (!presentYears.length) {
+      return { hasOwnOpPlan: false, missingYears: [] };
+    }
+
+    return {
+      hasOwnOpPlan: true,
+      missingYears: computeMissingOpPlanYears(
+        presentYears,
+        new Date().getFullYear(),
+      ),
+    };
+  }
+
+  /**
+   * Server-side backstop for AC 4.a: the upgrade may only proceed with missing
+   * OP-plan years when the caller explicitly acknowledged them. The missing
+   * years ride along in the error body so the FE can render them without a
+   * second preflight call.
+   */
+  private async assertMissingOpPlanYearsAcknowledged(
+    department: Department,
+    dto: ConvertDepartmentToDivisionDto,
+  ): Promise<void> {
+    if (dto.acknowledgeMissingPlans) {
+      return;
+    }
+
+    const { missingYears } = await this.resolveUpgradePreflight(department);
+    if (missingYears.length) {
+      throw new BadRequestException({
+        ...ENTITY_CONVERSION_ERROR_VOCABULARY.MISSING_OP_PLAN_YEARS_NOT_ACKNOWLEDGED,
+        missingYears,
+      });
     }
   }
 
@@ -455,11 +608,23 @@ export class EntityConversionService {
     }
   }
 
+  /**
+   * AOP-6910 AC 4.c.i — the admin picks the target cluster, so a supplied
+   * `requestedClusterId` wins once it is validated to exist (inside the same
+   * transaction, mirroring the demotion path). The auto-derived cluster is kept
+   * as the fallback for a caller that supplies none; the HTTP DTO makes
+   * `clusterId` required, so over the API the requested branch always runs.
+   */
   private async resolveTargetClusterId(
     department: Department,
     isReporting: boolean,
     transaction: Transaction,
+    requestedClusterId?: number,
   ): Promise<number> {
+    if (requestedClusterId != null) {
+      await this.clusterService.findById(requestedClusterId, true, transaction);
+      return requestedClusterId;
+    }
     if (!isReporting) {
       return department.clusterId;
     }

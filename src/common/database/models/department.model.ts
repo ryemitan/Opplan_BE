@@ -4,6 +4,7 @@ import {
   BelongsTo,
   BelongsToMany,
   Column,
+  DataType,
   ForeignKey,
   HasMany,
   Model,
@@ -18,6 +19,8 @@ import { Objective } from '@common/database/models/objective.model';
 import { WorkProgram } from './work-program.model';
 import { WorkProgramToDepartment } from './work-programs-to-departments.model';
 import { CrrGlSubheadVersionRow } from './crr-gl-subhead-version-row.model';
+import { User } from '@common/database/models/user.model';
+import { IArchivedRoleSnapshot } from '@common/interfaces/department.interface';
 
 @Table({ tableName: 'department' })
 export class Department extends Model {
@@ -62,6 +65,23 @@ export class Department extends Model {
 
   @BelongsTo(() => Division, 'convertedToDivisionId')
   convertedToDivision: Division;
+
+  // AOP-6910 archive provenance (AC 12.d / 12.g). Both are written once, inside
+  // the conversion transaction, and are NULL on rows archived before that
+  // migration (no backfill). `archivedRoleSnapshot` is display-only — CASL and
+  // the Users screen read live `role_assignment` rows, never this column.
+  @ForeignKey(() => User)
+  @Column({ allowNull: true })
+  archivedById: number;
+
+  @BelongsTo(() => User, 'archivedById')
+  archivedBy: User;
+
+  // Explicitly nullable: NULL both for rows archived before this migration (no
+  // backfill) and for a department that had no assignments to freeze. Readers
+  // must null-guard before mapping — the type makes that a compile error.
+  @Column({ allowNull: true, type: DataType.JSONB })
+  archivedRoleSnapshot: IArchivedRoleSnapshot[] | null;
 
   @Column({ allowNull: false, defaultValue: true })
   canHasAnOpPlan: boolean;

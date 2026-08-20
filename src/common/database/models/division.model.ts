@@ -6,6 +6,7 @@ import {
   Column,
   ForeignKey,
   HasMany,
+  HasOne,
   Model,
   Table,
 } from 'sequelize-typescript';
@@ -53,6 +54,22 @@ export class Division extends Model {
   @BelongsTo(() => Department, 'convertedToDepartmentId')
   convertedToDepartment: Department;
 
+  /**
+   * AOP-6910 — the archived Department this division was **upgraded from**, i.e.
+   * the row whose `convertedToDivisionId` points here.
+   *
+   * This is the OPPOSITE direction to `convertedToDepartment` above, and the two
+   * are easy to confuse: `convertedToDepartmentId` is written by `archiveDivision`
+   * when a **division** is demoted (division → department), so it is NULL on a
+   * division created by an upgrade. The upgrade only ever writes
+   * `department.convertedToDivisionId`, which is why the predecessor must be
+   * reached from this side. Anything asking "did this division come from a
+   * department?" (AC 10.a.vi past-year restriction, AC 13 delete guard) must use
+   * THIS association, not `convertedToDepartment`.
+   */
+  @HasOne(() => Department, 'convertedToDivisionId')
+  convertedFromDepartment: Department;
+
   @BelongsTo(() => Cluster)
   cluster: Cluster;
 
@@ -60,6 +77,16 @@ export class Division extends Model {
   // convertedToDivisionId); this reporting-children association uses divisionId.
   @HasMany(() => Department, 'divisionId')
   departments: Department[];
+
+  /**
+   * AOP-6910 — every reporting child, **archived ones included**. `departments`
+   * above is filtered to live rows by `DIVISION_RELATIONS`, but
+   * `department.divisionId` is ON DELETE **CASCADE**, so deleting a division
+   * would delete its archived children too. The delete-eligibility flag counts
+   * this unfiltered set so it agrees with `DivisionService.deleteById`.
+   */
+  @HasMany(() => Department, 'divisionId')
+  allDepartments: Department[];
 
   @HasMany(() => RoleAssignment, {
     foreignKey: 'entityId',

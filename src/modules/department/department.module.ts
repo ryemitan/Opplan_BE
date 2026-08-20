@@ -11,6 +11,7 @@ import { ManagementUnitModule } from '@modules/management-unit/management-unit.m
 import { UserRoleModule } from '@modules/user-role/user-role.module';
 import { AssessmentLevelModule } from '@modules/assessment-level/assessment.level.module';
 import { ObjectiveDataModule } from '@modules/objective/objective-data.module';
+import { OperationPlanDataModule } from '@modules/operation-plan/operation-plan-data.module';
 
 @Module({
   imports: [
@@ -22,6 +23,11 @@ import { ObjectiveDataModule } from '@modules/objective/objective-data.module';
     UserRoleModule,
     AssessmentLevelModule,
     ObjectiveDataModule,
+    // AOP-6910: the list needs one OP-plan status read for `canUpgrade`. The
+    // data-only module is deliberate — importing the full OperationPlanModule
+    // forms a module-level cycle through FileModule that forwardRef cannot fix
+    // (see the note on OperationPlanDataModule).
+    OperationPlanDataModule,
   ],
   providers: [DepartmentService, DepartmentRepository],
   controllers: [DepartmentController],

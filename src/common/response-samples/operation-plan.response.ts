@@ -29,6 +29,7 @@ export const operationPlanBase: IOperationPlanBaseResponse = {
   createdAt: new Date(),
   updatedAt: new Date(),
   duplicatedActivitiesCount: 4,
+  belongsToArchivedEntity: false,
 };
 
 export const createOperationPlanResponse: IBaseResponseSample = {

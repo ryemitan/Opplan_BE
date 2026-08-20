@@ -28,6 +28,14 @@ export interface IDivisionBaseResponse extends IDivisionWithoutJoins {
   createdAt: Date;
   updatedAt: Date;
   assignmentsOnUserLevelCount: number;
+  /**
+   * AOP-6910 AC 13 — render-time delete eligibility, produced by
+   * `divisionMapper`. Deliberately NOT on `IDivisionWithoutJoins`: that shape is
+   * reused for *nested* divisions (department/cluster responses), which come
+   * from plain Sequelize includes and never pass through the mapper.
+   */
+  canDelete?: boolean;
+  deleteBlockReason?: string;
 }
 
 export interface IManipulateDivisionRequest {

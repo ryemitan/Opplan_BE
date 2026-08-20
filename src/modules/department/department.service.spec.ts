@@ -29,6 +29,11 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import { AuditActorContextService } from '../audit-log/audit-actor-context.service';
 import { UserRepository } from '../user/user.repository';
 import { ObjectiveTierResolver } from '../assessment-level/objective-tier.resolver';
+import { OperationPlanRepository } from '../operation-plan/repositories/operation-plan.repository';
+import { EOperationPlanStatus } from '../operation-plan/enums/operation-plan-status.enum';
+import { EOperationPlanEntityType } from '../../common/enums/operation-plan.enum';
+import { DEPARTMENT_UPGRADE_BLOCK_REASON } from './constants/constants';
+import { EDepartmentArchiveFilter } from './enums/department-archive-filter.enum';
 import { EObjectiveRung } from '../../common/enums/objective-rung.enum';
 
 const mockDepartmentRepository = () => ({
@@ -109,6 +114,13 @@ const mockObjectiveTierResolver = () => ({
     .mockResolvedValue(toObjectiveTierInfos([6], [7])),
 });
 
+// AOP-6910: the departments list stamps `canUpgrade` from one batched OP-plan
+// status read. Returns raw (entityId, year, status) rows — the service groups
+// them. Default to "no plans anywhere" so existing tests are unaffected.
+const mockOperationPlanRepository = () => ({
+  getPlanYearStatusesByEntities: jest.fn().mockResolvedValue([]),
+});
+
 describe('DepartmentService', () => {
   let departmentService: DepartmentService;
   let departmentRepository: any;
@@ -121,6 +133,7 @@ describe('DepartmentService', () => {
   let objectiveRepository: any;
   let objectiveTierResolver: any;
   let sequelize: any;
+  let operationPlanRepository: any;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -187,6 +200,10 @@ describe('DepartmentService', () => {
           provide: ObjectiveTierResolver,
           useFactory: mockObjectiveTierResolver,
         },
+        {
+          provide: OperationPlanRepository,
+          useFactory: mockOperationPlanRepository,
+        },
       ],
     }).compile();
 
@@ -208,6 +225,9 @@ describe('DepartmentService', () => {
       ObjectiveTierResolver,
     );
     sequelize = module.get<Sequelize>(Sequelize);
+    operationPlanRepository = module.get<OperationPlanRepository>(
+      OperationPlanRepository,
+    );
   });
 
   it('should be defined', () => {
@@ -390,6 +410,100 @@ describe('DepartmentService', () => {
       ).toHaveBeenCalledWith(paginationDto);
       expect(result.count).toBe(1);
       expect(Array.isArray(result.rows)).toBe(true);
+    });
+
+    // AOP-6910 AC 3.a — upgrade eligibility on the list.
+
+    /** A repository row shaped the way `departmentMapper` consumes it. */
+    const rowFor = (id: number, overrides: Record<string, unknown> = {}) => {
+      const plain = {
+        id,
+        shortName: `DEP-${id}`,
+        fullName: `Department ${id}`,
+        isArchived: false,
+        roleAssignments: [],
+        ...overrides,
+      };
+      return { ...plain, get: jest.fn().mockReturnValue(plain) };
+    };
+
+    const listOf = async (rows: object[]) => {
+      departmentRepository.findAndCountAllDepartments.mockResolvedValue({
+        rows,
+        count: rows.length,
+      });
+      return departmentService.findAll(
+        { page: 1, limit: 10 } as GetAllDepartmentsDto,
+        mockUser as any,
+      );
+    };
+
+    it('resolves upgrade eligibility for the page in one status read', async () => {
+      const result = await listOf([rowFor(1), rowFor(2), rowFor(3)]);
+
+      // One batched query for the whole page — not one per row.
+      expect(
+        operationPlanRepository.getPlanYearStatusesByEntities,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        operationPlanRepository.getPlanYearStatusesByEntities,
+      ).toHaveBeenCalledWith(EOperationPlanEntityType.DEPARTMENT, [1, 2, 3]);
+      expect(result.rows.map((row) => row.canUpgrade)).toEqual([
+        true,
+        true,
+        true,
+      ]);
+    });
+
+    it('flags a department whose OP plan is not yet approved', async () => {
+      operationPlanRepository.getPlanYearStatusesByEntities.mockResolvedValue([
+        {
+          entityId: 2,
+          year: new Date().getFullYear(),
+          status: EOperationPlanStatus.DRAFT,
+        },
+      ]);
+
+      const result = await listOf([rowFor(1), rowFor(2)]);
+
+      expect(result.rows.find((row) => row.id === 1)?.canUpgrade).toBe(true);
+      const blocked = result.rows.find((row) => row.id === 2);
+      expect(blocked?.canUpgrade).toBe(false);
+      expect(blocked?.upgradeBlockReason).toBe(
+        DEPARTMENT_UPGRADE_BLOCK_REASON.UNAPPROVED_OP_PLANS,
+      );
+    });
+
+    it('flags a PAST-year unapproved plan as blocking (AC 2.b widening)', async () => {
+      operationPlanRepository.getPlanYearStatusesByEntities.mockResolvedValue([
+        {
+          entityId: 1,
+          year: new Date().getFullYear() - 2,
+          status: EOperationPlanStatus.DRAFT,
+        },
+      ]);
+
+      const result = await listOf([rowFor(1)]);
+
+      expect(result.rows[0].canUpgrade).toBe(false);
+    });
+
+    it('never marks an archived department upgradable', async () => {
+      const result = await listOf([rowFor(1, { isArchived: true })]);
+
+      expect(result.rows[0].canUpgrade).toBe(false);
+      expect(result.rows[0].upgradeBlockReason).toBe(
+        DEPARTMENT_UPGRADE_BLOCK_REASON.ALREADY_ARCHIVED,
+      );
+    });
+
+    it('skips the status read entirely for an empty page', async () => {
+      const result = await listOf([]);
+
+      expect(result.rows).toEqual([]);
+      expect(
+        operationPlanRepository.getPlanYearStatusesByEntities,
+      ).not.toHaveBeenCalled();
     });
 
     it('should handle tier-based permissions for department roles', async () => {
@@ -650,11 +764,29 @@ describe('DepartmentService', () => {
         ...paginationDto,
         idsArr,
         divisionId,
+        // AOP-6910: the list default flipped to ALL, so this live-scope picker
+        // must pin ACTIVE — otherwise archived departments would silently
+        // reappear as OP-plan contributors.
+        archiveStatus: EDepartmentArchiveFilter.ACTIVE,
       });
       expect(result).toEqual({
         rows: [],
         count: 0,
       });
+    });
+  });
+
+  describe('countAllDepartments()', () => {
+    it('counts live departments only (objectives picker scope)', async () => {
+      departmentRepository.countAllDepartments.mockResolvedValue(3);
+
+      await departmentService.countAllDepartments('', 6 as never, [1, 2], true);
+
+      expect(departmentRepository.countAllDepartments).toHaveBeenCalledWith(
+        expect.objectContaining({
+          archiveStatus: EDepartmentArchiveFilter.ACTIVE,
+        }),
+      );
     });
   });
 

@@ -15,7 +15,16 @@ import { DepartmentRepository } from '@modules/department/department.repository'
 import { IManipulateDepartmentRequest } from '@modules/department/interfaces/department.interface';
 import { DivisionService } from '@modules/division/division.service';
 import { GetAllDepartmentsDto } from '@modules/department/dto/department.dto';
-import { EXTENDED_DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
+import { EDepartmentArchiveFilter } from '@modules/department/enums/department-archive-filter.enum';
+import {
+  DEPARTMENT_UPGRADE_BLOCK_REASON,
+  EXTENDED_DEPARTMENT_RELATIONS,
+} from '@modules/department/constants/constants';
+import {
+  findBlockingConversionPlans,
+  groupConversionGatePlansByEntity,
+} from '@modules/operation-plan/utils/conversion-approval-gate.util';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
 import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
 import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '@common/error-vocabularies/entity-conversion.error.vocabulary';
 import { ERole } from '@modules/user-role/enums/role.enum';
@@ -80,6 +89,10 @@ export class DepartmentService {
     private readonly auditActorContext: AuditActorContextService,
     private readonly userRepository: UserRepository,
     private readonly objectiveTierResolver: ObjectiveTierResolver,
+    // AOP-6910: one batched OP-plan status read backs the list's `canUpgrade`
+    // flag. Injected from OperationPlanDataModule, not OperationPlanService —
+    // the full module would form a cycle through FileModule.
+    private readonly operationPlanRepository: OperationPlanRepository,
   ) {}
 
   private async buildDepartmentPersonnelFromCreate(
@@ -367,7 +380,7 @@ export class DepartmentService {
       );
 
       return {
-        rows: departmentMapper(result.rows),
+        rows: await this.withUpgradeEligibility(departmentMapper(result.rows)),
         count: result.count,
       };
     }
@@ -376,9 +389,63 @@ export class DepartmentService {
       await this.departmentRepository.findAndCountAllDepartments(paginationDto);
 
     return {
-      rows: departmentMapper(result.rows),
+      rows: await this.withUpgradeEligibility(departmentMapper(result.rows)),
       count: result.count,
     };
+  }
+
+  /**
+   * AOP-6910 AC 3.a — stamp `canUpgrade` / `upgradeBlockReason` on a page of
+   * departments so the FE can disable the "Upgrade to Division" menu item and
+   * show a tooltip without probing each row.
+   *
+   * One batched Mongo read for the whole page (not one per row), and the check
+   * is the non-throwing `findBlockingConversionPlans` with `includePastYears`
+   * — the same rule the convert endpoint enforces, so the flag and the 400
+   * cannot disagree. `assertEntityConvertible` is deliberately not reused: it
+   * throws, which is wrong for a render-time flag.
+   */
+  private async withUpgradeEligibility(
+    rows: TDepartmentResponse[],
+  ): Promise<TDepartmentResponse[]> {
+    if (!rows.length) {
+      return rows;
+    }
+
+    const plansByEntity = groupConversionGatePlansByEntity(
+      await this.operationPlanRepository.getPlanYearStatusesByEntities(
+        EOperationPlanEntityType.DEPARTMENT,
+        rows.map((row) => row.id),
+      ),
+    );
+    const currentYear = new Date().getFullYear();
+
+    return rows.map((row) => {
+      // An archived department is already converted — it can never be upgraded
+      // again, and that takes precedence over any plan-status reason.
+      if (row.isArchived) {
+        return {
+          ...row,
+          canUpgrade: false,
+          upgradeBlockReason: DEPARTMENT_UPGRADE_BLOCK_REASON.ALREADY_ARCHIVED,
+        };
+      }
+
+      const blocking = findBlockingConversionPlans(
+        plansByEntity.get(row.id) ?? [],
+        currentYear,
+        true,
+      );
+
+      return blocking.length
+        ? {
+            ...row,
+            canUpgrade: false,
+            upgradeBlockReason:
+              DEPARTMENT_UPGRADE_BLOCK_REASON.UNAPPROVED_OP_PLANS,
+          }
+        : { ...row, canUpgrade: true };
+    });
   }
 
   async findAllByIdsArrAndDivision(
@@ -390,6 +457,11 @@ export class DepartmentService {
       ...paginationDto,
       idsArr,
       divisionId,
+      // AOP-6910: this backs the OP-plan contributing-departments picker, which
+      // must stay live-only now that the list default is ALL. Overrides any
+      // `archiveStatus` the caller passed through — an archived department can
+      // never be a live contributor.
+      archiveStatus: EDepartmentArchiveFilter.ACTIVE,
     });
 
     return {
@@ -953,6 +1025,10 @@ export class DepartmentService {
       idsArr,
       canGetAllDepartments,
       tierId,
+      // AOP-6910: this count backs the objectives picker, which must stay
+      // live-only. The repository now honours the filter (it used to hardcode
+      // `isArchived: false`), so the intent is stated here rather than implied.
+      archiveStatus: EDepartmentArchiveFilter.ACTIVE,
     });
   }
 }

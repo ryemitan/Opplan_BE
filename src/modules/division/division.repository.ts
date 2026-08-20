@@ -63,6 +63,17 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
           as: 'units',
           required: false,
         },
+        // AOP-6910 AC 13 — the archived Department this division was upgraded
+        // FROM, reached via its `convertedToDivisionId` (the upgrade never writes
+        // `division.convertedToDepartmentId` — that is the demotion's column).
+        // Eager-loaded rather than injecting a Department service into
+        // DivisionService, which would be a circular module dependency.
+        {
+          model: Department,
+          as: 'convertedFromDepartment',
+          required: false,
+          attributes: ['id', 'hasAnOpPlan'] satisfies (keyof Department)[],
+        },
       ],
       transaction,
     });
@@ -338,6 +349,31 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       attributes: ['isArchived'],
     });
     return Boolean(row?.isArchived);
+  }
+
+  /**
+   * AOP-6910 AC 10.a.vi — was this division created by upgrading a Department?
+   *
+   * Answered by a **reverse** lookup: the predecessor is the department whose
+   * `convertedToDivisionId` points here. Reading `division.convertedToDepartmentId`
+   * instead would always be NULL for an upgrade successor — that column belongs
+   * to the demotion direction — which silently disabled this whole restriction.
+   * `required: true` makes the join an INNER JOIN, so no row ⇒ not converted.
+   * Indexed by `department_converted_to_division_id`.
+   */
+  async isConvertedFromDepartmentById(id: number): Promise<boolean> {
+    const row = await this.divisionModel.findByPk(id, {
+      attributes: ['id'],
+      include: [
+        {
+          model: Department,
+          as: 'convertedFromDepartment',
+          required: true,
+          attributes: ['id'],
+        },
+      ],
+    });
+    return row !== null;
   }
 
   async countAllDivisions(params: ICountAllDivisionsOptions): Promise<number> {

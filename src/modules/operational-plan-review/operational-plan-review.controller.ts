@@ -17,6 +17,7 @@ import {
   onlyPlatformAdminCanApproveResponse,
   onlyPlatformAdminCanRejectResponse,
   operationalPlanNotFound,
+  reopenRecallBlockedResponse,
   reviewFeedbackResponse,
 } from '@common/response-samples/operation-plan-review.response';
 import { IdDtoPG, PaginationDto } from '@common/validation/common.dto';
@@ -199,7 +200,7 @@ export class OperationalPlanReviewController {
     OperationPlanReviewPermissionEntity,
   )
   @ApiResponse(unauthorizedExceptionResponse)
-  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(reopenRecallBlockedResponse)
   async reopenDocument(@Param() idDto: OpReviewDto, @GetUser() user: User) {
     return this.operationalPlanReviewService.reopenDocument(
       idDto.documentId,
@@ -210,7 +211,7 @@ export class OperationalPlanReviewController {
   @Delete('/recall/:documentId')
   @UseGuards(OktaAuthGuard)
   @ApiResponse(unauthorizedExceptionResponse)
-  @ApiResponse(commonValidationErrorResponse)
+  @ApiResponse(reopenRecallBlockedResponse)
   @CheckPermission(
     EPermissionAction.REQUEST_DOCUMENT_REVIEW,
     OperationPlanReviewPermissionEntity,
