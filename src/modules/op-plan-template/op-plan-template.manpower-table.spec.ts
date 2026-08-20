@@ -20,7 +20,7 @@ describe('OpPlanTemplateService — manpower table element validation', () => {
     {} as never,
   );
 
-  // The six predefined columns (all mandatory). Typed loosely so tests can
+  // The seven predefined columns (all mandatory). Typed loosely so tests can
   // mutate columns freely.
   const predefinedColumns = () => [
     {
@@ -28,6 +28,7 @@ describe('OpPlanTemplateService — manpower table element validation', () => {
       label: '{Organization Entity Short Name}',
       mandatory: true,
     },
+    { uid: 'mp-c0', label: 'Division/Department', mandatory: true },
     { uid: 'mp-c2', label: 'Current Staff {OP Year-1}', mandatory: true },
     { uid: 'mp-c3', label: 'Total {OP Year-1}', mandatory: true },
     { uid: 'mp-c4', label: 'Required Additional {OP Year}', mandatory: true },

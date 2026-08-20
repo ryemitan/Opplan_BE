@@ -31,6 +31,14 @@ export interface DefaultTemplateStructure {
   sections: DefaultTemplateSection[];
 }
 
+/**
+ * The Manpower Table's Division/Department column header (AOP-7080). A plain
+ * literal — unlike its neighbours it carries no `{...}` token, so it renders
+ * verbatim. Exported because the backfill DCR matches stored columns against it
+ * to decide whether a template already has the column.
+ */
+export const MANPOWER_DIVISION_DEPARTMENT_COLUMN_LABEL = 'Division/Department';
+
 const text = (value: string): TitleFormat[number] => ({ kind: 'text', value });
 const token = (t: ETemplateTitleToken): TitleFormat[number] => ({
   kind: 'token',
@@ -371,6 +379,14 @@ export const buildDefaultTemplateStructure = (
             {
               uid: randomUUID(),
               label: '{Organization Entity Short Name}',
+              mandatory: true,
+            },
+            // The unit's parent Division/Department, second in the legacy
+            // hardcoded table and carried over here (AOP-7080). The builder
+            // fills it from the manpower unit's association.
+            {
+              uid: randomUUID(),
+              label: MANPOWER_DIVISION_DEPARTMENT_COLUMN_LABEL,
               mandatory: true,
             },
             {

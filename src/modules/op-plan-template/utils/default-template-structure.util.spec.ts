@@ -2,6 +2,7 @@ import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item
 import { ETemplateTitleToken } from '@modules/op-plan-template/enums/template-title-token.enum';
 import {
   BudgetItem,
+  ManpowerTableItem,
   WorkProgrammesItem,
 } from '@modules/op-plan-template/types/template-item.type';
 import { buildDefaultTemplateBudget } from '@modules/op-plan-template/utils/default-template-budget.util';
@@ -31,6 +32,16 @@ const workProgrammesItem = (
     .find(
       (item): item is WorkProgrammesItem =>
         item.type === ETemplateItemType.WORK_PROGRAMMES,
+    )!;
+
+const manpowerItem = (
+  sections: ReturnType<typeof buildDefaultTemplateStructure>['sections'],
+): ManpowerTableItem =>
+  sections
+    .flatMap((section) => section.items)
+    .find(
+      (item): item is ManpowerTableItem =>
+        item.type === ETemplateItemType.MANPOWER_TABLE,
     )!;
 
 describe('buildDefaultTemplateStructure', () => {
@@ -70,6 +81,32 @@ describe('buildDefaultTemplateStructure', () => {
       // §7 Risks and Mitigants
       [ETemplateItemType.RISKS_MITIGANTS_TABLE],
     ]);
+  });
+
+  // AOP-7080: the legacy hardcoded Manpower table renders the unit's parent
+  // Division/Department second; the blueprint has to reproduce it or a migrated
+  // template comes out one column short of the structure it replaced.
+  it('seeds the 7 predefined Manpower columns in legacy order', () => {
+    const { sections } = buildDefaultTemplateStructure(WORK_PROGRAMME_NAMES);
+
+    expect(manpowerItem(sections).columns.map(({ label }) => label)).toEqual([
+      '{Organization Entity Short Name}',
+      'Division/Department',
+      'Current Staff {OP Year-1}',
+      'Total {OP Year-1}',
+      'Required Additional {OP Year}',
+      'Total Required Additional {OP Year}',
+      'Total {OP Year}',
+    ]);
+  });
+
+  it('marks every predefined Manpower column mandatory, with unique uids', () => {
+    const { columns } = manpowerItem(
+      buildDefaultTemplateStructure(WORK_PROGRAMME_NAMES).sections,
+    );
+
+    expect(columns.every(({ mandatory }) => mandatory)).toBe(true);
+    expect(new Set(columns.map(({ uid }) => uid)).size).toBe(columns.length);
   });
 
   it('seeds the Budget item from buildDefaultTemplateBudget', () => {
