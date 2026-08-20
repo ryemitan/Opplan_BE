@@ -8,7 +8,7 @@ import {
   WorkProgrammePillarTable,
 } from '@modules/op-plan-template/types/template-item.type';
 import { TitleFormat } from '@modules/op-plan-template/types/title-format.type';
-import { buildDefaultTemplateBudget } from '@modules/op-plan-template/utils/default-template-budget.util';
+import { buildLegacyTemplateBudget } from '@modules/op-plan-template/utils/legacy-template-budget.util';
 
 /**
  * A section of the default template structure, in the same loose-but-typed shape
@@ -235,16 +235,20 @@ export const buildDefaultWorkProgrammePillars = (
  * + items so that, once materialized (`materializeTemplate`), a 2024/2025/2026 OP
  * is structurally identical to the pre-template era.
  *
- * Two intentional deviations from the legacy literal (see the AOP-6534 design):
+ * Deviations from the legacy literal:
  *  - the Overview "Goal" subsection resolves from the `ENTITY_TYPE` token
  *    ("Department Goal" / "Unit Goal" / "Division Goal"), not the legacy
  *    adjectival "Departmental" / "Management Unit" / "Division Goal" — current
- *    title tokens cannot express the adjectival forms;
- *  - the Budget element is seeded from `buildDefaultTemplateBudget()` (the new
- *    template budget spec, AOP-1511), not the legacy `buildDefaultBudgetTree()`;
+ *    title tokens cannot express the adjectival forms (AOP-6534 design);
  *  - the Work Programmes element carries configurable pillars (AOP-7079) so the
  *    template builder has a structure to render. Materialization ignores them for
  *    the legacy years and keeps the hardcoded block, so OP parity is unaffected.
+ *
+ * The Budget element is **not** one of them: it is seeded from
+ * `buildLegacyTemplateBudget()`, the legacy structure. The AOP-6534 design read
+ * AOP-1511 as putting the budget outside parity, but that story's AC #5 is the
+ * default for a Budget element an admin *adds*, while its Migration section
+ * governs the migrated years and keeps their fields unchanged (AOP-7081).
  *
  * Fresh uids are stamped on every section and item on each call, so separate
  * template documents (Standard + one per year) never share identities.
@@ -410,7 +414,11 @@ export const buildDefaultTemplateStructure = (
         },
       ],
     },
-    // §6 — Budget (AOP-1511 spec; incompatible with subsidiary OPs).
+    // §6 — Budget (incompatible with subsidiary OPs). Built from the legacy
+    // structure, not the product's clean default: AOP-1511's Migration section
+    // keeps the 2024-2026 fields unchanged and only splits the categories in
+    // three, so a migrated template has to reproduce what the plans carry
+    // (AOP-7081).
     {
       uid: randomUUID(),
       order: 6,
@@ -423,7 +431,7 @@ export const buildDefaultTemplateStructure = (
           order: 1,
           required: true,
           visibleForSubsidiary: false,
-          categories: buildDefaultTemplateBudget(),
+          categories: buildLegacyTemplateBudget(),
         },
       ],
     },

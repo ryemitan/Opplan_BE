@@ -25,6 +25,7 @@ import { DCR_20260815_BACKFILL_ELEMENT_LABELS } from './dcrs/20260815-backfill-e
 import { DCR_20260816_NULL_SPURIOUS_SECTION_ARRAYS } from './dcrs/20260816-null-spurious-section-arrays.dcr';
 import { DCR_20260819_BACKFILL_MANPOWER_DIVISION_COLUMN } from './dcrs/20260819-backfill-manpower-division-column.dcr';
 import { DCR_20260819_BACKFILL_TEMPLATE_WORK_PROGRAMME_PILLARS } from './dcrs/20260819-backfill-template-work-programme-pillars.dcr';
+import { DCR_20260820_RESTORE_TEMPLATE_LEGACY_BUDGET } from './dcrs/20260820-restore-template-legacy-budget.dcr';
 
 const DCRS = [
   DCR_20251104_OP_REVIEWS_UPDATE,
@@ -47,6 +48,7 @@ const DCRS = [
   DCR_20260816_NULL_SPURIOUS_SECTION_ARRAYS,
   DCR_20260819_BACKFILL_MANPOWER_DIVISION_COLUMN,
   DCR_20260819_BACKFILL_TEMPLATE_WORK_PROGRAMME_PILLARS,
+  DCR_20260820_RESTORE_TEMPLATE_LEGACY_BUDGET,
 ].sort((a, b) => a.key.localeCompare(b.key));
 
 async function run() {

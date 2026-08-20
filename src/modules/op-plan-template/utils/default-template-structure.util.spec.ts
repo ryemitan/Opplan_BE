@@ -5,7 +5,7 @@ import {
   ManpowerTableItem,
   WorkProgrammesItem,
 } from '@modules/op-plan-template/types/template-item.type';
-import { buildDefaultTemplateBudget } from '@modules/op-plan-template/utils/default-template-budget.util';
+import { buildLegacyTemplateBudget } from '@modules/op-plan-template/utils/legacy-template-budget.util';
 import { buildDefaultTemplateStructure } from '@modules/op-plan-template/utils/default-template-structure.util';
 
 /** The 12 seeded organizational work programmes, in `work_program` id order. */
@@ -109,7 +109,10 @@ describe('buildDefaultTemplateStructure', () => {
     expect(new Set(columns.map(({ uid }) => uid)).size).toBe(columns.length);
   });
 
-  it('seeds the Budget item from buildDefaultTemplateBudget', () => {
+  // AOP-7081: the migrated years keep the legacy budget fields (AOP-1511's
+  // Migration section) — the twelve-group default belongs to a Budget element an
+  // admin adds, not to a template that has to match the plans it replaced.
+  it('seeds the Budget item from buildLegacyTemplateBudget', () => {
     const { sections } = buildDefaultTemplateStructure(WORK_PROGRAMME_NAMES);
 
     const budgetItem = sections
@@ -137,7 +140,7 @@ describe('buildDefaultTemplateStructure', () => {
     };
 
     expect(stripUids(budgetItem!.categories)).toEqual(
-      stripUids(buildDefaultTemplateBudget()),
+      stripUids(buildLegacyTemplateBudget()),
     );
   });
 

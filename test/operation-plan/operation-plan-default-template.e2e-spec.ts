@@ -14,6 +14,7 @@ import { EOperationPlanEntityType } from '../../src/common/enums/operation-plan.
 import { ESectionContentType } from '../../src/common/enums/operation-plan.enum';
 import { EUserAssignment } from '../../src/modules/user/enums/user-assignment.enum';
 import { buildDefaultTemplateStructure } from '../../src/modules/op-plan-template/utils/default-template-structure.util';
+import { EBudgetCategoryKind } from '../../src/common/enums/budget-category-kind.enum';
 
 /**
  * End-to-end tests for the AOP-6534 default template structure.
@@ -35,6 +36,10 @@ import { buildDefaultTemplateStructure } from '../../src/modules/op-plan-templat
  *     elements.
  *   - A Subsidiary OP materializes only the (subsidiary-visible) Work Programmes
  *     section — every other section is filtered out.
+ *   - The Budget element carries the **legacy** structure (three categories, four
+ *     Operating Expenditure groups, four Capital Expenditure fields), not the
+ *     twelve-group default — AOP-1511's Migration section over its AC #5,
+ *     see AOP-7081.
  *
  * Determinism: the OP year is `Math.max(currentYear, 2027)` — the only value that
  * is both PA-publishable (publish window floors at 2027) and inside the OP
@@ -94,6 +99,24 @@ describe('Operation Plan from the default template structure (e2e)', () => {
 
   const sortByOrder = (sections: Record<string, any>[]) =>
     [...sections].sort((a, b) => a.order - b.order);
+
+  /**
+   * A materialized budget reduced to what the blueprint decides: the categories
+   * in order with their kind, their own field labels, and each group's label +
+   * field count. Uids and values are freshly minted per plan, so they are left
+   * out; group field labels are covered by the counts plus the builder's own
+   * spec.
+   */
+  const budgetShape = (budgetData: any) =>
+    (budgetData?.categories ?? []).map((category: any) => ({
+      label: category.label,
+      kind: category.kind,
+      fields: category.fields.map((field: any) => field.label),
+      groups: category.groups.map((group: any) => ({
+        label: group.label,
+        fields: group.fields.length,
+      })),
+    }));
 
   /**
    * Publishes a template whose title format + sections are the canonical default
@@ -322,6 +345,52 @@ describe('Operation Plan from the default template structure (e2e)', () => {
     expect(sections[5].budgetData).toBeTruthy();
     expect(Array.isArray(sections[1].workPrograms)).toBe(true);
     expect(sections[1].workPrograms.length).toBeGreaterThan(0);
+
+    // §6 Budget carries the legacy structure, not the twelve-group default
+    // (AOP-7081): the migrated years keep their fields per AOP-1511's Migration
+    // section, so a plan built from this template must match what every
+    // 2024-2026 plan already has. Pinned here because this is the assertion the
+    // bug would have failed — the blueprint spec only pins the builder it calls.
+    expect(budgetShape(sections[5].budgetData)).toEqual([
+      {
+        label: 'Revenue',
+        kind: EBudgetCategoryKind.REVENUE,
+        fields: ['Interest Income', 'Fees Income', 'Other Income'],
+        groups: [],
+      },
+      {
+        label: 'Operating Expenditure',
+        kind: EBudgetCategoryKind.EXPENDITURE,
+        fields: [],
+        groups: [
+          { label: 'Salaries & Other Personal Expenses', fields: 9 },
+          { label: 'Professional Services Fees', fields: 8 },
+          { label: 'General', fields: 6 },
+          { label: 'Travel & Meetings', fields: 3 },
+        ],
+      },
+      {
+        label: 'Capital Expenditure',
+        kind: EBudgetCategoryKind.CAPITAL_EXPENDITURE,
+        fields: [
+          'Motor Vehicle',
+          'IT Infrastructure and Telecommunication',
+          'Furniture, Office Equipment & Computers',
+          'Software',
+        ],
+        groups: [],
+      },
+    ]);
+
+    // Structure only — the plan user enters the amounts.
+    const budgetValues = sections[5].budgetData.categories.flatMap(
+      (category: any) => [
+        ...category.fields,
+        ...category.groups.flatMap((group: any) => group.fields),
+      ],
+    );
+    expect(budgetValues.length).toBe(3 + 9 + 8 + 6 + 3 + 4);
+    expect(budgetValues.every((field: any) => field.value === null)).toBe(true);
   });
 
   it('materializes only the Work Programmes section for a Subsidiary', async () => {
