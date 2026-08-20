@@ -15,6 +15,11 @@ import { OperationPlanService } from '../operation-plan/operation-plan.service';
 import { EAssessmentLevelType } from '../../common/enums/assessment-level.enum';
 import { EOrganizationalLevel } from '../../common/enums/organizational-level.enum';
 import { TIER_ERROR_VOCABULARY } from '../../common/error-vocabularies/tier.error.vocabulary';
+import { User } from '../../common/database/models/user.model';
+import { AuditLogService } from '../audit-log/audit-log.service';
+import { AuditActorContextService } from '../audit-log/audit-actor-context.service';
+import { EAuditAction } from '../audit-log/enums/audit-action.enum';
+import { EAuditEntity } from '../audit-log/enums/audit-entity.enum';
 
 const mockTierRepository = () => ({
   findAllWithRelations: jest.fn(),
@@ -30,6 +35,25 @@ const mockObjectiveService = () => ({
 });
 const mockOperationPlanService = () => ({
   getOpTierIdsInUse: jest.fn().mockResolvedValue(new Set<number>()),
+});
+const MOCK_CHANGES = [
+  { field: 'name', oldValue: 'Tier 2', newValue: 'Renamed' },
+];
+const mockAuditLogService = () => ({
+  logAction: jest.fn(),
+  logUpdate: jest.fn(),
+  diffChanges: jest.fn().mockReturnValue(MOCK_CHANGES),
+});
+/** The Platform Administrator performing every tier mutation under test. */
+const PLATFORM_ADMIN = { id: 7 } as User;
+const ACTOR_CONTEXT = {
+  actor: { id: 7, firstName: 'Ada', lastName: 'Admin', email: 'ada@op.test' },
+  actorRoles: ['platform_administrator'],
+};
+const mockAuditActorContext = () => ({
+  forUser: jest
+    .fn()
+    .mockImplementation((user?: User) => (user ? ACTOR_CONTEXT : null)),
 });
 const mockTransaction = { commit: jest.fn(), rollback: jest.fn() };
 const mockSequelize = () => ({
@@ -60,6 +84,7 @@ describe('TierService', () => {
   let tierRepository: ReturnType<typeof mockTierRepository>;
   let objectiveService: ReturnType<typeof mockObjectiveService>;
   let operationPlanService: ReturnType<typeof mockOperationPlanService>;
+  let auditLogService: ReturnType<typeof mockAuditLogService>;
 
   beforeEach(async () => {
     mockTransaction.commit.mockClear();
@@ -72,6 +97,11 @@ describe('TierService', () => {
         { provide: ObjectiveService, useFactory: mockObjectiveService },
         { provide: OperationPlanService, useFactory: mockOperationPlanService },
         { provide: Sequelize, useFactory: mockSequelize },
+        { provide: AuditLogService, useFactory: mockAuditLogService },
+        {
+          provide: AuditActorContextService,
+          useFactory: mockAuditActorContext,
+        },
       ],
     }).compile();
 
@@ -79,6 +109,7 @@ describe('TierService', () => {
     tierRepository = module.get(TierRepository);
     objectiveService = module.get(ObjectiveService);
     operationPlanService = module.get(OperationPlanService);
+    auditLogService = module.get(AuditLogService);
   });
 
   describe('findAll', () => {
@@ -612,6 +643,144 @@ describe('TierService', () => {
         new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND),
       );
       expect(tierRepository.setRetired).not.toHaveBeenCalled();
+    });
+  });
+  // AOP-6912 — Tier management audit logs. Every event carries an empty
+  // `metadata` bag: that is what keeps the log Platform-Admin only, since the
+  // division/department/subsidiary scope clauses match on metadata ids.
+  describe('audit logging', () => {
+    it('logs Create with the tier name and org levels', async () => {
+      tierRepository.createWithChildren.mockResolvedValue({ id: 42 });
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        makeTier({ id: 42, name: 'Regional Tier' }),
+      );
+
+      await service.create(
+        {
+          name: 'Regional Tier',
+          organizationalLevels: [EOrganizationalLevel.DIVISION],
+        } as CreateTierDto,
+        PLATFORM_ADMIN,
+      );
+
+      expect(auditLogService.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: EAuditAction.CREATE,
+          entityType: EAuditEntity.TIER,
+          entityId: 42,
+          entityName: 'Regional Tier',
+          actor: ACTOR_CONTEXT.actor,
+          actorRoles: ACTOR_CONTEXT.actorRoles,
+          metadata: {},
+          snapshot: {
+            name: 'Regional Tier',
+            organizationalLevels: [EOrganizationalLevel.DIVISION],
+          },
+        }),
+      );
+    });
+
+    it('logs Update with the current name and a name/org-level diff', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(makeTier());
+
+      await service.update(2, { name: 'Renamed' }, PLATFORM_ADMIN);
+
+      // Org levels are diffed as their joined display labels, not raw enums,
+      // so the Old/New columns render as text everywhere.
+      expect(auditLogService.diffChanges).toHaveBeenCalledWith(
+        {
+          name: 'Tier 2',
+          organizationalLevels: 'Division, Standalone Department',
+        },
+        {
+          name: 'Renamed',
+          organizationalLevels: 'Division, Standalone Department',
+        },
+        ['name', 'organizationalLevels'],
+      );
+      expect(auditLogService.logUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entityType: EAuditEntity.TIER,
+          entityId: 2,
+          entityName: 'Renamed',
+          metadata: {},
+          changes: MOCK_CHANGES,
+          snapshot: { name: 'Renamed' },
+        }),
+      );
+    });
+
+    it.each([
+      ['retire', EAuditAction.RETIRE, false],
+      ['reactivate', EAuditAction.REACTIVATE, true],
+    ])(
+      'logs %s with the tier snapshot',
+      async (method, actionType, isRetired) => {
+        tierRepository.findByIdWithRelations.mockResolvedValue(
+          makeTier({ isRetired }),
+        );
+
+        await service[method as 'retire' | 'reactivate'](2, PLATFORM_ADMIN);
+
+        expect(auditLogService.logAction).toHaveBeenCalledWith(
+          expect.objectContaining({
+            actionType,
+            entityType: EAuditEntity.TIER,
+            entityId: 2,
+            entityName: 'Tier 2',
+            metadata: {},
+            snapshot: {
+              name: 'Tier 2',
+              organizationalLevels: [
+                EOrganizationalLevel.DIVISION,
+                EOrganizationalLevel.STANDALONE_DEPARTMENT,
+              ],
+            },
+          }),
+        );
+      },
+    );
+
+    it('logs Delete from the pre-delete row', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(makeTier());
+
+      await service.remove(2, PLATFORM_ADMIN);
+
+      expect(auditLogService.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: EAuditAction.DELETE,
+          entityType: EAuditEntity.TIER,
+          entityId: 2,
+          entityName: 'Tier 2',
+          snapshot: {
+            name: 'Tier 2',
+            organizationalLevels: [
+              EOrganizationalLevel.DIVISION,
+              EOrganizationalLevel.STANDALONE_DEPARTMENT,
+            ],
+          },
+        }),
+      );
+    });
+
+    it('emits nothing when there is no session user', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(makeTier());
+
+      await service.retire(2);
+
+      expect(auditLogService.logAction).not.toHaveBeenCalled();
+      expect(auditLogService.logUpdate).not.toHaveBeenCalled();
+    });
+
+    it('does not log a rejected mutation', async () => {
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        makeTier({ isRetired: true }),
+      );
+
+      await expect(service.retire(2, PLATFORM_ADMIN)).rejects.toThrow(
+        new ConflictException(TIER_ERROR_VOCABULARY.TIER_ALREADY_RETIRED),
+      );
+      expect(auditLogService.logAction).not.toHaveBeenCalled();
     });
   });
 });

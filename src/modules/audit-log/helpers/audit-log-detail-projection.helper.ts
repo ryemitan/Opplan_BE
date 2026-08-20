@@ -182,6 +182,17 @@ function tierDisplay(value: unknown): string | undefined {
   return undefined;
 }
 
+/** Snapshot `name`, falling back to the event's `entityName` when unset. */
+function nameOrEntityName(
+  value: unknown,
+  ctx: TProjectionContext,
+): unknown | undefined {
+  if (typeof value === 'string' && value.trim()) {
+    return value;
+  }
+  return ctx.entityName;
+}
+
 function responsibleDisplay(
   _value: unknown,
   ctx: TProjectionContext,
@@ -428,6 +439,25 @@ const OBJECTIVE_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
   ),
 ];
 
+// AOP-6912 — CRUD Tiers. Create/Delete/Retire/Reactivate all show the same
+// "Name + Organizational Level" pair; Update shows only the current name and
+// lets `changes[]` carry what moved.
+const TIER_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  field('name', ['name'], nameOrEntityName),
+  // Output key is singular so the PDF exporter's generic humanizer renders
+  // "Organizational Level" — the same wording the Tiers page and the details
+  // drawer use. The source key stays plural: that is what the emitter writes.
+  field(
+    'organizationalLevel',
+    ['organizationalLevels', 'organizationalLevel'],
+    humanizeRolesValue,
+  ),
+];
+
+const TIER_UPDATE_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  field('name', ['name'], nameOrEntityName),
+];
+
 const WORK_ENTITY_CREATE: TAuditLogDetailFieldSpec[] = [
   field('name'),
   field(
@@ -538,6 +568,11 @@ const SUBSIDIARY_CHANGE_LABELS: Record<string, string> = {
   canHasAnOpPlan: 'Does this subsidiary have an OP Plan?',
   workProgramContribution:
     'Does this subsidiary contribute to the Work Programme Initiatives and Activities?',
+};
+
+const TIER_CHANGE_LABELS: Record<string, string> = {
+  ...USER_CHANGE_LABELS,
+  organizationalLevels: 'Organizational Level',
 };
 
 const WORK_ENTITY_CHANGE_LABELS: Record<string, string> = {
@@ -676,6 +711,26 @@ register(EAuditEntity.DEPARTMENT, EAuditAction.DOWNGRADE_TO_UNIT, {
 });
 
 registerCrud(EAuditEntity.JOB_TITLE, SHORT_FULL_PAIR);
+
+// AOP-6912 — Tier management (Platform-Admin only; no org metadata is emitted,
+// so the scope clauses never match a non-full-access admin).
+register(EAuditEntity.TIER, EAuditAction.CREATE, {
+  snapshotFields: TIER_SNAPSHOT,
+});
+register(EAuditEntity.TIER, EAuditAction.UPDATE, {
+  snapshotFields: TIER_UPDATE_SNAPSHOT,
+  changeFieldLabels: TIER_CHANGE_LABELS,
+  dropChangeFields: INTERNAL_CHANGE_FIELDS,
+});
+register(EAuditEntity.TIER, EAuditAction.DELETE, {
+  snapshotFields: TIER_SNAPSHOT,
+});
+register(EAuditEntity.TIER, EAuditAction.RETIRE, {
+  snapshotFields: TIER_SNAPSHOT,
+});
+register(EAuditEntity.TIER, EAuditAction.REACTIVATE, {
+  snapshotFields: TIER_SNAPSHOT,
+});
 
 // Objectives
 register(EAuditEntity.OBJECTIVE, EAuditAction.CREATE, {

@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ConflictException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -11,6 +13,12 @@ import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
 import { TIER_ERROR_VOCABULARY } from '@common/error-vocabularies/tier.error.vocabulary';
 import { isValidOrgLevelCombination } from '@common/validation/is-valid-org-level-combination';
 import { Tier } from '@common/database/models/tier.model';
+import { User } from '@common/database/models/user.model';
+import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
+import { AuditLogService } from '@modules/audit-log/audit-log.service';
+import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
+import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
+import { humanizeEnum } from '@modules/audit-log/helpers/audit-log-search.helper';
 import { ObjectiveService } from '@modules/objective/objective.service';
 import { OperationPlanService } from '@modules/operation-plan/operation-plan.service';
 import {
@@ -27,6 +35,19 @@ import {
   TierCapabilityFlags,
 } from '@modules/tier/helpers/tier-usage.helper';
 
+/** The fields a Tier audit event needs from a stored or freshly created tier. */
+type TTierAuditTarget = {
+  id: number;
+  name: string;
+  organizationalLevels: EOrganizationalLevel[];
+};
+
+/** The Update diff shape — both sides are scalars so Old/New render as text. */
+type TTierAuditDiff = {
+  name: string;
+  organizationalLevels: string;
+};
+
 @Injectable()
 export class TierService {
   constructor(
@@ -34,6 +55,9 @@ export class TierService {
     private readonly objectiveService: ObjectiveService,
     private readonly operationPlanService: OperationPlanService,
     private readonly sequelize: Sequelize,
+    @Inject(forwardRef(() => AuditLogService))
+    private readonly auditLogService: AuditLogService,
+    private readonly auditActorContext: AuditActorContextService,
   ) {}
 
   /**
@@ -43,7 +67,7 @@ export class TierService {
    * org-level junction rows, and its `assessment_level` children (an `op` row
    * always; an `objective` row unless the tier is Unit) in one transaction.
    */
-  async create(dto: CreateTierDto): Promise<TierEntity> {
+  async create(dto: CreateTierDto, sessionUser?: User): Promise<TierEntity> {
     if (await this.tierRepository.existsByName(dto.name)) {
       throw new ConflictException(TIER_ERROR_VOCABULARY.TIER_NAME_EXISTS);
     }
@@ -79,6 +103,12 @@ export class TierService {
       throw error;
     }
 
+    await this.logTierAction(EAuditAction.CREATE, sessionUser, {
+      id: createdId,
+      name: dto.name,
+      organizationalLevels: dto.organizationalLevels,
+    });
+
     return this.findOne(createdId);
   }
 
@@ -92,7 +122,11 @@ export class TierService {
    * on an org-level change, replace the junction rows and add/drop the objective
    * child per the child-row policy (safe because the tier is unlinked).
    */
-  async update(id: number, dto: UpdateTierDto): Promise<TierEntity> {
+  async update(
+    id: number,
+    dto: UpdateTierDto,
+    sessionUser?: User,
+  ): Promise<TierEntity> {
     const tier = await this.tierRepository.findByIdWithRelations(id);
     if (!tier) {
       throw new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND);
@@ -159,6 +193,20 @@ export class TierService {
       throw error;
     }
 
+    await this.logTierUpdate(sessionUser, {
+      id,
+      before: {
+        name: tier.name,
+        organizationalLevels: this.formatOrgLevels(
+          (tier.organizationalLevels ?? []).map((level) => level.orgLevel),
+        ),
+      },
+      after: {
+        name: newName,
+        organizationalLevels: this.formatOrgLevels(newOrgLevels),
+      },
+    });
+
     return this.findOne(id);
   }
 
@@ -201,7 +249,7 @@ export class TierService {
    * so its objective check is vacuously satisfied). Sets `isRetired=true`; the
    * tier then leaves the authoring dropdowns but stays in the Dashboard filter.
    */
-  async retire(id: number): Promise<TierEntity> {
+  async retire(id: number, sessionUser?: User): Promise<TierEntity> {
     const tier = await this.tierRepository.findByIdWithRelations(id);
     if (!tier) {
       throw new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND);
@@ -216,6 +264,11 @@ export class TierService {
     }
 
     await this.tierRepository.setRetired(id, true);
+    await this.logTierAction(
+      EAuditAction.RETIRE,
+      sessionUser,
+      this.toAuditTarget(tier),
+    );
     return this.findOne(id);
   }
 
@@ -226,7 +279,7 @@ export class TierService {
    * filter). No objective change: reactivation never touches the retired state
    * of objectives that linked to the tier while it was active.
    */
-  async reactivate(id: number): Promise<TierEntity> {
+  async reactivate(id: number, sessionUser?: User): Promise<TierEntity> {
     const tier = await this.tierRepository.findByIdWithRelations(id);
     if (!tier) {
       throw new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND);
@@ -236,6 +289,11 @@ export class TierService {
     }
 
     await this.tierRepository.setRetired(id, false);
+    await this.logTierAction(
+      EAuditAction.REACTIVATE,
+      sessionUser,
+      this.toAuditTarget(tier),
+    );
     return this.findOne(id);
   }
 
@@ -246,7 +304,7 @@ export class TierService {
    * that predicate. In one transaction, removes the tier's `assessment_level`
    * children and org-level junction rows, then the tier row.
    */
-  async remove(id: number): Promise<void> {
+  async remove(id: number, sessionUser?: User): Promise<void> {
     const tier = await this.tierRepository.findByIdWithRelations(id);
     if (!tier) {
       throw new NotFoundException(TIER_ERROR_VOCABULARY.TIER_NOT_FOUND);
@@ -267,6 +325,102 @@ export class TierService {
       await transaction.rollback();
       throw error;
     }
+
+    await this.logTierAction(
+      EAuditAction.DELETE,
+      sessionUser,
+      this.toAuditTarget(tier),
+    );
+  }
+
+  /**
+   * AOP-6912 — emit one Tier audit event (Create / Delete / Retire / Reactivate).
+   * `metadata` is intentionally empty: Tier management is Platform-Admin only,
+   * and an empty metadata bag is exactly what makes the log invisible to the
+   * division/department/subsidiary scope clauses in `AuditLogService`.
+   */
+  private async logTierAction(
+    actionType: EAuditAction,
+    sessionUser: User | undefined,
+    target: TTierAuditTarget,
+  ): Promise<void> {
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (!actorCtx) {
+      return;
+    }
+
+    this.auditLogService.logAction({
+      actionType,
+      entityType: EAuditEntity.TIER,
+      entityId: target.id,
+      entityName: target.name,
+      actor: actorCtx.actor,
+      ...(actorCtx.actorRoles?.length
+        ? { actorRoles: actorCtx.actorRoles }
+        : {}),
+      metadata: {},
+      snapshot: {
+        name: target.name,
+        organizationalLevels: target.organizationalLevels,
+      },
+    });
+  }
+
+  /**
+   * AOP-6912 — the Tier Update event. Summary and snapshot carry the *current*
+   * name; `changes[]` carries what moved. Org levels are diffed as their joined
+   * display labels so the Old/New columns render as text on every surface.
+   */
+  private async logTierUpdate(
+    sessionUser: User | undefined,
+    payload: {
+      id: number;
+      before: TTierAuditDiff;
+      after: TTierAuditDiff;
+    },
+  ): Promise<void> {
+    const actorCtx = await this.auditActorContext.forUser(sessionUser);
+    if (!actorCtx) {
+      return;
+    }
+
+    const changes = this.auditLogService.diffChanges(
+      payload.before,
+      payload.after,
+      ['name', 'organizationalLevels'],
+    );
+
+    this.auditLogService.logUpdate({
+      entityType: EAuditEntity.TIER,
+      entityId: payload.id,
+      entityName: payload.after.name,
+      actor: actorCtx.actor,
+      ...(actorCtx.actorRoles?.length
+        ? { actorRoles: actorCtx.actorRoles }
+        : {}),
+      metadata: {},
+      changes,
+      snapshot: { name: payload.after.name },
+    });
+  }
+
+  private toAuditTarget(tier: Tier): TTierAuditTarget {
+    return {
+      id: tier.id,
+      name: tier.name,
+      organizationalLevels: (tier.organizationalLevels ?? []).map(
+        (level) => level.orgLevel,
+      ),
+    };
+  }
+
+  /**
+   * `['cluster','standalone_department']` → `'Cluster, Standalone Department'`.
+   * Uses the audit module's `humanizeEnum` so the Update diff reads the same as
+   * the Create/Delete snapshot, which the detail projection humanizes the same way.
+   */
+  private formatOrgLevels(orgLevels: EOrganizationalLevel[]): string {
+    return orgLevels.map(humanizeEnum).join(', ');
   }
 
   /**

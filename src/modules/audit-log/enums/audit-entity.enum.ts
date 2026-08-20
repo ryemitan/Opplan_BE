@@ -7,6 +7,7 @@ export enum EAuditEntity {
   UNIT = 'unit',
   SUBSIDIARY = 'subsidiary',
   JOB_TITLE = 'job_title',
+  TIER = 'tier',
   OBJECTIVE = 'objective',
   INITIATIVE = 'initiative',
   PROGRAMME = 'programme',

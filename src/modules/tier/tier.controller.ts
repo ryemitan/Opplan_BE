@@ -17,6 +17,8 @@ import {
   ApiNotFoundResponse,
 } from '@nestjs/swagger';
 import { CheckPermission } from '@common/decorators/permission.decorator';
+import { GetUser } from '@common/decorators/get-user.decorator';
+import { User } from '@common/database/models/user.model';
 import { EPermissionAction } from '@common/enums/permission-action.enum';
 import { TierPermissionEntity } from '@common/permissions/entities';
 import { IdDtoPG } from '@common/validation/common.dto';
@@ -42,8 +44,11 @@ export class TierController {
   @Post('/')
   @CheckPermission(EPermissionAction.CREATE_TIER, TierPermissionEntity)
   @ApiCreatedResponse({ type: TierEntity })
-  create(@Body() dto: CreateTierDto): Promise<TierEntity> {
-    return this.tierService.create(dto);
+  create(
+    @Body() dto: CreateTierDto,
+    @GetUser() user: User,
+  ): Promise<TierEntity> {
+    return this.tierService.create(dto, user);
   }
 
   @Get('/')
@@ -68,24 +73,28 @@ export class TierController {
   update(
     @Param() { id }: IdDtoPG,
     @Body() dto: UpdateTierDto,
+    @GetUser() user: User,
   ): Promise<TierEntity> {
-    return this.tierService.update(id, dto);
+    return this.tierService.update(id, dto, user);
   }
 
   @Patch('/:id/retire')
   @CheckPermission(EPermissionAction.RETIRE_TIER, TierPermissionEntity)
   @ApiOkResponse({ type: TierEntity })
   @ApiNotFoundResponse(tierNotFoundSample)
-  retire(@Param() { id }: IdDtoPG): Promise<TierEntity> {
-    return this.tierService.retire(id);
+  retire(@Param() { id }: IdDtoPG, @GetUser() user: User): Promise<TierEntity> {
+    return this.tierService.retire(id, user);
   }
 
   @Patch('/:id/reactivate')
   @CheckPermission(EPermissionAction.REACTIVATE_TIER, TierPermissionEntity)
   @ApiOkResponse({ type: TierEntity })
   @ApiNotFoundResponse(tierNotFoundSample)
-  reactivate(@Param() { id }: IdDtoPG): Promise<TierEntity> {
-    return this.tierService.reactivate(id);
+  reactivate(
+    @Param() { id }: IdDtoPG,
+    @GetUser() user: User,
+  ): Promise<TierEntity> {
+    return this.tierService.reactivate(id, user);
   }
 
   @Delete('/:id')
@@ -93,7 +102,7 @@ export class TierController {
   @HttpCode(204)
   @ApiNoContentResponse()
   @ApiNotFoundResponse(tierNotFoundSample)
-  remove(@Param() { id }: IdDtoPG): Promise<void> {
-    return this.tierService.remove(id);
+  remove(@Param() { id }: IdDtoPG, @GetUser() user: User): Promise<void> {
+    return this.tierService.remove(id, user);
   }
 }

@@ -580,4 +580,92 @@ describe('audit-log-detail-projection.helper', () => {
       expect(Object.keys(unitSnap)[0]).toBe('convertedFromDepartment');
     });
   });
+  // AOP-6912 — CRUD Tiers.
+  describe('tier logs', () => {
+    const tierProps = (
+      actionType: EAuditAction,
+      over: Partial<ISeqAuditLogProperties> = {},
+    ): ISeqAuditLogProperties => ({
+      entityType: EAuditEntity.TIER,
+      actionType,
+      entityName: 'Regional Tier',
+      snapshot: {
+        name: 'Regional Tier',
+        organizationalLevels: ['cluster', 'standalone_department'],
+      },
+      ...over,
+    });
+
+    it('exposes "tier" as its own affected area', () => {
+      expect(resolveAuditAffectedArea(tierProps(EAuditAction.CREATE))).toBe(
+        'tier',
+      );
+      expect(formatAffectedAreaLabelForExport('tier')).toBe('Tier');
+    });
+
+    it.each([
+      EAuditAction.CREATE,
+      EAuditAction.DELETE,
+      EAuditAction.RETIRE,
+      EAuditAction.REACTIVATE,
+    ])('projects name + humanized org levels for %s', (actionType) => {
+      const details = projectAuditLogDetails({
+        props: tierProps(actionType),
+        actor,
+      });
+      expect(details.snapshot).toEqual({
+        name: 'Regional Tier',
+        organizationalLevel: 'Cluster, Standalone Department',
+      });
+      // Name first, org levels second — the order the spec lists them in.
+      expect(Object.keys(details.snapshot as Record<string, unknown>)).toEqual([
+        'name',
+        'organizationalLevel',
+      ]);
+    });
+
+    it('falls back to entityName when the snapshot carries no name', () => {
+      const details = projectAuditLogDetails({
+        props: tierProps(EAuditAction.RETIRE, {
+          snapshot: { organizationalLevels: ['unit'] },
+        }),
+        actor,
+      });
+      expect(details.snapshot).toEqual({
+        name: 'Regional Tier',
+        organizationalLevel: 'Unit',
+      });
+    });
+
+    it('projects the update as current name plus a labelled diff', () => {
+      const details = projectAuditLogDetails({
+        props: tierProps(EAuditAction.UPDATE, {
+          entityName: 'Renamed Tier',
+          snapshot: { name: 'Renamed Tier' },
+          changes: [
+            {
+              field: 'name',
+              oldValue: 'Regional Tier',
+              newValue: 'Renamed Tier',
+            },
+            {
+              field: 'organizationalLevels',
+              oldValue: 'Cluster',
+              newValue: 'Cluster, Division',
+            },
+          ],
+        }),
+        actor,
+      });
+      expect(details.snapshot).toEqual({ name: 'Renamed Tier' });
+      expect(findChange(details, 'Name')).toMatchObject({
+        oldValue: 'Regional Tier',
+        newValue: 'Renamed Tier',
+      });
+      expect(findChange(details, 'Organizational Level')).toMatchObject({
+        oldValue: 'Cluster',
+        newValue: 'Cluster, Division',
+      });
+    });
+  });
 });
