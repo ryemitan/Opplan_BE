@@ -429,13 +429,17 @@ describe('OperationPlanService.previewTemplate', () => {
     );
   });
 
-  it('previewTemplate falls back to current year for an unpublished template', async () => {
-    const currentYear = new Date().getFullYear();
+  it('previewTemplate samples next year for an unpublished template', async () => {
+    // AOP-6995: the sample used to be the current year, which read as stale for
+    // a template being drafted during one cycle for the next one. The rule
+    // itself is pinned in `template-preview-year.util.spec.ts`; this asserts the
+    // preview resolves its title tokens against it.
+    const nextYear = new Date().getFullYear() + 1;
     const { service } = buildService({
       name: 'Draft T',
       status: EOpPlanTemplateStatus.UNPUBLISHED,
       year: null,
-      // A CURRENT_YEAR token so the resolved title reflects the fallback year.
+      // A CURRENT_YEAR token so the resolved title reflects the sampled year.
       opPlanTitleFormat: [
         { kind: 'token', token: ETemplateTitleToken.CURRENT_YEAR },
       ],
@@ -448,7 +452,7 @@ describe('OperationPlanService.previewTemplate', () => {
       1,
     );
 
-    expect(result.title).toBe(String(currentYear));
+    expect(result.title).toBe(String(nextYear));
     expect(result.template.year).toBeNull();
     expect(result.template.status).toBe(EOpPlanTemplateStatus.UNPUBLISHED);
   });
