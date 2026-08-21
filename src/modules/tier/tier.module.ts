@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { Tier } from '@common/database/models/tier.model';
-import { TierOrganizationalLevel } from '@common/database/models/tier-organizational-level.model';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 import { ObjectiveModule } from '@modules/objective/objective.module';
 import { OperationPlanModule } from '@modules/operation-plan/operation-plan.module';
@@ -18,11 +17,7 @@ import { TierController } from '@modules/tier/tier.controller';
  */
 @Module({
   imports: [
-    SequelizeModule.forFeature([
-      Tier,
-      TierOrganizationalLevel,
-      AssessmentLevel,
-    ]),
+    SequelizeModule.forFeature([Tier, AssessmentLevel]),
     ObjectiveModule,
     OperationPlanModule,
     UserModule,

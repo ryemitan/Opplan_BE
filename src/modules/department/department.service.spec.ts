@@ -90,13 +90,16 @@ const mockUserRepository = () => ({
 });
 
 /** The `listObjectiveTiers()` shape the service derives its rung sets from. */
-const toObjectiveTierInfos = (tier2Ids: number[], tier25Ids: number[]) => [
-  ...tier2Ids.map((tierId) => ({
+const toObjectiveTierInfos = (
+  divisionRungTierIds: number[],
+  reportingRungTierIds: number[],
+) => [
+  ...divisionRungTierIds.map((tierId) => ({
     tierId,
     rung: EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
     isRetired: false,
   })),
-  ...tier25Ids.map((tierId) => ({
+  ...reportingRungTierIds.map((tierId) => ({
     tierId,
     rung: EObjectiveRung.REPORTING_DEPARTMENT,
     isRetired: false,
@@ -675,7 +678,7 @@ describe('DepartmentService', () => {
       }) as any;
 
     it('resolves objective view scope by org-level', async () => {
-      // A NEW Division-rung tier (objective assessment-level id 30) in tier2Ids.
+      // A NEW Division-rung tier (objective assessment-level id 30) in divisionRungTierIds.
       assessmentLevelService.findOneById.mockResolvedValue({ id: 30 });
       objectiveTierResolver.listObjectiveTiers.mockResolvedValue(
         toObjectiveTierInfos([6, 30], [7]),

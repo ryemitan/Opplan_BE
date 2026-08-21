@@ -14,7 +14,7 @@ import { UserRole } from '@common/database/models/user-role.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { User } from '@common/database/models/user.model';
 import { IFindAndCountAllDepartmentsOptions } from './interfaces/department.interface';
-import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { EObjectiveRung } from '@common/enums/objective-rung.enum';
 
 @Injectable()
 export class DepartmentRepository extends PostgresAbstractRepository<Department> {
@@ -106,7 +106,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       clusters,
       divisions,
       canHasAnOpPlan,
-      tierId,
+      objectiveRung,
       excludeRelations,
       includeArchived,
     } = params;
@@ -148,13 +148,16 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       });
     }
 
-    // Filter by tier: Tier 2 = standalone departments (no division), Tier 2.5 = departments with division
-    if (tierId) {
-      if (tierId === EAssessmentLevelIdObjective.TIER_2) {
-        // Tier 2: only standalone departments
+    // Which departments an objective at this rung may be assigned to. Keyed on
+    // the rung, not the legacy tier ids 6/7: an admin-created tier matched
+    // neither, so no filter was applied and the caller got every department
+    // regardless of layer (AOP-7083).
+    if (objectiveRung) {
+      if (objectiveRung === EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT) {
+        // Directly under a Cluster — standalone departments only.
         and.push({ divisionId: { [Op.is]: null } });
-      } else if (tierId === EAssessmentLevelIdObjective.TIER_2_5) {
-        // Tier 2.5: only departments with division
+      } else if (objectiveRung === EObjectiveRung.REPORTING_DEPARTMENT) {
+        // Reports to a Division — departments that have one.
         and.push({ divisionId: { [Op.ne]: null } });
       }
     }
@@ -214,7 +217,7 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
   async countAllDepartments(
     params: ICountAllDepartmentsOptions,
   ): Promise<number> {
-    const { search, transaction, idsArr, tierId, canGetAllDepartments } =
+    const { search, transaction, idsArr, objectiveRung, canGetAllDepartments } =
       params;
     const and: WhereOptions[] = [];
     const orFilters: WhereOptions[] = [];
@@ -231,10 +234,11 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       });
     }
 
-    if (tierId) {
-      if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+    // See the rung note in `findAndCountAllDepartments`.
+    if (objectiveRung) {
+      if (objectiveRung === EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT) {
         and.push({ divisionId: { [Op.is]: null } });
-      } else if (tierId === EAssessmentLevelIdObjective.TIER_2_5) {
+      } else if (objectiveRung === EObjectiveRung.REPORTING_DEPARTMENT) {
         and.push({ divisionId: { [Op.ne]: null } });
       }
     }

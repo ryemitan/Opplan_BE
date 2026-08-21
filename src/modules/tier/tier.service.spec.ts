@@ -13,7 +13,7 @@ import { ETierStatus } from './enums/tier-status.enum';
 import { ObjectiveService } from '../objective/objective.service';
 import { OperationPlanService } from '../operation-plan/operation-plan.service';
 import { EAssessmentLevelType } from '../../common/enums/assessment-level.enum';
-import { EOrganizationalLevel } from '../../common/enums/organizational-level.enum';
+import { EOrganizationalLayer } from '../../common/enums/organizational-layer.enum';
 import { TIER_ERROR_VOCABULARY } from '../../common/error-vocabularies/tier.error.vocabulary';
 import { User } from '../../common/database/models/user.model';
 import { AuditLogService } from '../audit-log/audit-log.service';
@@ -68,10 +68,7 @@ const makeTier = (over: Partial<Record<string, unknown>> = {}) =>
     isRetired: false,
     createdAt: new Date('2026-08-10T00:00:00.000Z'),
     updatedAt: new Date('2026-08-10T00:00:00.000Z'),
-    organizationalLevels: [
-      { orgLevel: EOrganizationalLevel.DIVISION },
-      { orgLevel: EOrganizationalLevel.STANDALONE_DEPARTMENT },
-    ],
+    organizationalLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
     assessmentLevels: [
       { id: 2, type: EAssessmentLevelType.OP },
       { id: 6, type: EAssessmentLevelType.OBJECTIVE },
@@ -145,10 +142,9 @@ describe('TierService', () => {
       expect(result.retiredCount).toBe(0);
       // Repo order (newest-first) is preserved.
       expect(result.rows.map((r) => r.id)).toEqual([4, 3, 2, 1]);
-      expect(result.rows[0].organizationalLevels).toEqual([
-        EOrganizationalLevel.DIVISION,
-        EOrganizationalLevel.STANDALONE_DEPARTMENT,
-      ]);
+      expect(result.rows[0].organizationalLayer).toEqual(
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+      );
     });
 
     it('splits active and retired counts and filters by status', async () => {
@@ -174,15 +170,13 @@ describe('TierService', () => {
         makeTier({
           id: 1,
           name: 'Tier 1',
-          organizationalLevels: [{ orgLevel: EOrganizationalLevel.CLUSTER }],
+          organizationalLayer: EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
         }),
         makeTier({
           id: 2,
           name: 'Tier 2',
-          organizationalLevels: [
-            { orgLevel: EOrganizationalLevel.DIVISION },
-            { orgLevel: EOrganizationalLevel.STANDALONE_DEPARTMENT },
-          ],
+          organizationalLayer:
+            EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         }),
       ];
       tierRepository.findAllWithRelations.mockResolvedValue(tiers);
@@ -193,11 +187,11 @@ describe('TierService', () => {
           await service.findAll({ search: 'Tier 1' } as GetTierListDto)
         ).rows.map((r) => r.id),
       ).toEqual([1]);
-      // by org-level label (humanized underscore)
+      // by organizational-layer label (humanized underscores)
       expect(
         (
           await service.findAll({
-            search: 'standalone department',
+            search: 'reporting to executive',
           } as GetTierListDto)
         ).rows.map((r) => r.id),
       ).toEqual([2]);
@@ -283,10 +277,8 @@ describe('TierService', () => {
     const dto = (over: Partial<CreateTierDto> = {}): CreateTierDto =>
       ({
         name: 'Regional Tier',
-        organizationalLevels: [
-          EOrganizationalLevel.DIVISION,
-          EOrganizationalLevel.STANDALONE_DEPARTMENT,
-        ],
+        organizationalLayer:
+          EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         ...over,
       }) as CreateTierDto;
 
@@ -308,10 +300,9 @@ describe('TierService', () => {
         { title: 'Regional Tier', type: EAssessmentLevelType.OP },
         { title: 'Regional Tier', type: EAssessmentLevelType.OBJECTIVE },
       ]);
-      expect(payload.orgLevels).toEqual([
-        EOrganizationalLevel.DIVISION,
-        EOrganizationalLevel.STANDALONE_DEPARTMENT,
-      ]);
+      expect(payload.orgLayer).toEqual(
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+      );
       expect(transaction).toBe(mockTransaction);
       expect(mockTransaction.commit).toHaveBeenCalledTimes(1);
       expect(mockTransaction.rollback).not.toHaveBeenCalled();
@@ -326,7 +317,7 @@ describe('TierService', () => {
       await service.create(
         dto({
           name: 'Unit Tier',
-          organizationalLevels: [EOrganizationalLevel.UNIT],
+          organizationalLayer: EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
         }),
       );
 
@@ -344,22 +335,28 @@ describe('TierService', () => {
       expect(tierRepository.createWithChildren).not.toHaveBeenCalled();
     });
 
-    it('rejects an invalid org-level combination', async () => {
-      await expect(
-        service.create(
-          dto({
-            organizationalLevels: [
-              EOrganizationalLevel.CLUSTER,
-              EOrganizationalLevel.DIVISION,
-            ],
-          }),
-        ),
-      ).rejects.toThrow(
-        new BadRequestException(
-          TIER_ERROR_VOCABULARY.TIER_INVALID_ORG_LEVEL_COMBINATION,
-        ),
+    /**
+     * AOP-6914 dropped the combination check (and its 275): the organizational
+     * layer is a single enum value, so "Cluster + Division" is no longer
+     * representable and an out-of-enum value is rejected by the DTO's `@IsEnum`
+     * before the service runs. What remains worth pinning at this layer is that
+     * every layer reaches the repository verbatim.
+     */
+    it.each([
+      EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
+      EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+      EOrganizationalLayer.FUNCTION_REPORTING_TO_L1,
+      EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
+    ])('passes the %s layer through to the repository', async (layer) => {
+      tierRepository.createWithChildren.mockResolvedValue({ id: 44 });
+      tierRepository.findByIdWithRelations.mockResolvedValue(
+        makeTier({ id: 44, name: 'Regional Tier' }),
       );
-      expect(tierRepository.createWithChildren).not.toHaveBeenCalled();
+
+      await service.create(dto({ organizationalLayer: layer }));
+
+      const [payload] = tierRepository.createWithChildren.mock.calls[0];
+      expect(payload.orgLayer).toBe(layer);
     });
   });
 
@@ -379,7 +376,7 @@ describe('TierService', () => {
       expect(payload).toMatchObject({
         id: 2,
         name: 'Renamed Tier',
-        orgLevels: undefined, // org-levels untouched → junction not replaced
+        orgLayer: undefined, // layer untouched → column not written
         objectiveChild: 'keep', // no org-level change → children unchanged
       });
       expect(transaction).toBe(mockTransaction);
@@ -412,11 +409,11 @@ describe('TierService', () => {
       tierRepository.findByIdWithRelations.mockResolvedValue(unlinkedTier());
 
       await service.update(2, {
-        organizationalLevels: [EOrganizationalLevel.UNIT],
+        organizationalLayer: EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
       });
 
       expect(tierRepository.updateWithChildren.mock.calls[0][0]).toMatchObject({
-        orgLevels: [EOrganizationalLevel.UNIT],
+        orgLayer: EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
         objectiveChild: 'remove',
       });
 
@@ -424,37 +421,20 @@ describe('TierService', () => {
       tierRepository.updateWithChildren.mockClear();
       tierRepository.findByIdWithRelations.mockResolvedValue(
         unlinkedTier({
-          organizationalLevels: [{ orgLevel: EOrganizationalLevel.UNIT }],
+          organizationalLayer: EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
           assessmentLevels: [{ id: 2, type: EAssessmentLevelType.OP }],
         }),
       );
 
       await service.update(2, {
-        organizationalLevels: [EOrganizationalLevel.DIVISION],
+        organizationalLayer:
+          EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
       });
 
       expect(tierRepository.updateWithChildren.mock.calls[0][0]).toMatchObject({
-        orgLevels: [EOrganizationalLevel.DIVISION],
+        orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         objectiveChild: 'add',
       });
-    });
-
-    it('rejects an invalid org-level combination on update (275)', async () => {
-      tierRepository.findByIdWithRelations.mockResolvedValue(unlinkedTier());
-
-      await expect(
-        service.update(2, {
-          organizationalLevels: [
-            EOrganizationalLevel.CLUSTER,
-            EOrganizationalLevel.DIVISION,
-          ],
-        }),
-      ).rejects.toThrow(
-        new BadRequestException(
-          TIER_ERROR_VOCABULARY.TIER_INVALID_ORG_LEVEL_COMBINATION,
-        ),
-      );
-      expect(tierRepository.updateWithChildren).not.toHaveBeenCalled();
     });
 
     it('rejects duplicate name on update', async () => {
@@ -499,7 +479,7 @@ describe('TierService', () => {
       tierRepository.setRetired.mockClear();
       tierRepository.findByIdWithRelations.mockResolvedValue(
         makeTier({
-          organizationalLevels: [{ orgLevel: EOrganizationalLevel.UNIT }],
+          organizationalLayer: EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
           assessmentLevels: [{ id: 2, type: EAssessmentLevelType.OP }],
         }),
       );
@@ -658,7 +638,8 @@ describe('TierService', () => {
       await service.create(
         {
           name: 'Regional Tier',
-          organizationalLevels: [EOrganizationalLevel.DIVISION],
+          organizationalLayer:
+            EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         } as CreateTierDto,
         PLATFORM_ADMIN,
       );
@@ -674,7 +655,8 @@ describe('TierService', () => {
           metadata: {},
           snapshot: {
             name: 'Regional Tier',
-            organizationalLevels: [EOrganizationalLevel.DIVISION],
+            organizationalLayer:
+              EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
           },
         }),
       );
@@ -690,13 +672,13 @@ describe('TierService', () => {
       expect(auditLogService.diffChanges).toHaveBeenCalledWith(
         {
           name: 'Tier 2',
-          organizationalLevels: 'Division, Standalone Department',
+          organizationalLayer: 'Function Reporting To Executive',
         },
         {
           name: 'Renamed',
-          organizationalLevels: 'Division, Standalone Department',
+          organizationalLayer: 'Function Reporting To Executive',
         },
-        ['name', 'organizationalLevels'],
+        ['name', 'organizationalLayer'],
       );
       expect(auditLogService.logUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -731,10 +713,8 @@ describe('TierService', () => {
             metadata: {},
             snapshot: {
               name: 'Tier 2',
-              organizationalLevels: [
-                EOrganizationalLevel.DIVISION,
-                EOrganizationalLevel.STANDALONE_DEPARTMENT,
-              ],
+              organizationalLayer:
+                EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
             },
           }),
         );
@@ -754,10 +734,8 @@ describe('TierService', () => {
           entityName: 'Tier 2',
           snapshot: {
             name: 'Tier 2',
-            organizationalLevels: [
-              EOrganizationalLevel.DIVISION,
-              EOrganizationalLevel.STANDALONE_DEPARTMENT,
-            ],
+            organizationalLayer:
+              EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
           },
         }),
       );

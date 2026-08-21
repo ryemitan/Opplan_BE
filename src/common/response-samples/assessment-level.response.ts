@@ -1,18 +1,22 @@
 import { IBaseResponseSample } from '@common/interfaces/response-samples.interface';
-import { IAssessmentLevelBaseResponse } from '@common/interfaces/assessment-level.interface';
 import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
+import { EObjectiveRung } from '@common/enums/objective-rung.enum';
+import { EOrganizationalLayer } from '@common/enums/organizational-layer.enum';
+import { ObjectiveAuthoringTierEntity } from '@modules/assessment-level/entities/objective-authoring-tier.entity';
 
-export const assessmentLevelBase: IAssessmentLevelBaseResponse = {
-  id: 1,
-  type: EAssessmentLevelType.OP,
-  title: 'Tier 1',
+export const assessmentLevelBase: ObjectiveAuthoringTierEntity = {
+  id: 6,
+  type: EAssessmentLevelType.OBJECTIVE,
+  title: 'Tier 2',
+  rung: EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
+  organizationalLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
 };
 
 export const getAssessmentLevelListResponse: IBaseResponseSample & {
   schema: {
     example: {
       count: number;
-      rows: IAssessmentLevelBaseResponse[];
+      rows: ObjectiveAuthoringTierEntity[];
     };
   };
 } = {

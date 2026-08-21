@@ -4,7 +4,7 @@ import { AssessmentLevelRepository } from './assessment.level.repository';
 import { ObjectiveTierResolver } from './objective-tier.resolver';
 import { EAssessmentLevelType } from '../../common/enums/assessment-level.enum';
 import { EObjectiveRung } from '../../common/enums/objective-rung.enum';
-import { EOrganizationalLevel } from '../../common/enums/organizational-level.enum';
+import { EOrganizationalLayer } from '../../common/enums/organizational-layer.enum';
 import { ERole } from '../user-role/enums/role.enum';
 import { EUserAssignment } from '../user/enums/user-assignment.enum';
 import { User } from '../../common/database/models/user.model';
@@ -29,13 +29,29 @@ const mockResolver = () => ({
 });
 
 /** Objective `assessment_level` row as the repo returns it. */
-const level = (id: number) => ({ id, type: EAssessmentLevelType.OBJECTIVE });
+const level = (id: number) => ({
+  id,
+  title: `Tier ${id}`,
+  type: EAssessmentLevelType.OBJECTIVE,
+});
+
+/**
+ * The layer each rung comes from — kept consistent with the fixture's rung so
+ * the row the service emits is coherent (the response carries both).
+ */
+const LAYER_BY_RUNG: Record<EObjectiveRung, EOrganizationalLayer> = {
+  [EObjectiveRung.CLUSTER]: EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
+  [EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT]:
+    EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+  [EObjectiveRung.REPORTING_DEPARTMENT]:
+    EOrganizationalLayer.FUNCTION_REPORTING_TO_L1,
+};
 
 /** `IObjectiveTierInfo` as the resolver returns it. */
 const tierInfo = (tierId: number, rung: EObjectiveRung, isRetired = false) => ({
   tierId,
   tierName: `Tier ${tierId}`,
-  orgLevels: [],
+  orgLayer: LAYER_BY_RUNG[rung],
   rung,
   isRetired,
 });
@@ -90,6 +106,46 @@ describe('AssessmentLevelService.findObjectiveAuthoringTiers', () => {
       ]) {
         expect(await idsFor(userWith(role))).toEqual([5, 6, 7]);
       }
+    });
+
+    /**
+     * AOP-6914 / AC-3.1: the client must be able to derive an objective's
+     * required shape from the hierarchy position rather than the tier id, so
+     * each row carries its rung + layer. Without these an admin-created tier
+     * (id >= 8) is unusable client-side even though the server accepts it.
+     */
+    it('carries each row rung and organizational layer', async () => {
+      repository.findAllByType.mockResolvedValue({ rows: LEGACY_LEVELS });
+      resolver.listObjectiveTiers.mockResolvedValue(LEGACY_TIERS);
+
+      const { rows } = await service.findObjectiveAuthoringTiers(
+        userWith(ERole.PLATFORM_ADMINISTRATOR),
+      );
+
+      expect(rows).toEqual([
+        {
+          id: 5,
+          title: 'Tier 5',
+          type: EAssessmentLevelType.OBJECTIVE,
+          rung: EObjectiveRung.CLUSTER,
+          organizationalLayer: EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
+        },
+        {
+          id: 6,
+          title: 'Tier 6',
+          type: EAssessmentLevelType.OBJECTIVE,
+          rung: EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
+          organizationalLayer:
+            EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+        },
+        {
+          id: 7,
+          title: 'Tier 7',
+          type: EAssessmentLevelType.OBJECTIVE,
+          rung: EObjectiveRung.REPORTING_DEPARTMENT,
+          organizationalLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_L1,
+        },
+      ]);
     });
 
     it('gives division/department roles only Tier 2 and Tier 2.5', async () => {

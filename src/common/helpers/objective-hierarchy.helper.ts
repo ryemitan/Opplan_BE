@@ -1,8 +1,9 @@
 import { EObjectiveRung } from '@common/enums/objective-rung.enum';
-import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
+import { EOrganizationalLayer } from '@common/enums/organizational-layer.enum';
 
 /**
- * Pure org-level → objective-hierarchy math (AOP-1234 / AOP-6922).
+ * Pure organizational-layer → objective-hierarchy math (AOP-1234 / AOP-6922,
+ * reshaped to a single layer per tier by AOP-6914).
  *
  * Dependency-free on purpose: no Nest, no DB, no module imports. It is shared by
  * the objective module (hierarchy validation) and the assessment-level module
@@ -10,19 +11,17 @@ import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
  * forming a dependency cycle.
  */
 
-/** Which rung each organizational level contributes. `unit` contributes none. */
-const RUNG_BY_ORG_LEVEL: Readonly<
-  Partial<Record<EOrganizationalLevel, EObjectiveRung>>
+/** Which rung each organizational layer sits at. Individual Contributor: none. */
+const RUNG_BY_ORG_LAYER: Readonly<
+  Partial<Record<EOrganizationalLayer, EObjectiveRung>>
 > = {
-  [EOrganizationalLevel.CLUSTER]: EObjectiveRung.CLUSTER,
-  [EOrganizationalLevel.DIVISION]:
+  [EOrganizationalLayer.EXECUTIVE_ENTERPRISE]: EObjectiveRung.CLUSTER,
+  [EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE]:
     EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
-  [EOrganizationalLevel.STANDALONE_DEPARTMENT]:
-    EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
-  [EOrganizationalLevel.REPORTING_DEPARTMENT]:
+  [EOrganizationalLayer.FUNCTION_REPORTING_TO_L1]:
     EObjectiveRung.REPORTING_DEPARTMENT,
-  // EOrganizationalLevel.UNIT is intentionally absent — a Unit tier is
-  // OP-authoring-only and never appears in the objective hierarchy.
+  // EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR is intentionally absent — such a
+  // tier is OP-authoring-only and never appears in the objective hierarchy.
 };
 
 /**
@@ -41,35 +40,37 @@ const PARENT_RUNG_BY_RUNG: Readonly<
 };
 
 /**
- * The rung a tier's organizational-level set maps to, or `null` when the tier
- * cannot carry objectives.
+ * The rung a tier's organizational layer sits at, or `null` when the tier
+ * cannot carry objectives (Individual Contributor, or an unrecognised value).
  *
- * The design permits only these sets: `{cluster}`, `{division}`,
- * `{standalone_department}`, `{division, standalone_department}`,
- * `{reporting_department}`, `{unit}`. Every permitted set resolves to exactly
- * one rung — `{division, standalone_department}` collapses because both levels
- * sit on the same rung — which is why this returns one rung rather than a set.
- *
- * **Fails closed.** A set that maps to no rung (empty, or Unit-only) *or* to
- * more than one rung (data violating the combination rules, which story phases
- * 5/7 validate on write) returns `null`, making the tier non-objective-usable
- * so callers reject it. The alternative — picking one of the candidate rungs —
- * would silently grant the *more permissive* hierarchy to invalid data.
+ * **Fails closed.** An unmapped layer yields `null`, making the tier
+ * non-objective-usable so callers reject it, rather than defaulting to a rung
+ * and silently granting the wrong hierarchy.
  */
-export function orgLevelsToRung(
-  levels: EOrganizationalLevel[],
+export function layerToRung(
+  layer: EOrganizationalLayer | null | undefined,
 ): EObjectiveRung | null {
-  const rungs = new Set(
-    (levels ?? [])
-      .map((level) => RUNG_BY_ORG_LEVEL[level])
-      .filter((rung): rung is EObjectiveRung => rung !== undefined),
-  );
-
-  if (rungs.size !== 1) {
+  if (!layer) {
     return null;
   }
 
-  return [...rungs][0];
+  return RUNG_BY_ORG_LAYER[layer] ?? null;
+}
+
+/**
+ * Whether a tier at this layer carries objectives at all — i.e. whether it gets
+ * an `objective`-type `assessment_level` child and appears in the Objective Tier
+ * dropdown (AC-3.1). False only for Individual Contributor, which is
+ * OP-authoring-only.
+ *
+ * Defined as "maps to a rung" rather than "is not Individual Contributor" so the
+ * two can't drift: a future layer added without a rung is non-objective-usable
+ * by construction instead of silently becoming objective-usable.
+ */
+export function carriesObjectives(
+  layer: EOrganizationalLayer | null | undefined,
+): boolean {
+  return layerToRung(layer) !== null;
 }
 
 /**

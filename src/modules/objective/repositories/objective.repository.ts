@@ -450,16 +450,17 @@ export class ObjectiveRepository {
       }
 
       if (divisionIds.length) {
-        // AOP-1234 Phase 4: division-scoped objectives are those at the Tier-2
-        // rung (Division/Standalone-Dept), resolved from org-level not id 6.
+        // Division-scoped objectives are those at the Division/Standalone-Dept
+        // rung, resolved from the org level rather than id 6 (AOP-1234 Phase 4).
         // includeRetired: objectives on a retired tier still resolve their scope.
-        const tier2Ids = await this.objectiveTierResolver.tierIdsAtRung(
-          EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
-          true,
-        );
+        const divisionRungTierIds =
+          await this.objectiveTierResolver.tierIdsAtRung(
+            EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
+            true,
+          );
         const objectiveIdsByDivisionIds = await this.getObjectiveIdsByDivisions(
           divisionIds,
-          tier2Ids,
+          divisionRungTierIds,
         );
 
         if (objectiveIdsByDivisionIds.length) {
@@ -899,11 +900,23 @@ export class ObjectiveRepository {
     return { count, rows } as IPaginationOutput<IDbObjective>;
   }
 
+  /**
+   * Brief objectives across a **set** of objective tier ids (AOP-7083).
+   *
+   * Takes a set rather than one id because a parent-objective lookup is by
+   * organizational *layer*, and several tiers can share a layer — querying only
+   * one of them would silently hide the others' objectives.
+   */
   public async findManyBrief(
-    tierId: EAssessmentLevelIdObjective,
+    tierIds: number[],
     dto: IGetObjectiveByTier,
     filter?: { [x: string]: number[] },
   ): Promise<IPaginationOutput<IDbObjective>> {
+    if (!tierIds.length) {
+      return { count: 0, rows: [] };
+    }
+
+    const tierFilter = { tierId: { [Op.in]: tierIds } };
     const { page, limit, search, excludeRetired } = dto;
     const retiredFilter = this.resolveByTierIsRetiredFilter(
       excludeRetired,
@@ -945,7 +958,7 @@ export class ObjectiveRepository {
 
       const whereClause: WhereOptions = {
         id: { [Op.in]: allObjectiveIds },
-        tierId,
+        ...tierFilter,
         ...retiredFilter,
         ...nameSearch,
       };
@@ -990,7 +1003,7 @@ export class ObjectiveRepository {
         }
       : {};
     const whereClause: WhereOptions = {
-      tierId,
+      ...tierFilter,
       ...retiredFilter,
       ...nameSearch,
     };

@@ -18,11 +18,10 @@ import {
   EAssessmentLevelIdOP,
 } from '@common/enums/assessment-level.enum';
 import { EObjectiveRung } from '@common/enums/objective-rung.enum';
-import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
+import { EOrganizationalLayer } from '@common/enums/organizational-layer.enum';
 import { ObjectiveTierResolver } from '@modules/assessment-level/objective-tier.resolver';
 import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
 import { Tier } from '@common/database/models/tier.model';
-import { TierOrganizationalLevel } from '@common/database/models/tier-organizational-level.model';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 
 /**
@@ -125,7 +124,7 @@ describe('Objective (e2e)', () => {
    * This is the one place the "create fixtures through the API" rule can't
    * apply: `POST /v1/tier` is story phase 5 and doesn't exist yet, so there is
    * no API that can express a managed tier. Inserted rows must be removed
-   * explicitly — `tier`, `tier_organizational_level` and `assessment_level` are
+   * explicitly — `tier` and `assessment_level` are
    * all in `PRESERVED_TABLES`, so `cleanTestDatabase` will NOT reclaim them and
    * leftovers would pollute every later spec (the tier spec asserts exactly the
    * 4 seeded tiers).
@@ -135,7 +134,7 @@ describe('Objective (e2e)', () => {
   const managedTierFixtures: ManagedTierFixture[] = [];
 
   async function createManagedTier(params: {
-    orgLevels: EOrganizationalLevel[];
+    orgLayer: EOrganizationalLayer;
     isRetired?: boolean;
   }): Promise<ManagedTierFixture> {
     const sequelize = app.get(Sequelize);
@@ -145,14 +144,9 @@ describe('Objective (e2e)', () => {
     // ENUM, which a raw parameter would need an explicit cast for.
     const tier = await sequelize.getRepository(Tier).create({
       name,
+      organizationalLayer: params.orgLayer,
       isRetired: params.isRetired ?? false,
     });
-
-    await sequelize
-      .getRepository(TierOrganizationalLevel)
-      .bulkCreate(
-        params.orgLevels.map((orgLevel) => ({ tierId: tier.id, orgLevel })),
-      );
 
     // Explicit id on purpose. `assessment_level` was seeded by migration with
     // literal ids 1-7 (`20240813112027-seed-assessment-level.ts`), and a
@@ -185,12 +179,9 @@ describe('Objective (e2e)', () => {
     const tierIds = managedTierFixtures.map((fixture) => fixture.tierId);
 
     // assessment_level first: objective.tierId FKs into it (ON DELETE CASCADE),
-    // and tier_organizational_level/tier are its parents.
+    // and tier is its parent.
     await sequelize
       .getRepository(AssessmentLevel)
-      .destroy({ where: { tierId: tierIds } });
-    await sequelize
-      .getRepository(TierOrganizationalLevel)
       .destroy({ where: { tierId: tierIds } });
     await sequelize.getRepository(Tier).destroy({ where: { id: tierIds } });
     managedTierFixtures.length = 0;
@@ -695,7 +686,7 @@ describe('Objective (e2e)', () => {
      * AOP-6922 (BE phase 3.2) — the org-level resolver against the REAL seeded
      * reference data, not mocks.
      *
-     * `assessment_level` + `tier` + `tier_organizational_level` are preserved by
+     * `assessment_level` + `tier` are preserved by
      * `cleanTestDatabase` (see PRESERVED_TABLES), so this asserts what phase 1's
      * migration actually stamped onto the four legacy tiers — the mapping every
      * phase-3.3 hierarchy decision will be derived from.
@@ -711,7 +702,7 @@ describe('Objective (e2e)', () => {
 
       expect(tier1).toMatchObject({
         tierId: EAssessmentLevelIdObjective.TIER_1,
-        orgLevels: [EOrganizationalLevel.CLUSTER],
+        orgLayer: EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
         rung: EObjectiveRung.CLUSTER,
         isRetired: false,
       });
@@ -721,17 +712,15 @@ describe('Objective (e2e)', () => {
         rung: EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
         isRetired: false,
       });
-      // Tier 2 spans both same-rung org levels.
-      expect(tier2?.orgLevels.slice().sort()).toEqual(
-        [
-          EOrganizationalLevel.DIVISION,
-          EOrganizationalLevel.STANDALONE_DEPARTMENT,
-        ].sort(),
+      // Tier 2's former {division, standalone_department} pair is now the single
+      // L1 layer — both org levels always shared this rung.
+      expect(tier2?.orgLayer).toBe(
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
       );
 
       expect(tier25).toMatchObject({
         tierId: EAssessmentLevelIdObjective.TIER_2_5,
-        orgLevels: [EOrganizationalLevel.REPORTING_DEPARTMENT],
+        orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_L1,
         rung: EObjectiveRung.REPORTING_DEPARTMENT,
         isRetired: false,
       });
@@ -767,7 +756,7 @@ describe('Objective (e2e)', () => {
       const division = await createDivision(cluster.id);
       const parent = await createObjective();
       const tier = await createManagedTier({
-        orgLevels: [EOrganizationalLevel.DIVISION],
+        orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
       });
 
       const res = await request(httpServer)
@@ -799,7 +788,7 @@ describe('Objective (e2e)', () => {
       // child at all. Creating one anyway is the only way to exercise the
       // resolver's rung-null filter over HTTP.
       const tier = await createManagedTier({
-        orgLevels: [EOrganizationalLevel.UNIT],
+        orgLayer: EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
       });
 
       const res = await request(httpServer)
@@ -817,7 +806,7 @@ describe('Objective (e2e)', () => {
       const division = await createDivision(cluster.id);
       const parent = await createObjective();
       const tier = await createManagedTier({
-        orgLevels: [EOrganizationalLevel.DIVISION],
+        orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         isRetired: true,
       });
 
@@ -892,7 +881,7 @@ describe('Objective (e2e)', () => {
      */
     it('still reads objectives for a retired tier', async () => {
       const tier = await createManagedTier({
-        orgLevels: [EOrganizationalLevel.DIVISION],
+        orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         isRetired: true,
       });
 

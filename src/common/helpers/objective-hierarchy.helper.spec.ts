@@ -1,88 +1,55 @@
 import { EObjectiveRung } from '@common/enums/objective-rung.enum';
-import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
+import { EOrganizationalLayer } from '@common/enums/organizational-layer.enum';
 import {
+  carriesObjectives,
   isValidOrgEntityShapeForRung,
-  orgLevelsToRung,
+  layerToRung,
   parentMustBeInOwnDivision,
   parentRungFor,
 } from '@common/helpers/objective-hierarchy.helper';
 
 describe('objective-hierarchy.helper', () => {
-  describe('orgLevelsToRung', () => {
-    it('maps each valid org-level set to its rung', () => {
-      // The six sets the design admits, incl. the Unit-only (non-objective) one.
-      expect(orgLevelsToRung([EOrganizationalLevel.CLUSTER])).toBe(
+  describe('layerToRung', () => {
+    it('maps each organizational layer to its rung', () => {
+      expect(layerToRung(EOrganizationalLayer.EXECUTIVE_ENTERPRISE)).toBe(
         EObjectiveRung.CLUSTER,
       );
-      expect(orgLevelsToRung([EOrganizationalLevel.DIVISION])).toBe(
-        EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
-      );
       expect(
-        orgLevelsToRung([EOrganizationalLevel.STANDALONE_DEPARTMENT]),
+        layerToRung(EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE),
       ).toBe(EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT);
-      expect(
-        orgLevelsToRung([
-          EOrganizationalLevel.DIVISION,
-          EOrganizationalLevel.STANDALONE_DEPARTMENT,
-        ]),
-      ).toBe(EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT);
-      expect(orgLevelsToRung([EOrganizationalLevel.REPORTING_DEPARTMENT])).toBe(
+      expect(layerToRung(EOrganizationalLayer.FUNCTION_REPORTING_TO_L1)).toBe(
         EObjectiveRung.REPORTING_DEPARTMENT,
       );
-      expect(orgLevelsToRung([EOrganizationalLevel.UNIT])).toBeNull();
     });
 
-    it('treats division and standalone department as one rung', () => {
-      const division = orgLevelsToRung([EOrganizationalLevel.DIVISION]);
-      const standalone = orgLevelsToRung([
-        EOrganizationalLevel.STANDALONE_DEPARTMENT,
-      ]);
-      const both = orgLevelsToRung([
-        EOrganizationalLevel.DIVISION,
-        EOrganizationalLevel.STANDALONE_DEPARTMENT,
-      ]);
-
-      expect(division).toBe(standalone);
-      expect(both).toBe(division);
-    });
-
-    it('returns null for an empty or missing level set', () => {
-      expect(orgLevelsToRung([])).toBeNull();
+    /**
+     * Individual Contributor is OP-authoring-only. Returning `null` rather than a
+     * rung is what keeps such a tier out of the objective hierarchy and out of
+     * the Objective Tier dropdown (AC-3.1).
+     */
+    it('returns null for Individual Contributor', () => {
       expect(
-        orgLevelsToRung(undefined as unknown as EOrganizationalLevel[]),
+        layerToRung(EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR),
+      ).toBeNull();
+    });
+
+    it('fails closed on a missing or unrecognised layer', () => {
+      expect(layerToRung(null)).toBeNull();
+      expect(layerToRung(undefined)).toBeNull();
+      expect(
+        layerToRung('not_a_layer' as unknown as EOrganizationalLayer),
       ).toBeNull();
     });
 
     /**
-     * Fail-closed on data that violates the design's combination rules. Picking
-     * one of the candidate rungs would hand invalid data the *more permissive*
-     * hierarchy — e.g. `{division, reporting_department}` resolved to the
-     * Division rung could parent straight to a Cluster objective, skipping the
-     * own-division constraint the Reporting-Department rung imposes.
+     * The L1 layer absorbed the former `{division, standalone_department}` set.
+     * Both org levels always shared this one rung, which is what made collapsing
+     * them into a single layer (AOP-6914) behaviour-preserving.
      */
-    it('returns null when a level set spans more than one rung', () => {
+    it('maps the L1 layer to the shared division/standalone-department rung', () => {
       expect(
-        orgLevelsToRung([
-          EOrganizationalLevel.DIVISION,
-          EOrganizationalLevel.REPORTING_DEPARTMENT,
-        ]),
-      ).toBeNull();
-      expect(
-        orgLevelsToRung([
-          EOrganizationalLevel.CLUSTER,
-          EOrganizationalLevel.REPORTING_DEPARTMENT,
-        ]),
-      ).toBeNull();
-    });
-
-    it('ignores Unit when combined with a single objective-usable rung', () => {
-      // Unit contributes no rung, so it cannot by itself make a set ambiguous.
-      expect(
-        orgLevelsToRung([
-          EOrganizationalLevel.UNIT,
-          EOrganizationalLevel.REPORTING_DEPARTMENT,
-        ]),
-      ).toBe(EObjectiveRung.REPORTING_DEPARTMENT);
+        layerToRung(EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE),
+      ).toBe(EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT);
     });
 
     it('is not derived from tier ids — rungs stay dense and ordered', () => {
@@ -94,6 +61,39 @@ describe('objective-hierarchy.helper', () => {
       expect(EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT).toBeLessThan(
         EObjectiveRung.REPORTING_DEPARTMENT,
       );
+    });
+  });
+
+  describe('carriesObjectives', () => {
+    it('is true for every layer that maps to a rung', () => {
+      expect(carriesObjectives(EOrganizationalLayer.EXECUTIVE_ENTERPRISE)).toBe(
+        true,
+      );
+      expect(
+        carriesObjectives(EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE),
+      ).toBe(true);
+      expect(
+        carriesObjectives(EOrganizationalLayer.FUNCTION_REPORTING_TO_L1),
+      ).toBe(true);
+    });
+
+    it('is false for Individual Contributor and for a missing layer', () => {
+      expect(
+        carriesObjectives(EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR),
+      ).toBe(false);
+      expect(carriesObjectives(null)).toBe(false);
+      expect(carriesObjectives(undefined)).toBe(false);
+    });
+
+    /**
+     * Pins the "defined as maps-to-a-rung" contract: the two helpers must agree
+     * for every layer, so a future layer added without a rung is
+     * non-objective-usable by construction rather than silently usable.
+     */
+    it('agrees with layerToRung for every layer', () => {
+      for (const layer of Object.values(EOrganizationalLayer)) {
+        expect(carriesObjectives(layer)).toBe(layerToRung(layer) !== null);
+      }
     });
   });
 

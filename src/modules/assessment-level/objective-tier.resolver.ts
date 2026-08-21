@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Transaction } from 'sequelize';
 import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
 import { EObjectiveRung } from '@common/enums/objective-rung.enum';
-import { orgLevelsToRung } from '@common/helpers/objective-hierarchy.helper';
+import { layerToRung } from '@common/helpers/objective-hierarchy.helper';
 import { AssessmentLevelRepository } from '@modules/assessment-level/assessment.level.repository';
 import { IObjectiveTierInfo } from '@modules/assessment-level/interfaces/objective-tier-info.interface';
 
@@ -26,7 +26,7 @@ export function tierIdsAtRungFrom(
 
 /**
  * Resolves an objective-type `assessment_level` id to its managed Tier's
- * organizational levels and hierarchy rung (AOP-1234 / AOP-6922).
+ * organizational layer and hierarchy rung (AOP-1234 / AOP-6922).
  *
  * This is the seam that lets the objective code stop branching on the
  * hardcoded tier ids 5/6/7: instead of asking "is this Tier 2?" it asks "what
@@ -53,7 +53,7 @@ export class ObjectiveTierResolver {
   /**
    * Tier info for one objective tier id, or `null` when the id is unknown, is
    * not an objective-type assessment level, or belongs to a tier that is not
-   * objective-usable (Unit-only).
+   * objective-usable (Individual Contributor).
    */
   async resolve(
     tierId: number,
@@ -93,7 +93,7 @@ export class ObjectiveTierResolver {
   /**
    * Every objective tier id sitting at `rung`, optionally including retired
    * tiers. The reverse lookup phase 4 needs to build CASL's
-   * `{ tierId: { $in: [...] } }` conditions from an org level.
+   * `{ tierId: { $in: [...] } }` conditions from an organizational layer.
    */
   async tierIdsAtRung(
     rung: EObjectiveRung,
@@ -109,8 +109,8 @@ export class ObjectiveTierResolver {
 
   /**
    * The objective-usable tier set, flattened — **one** query. Tiers whose
-   * org-level set maps to no rung (Unit-only) are dropped here, so every caller
-   * sees only tiers that can actually carry an objective.
+   * layer maps to no rung (Individual Contributor) are dropped here, so every
+   * caller sees only tiers that can actually carry an objective.
    *
    * Public so a caller needing several views of the set (a rung lookup plus one
    * or more `tierIdsAtRung` reverse lookups) can pay for a single read and
@@ -136,10 +136,7 @@ export class ObjectiveTierResolver {
         continue;
       }
 
-      const orgLevels = (tier.organizationalLevels ?? []).map(
-        (level) => level.orgLevel,
-      );
-      const rung = orgLevelsToRung(orgLevels);
+      const rung = layerToRung(tier.organizationalLayer);
 
       if (rung === null) {
         continue;
@@ -148,7 +145,7 @@ export class ObjectiveTierResolver {
       infos.push({
         tierId: row.id,
         tierName: tier.name,
-        orgLevels,
+        orgLayer: tier.organizationalLayer,
         rung,
         isRetired: tier.isRetired,
       });

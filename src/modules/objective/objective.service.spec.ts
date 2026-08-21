@@ -17,7 +17,7 @@ import { ERole } from '../user-role/enums/role.enum';
 import { ClusterRepository } from '../cluster/repositories/cluster.repository';
 import { ObjectiveTierResolver } from '@modules/assessment-level/objective-tier.resolver';
 import { EObjectiveRung } from '@common/enums/objective-rung.enum';
-import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
+import { EOrganizationalLayer } from '@common/enums/organizational-layer.enum';
 
 describe('ObjectiveService', () => {
   let service: ObjectiveService;
@@ -43,26 +43,31 @@ describe('ObjectiveService', () => {
     getChildRetirementSummaryByParentIds: jest
       .fn()
       .mockResolvedValue(new Map()),
+    findManyBrief: jest.fn(),
   };
 
   const mockDivisionService = {
     findById: jest.fn(),
     countByIds: jest.fn(),
+    countAllDivisions: jest.fn(),
   };
 
   const mockDepartmentService = {
     findById: jest.fn(),
     countByIds: jest.fn(),
+    countAllDepartments: jest.fn(),
   };
 
   const mockDepartmentRepository = {
     findAll: jest.fn(),
     findOne: jest.fn(),
+    findAndCountAllDepartments: jest.fn(),
   };
 
   const mockDivisionRepository = {
     findAll: jest.fn(),
     findOne: jest.fn(),
+    findAndCountAllDivisions: jest.fn(),
   };
 
   const mockObjectivesToOperationPlansRepository = {
@@ -90,7 +95,7 @@ describe('ObjectiveService', () => {
       {
         tierId: EAssessmentLevelIdObjective.TIER_1,
         tierName: 'Tier 1',
-        orgLevels: [EOrganizationalLevel.CLUSTER],
+        orgLayer: EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
         rung: EObjectiveRung.CLUSTER,
         isRetired: false,
       },
@@ -100,10 +105,7 @@ describe('ObjectiveService', () => {
       {
         tierId: EAssessmentLevelIdObjective.TIER_2,
         tierName: 'Tier 2',
-        orgLevels: [
-          EOrganizationalLevel.DIVISION,
-          EOrganizationalLevel.STANDALONE_DEPARTMENT,
-        ],
+        orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         rung: EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
         isRetired: false,
       },
@@ -113,7 +115,7 @@ describe('ObjectiveService', () => {
       {
         tierId: EAssessmentLevelIdObjective.TIER_2_5,
         tierName: 'Tier 2.5',
-        orgLevels: [EOrganizationalLevel.REPORTING_DEPARTMENT],
+        orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_L1,
         rung: EObjectiveRung.REPORTING_DEPARTMENT,
         isRetired: false,
       },
@@ -124,13 +126,13 @@ describe('ObjectiveService', () => {
   const registerTier = (info: {
     tierId: number;
     tierName?: string;
-    orgLevels?: EOrganizationalLevel[];
+    orgLayer?: EOrganizationalLayer;
     rung: EObjectiveRung | null;
     isRetired?: boolean;
   }) => {
     tierInfos.set(info.tierId, {
       tierName: info.tierName ?? `Tier ${info.tierId}`,
-      orgLevels: info.orgLevels ?? [],
+      orgLayer: info.orgLayer ?? EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
       isRetired: info.isRetired ?? false,
       ...info,
     });
@@ -591,23 +593,23 @@ describe('ObjectiveService', () => {
 
       registerTier({
         tierId: NEW_DIVISION_TIER,
-        orgLevels: [EOrganizationalLevel.DIVISION],
+        orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         rung: EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
       });
       registerTier({
         tierId: NEW_REPORTING_TIER,
-        orgLevels: [EOrganizationalLevel.REPORTING_DEPARTMENT],
+        orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_L1,
         rung: EObjectiveRung.REPORTING_DEPARTMENT,
       });
       // A Unit-only tier resolves to no rung at all.
       registerTier({
         tierId: NEW_UNIT_TIER,
-        orgLevels: [EOrganizationalLevel.UNIT],
+        orgLayer: EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
         rung: null,
       });
       registerTier({
         tierId: RETIRED_DIVISION_TIER,
-        orgLevels: [EOrganizationalLevel.DIVISION],
+        orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         rung: EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
         isRetired: true,
       });
@@ -929,7 +931,7 @@ describe('ObjectiveService', () => {
       registerTier({
         tierId: CUSTOM_TIER,
         tierName: 'Regional Division Tier',
-        orgLevels: [EOrganizationalLevel.DIVISION],
+        orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         rung: EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
       });
 
@@ -1117,6 +1119,181 @@ describe('ObjectiveService', () => {
 
       await expect(service.assignObjectiveToOP([1], 'op-id')).rejects.toThrow(
         OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CANNOT_ASSIGN_RETIRED.message,
+      );
+    });
+  });
+
+  /**
+   * AOP-7083 AC-4.4.1 / AC-5.4.1. The parent lookup used to be per-tier, so a
+   * second tier sharing the parent layer had its objectives silently omitted.
+   */
+  describe('findParentObjectiveCandidates', () => {
+    beforeEach(() => {
+      mockObjectiveRepository.findManyBrief.mockReset();
+      mockObjectiveRepository.findManyBrief.mockResolvedValue({
+        count: 0,
+        rows: [],
+      });
+    });
+
+    const params = { page: 1, limit: 10 } as any;
+
+    it('spans every active tier at the parent layer, not just one', async () => {
+      // A second Cluster-rung tier alongside the legacy Tier 1.
+      registerTier({
+        tierId: 42,
+        tierName: 'Extra L0 Tier',
+        orgLayer: EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
+        rung: EObjectiveRung.CLUSTER,
+      });
+
+      await service.findParentObjectiveCandidates(
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+        params,
+        executiveRoles,
+      );
+
+      const [tierIds] = mockObjectiveRepository.findManyBrief.mock.calls[0];
+      expect([...tierIds].sort((a, b) => a - b)).toEqual([
+        EAssessmentLevelIdObjective.TIER_1,
+        42,
+      ]);
+    });
+
+    it('excludes retired tiers from the parent layer', async () => {
+      registerTier({
+        tierId: 43,
+        orgLayer: EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
+        rung: EObjectiveRung.CLUSTER,
+        isRetired: true,
+      });
+
+      await service.findParentObjectiveCandidates(
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+        params,
+        executiveRoles,
+      );
+
+      const [tierIds] = mockObjectiveRepository.findManyBrief.mock.calls[0];
+      expect(tierIds).not.toContain(43);
+    });
+
+    it('always excludes retired objectives — the AC asks for active ones', async () => {
+      await service.findParentObjectiveCandidates(
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+        { ...params, excludeRetired: false } as any,
+        executiveRoles,
+      );
+
+      const [, dto] = mockObjectiveRepository.findManyBrief.mock.calls[0];
+      expect(dto.excludeRetired).toBe(true);
+    });
+
+    /**
+     * AC-5.4.1: parents must belong to the child department's parent Division.
+     * Asserted as Platform Admin so the explicit restriction is the *only*
+     * filter — a role-scoped caller would intersect its own scope on top.
+     */
+    it('restricts a Reporting-Department child to its parent division', async () => {
+      await service.findParentObjectiveCandidates(
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_L1,
+        { ...params, entityId: 77 } as any,
+        [{ role: ERole.PLATFORM_ADMINISTRATOR }] as any,
+      );
+
+      const [tierIds, , filter] =
+        mockObjectiveRepository.findManyBrief.mock.calls[0];
+      expect(tierIds).toEqual([EAssessmentLevelIdObjective.TIER_2]);
+      expect(filter).toMatchObject({ divisionIds: [77] });
+    });
+
+    it('returns nothing for a Cluster-layer child — it is the top of the ladder', async () => {
+      const result = await service.findParentObjectiveCandidates(
+        EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
+        params,
+        executiveRoles,
+      );
+
+      expect(result).toEqual({ rows: [], count: 0 });
+      expect(mockObjectiveRepository.findManyBrief).not.toHaveBeenCalled();
+    });
+
+    it('rejects an Individual-Contributor child — it carries no objectives', async () => {
+      await expect(
+        service.findParentObjectiveCandidates(
+          EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
+          params,
+          executiveRoles,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  /**
+   * AOP-7083 AC-5.3. `findObjectiveEntitiesByTier` decides which org entities the
+   * Division/Department field offers. It used to compare against the legacy id 7,
+   * so an admin-created tier at the same layer fell into the other branch and
+   * wrongly offered divisions.
+   */
+  describe('findObjectiveEntitiesByTier — entity scope follows the rung', () => {
+    const params = { page: 1, limit: 10 } as any;
+    const adminRoles = [{ role: ERole.PLATFORM_ADMINISTRATOR }] as any;
+
+    beforeEach(() => {
+      mockDivisionService.countAllDivisions.mockReset();
+      mockDivisionService.countAllDivisions.mockResolvedValue(0);
+      mockDepartmentService.countAllDepartments.mockReset();
+      mockDepartmentService.countAllDepartments.mockResolvedValue(0);
+      mockDivisionRepository.findAndCountAllDivisions.mockResolvedValue({
+        rows: [],
+        count: 0,
+      });
+      mockDepartmentRepository.findAndCountAllDepartments.mockResolvedValue({
+        rows: [],
+        count: 0,
+      });
+    });
+
+    it('offers departments only for an admin-created Reporting-Department tier', async () => {
+      registerTier({
+        tierId: 88,
+        tierName: 'Custom Reporting Tier',
+        orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_L1,
+        rung: EObjectiveRung.REPORTING_DEPARTMENT,
+      });
+
+      const result = await service.findObjectiveEntitiesByTier(
+        88,
+        params,
+        adminRoles,
+      );
+
+      expect(result.divisions).toEqual([]);
+      // Same call the legacy Tier 2.5 makes: departments filtered to the rung.
+      expect(mockDepartmentService.countAllDepartments).toHaveBeenCalledWith(
+        undefined,
+        EObjectiveRung.REPORTING_DEPARTMENT,
+        expect.anything(),
+        true,
+      );
+    });
+
+    it('still offers divisions for an admin-created Division-rung tier', async () => {
+      registerTier({
+        tierId: 89,
+        tierName: 'Custom L1 Tier',
+        orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+        rung: EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
+      });
+
+      await service.findObjectiveEntitiesByTier(89, params, adminRoles);
+
+      expect(mockDivisionService.countAllDivisions).toHaveBeenCalled();
+      expect(mockDepartmentService.countAllDepartments).toHaveBeenCalledWith(
+        undefined,
+        EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
+        expect.anything(),
+        true,
       );
     });
   });

@@ -2,10 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Transaction, col, fn, where } from 'sequelize';
 import { Tier } from '@common/database/models/tier.model';
-import { TierOrganizationalLevel } from '@common/database/models/tier-organizational-level.model';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
-import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
+import { EOrganizationalLayer } from '@common/enums/organizational-layer.enum';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 
 /** A tier's `assessment_level` child row to materialize on create. */
@@ -14,25 +13,20 @@ export interface TierChildRow {
   type: EAssessmentLevelType;
 }
 
-/** Reads eager-load a tier's org-level rows + its `assessment_level` children. */
-const TIER_READ_INCLUDE = [
-  { model: TierOrganizationalLevel, as: 'organizationalLevels' },
-  { model: AssessmentLevel, as: 'assessmentLevels' },
-];
+/** Reads eager-load a tier's `assessment_level` children. */
+const TIER_READ_INCLUDE = [{ model: AssessmentLevel, as: 'assessmentLevels' }];
 
 /**
  * Data access for managed Tiers (AOP-1234). Reads eager-load the
- * `organizationalLevels` junction (for `TierEntity.organizationalLevels`) and
- * the `assessmentLevels` children (for the usage/capability flags), avoiding an
- * N+1 on the list surface.
+ * `assessmentLevels` children (for the usage/capability flags), avoiding an N+1
+ * on the list surface. The organizational layer is a scalar column on `tier`
+ * since AOP-6914, so it needs no include.
  */
 @Injectable()
 export class TierRepository extends PostgresAbstractRepository<Tier> {
   constructor(
     @InjectModel(Tier)
     private readonly tierModel: typeof Tier,
-    @InjectModel(TierOrganizationalLevel)
-    private readonly tierOrgLevelModel: typeof TierOrganizationalLevel,
     @InjectModel(AssessmentLevel)
     private readonly assessmentLevelModel: typeof AssessmentLevel,
   ) {
@@ -52,24 +46,20 @@ export class TierRepository extends PostgresAbstractRepository<Tier> {
   }
 
   /**
-   * Insert a tier with its org-level junction rows and `assessment_level`
-   * children in one shot. Always called inside a caller-owned transaction so
-   * the three writes commit or roll back together.
+   * Insert a tier with its `assessment_level` children in one shot. Always
+   * called inside a caller-owned transaction so both writes commit or roll back
+   * together.
    */
   async createWithChildren(
     data: {
       name: string;
-      orgLevels: EOrganizationalLevel[];
+      orgLayer: EOrganizationalLayer;
       children: TierChildRow[];
     },
     transaction: Transaction,
   ): Promise<Tier> {
     const tier = await this.tierModel.create(
-      { name: data.name },
-      { transaction },
-    );
-    await this.tierOrgLevelModel.bulkCreate(
-      data.orgLevels.map((orgLevel) => ({ tierId: tier.id, orgLevel })),
+      { name: data.name, organizationalLayer: data.orgLayer },
       { transaction },
     );
     await this.assessmentLevelModel.bulkCreate(
@@ -83,7 +73,7 @@ export class TierRepository extends PostgresAbstractRepository<Tier> {
    * Apply an edit to an **unlinked** tier and keep its `assessment_level`
    * children in sync, in one caller-owned transaction (AOP-1234 update):
    *  - set `tier.name` and cascade it to every child `title`;
-   *  - if `orgLevels` is given, replace the junction rows;
+   *  - if `orgLayer` is given, set it;
    *  - re-derive the objective child: `add` a new `objective` row, `remove` the
    *    existing one, or `keep` it as-is (op child is always present).
    *
@@ -94,13 +84,16 @@ export class TierRepository extends PostgresAbstractRepository<Tier> {
     data: {
       id: number;
       name: string;
-      orgLevels?: EOrganizationalLevel[];
+      orgLayer?: EOrganizationalLayer;
       objectiveChild: 'add' | 'remove' | 'keep';
     },
     transaction: Transaction,
   ): Promise<void> {
     await this.tierModel.update(
-      { name: data.name },
+      {
+        name: data.name,
+        ...(data.orgLayer ? { organizationalLayer: data.orgLayer } : {}),
+      },
       { where: { id: data.id }, transaction },
     );
     // Cascade the (possibly new) name to both children's titles.
@@ -108,17 +101,6 @@ export class TierRepository extends PostgresAbstractRepository<Tier> {
       { title: data.name },
       { where: { tierId: data.id }, transaction },
     );
-
-    if (data.orgLevels) {
-      await this.tierOrgLevelModel.destroy({
-        where: { tierId: data.id },
-        transaction,
-      });
-      await this.tierOrgLevelModel.bulkCreate(
-        data.orgLevels.map((orgLevel) => ({ tierId: data.id, orgLevel })),
-        { transaction },
-      );
-    }
 
     if (data.objectiveChild === 'add') {
       await this.assessmentLevelModel.create(
@@ -138,8 +120,7 @@ export class TierRepository extends PostgresAbstractRepository<Tier> {
   }
 
   /**
-   * Every tier, newest-first, with its org-level rows and assessment-level
-   * children. Non-paginated on purpose — the tier set is small (admin-managed)
+   * Every tier, newest-first, with its assessment-level children. Non-paginated on purpose — the tier set is small (admin-managed)
    * and the list surface applies search/status/paging + tab counts in memory
    * over the whole set, preserving this order.
    *
@@ -160,7 +141,7 @@ export class TierRepository extends PostgresAbstractRepository<Tier> {
     });
   }
 
-  /** A single tier with its org-level rows + assessment-level children, or `null`. */
+  /** A single tier with its assessment-level children, or `null`. */
   async findByIdWithRelations(id: number): Promise<Tier | null> {
     return this.tierModel.findByPk(id, { include: TIER_READ_INCLUDE });
   }
@@ -180,20 +161,15 @@ export class TierRepository extends PostgresAbstractRepository<Tier> {
 
   /**
    * Hard-delete an **unlinked** tier and everything it owns, in one caller-owned
-   * transaction (AOP-1234 delete): its `assessment_level` children and its
-   * org-level junction rows first (both reference `tier.id`), then the `tier`
-   * row. Safe to remove the children only because the caller has already
-   * asserted the tier was never linked or used.
+   * transaction (AOP-1234 delete): its `assessment_level` children first (they
+   * reference `tier.id`), then the `tier` row. Safe to remove the children only
+   * because the caller has already asserted the tier was never linked or used.
    */
   async deleteWithChildren(
     id: number,
     transaction: Transaction,
   ): Promise<void> {
     await this.assessmentLevelModel.destroy({
-      where: { tierId: id },
-      transaction,
-    });
-    await this.tierOrgLevelModel.destroy({
       where: { tierId: id },
       transaction,
     });

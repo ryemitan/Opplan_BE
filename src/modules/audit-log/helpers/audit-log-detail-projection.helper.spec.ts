@@ -363,6 +363,58 @@ describe('audit-log-detail-projection.helper', () => {
       });
     });
 
+    /**
+     * AOP-7083: an admin-created tier has an id outside the legacy 5/6/7 map, so
+     * the projection has to read the `tierName` the emitter now sends. Without
+     * it the Tier row was dropped from the detail view entirely.
+     */
+    it('labels the tier from the emitted tierName, whatever the id', () => {
+      const details = projectAuditLogDetails({
+        props: {
+          entityType: EAuditEntity.OBJECTIVE,
+          actionType: EAuditAction.CREATE,
+          entityName: 'My Objective',
+          snapshot: {
+            name: 'My Objective',
+            tierId: 4321,
+            tierName: 'UI Check L1',
+          },
+        },
+        actor,
+      });
+
+      expect(details.snapshot).toMatchObject({ tier: 'UI Check L1' });
+    });
+
+    it('still labels audit rows that carry only a legacy tier id', () => {
+      const details = projectAuditLogDetails({
+        props: {
+          entityType: EAuditEntity.OBJECTIVE,
+          actionType: EAuditAction.CREATE,
+          entityName: 'My Objective',
+          snapshot: { name: 'My Objective', tierId: 6 },
+        },
+        actor,
+      });
+
+      expect(details.snapshot).toMatchObject({ tier: 'Tier 2' });
+    });
+
+    it('prefers the emitted name over the legacy id map', () => {
+      const details = projectAuditLogDetails({
+        props: {
+          entityType: EAuditEntity.OBJECTIVE,
+          actionType: EAuditAction.CREATE,
+          entityName: 'My Objective',
+          // A legacy id that was later renamed: the name must win.
+          snapshot: { name: 'My Objective', tierId: 6, tierName: 'Renamed L1' },
+        },
+        actor,
+      });
+
+      expect(details.snapshot).toMatchObject({ tier: 'Renamed L1' });
+    });
+
     it('keeps a readable Tier change', () => {
       const props: ISeqAuditLogProperties = {
         entityType: EAuditEntity.OBJECTIVE,
@@ -591,7 +643,7 @@ describe('audit-log-detail-projection.helper', () => {
       entityName: 'Regional Tier',
       snapshot: {
         name: 'Regional Tier',
-        organizationalLevels: ['cluster', 'standalone_department'],
+        organizationalLayer: 'function_reporting_to_executive',
       },
       ...over,
     });
@@ -608,32 +660,53 @@ describe('audit-log-detail-projection.helper', () => {
       EAuditAction.DELETE,
       EAuditAction.RETIRE,
       EAuditAction.REACTIVATE,
-    ])('projects name + humanized org levels for %s', (actionType) => {
+    ])('projects name + humanized org layer for %s', (actionType) => {
       const details = projectAuditLogDetails({
         props: tierProps(actionType),
         actor,
       });
       expect(details.snapshot).toEqual({
         name: 'Regional Tier',
-        organizationalLevel: 'Cluster, Standalone Department',
+        organizationalLayer: 'Function Reporting To Executive',
       });
-      // Name first, org levels second — the order the spec lists them in.
+      // Name first, layer second — the order the spec lists them in.
       expect(Object.keys(details.snapshot as Record<string, unknown>)).toEqual([
         'name',
-        'organizationalLevel',
+        'organizationalLayer',
       ]);
+    });
+
+    /**
+     * AOP-6914 renamed the emitted field. Audit rows are historic and never
+     * rewritten, so rows written before the rename still carry the old plural
+     * key holding an *array* of org levels — those must keep rendering.
+     */
+    it('still projects audit rows written before the AOP-6914 rename', () => {
+      const details = projectAuditLogDetails({
+        props: tierProps(EAuditAction.CREATE, {
+          snapshot: {
+            name: 'Legacy Tier',
+            organizationalLevels: ['cluster', 'standalone_department'],
+          },
+        }),
+        actor,
+      });
+      expect(details.snapshot).toEqual({
+        name: 'Legacy Tier',
+        organizationalLayer: 'Cluster, Standalone Department',
+      });
     });
 
     it('falls back to entityName when the snapshot carries no name', () => {
       const details = projectAuditLogDetails({
         props: tierProps(EAuditAction.RETIRE, {
-          snapshot: { organizationalLevels: ['unit'] },
+          snapshot: { organizationalLayer: 'individual_contributor' },
         }),
         actor,
       });
       expect(details.snapshot).toEqual({
         name: 'Regional Tier',
-        organizationalLevel: 'Unit',
+        organizationalLayer: 'Individual Contributor',
       });
     });
 
@@ -649,9 +722,9 @@ describe('audit-log-detail-projection.helper', () => {
               newValue: 'Renamed Tier',
             },
             {
-              field: 'organizationalLevels',
-              oldValue: 'Cluster',
-              newValue: 'Cluster, Division',
+              field: 'organizationalLayer',
+              oldValue: 'Executive/Enterprise Level',
+              newValue: 'Function Reporting To Executive',
             },
           ],
         }),
@@ -662,9 +735,9 @@ describe('audit-log-detail-projection.helper', () => {
         oldValue: 'Regional Tier',
         newValue: 'Renamed Tier',
       });
-      expect(findChange(details, 'Organizational Level')).toMatchObject({
-        oldValue: 'Cluster',
-        newValue: 'Cluster, Division',
+      expect(findChange(details, 'Organizational Layer')).toMatchObject({
+        oldValue: 'Executive/Enterprise Level',
+        newValue: 'Function Reporting To Executive',
       });
     });
   });

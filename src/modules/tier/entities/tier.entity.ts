@@ -1,11 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
+import { EOrganizationalLayer } from '@common/enums/organizational-layer.enum';
 
 /**
- * API read model for a managed Tier (AOP-1234). `organizationalLevels` is the
- * flattened set from the `tier_organizational_level` junction. The
- * `canEdit/canDelete/canRetire` flags are server-computed from the tier's
- * objective linkage + OP usage (see `TierService`).
+ * API read model for a managed Tier (AOP-1234). `organizationalLayer` is the
+ * single layer the tier sits at (AOP-6914 — it replaced a set of the older,
+ * multi-valued organizational levels). The `canEdit/canDelete/canRetire` flags
+ * are server-computed from the tier's objective linkage + OP usage (see
+ * `TierService`).
  */
 export class TierEntity {
   @ApiProperty()
@@ -15,15 +16,11 @@ export class TierEntity {
   name: string;
 
   @ApiProperty({
-    enum: EOrganizationalLevel,
-    isArray: true,
-    example: [
-      EOrganizationalLevel.DIVISION,
-      EOrganizationalLevel.STANDALONE_DEPARTMENT,
-    ],
-    description: 'Organizational levels this tier maps to.',
+    enum: EOrganizationalLayer,
+    example: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+    description: 'The organizational layer this tier sits at.',
   })
-  organizationalLevels: EOrganizationalLevel[];
+  organizationalLayer: EOrganizationalLayer;
 
   @ApiProperty()
   isRetired: boolean;

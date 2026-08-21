@@ -1,14 +1,11 @@
-import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
+import { EOrganizationalLayer } from '@common/enums/organizational-layer.enum';
 import { TIER_ERROR_VOCABULARY } from '@common/error-vocabularies/tier.error.vocabulary';
 
 /** Example single-tier read model for Swagger. */
 export const tierEntitySample = {
   id: 2,
   name: 'Tier 2',
-  organizationalLevels: [
-    EOrganizationalLevel.DIVISION,
-    EOrganizationalLevel.STANDALONE_DEPARTMENT,
-  ],
+  organizationalLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
   isRetired: false,
   createdAt: '2026-08-10T12:00:00.000Z',
   updatedAt: '2026-08-10T12:00:00.000Z',

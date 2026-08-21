@@ -1,3 +1,4 @@
+import { EObjectiveRung } from '@common/enums/objective-rung.enum';
 import { EDepartmentType } from '@common/enums/department';
 import { Transaction } from 'sequelize';
 import { ObjectiveParentMapDto } from '../dto/department.dto';
@@ -22,7 +23,13 @@ export interface IFindAndCountAllDepartmentsOptions {
   search?: string;
   idsArr?: number[];
   divisionId?: number;
-  tierId?: number;
+  /**
+   * Restricts to the departments an objective at this rung may be assigned to:
+   * standalone departments at the Division/Standalone rung, departments under a
+   * division at the Reporting-Department rung. Rung rather than tier id so an
+   * admin-created tier filters like its layer peers (AOP-7083).
+   */
+  objectiveRung?: EObjectiveRung;
   canGetAllDepartments?: boolean;
   clusters?: number[];
   divisions?: number[];

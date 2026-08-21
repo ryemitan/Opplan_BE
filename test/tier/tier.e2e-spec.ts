@@ -13,7 +13,7 @@ import {
   STANDARD_USER_FIXTURE,
 } from '../fixtures/user.fixtures';
 import { seedTestUsers } from '../fixtures/db-seed';
-import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
+import { EOrganizationalLayer } from '@common/enums/organizational-layer.enum';
 import {
   EAssessmentLevelIdObjective,
   EAssessmentLevelType,
@@ -22,30 +22,27 @@ import { AssessmentLevel } from '@common/database/models/assessment-level.model'
 import { AssessmentLevelRepository } from '@modules/assessment-level/assessment.level.repository';
 
 /**
- * Remove any tier (and its junction + assessment_level children) a create test
- * added. `tier`, `tier_organizational_level`, and `assessment_level` are
- * PRESERVED reference tables (see test/database-cleaner.ts), so cleanTestDatabase
- * does NOT truncate them — the seeded rows are tier ids 1-4 / assessment_level
- * ids 1-7. Anything above those id ceilings was created by a test and must be
- * cleared so it doesn't leak into the read-surface assertions.
+ * Remove any tier (and its assessment_level children) a create test added.
+ * `tier` and `assessment_level` are PRESERVED reference tables (see
+ * test/database-cleaner.ts), so cleanTestDatabase does NOT truncate them — the
+ * seeded rows are tier ids 1-4 / assessment_level ids 1-7. Anything above those
+ * id ceilings was created by a test and must be cleared so it doesn't leak into
+ * the read-surface assertions.
  */
 const clearCreatedTiers = async (app: INestApplication): Promise<void> => {
   const sequelize = app.get(Sequelize);
   await sequelize.query('DELETE FROM "assessment_level" WHERE "id" > 7;');
-  await sequelize.query(
-    'DELETE FROM "tier_organizational_level" WHERE "tierId" > 4;',
-  );
   await sequelize.query('DELETE FROM "tier" WHERE "id" > 4;');
 };
 
 /**
  * E2E for the Tier management surface (AOP-1234):
- *  - GET /v1/tier — Active/Retired tabs, tab counts, name + org-level search (Phase 2).
+ *  - GET /v1/tier — Active/Retired tabs, tab counts, name + org-layer search (Phase 2).
  *  - GET /v1/tier/:id — single tier, 404 on unknown id (Phase 2).
- *  - POST /v1/tier — create (Phase 5): org-level children, duplicate-name (274)
- *    and invalid-combination (275) rejection, Platform-Admin-only.
+ *  - POST /v1/tier — create (Phase 5): child rows per layer, duplicate-name (274)
+ *    and organizational-layer enum rejection, Platform-Admin-only.
  *  - PATCH /v1/tier/:id — update (Phase 7): name cascade to child titles,
- *    objective-child re-derivation on org-level change, linked-tier block (276),
+ *    objective-child re-derivation on org-layer change, linked-tier block (276),
  *    Platform-Admin-only, 404 on unknown id.
  *  - DELETE /v1/tier/:id — delete (Phase 6): hard-deletes an unlinked tier +
  *    children (204), linked/used block (277), Platform-Admin-only, 404 on
@@ -97,21 +94,21 @@ describe('Tier read surface (e2e)', () => {
     expect(res.body.retiredCount).toBe(0);
     expect(res.body.rows).toHaveLength(4);
 
-    expect(byName(res.body.rows, 'Tier 1').organizationalLevels).toEqual([
-      EOrganizationalLevel.CLUSTER,
-    ]);
-    expect(byName(res.body.rows, 'Tier 2').organizationalLevels.sort()).toEqual(
-      [
-        EOrganizationalLevel.DIVISION,
-        EOrganizationalLevel.STANDALONE_DEPARTMENT,
-      ].sort(),
+    // The AOP-6914 migration collapsed each seeded tier's org-level set into a
+    // single layer — including Tier 2's {division, standalone_department}, which
+    // both mapped to the L1 rung all along.
+    expect(byName(res.body.rows, 'Tier 1').organizationalLayer).toBe(
+      EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
     );
-    expect(byName(res.body.rows, 'Tier 2.5').organizationalLevels).toEqual([
-      EOrganizationalLevel.REPORTING_DEPARTMENT,
-    ]);
-    expect(byName(res.body.rows, 'Tier 3').organizationalLevels).toEqual([
-      EOrganizationalLevel.UNIT,
-    ]);
+    expect(byName(res.body.rows, 'Tier 2').organizationalLayer).toBe(
+      EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+    );
+    expect(byName(res.body.rows, 'Tier 2.5').organizationalLayer).toBe(
+      EOrganizationalLayer.FUNCTION_REPORTING_TO_L1,
+    );
+    expect(byName(res.body.rows, 'Tier 3').organizationalLayer).toBe(
+      EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
+    );
 
     // Every row carries the server-computed capability flags as booleans. The
     // flag *values* depend on objective/OP linkage that other e2e specs mutate
@@ -136,12 +133,13 @@ describe('Tier read surface (e2e)', () => {
     ]);
     expect(byNameRes.body.count).toBe(2);
 
-    // Org-level label: "unit" matches only Tier 3.
-    const byOrgLevelRes = await request(httpServer).get('/v1/tier').query({
-      search: 'unit',
+    // Organizational-layer label: only Tier 3 is Individual Contributor. The
+    // needle spans the humanized underscores, which is what the search does.
+    const byOrgLayerRes = await request(httpServer).get('/v1/tier').query({
+      search: 'individual contributor',
     });
-    expect(byOrgLevelRes.status).toBe(200);
-    expect(byOrgLevelRes.body.rows.map((r: any) => r.name)).toEqual(['Tier 3']);
+    expect(byOrgLayerRes.status).toBe(200);
+    expect(byOrgLayerRes.body.rows.map((r: any) => r.name)).toEqual(['Tier 3']);
   });
 
   it('returns a single tier and 404 for an unknown id', async () => {
@@ -150,7 +148,7 @@ describe('Tier read surface (e2e)', () => {
     expect(ok.body).toMatchObject({
       id: 1,
       name: 'Tier 1',
-      organizationalLevels: [EOrganizationalLevel.CLUSTER],
+      organizationalLayer: EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
     });
 
     const notFound = await request(httpServer).get('/v1/tier/99999');
@@ -192,26 +190,19 @@ describe('Tier read surface (e2e)', () => {
       activeTestUser.value = PLATFORM_ADMIN_USER;
       const name = uniqueName('Division Tier');
 
-      const res = await request(httpServer)
-        .post('/v1/tier')
-        .send({
-          name,
-          organizationalLevels: [
-            EOrganizationalLevel.DIVISION,
-            EOrganizationalLevel.STANDALONE_DEPARTMENT,
-          ],
-        });
+      const res = await request(httpServer).post('/v1/tier').send({
+        name,
+        organizationalLayer:
+          EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+      });
 
       expect(res.status).toBe(201);
       expect(res.body).toMatchObject({
         name,
         isRetired: false,
       });
-      expect(res.body.organizationalLevels.sort()).toEqual(
-        [
-          EOrganizationalLevel.DIVISION,
-          EOrganizationalLevel.STANDALONE_DEPARTMENT,
-        ].sort(),
+      expect(res.body.organizationalLayer).toBe(
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
       );
       expect(res.body.id).toBeGreaterThan(4);
 
@@ -229,41 +220,55 @@ describe('Tier read surface (e2e)', () => {
 
       await request(httpServer)
         .post('/v1/tier')
-        .send({ name, organizationalLevels: [EOrganizationalLevel.CLUSTER] })
+        .send({
+          name,
+          organizationalLayer: EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
+        })
         .expect(201);
 
-      const dup = await request(httpServer)
-        .post('/v1/tier')
-        .send({
-          name: name.toUpperCase(),
-          organizationalLevels: [EOrganizationalLevel.CLUSTER],
-        });
+      const dup = await request(httpServer).post('/v1/tier').send({
+        name: name.toUpperCase(),
+        organizationalLayer: EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
+      });
 
       expect(dup.status).toBe(409);
       expect(dup.body.error_code).toBe(274);
     });
 
-    it('rejects an invalid org-level combination → 275', async () => {
+    /**
+     * AOP-6914: the layer is a single enum value, so the old
+     * invalid-combination path (275) no longer exists. What replaces it is the
+     * DTO's `@IsEnum` — an unknown layer, or the old array shape, is a plain 400
+     * from the global ValidationPipe.
+     */
+    it('rejects an unknown organizational layer → 400', async () => {
       activeTestUser.value = PLATFORM_ADMIN_USER;
 
-      const res = await request(httpServer)
+      await request(httpServer)
         .post('/v1/tier')
         .send({
-          name: uniqueName('Bad Combo'),
-          organizationalLevels: [
-            EOrganizationalLevel.CLUSTER,
-            EOrganizationalLevel.DIVISION,
-          ],
-        });
+          name: uniqueName('Bad Layer'),
+          organizationalLayer: 'not_a_layer',
+        })
+        .expect(400);
+    });
 
-      expect(res.status).toBe(400);
-      expect(res.body.error_code).toBe(275);
+    it('rejects the pre-AOP-6914 array payload shape → 400', async () => {
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+
+      await request(httpServer)
+        .post('/v1/tier')
+        .send({
+          name: uniqueName('Old Shape'),
+          organizationalLevels: ['cluster'],
+        })
+        .expect(400);
     });
 
     it('restricts tier create to Platform Admin', async () => {
       const payload = {
         name: uniqueName('Forbidden Tier'),
-        organizationalLevels: [EOrganizationalLevel.CLUSTER],
+        organizationalLayer: EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
       };
 
       for (const user of [
@@ -287,7 +292,8 @@ describe('Tier read surface (e2e)', () => {
         .post('/v1/tier')
         .send({
           name: divisionName,
-          organizationalLevels: [EOrganizationalLevel.DIVISION],
+          organizationalLayer:
+            EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         })
         .expect(201);
 
@@ -296,7 +302,7 @@ describe('Tier read surface (e2e)', () => {
         .post('/v1/tier')
         .send({
           name: unitName,
-          organizationalLevels: [EOrganizationalLevel.UNIT],
+          organizationalLayer: EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
         })
         .expect(201);
 
@@ -346,7 +352,8 @@ describe('Tier read surface (e2e)', () => {
         .post('/v1/tier')
         .send({
           name: uniqueName('Scope Division Tier'),
-          organizationalLevels: [EOrganizationalLevel.DIVISION],
+          organizationalLayer:
+            EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         });
       expect(tier.status).toBe(201);
 
@@ -411,19 +418,21 @@ describe('Tier read surface (e2e)', () => {
     };
 
     const createTier = async (
-      organizationalLevels: EOrganizationalLevel[],
+      organizationalLayer: EOrganizationalLayer,
       prefix = 'Editable Tier',
     ) => {
       const res = await request(httpServer)
         .post('/v1/tier')
-        .send({ name: uniqueName(prefix), organizationalLevels })
+        .send({ name: uniqueName(prefix), organizationalLayer })
         .expect(201);
       return res.body;
     };
 
     it('updates an unlinked tier and cascades the new name to its children', async () => {
       activeTestUser.value = PLATFORM_ADMIN_USER;
-      const tier = await createTier([EOrganizationalLevel.DIVISION]);
+      const tier = await createTier(
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+      );
 
       const renamed = uniqueName('Renamed Tier');
       const res = await request(httpServer)
@@ -448,18 +457,20 @@ describe('Tier read surface (e2e)', () => {
       activeTestUser.value = PLATFORM_ADMIN_USER;
       // A Division tier starts with both an op and an objective child.
       const tier = await createTier(
-        [EOrganizationalLevel.DIVISION],
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         'Morphing Tier',
       );
 
       // → Unit-only drops the objective child (op child stays).
       const toUnit = await request(httpServer)
         .patch(`/v1/tier/${tier.id}`)
-        .send({ organizationalLevels: [EOrganizationalLevel.UNIT] });
+        .send({
+          organizationalLayer: EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
+        });
       expect(toUnit.status).toBe(200);
-      expect(toUnit.body.organizationalLevels).toEqual([
-        EOrganizationalLevel.UNIT,
-      ]);
+      expect(toUnit.body.organizationalLayer).toEqual(
+        EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
+      );
       expect((await childRows(tier.id)).map((c) => c.type)).toEqual([
         EAssessmentLevelType.OP,
       ]);
@@ -467,7 +478,10 @@ describe('Tier read surface (e2e)', () => {
       // → back to Division re-adds the objective child.
       const toDivision = await request(httpServer)
         .patch(`/v1/tier/${tier.id}`)
-        .send({ organizationalLevels: [EOrganizationalLevel.DIVISION] });
+        .send({
+          organizationalLayer:
+            EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+        });
       expect(toDivision.status).toBe(200);
       expect((await childRows(tier.id)).map((c) => c.type).sort()).toEqual(
         [EAssessmentLevelType.OP, EAssessmentLevelType.OBJECTIVE].sort(),
@@ -500,7 +514,7 @@ describe('Tier read surface (e2e)', () => {
       expect(parent.status).toBe(201);
 
       const tier = await createTier(
-        [EOrganizationalLevel.DIVISION],
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         'Linked Tier',
       );
 
@@ -533,7 +547,7 @@ describe('Tier read surface (e2e)', () => {
     it('restricts tier update to Platform Admin and 404s an unknown id', async () => {
       activeTestUser.value = PLATFORM_ADMIN_USER;
       const tier = await createTier(
-        [EOrganizationalLevel.CLUSTER],
+        EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
         'Perm Tier',
       );
 
@@ -569,12 +583,12 @@ describe('Tier read surface (e2e)', () => {
       )}`;
 
     const createTier = async (
-      organizationalLevels: EOrganizationalLevel[],
+      organizationalLayer: EOrganizationalLayer,
       prefix = 'Retirable Tier',
     ) => {
       const res = await request(httpServer)
         .post('/v1/tier')
-        .send({ name: uniqueName(prefix), organizationalLevels })
+        .send({ name: uniqueName(prefix), organizationalLayer })
         .expect(201);
       return res.body;
     };
@@ -589,7 +603,9 @@ describe('Tier read surface (e2e)', () => {
 
     it('retires an eligible tier and drops it from the objective dropdown', async () => {
       activeTestUser.value = PLATFORM_ADMIN_USER;
-      const tier = await createTier([EOrganizationalLevel.DIVISION]);
+      const tier = await createTier(
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+      );
 
       // Present while active (unlinked → eligible to retire).
       expect(await objectiveDropdownTitles()).toContain(tier.name);
@@ -605,7 +621,7 @@ describe('Tier read surface (e2e)', () => {
 
     it('rejects retiring an already-retired tier → 279', async () => {
       activeTestUser.value = PLATFORM_ADMIN_USER;
-      const tier = await createTier([EOrganizationalLevel.CLUSTER]);
+      const tier = await createTier(EOrganizationalLayer.EXECUTIVE_ENTERPRISE);
 
       await request(httpServer).patch(`/v1/tier/${tier.id}/retire`).expect(200);
 
@@ -642,7 +658,7 @@ describe('Tier read surface (e2e)', () => {
       expect(parent.status).toBe(201);
 
       const tier = await createTier(
-        [EOrganizationalLevel.DIVISION],
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         'Linked Tier',
       );
 
@@ -675,7 +691,7 @@ describe('Tier read surface (e2e)', () => {
     it('restricts tier retire to Platform Admin', async () => {
       activeTestUser.value = PLATFORM_ADMIN_USER;
       const tier = await createTier(
-        [EOrganizationalLevel.CLUSTER],
+        EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
         'Perm Tier',
       );
 
@@ -697,7 +713,7 @@ describe('Tier read surface (e2e)', () => {
       // tier set is gated on OP scope, and the unit spec mocks the repo).
       activeTestUser.value = PLATFORM_ADMIN_USER;
       const tier = await createTier(
-        [EOrganizationalLevel.DIVISION],
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         'SQL Branch Tier',
       );
       const repo = app.get(AssessmentLevelRepository, { strict: false });
@@ -727,7 +743,7 @@ describe('Tier read surface (e2e)', () => {
       // confirm the id is flagged only once the tier is retired (real SQL).
       activeTestUser.value = PLATFORM_ADMIN_USER;
       const tier = await createTier(
-        [EOrganizationalLevel.DIVISION],
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         'Guarded Tier',
       );
       const repo = app.get(AssessmentLevelRepository, { strict: false });
@@ -799,19 +815,21 @@ describe('Tier read surface (e2e)', () => {
       )}`;
 
     const createTier = async (
-      organizationalLevels: EOrganizationalLevel[],
+      organizationalLayer: EOrganizationalLayer,
       prefix = 'Deletable Tier',
     ) => {
       const res = await request(httpServer)
         .post('/v1/tier')
-        .send({ name: uniqueName(prefix), organizationalLevels })
+        .send({ name: uniqueName(prefix), organizationalLayer })
         .expect(201);
       return res.body;
     };
 
     it('deletes an unlinked created tier and its children', async () => {
       activeTestUser.value = PLATFORM_ADMIN_USER;
-      const tier = await createTier([EOrganizationalLevel.DIVISION]);
+      const tier = await createTier(
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+      );
 
       await request(httpServer).delete(`/v1/tier/${tier.id}`).expect(204);
 
@@ -848,7 +866,10 @@ describe('Tier read surface (e2e)', () => {
 
     it('restricts tier delete to Platform Admin and 404s an unknown id', async () => {
       activeTestUser.value = PLATFORM_ADMIN_USER;
-      const tier = await createTier([EOrganizationalLevel.CLUSTER], 'Perm Del');
+      const tier = await createTier(
+        EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
+        'Perm Del',
+      );
 
       for (const user of [
         MANAGING_DIRECTOR_USER,
@@ -877,12 +898,12 @@ describe('Tier read surface (e2e)', () => {
       )}`;
 
     const createTier = async (
-      organizationalLevels: EOrganizationalLevel[],
+      organizationalLayer: EOrganizationalLayer,
       prefix = 'Reactivatable Tier',
     ) => {
       const res = await request(httpServer)
         .post('/v1/tier')
-        .send({ name: uniqueName(prefix), organizationalLevels })
+        .send({ name: uniqueName(prefix), organizationalLayer })
         .expect(201);
       return res.body;
     };
@@ -897,7 +918,9 @@ describe('Tier read surface (e2e)', () => {
 
     it('reactivates a retired tier and returns it to the objective dropdown', async () => {
       activeTestUser.value = PLATFORM_ADMIN_USER;
-      const tier = await createTier([EOrganizationalLevel.DIVISION]);
+      const tier = await createTier(
+        EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+      );
 
       await request(httpServer).patch(`/v1/tier/${tier.id}/retire`).expect(200);
       expect(await objectiveDropdownTitles()).not.toContain(tier.name);
@@ -915,7 +938,7 @@ describe('Tier read surface (e2e)', () => {
 
     it('rejects reactivating an active tier → 280', async () => {
       activeTestUser.value = PLATFORM_ADMIN_USER;
-      const tier = await createTier([EOrganizationalLevel.CLUSTER]);
+      const tier = await createTier(EOrganizationalLayer.EXECUTIVE_ENTERPRISE);
 
       const res = await request(httpServer).patch(
         `/v1/tier/${tier.id}/reactivate`,
@@ -927,7 +950,7 @@ describe('Tier read surface (e2e)', () => {
     it('restricts tier reactivate to Platform Admin and 404s an unknown id', async () => {
       activeTestUser.value = PLATFORM_ADMIN_USER;
       const tier = await createTier(
-        [EOrganizationalLevel.CLUSTER],
+        EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
         'Perm React',
       );
       await request(httpServer).patch(`/v1/tier/${tier.id}/retire`).expect(200);

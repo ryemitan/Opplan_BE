@@ -247,6 +247,9 @@ export class DepartmentService {
   async getDepartmentViewPermissionsByTierId(tierId: number, user: User) {
     const departmentIds: number[] = [];
     let canGetAllDepartments: boolean = false;
+    // Returned alongside the ids so callers can filter departments by rung
+    // instead of by the legacy tier id (AOP-7083).
+    let objectiveRung: EObjectiveRung | undefined;
 
     if (tierId) {
       const assessmentLevel = await this.assessmentLevelService.findOneById(
@@ -270,6 +273,12 @@ export class DepartmentService {
         EObjectiveRung.REPORTING_DEPARTMENT,
         true,
       ).includes(assessmentLevel.id);
+
+      objectiveRung = isTier2Rung
+        ? EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT
+        : isTier25Rung
+          ? EObjectiveRung.REPORTING_DEPARTMENT
+          : undefined;
 
       for (const role of user.roles) {
         // Executive roles can see all departments for Tier 2 and Tier 2.5
@@ -342,6 +351,7 @@ export class DepartmentService {
     return {
       departmentIds,
       canGetAllDepartments,
+      objectiveRung,
     };
   }
 
@@ -352,7 +362,7 @@ export class DepartmentService {
     const { tierId } = paginationDto;
 
     if (tierId) {
-      const { departmentIds, canGetAllDepartments } =
+      const { departmentIds, canGetAllDepartments, objectiveRung } =
         await this.getDepartmentViewPermissionsByTierId(tierId, user);
 
       if (!departmentIds.length && !canGetAllDepartments) {
@@ -363,7 +373,12 @@ export class DepartmentService {
       }
 
       const result = await this.departmentRepository.findAndCountAllDepartments(
-        { ...paginationDto, idsArr: departmentIds, canGetAllDepartments },
+        {
+          ...paginationDto,
+          idsArr: departmentIds,
+          canGetAllDepartments,
+          objectiveRung,
+        },
       );
 
       return {
@@ -944,7 +959,7 @@ export class DepartmentService {
 
   async countAllDepartments(
     search: string,
-    tierId: EAssessmentLevelIdObjective,
+    objectiveRung: EObjectiveRung | undefined,
     idsArr: number[],
     canGetAllDepartments: boolean,
   ): Promise<number> {
@@ -952,7 +967,7 @@ export class DepartmentService {
       search,
       idsArr,
       canGetAllDepartments,
-      tierId,
+      objectiveRung,
     });
   }
 }

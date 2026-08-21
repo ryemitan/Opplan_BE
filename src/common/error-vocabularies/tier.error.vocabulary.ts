@@ -15,6 +15,11 @@ export const TIER_ERROR_VOCABULARY = {
     message:
       'A tier with this name already exists. Please use a different name.',
   },
+  /**
+   * @deprecated AOP-6914 made the organizational layer a single enum value, so
+   * there is no combination left to reject and nothing throws this. Kept as a
+   * tombstone: `error_code` values are globally unique and must never be reused.
+   */
   TIER_INVALID_ORG_LEVEL_COMBINATION: {
     error_code: 275,
     message: 'The selected organizational levels cannot be combined.',

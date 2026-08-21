@@ -10,7 +10,6 @@ import { Department } from '@common/database/models/department.model';
 import { Unit } from '@common/database/models/unit.model';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 import { Tier } from '@common/database/models/tier.model';
-import { TierOrganizationalLevel } from '@common/database/models/tier-organizational-level.model';
 import { UniqueShortNames } from '@common/database/models/unique-short-names.model';
 import { Objective } from '@common/database/models/objective.model';
 import { ObjectiveToDepartment } from '@common/database/models/objectives-to-departments.model';
@@ -80,7 +79,6 @@ export const databaseModels = [
   ReviewFeedback,
   AssessmentLevel,
   Tier,
-  TierOrganizationalLevel,
   UniqueShortNames,
   Objective,
   ObjectiveToDepartment,
