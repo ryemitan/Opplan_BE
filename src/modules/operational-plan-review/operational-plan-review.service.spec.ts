@@ -4,6 +4,7 @@ import { EOperationPlanEntityType } from '../../common/enums/operation-plan.enum
 import { OperationPlan } from '../../common/database/schemas/operation-plan.schema';
 import { EOperationalPlanReviewStage } from './enums/operational-plan-review-stage.enum';
 import { User } from '../../common/database/models/user.model';
+import { OPERATION_PLAN_REVIEW_ERROR_VOCABULARY } from '../../common/error-vocabularies/operation-plan-review.error.vocabulary';
 
 /**
  * Slim unit tests for the previous-year (simplified review) routing in
@@ -533,5 +534,176 @@ describe('OperationalPlanReviewService — previous-year reject/recall routing',
       });
       expect(mocks.sendRejectNotification).toHaveBeenCalled();
     });
+  });
+});
+
+/**
+ * AOP-6910 AC 10.a.iii.1 — reopening an approved plan whose owning entity has
+ * been archived is blocked. Same `Object.create(prototype)` construction as the
+ * routing suites below.
+ */
+describe('OperationalPlanReviewService — reopen archived-entity guard (AOP-6910)', () => {
+  const buildService = (overrides: { archived?: boolean } = {}) => {
+    const service = Object.create(
+      OperationalPlanReviewService.prototype,
+    ) as OperationalPlanReviewService;
+
+    const mocks = {
+      operationPlanRepository: {
+        findOne: jest.fn().mockResolvedValue({
+          _id: { toString: () => 'op-1' },
+          status: EOperationPlanStatus.APPROVED,
+          entityType: EOperationPlanEntityType.DEPARTMENT,
+          entityId: 7,
+        }),
+        update: jest.fn().mockResolvedValue(undefined),
+      },
+      operationPlanService: {
+        belongsToArchivedEntity: jest
+          .fn()
+          .mockResolvedValue(overrides.archived ?? false),
+        saveOpPdf: jest.fn().mockResolvedValue(undefined),
+      },
+      sendReopenNotification: jest.fn().mockResolvedValue(undefined),
+      logOpPlanAction: jest.fn().mockResolvedValue(undefined),
+      logger: { error: jest.fn() },
+    };
+
+    Object.assign(service, mocks);
+    return { service, mocks };
+  };
+
+  const user = { id: 1, token: 'tok' } as unknown as User;
+
+  it('blocks reopen for an archived department plan', async () => {
+    const { service, mocks } = buildService({ archived: true });
+
+    await expect(service.reopenDocument('op-1', user)).rejects.toMatchObject({
+      response: { error_code: 283 },
+    });
+
+    expect(
+      mocks.operationPlanService.belongsToArchivedEntity,
+    ).toHaveBeenCalledWith(EOperationPlanEntityType.DEPARTMENT, 7);
+    // The plan must stay APPROVED — no status write, no notification, no audit.
+    expect(mocks.operationPlanRepository.update).not.toHaveBeenCalled();
+    expect(mocks.sendReopenNotification).not.toHaveBeenCalled();
+    expect(mocks.logOpPlanAction).not.toHaveBeenCalled();
+  });
+
+  it('reopens an active-entity plan', async () => {
+    const { service, mocks } = buildService({ archived: false });
+
+    await service.reopenDocument('op-1', user);
+
+    expect(mocks.operationPlanRepository.update).toHaveBeenCalledWith(
+      expect.anything(),
+      { status: EOperationPlanStatus.DRAFT },
+    );
+    expect(mocks.sendReopenNotification).toHaveBeenCalled();
+    expect(mocks.logOpPlanAction).toHaveBeenCalled();
+  });
+
+  it('checks the archived guard only after the APPROVED check', async () => {
+    // A non-approved plan must still fail with CANNOT_REOPEN_OP, so an archived
+    // DRAFT plan reports the status problem rather than the archive one.
+    const { service, mocks } = buildService({ archived: true });
+    mocks.operationPlanRepository.findOne.mockResolvedValue({
+      _id: { toString: () => 'op-2' },
+      status: EOperationPlanStatus.DRAFT,
+      entityType: EOperationPlanEntityType.DEPARTMENT,
+      entityId: 7,
+    });
+
+    await expect(service.reopenDocument('op-2', user)).rejects.toMatchObject({
+      response: {
+        error_code:
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_REOPEN_OP.error_code,
+      },
+    });
+    expect(
+      mocks.operationPlanService.belongsToArchivedEntity,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('pins the archived-reopen vocabulary entry', async () => {
+    const { service } = buildService({ archived: true });
+
+    await expect(service.reopenDocument('op-1', user)).rejects.toMatchObject({
+      response:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_REOPEN_ARCHIVED_ENTITY_OP,
+    });
+  });
+});
+
+/**
+ * AOP-6910 AC 10.a.iii.1 — the recall path needs the same freeze as reopen.
+ * It is reachable because EXECUTIVE_REVIEW is an allowed conversion-gate status
+ * (`CONVERSION_GATE_ALLOWED_STATUSES`), so an entity can be archived while one
+ * of its plans still has an open review row the requester could recall. Recall
+ * does not route through `checkOPermissions`, so nothing else blocks it.
+ */
+describe('OperationalPlanReviewService — recall archived-entity guard (AOP-6910)', () => {
+  const buildService = (overrides: { archived?: boolean } = {}) => {
+    const service = Object.create(
+      OperationalPlanReviewService.prototype,
+    ) as OperationalPlanReviewService;
+
+    const tx = { commit: jest.fn(), rollback: jest.fn() };
+    const mocks = {
+      sequelize: { transaction: jest.fn().mockResolvedValue(tx) },
+      operationPlanRepository: {
+        findOne: jest.fn().mockResolvedValue({
+          _id: { toString: () => 'op-1' },
+          status: EOperationPlanStatus.EXECUTIVE_REVIEW,
+          entityType: EOperationPlanEntityType.DEPARTMENT,
+          entityId: 7,
+        }),
+      },
+      operationPlanService: {
+        belongsToArchivedEntity: jest
+          .fn()
+          .mockResolvedValue(overrides.archived ?? false),
+      },
+      operationalPlanReviewRepository: { findAll: jest.fn() },
+      tx,
+    };
+
+    Object.assign(service, mocks);
+    return { service, mocks };
+  };
+
+  const user = { id: 1 } as unknown as User;
+
+  it('blocks recall for an archived-entity plan in Executive Review', async () => {
+    const { service, mocks } = buildService({ archived: true });
+
+    await expect(service.recallDocument('op-1', user)).rejects.toMatchObject({
+      response:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_REOPEN_ARCHIVED_ENTITY_OP,
+    });
+
+    // Guard fires before the review lookup, so nothing is walked back.
+    expect(
+      mocks.operationalPlanReviewRepository.findAll,
+    ).not.toHaveBeenCalled();
+    expect(mocks.tx.rollback).toHaveBeenCalled();
+    expect(mocks.tx.commit).not.toHaveBeenCalled();
+  });
+
+  it('lets recall proceed for a live entity', async () => {
+    const { service, mocks } = buildService({ archived: false });
+    // Past the guard the method continues into the review lookup; failing there
+    // is fine — this only asserts the archived check did not short-circuit it.
+    mocks.operationalPlanReviewRepository.findAll.mockRejectedValue(
+      new Error('reached the review lookup'),
+    );
+
+    await expect(service.recallDocument('op-1', user)).rejects.toThrow();
+
+    expect(
+      mocks.operationPlanService.belongsToArchivedEntity,
+    ).toHaveBeenCalledWith(EOperationPlanEntityType.DEPARTMENT, 7);
+    expect(mocks.operationalPlanReviewRepository.findAll).toHaveBeenCalled();
   });
 });

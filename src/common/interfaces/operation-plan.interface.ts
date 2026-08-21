@@ -37,6 +37,12 @@ export interface IOperationPlanBaseResponse {
     _id: string;
   }[];
   approvalDates?: IApprovalDates;
+  /**
+   * AOP-6910 AC 10.a.iii.1 — true when the owning Department/Division has been
+   * archived by a conversion. Render-time signal for the disabled Reopen /
+   * Recall actions; the server enforces it with 400/283 regardless.
+   */
+  belongsToArchivedEntity?: boolean;
 }
 
 export interface ISubsectionIncludedStyles {

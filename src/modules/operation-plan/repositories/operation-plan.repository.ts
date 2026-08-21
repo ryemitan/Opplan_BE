@@ -419,6 +419,36 @@ export class OperationPlanRepository extends MongoAbstractRepository<OperationPl
       .exec();
   }
 
+  /**
+   * AOP-6910 — the batched form of `getPlanYearStatusesByEntity`, for the
+   * departments list's `canUpgrade` flag: one query per page instead of one per
+   * row. `entityId` is projected so the caller can group by entity.
+   */
+  async getPlanYearStatusesByEntities(
+    entityType: EOperationPlanEntityType,
+    entityIds: number[],
+  ): Promise<
+    { entityId: number; year: number; status: EOperationPlanStatus }[]
+  > {
+    if (!entityIds.length) {
+      return [];
+    }
+
+    return this.operationPlanModel
+      .find(
+        {
+          entityType,
+          entityId: { $in: entityIds },
+          isArchived: { $ne: true },
+        },
+        { entityId: 1, year: 1, status: 1, _id: 0 },
+      )
+      .lean<
+        { entityId: number; year: number; status: EOperationPlanStatus }[]
+      >()
+      .exec();
+  }
+
   async getOPByStatuses(statuses: EOperationPlanStatus[]) {
     return this.operationPlanModel
       .find(

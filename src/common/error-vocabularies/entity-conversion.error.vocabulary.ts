@@ -13,7 +13,7 @@ export const ENTITY_CONVERSION_ERROR_VOCABULARY = {
   SOURCE_ENTITY_NOT_CONVERTIBLE: {
     error_code: 261,
     message:
-      'Only a Department (not a Management Unit) can be promoted to a Division',
+      'Only a Department or Management Unit can be promoted to a Division',
   },
   UNMAPPED_ROLE_ON_CONVERSION: {
     error_code: 262,
@@ -27,7 +27,7 @@ export const ENTITY_CONVERSION_ERROR_VOCABULARY = {
   CONVERSION_BLOCKED_UNAPPROVED_PLANS: {
     error_code: 264,
     message:
-      'Conversion is blocked: every operation plan for the current or a future year must be Cleared, in Executive Review, or Approved first',
+      'Conversion is blocked: every operation plan must be Cleared, in Executive Review, or Approved first',
   },
   DIVISION_HAS_CHILD_DEPARTMENTS: {
     error_code: 265,
@@ -38,5 +38,10 @@ export const ENTITY_CONVERSION_ERROR_VOCABULARY = {
     error_code: 266,
     message:
       'Exactly one of clusterId (standalone) or divisionId (reporting) must be provided, and it must reference an active entity',
+  },
+  MISSING_OP_PLAN_YEARS_NOT_ACKNOWLEDGED: {
+    error_code: 282,
+    message:
+      'This entity has no operation plan for one or more years; set acknowledgeMissingPlans to true to upgrade anyway',
   },
 } as const satisfies IErrorVocabulary;

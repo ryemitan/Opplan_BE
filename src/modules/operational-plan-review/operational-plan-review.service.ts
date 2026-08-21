@@ -774,6 +774,19 @@ export class OperationalPlanReviewService {
       );
     }
 
+    // AOP-6910 AC 10.a.iii.1 — an archived entity's approved plan is history:
+    // reopening it would put a frozen entity back into an editable state.
+    if (
+      await this.operationPlanService.belongsToArchivedEntity(
+        document.entityType,
+        document.entityId,
+      )
+    ) {
+      throw new BadRequestException(
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_REOPEN_ARCHIVED_ENTITY_OP,
+      );
+    }
+
     await this.operationPlanRepository.update(document._id, {
       status: EOperationPlanStatus.DRAFT,
     } as unknown as OperationPlan);
@@ -2195,6 +2208,22 @@ export class OperationalPlanReviewService {
       if (!document) {
         throw new BadRequestException(
           OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND,
+        );
+      }
+
+      // AOP-6910 AC 10.a.iii.1 — same freeze as the reopen path. Reachable
+      // because EXECUTIVE_REVIEW is an allowed conversion-gate status: an entity
+      // can be archived while a plan sits in exec review, and that plan still
+      // has an open PENDING review row the requester could recall. Recall does
+      // not go through `checkOPermissions`, so its archived block is here.
+      if (
+        await this.operationPlanService.belongsToArchivedEntity(
+          document.entityType,
+          document.entityId,
+        )
+      ) {
+        throw new BadRequestException(
+          OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_REOPEN_ARCHIVED_ENTITY_OP,
         );
       }
 

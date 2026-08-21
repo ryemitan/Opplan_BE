@@ -2,6 +2,7 @@ import { EObjectiveRung } from '@common/enums/objective-rung.enum';
 import { EDepartmentType } from '@common/enums/department';
 import { Transaction } from 'sequelize';
 import { ObjectiveParentMapDto } from '../dto/department.dto';
+import { EDepartmentArchiveFilter } from '../enums/department-archive-filter.enum';
 
 export interface IManipulateDepartmentRequest {
   type?: EDepartmentType;
@@ -35,6 +36,10 @@ export interface IFindAndCountAllDepartmentsOptions {
   divisions?: number[];
   canHasAnOpPlan?: boolean;
   excludeRelations?: boolean;
-  /** AOP-4875: opt archived (converted) rows back into the list (admin screens). */
-  includeArchived?: boolean;
+  /**
+   * AOP-6910 AC 12.e/12.f: 3-way archive filter. Defaults to ALL when absent,
+   * so archived (converted) rows are visible unless narrowed — this replaced
+   * the binary `includeArchived` flag, which defaulted to hiding them.
+   */
+  archiveStatus?: EDepartmentArchiveFilter;
 }

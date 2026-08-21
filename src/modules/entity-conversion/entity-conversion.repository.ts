@@ -13,10 +13,21 @@ import { ObjectiveToDepartment } from '@common/database/models/objectives-to-dep
 import { ObjectiveToDivision } from '@common/database/models/objectives-to-divisions.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { ERole } from '@modules/user-role/enums/role.enum';
+import { IArchivedRoleSnapshot } from '@common/interfaces/department.interface';
 
 export interface IEntityRoleAssignment {
   userId: number;
   role: ERole;
+}
+
+/**
+ * AOP-6910 — archive provenance written alongside the archive flags. Both parts
+ * are optional so a caller without a session user still archives cleanly (the
+ * columns are nullable and there is no backfill for pre-existing rows).
+ */
+export interface IArchiveProvenance {
+  archivedById?: number | null;
+  archivedRoleSnapshot?: IArchivedRoleSnapshot[] | null;
 }
 
 /**
@@ -161,14 +172,25 @@ export class EntityConversionRepository {
     });
   }
 
-  /** Freeze the source department and link it to its successor division. */
+  /**
+   * Freeze the source department, link it to its successor division and record
+   * the archive provenance (AOP-6910 AC 12.d / 12.g): who archived it and the
+   * personnel roles as they stood *before* the remap moved them to the division.
+   */
   async archiveDepartment(
     departmentId: number,
     convertedToDivisionId: number,
     transaction: Transaction,
+    provenance: IArchiveProvenance = {},
   ): Promise<void> {
     await this.departmentModel.update(
-      { isArchived: true, archivedAt: new Date(), convertedToDivisionId },
+      {
+        isArchived: true,
+        archivedAt: new Date(),
+        convertedToDivisionId,
+        archivedById: provenance.archivedById ?? null,
+        archivedRoleSnapshot: provenance.archivedRoleSnapshot ?? null,
+      },
       { where: { id: departmentId }, transaction },
     );
   }

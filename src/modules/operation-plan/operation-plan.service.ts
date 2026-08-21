@@ -157,7 +157,10 @@ import {
 } from '@modules/op-plan-template/types/template-item.type';
 import { mapCopiedPlanData } from '@modules/operation-plan/utils/map-copied-plan-data.util';
 import { expandArchivedConversionLinks } from '@modules/operation-plan/utils/expand-archived-conversion-links.util';
-import { findBlockingConversionPlans } from '@modules/operation-plan/utils/conversion-approval-gate.util';
+import {
+  findBlockingConversionPlans,
+  IConversionGatePlan,
+} from '@modules/operation-plan/utils/conversion-approval-gate.util';
 import {
   buildTemplateStructureReference,
   LEGACY_STRUCTURE_REFERENCE,
@@ -488,6 +491,8 @@ export class OperationPlanService {
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_YEAR_NOT_ALLOWED,
       );
     }
+    // AOP-6910 AC 10.a.vi — same restriction on the duplicate-into-year path.
+    await this.assertPastYearAllowedForEntity(entityType, entityId, year);
     const existingOPYears = await this.getExistingOPYearsAcrossChain(
       entityId,
       entityType,
@@ -2019,14 +2024,21 @@ export class OperationPlanService {
   }
 
   /**
-   * AOP-4875 P4/P5 approval gate (OQ-9): reject a promote/demote while any OP
-   * plan for the current or a future year is not yet Cleared / Executive Review
-   * / Approved. Shared by both conversion directions (Department and Division);
-   * archived plans do not gate (see the repository query).
+   * AOP-4875 P4/P5 approval gate (OQ-9): reject a promote/demote while an OP
+   * plan is not yet Cleared / Executive Review / Approved. Shared by both
+   * conversion directions (Department and Division); archived plans do not gate
+   * (see the repository query).
+   *
+   * `includePastYears` (AOP-6910 AC 2.b/3.a) widens the scan from
+   * current-or-future to every year. It is a parameter rather than a hardcoded
+   * widening because this method serves **both** directions: only the upgrade
+   * (Department/Management Unit → Division) opts in; the P5 demotion keeps the
+   * original current-or-future rule.
    */
   async assertEntityConvertible(
     entityType: EOperationPlanEntityType,
     entityId: number,
+    includePastYears = false,
   ): Promise<void> {
     const plans =
       await this.operationPlanRepository.getPlanYearStatusesByEntity(
@@ -2036,12 +2048,33 @@ export class OperationPlanService {
     const blocking = findBlockingConversionPlans(
       plans,
       new Date().getFullYear(),
+      includePastYears,
     );
     if (blocking.length) {
       throw new BadRequestException(
         ENTITY_CONVERSION_ERROR_VOCABULARY.CONVERSION_BLOCKED_UNAPPROVED_PLANS,
       );
     }
+  }
+
+  /**
+   * The planning years an entity is covered for, **including** the years its
+   * archived conversion predecessors hold. Consumed by the entity-conversion
+   * upgrade preflight (AOP-6910 AC 4.a) across the module boundary — the
+   * repository is not reachable from that module, so this is the exported read
+   * path.
+   *
+   * Chain-aware on purpose: a department produced by a P5 demotion keeps its
+   * history on the archived predecessor division, so a flat per-entity read
+   * would report years as missing that the org unit demonstrably covers. This
+   * matches the one-plan-per-year create rule, which spans the chain too.
+   * Argument order mirrors `assertEntityConvertible` (entityType first).
+   */
+  async getOpPlanYearsAcrossConversionChain(
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ): Promise<number[]> {
+    return this.getExistingOPYearsAcrossChain(entityId, entityType);
   }
 
   /**
@@ -2832,6 +2865,22 @@ export class OperationPlanService {
    * conversion-link lookup doubles as the archived check — no heavier findById.
    * Subsidiaries have no conversion flow, so they are never archived.
    */
+  /**
+   * AOP-6910 — public, non-throwing "does this plan belong to an archived
+   * entity?" check. Two consumers: the reopen guard (AC 10.a.iii.1) and the
+   * `belongsToArchivedEntity` flag on the OP-plan detail response.
+   *
+   * Deliberately NOT `assertMainNotArchivedById`: that throws the generic
+   * `ENTITY_ARCHIVED` (260), which is the wrong code for the reopen path and
+   * unusable for a render-time flag.
+   */
+  async belongsToArchivedEntity(
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ): Promise<boolean> {
+    return this.isArchivedOpEntity(entityType, entityId);
+  }
+
   private async isArchivedOpEntity(
     entityType: EOperationPlanEntityType,
     entityId: number,
@@ -3194,6 +3243,8 @@ export class OperationPlanService {
         OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_YEAR_NOT_ALLOWED,
       );
     }
+    // AOP-6910 AC 10.a.vi — narrows the window further for a converted division.
+    await this.assertPastYearAllowedForEntity(entityType, entityId, year);
     const existingOPYears = await this.getExistingOPYearsAcrossChain(
       entityId,
       entityType,
@@ -3444,6 +3495,15 @@ export class OperationPlanService {
           formatedOpResponse.id,
         );
     }
+
+    // AOP-6910 AC 10.a.iii.1 — render-time signal for the disabled Reopen
+    // button. Computed from the plan's own entity, so an edit copy reports the
+    // same value as its main plan.
+    formatedOpResponse['belongsToArchivedEntity'] =
+      await this.belongsToArchivedEntity(
+        operationPlan.entityType,
+        operationPlan.entityId,
+      );
 
     return formatedOpResponse;
   }
@@ -5998,7 +6058,56 @@ export class OperationPlanService {
     );
 
     const taken = new Set((existing ?? []).map(Number));
-    return allowed.filter((year) => !taken.has(year));
+    const selectable = allowed.filter((year) => !taken.has(year));
+
+    if (await this.isPastYearRestrictedEntity(entityType, entityId)) {
+      const currentYear = new Date().getFullYear();
+      return selectable.filter((year) => year >= currentYear);
+    }
+
+    return selectable;
+  }
+
+  /**
+   * AOP-6910 AC 10.a.vi — is this entity barred from owning PAST-year OP plans?
+   * True only for a Division created by upgrading a Department: those years
+   * belong to the archived predecessor's history, and back-filling them on the
+   * successor would fabricate a plan the department never had. Manually-created
+   * divisions, departments and subsidiaries keep the full window.
+   *
+   * Shared by the year picker (`getAllowedOpYearsByEntityIdAndType`) and the
+   * create gate (`assertPastYearAllowedForEntity`) so the two cannot drift on
+   * *which* entities are restricted.
+   */
+  private async isPastYearRestrictedEntity(
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+  ): Promise<boolean> {
+    return (
+      entityType === EOperationPlanEntityType.DIVISION &&
+      (await this.divisionService.isConvertedFromDepartment(entityId))
+    );
+  }
+
+  /**
+   * Server-side half of AC 10.a.vi. The picker hides past years for a converted
+   * division; this refuses them, so a direct API call cannot back-fill a year
+   * the UI never offered. Every other AOP-6910 render-time flag is paired with a
+   * server guard — this keeps that property.
+   */
+  private async assertPastYearAllowedForEntity(
+    entityType: EOperationPlanEntityType,
+    entityId: number,
+    year: number,
+  ): Promise<void> {
+    if (year >= new Date().getFullYear()) {
+      return;
+    }
+    if (await this.isPastYearRestrictedEntity(entityType, entityId)) {
+      throw new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_YEAR_NOT_ALLOWED,
+      );
+    }
   }
 
   /**

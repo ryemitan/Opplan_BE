@@ -14,6 +14,12 @@ import { seedTestUsers } from '../fixtures/db-seed';
 import { getModelToken } from '@nestjs/sequelize';
 import { Department } from '@common/database/models/department.model';
 import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '@common/error-vocabularies/entity-conversion.error.vocabulary';
+import { ERole } from '@modules/user-role/enums/role.enum';
+import { Model } from 'mongoose';
+import { getModelToken as getMongoModelToken } from '@nestjs/mongoose';
+import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
+import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
 
 /**
  * End-to-end tests for the Department CRUD endpoints.
@@ -317,26 +323,40 @@ describe('Department (e2e)', () => {
   // behaviour the API cannot express.
   describe('Archiving (AOP-4875)', () => {
     let departmentModel: typeof Department;
+    let opModel: Model<OperationPlan>;
 
     beforeEach(() => {
       departmentModel = app.get<typeof Department>(getModelToken(Department));
+      opModel = app.get<Model<OperationPlan>>(
+        getMongoModelToken(OperationPlan.name),
+      );
     });
 
-    async function archive(id: number): Promise<void> {
+    async function archive(
+      id: number,
+      provenance: {
+        archivedById?: number;
+        archivedRoleSnapshot?: unknown[];
+      } = {},
+    ): Promise<void> {
       await departmentModel.update(
-        { isArchived: true, archivedAt: new Date() },
+        { isArchived: true, archivedAt: new Date(), ...provenance },
         { where: { id } },
       );
     }
 
-    it('archived department is hidden from list but resolvable by id', async () => {
+    it('archived department stays in the default list and is resolvable by id', async () => {
       const { id } = await createDepartment();
       await archive(id);
 
+      // AOP-6910 AC 12.f flipped this: the default is now ALL, so the archived
+      // row is present (flagged) rather than hidden.
       const list = await request(httpServer).get('/v1/department').expect(200);
       expect(
-        (list.body.rows as { id: number }[]).find((d) => d.id === id),
-      ).toBeUndefined();
+        (list.body.rows as { id: number; isArchived: boolean }[]).find(
+          (d) => d.id === id,
+        ),
+      ).toMatchObject({ id, isArchived: true });
 
       const detail = await request(httpServer)
         .get(`/v1/department/${id}`)
@@ -395,34 +415,182 @@ describe('Department (e2e)', () => {
       ).rejects.toThrow();
     });
 
-    it('returns archived departments only when includeArchived=true', async () => {
+    // ─── archiveStatus filter (AOP-6910 AC 12.e / 12.f) ──────────────────────
+
+    it('returns all departments by default', async () => {
       const { id: liveId } = await createDepartment();
       const { id: archivedId } = await createDepartment();
       await archive(archivedId);
 
-      // Default list keeps hiding archived rows (behaviour unchanged).
-      const hidden = await request(httpServer)
-        .get('/v1/department')
-        .expect(200);
-      const hiddenIds = (hidden.body.rows as { id: number }[]).map((d) => d.id);
-      expect(hiddenIds).toContain(liveId);
-      expect(hiddenIds).not.toContain(archivedId);
+      const res = await request(httpServer).get('/v1/department').expect(200);
+      const rows = res.body.rows as { id: number; isArchived: boolean }[];
 
-      // Opt-in flag surfaces the archived row, flagged for the FE badge.
-      const surfaced = await request(httpServer)
-        .get('/v1/department?includeArchived=true')
-        .expect(200);
-      const surfacedRows = surfaced.body.rows as {
-        id: number;
-        isArchived: boolean;
-      }[];
-      expect(surfacedRows.map((d) => d.id)).toEqual(
+      expect(rows.map((d) => d.id)).toEqual(
         expect.arrayContaining([liveId, archivedId]),
       );
-      expect(surfacedRows.find((d) => d.id === archivedId)?.isArchived).toBe(
-        true,
+      expect(rows.find((d) => d.id === archivedId)?.isArchived).toBe(true);
+      expect(rows.find((d) => d.id === liveId)?.isArchived).toBe(false);
+      // The count must agree with the rows — it used to hardcode isArchived=false.
+      expect(res.body.count).toBeGreaterThanOrEqual(2);
+    });
+
+    it('filters to archived departments', async () => {
+      const { id: liveId } = await createDepartment();
+      const { id: archivedId } = await createDepartment();
+      await archive(archivedId);
+
+      const archivedOnly = await request(httpServer)
+        .get('/v1/department?archiveStatus=ARCHIVED')
+        .expect(200);
+      const archivedIds = (archivedOnly.body.rows as { id: number }[]).map(
+        (d) => d.id,
       );
-      expect(surfacedRows.find((d) => d.id === liveId)?.isArchived).toBe(false);
+      expect(archivedIds).toContain(archivedId);
+      expect(archivedIds).not.toContain(liveId);
+
+      const activeOnly = await request(httpServer)
+        .get('/v1/department?archiveStatus=ACTIVE')
+        .expect(200);
+      const activeIds = (activeOnly.body.rows as { id: number }[]).map(
+        (d) => d.id,
+      );
+      expect(activeIds).toContain(liveId);
+      expect(activeIds).not.toContain(archivedId);
+    });
+
+    it('rejects an unknown archiveStatus', async () => {
+      await request(httpServer)
+        .get('/v1/department?archiveStatus=NOPE')
+        .expect(400);
+    });
+
+    // ─── Archived metadata (AOP-6910 AC 12.d / 12.g) ─────────────────────────
+
+    it('exposes archivedBy and archivedRoles on archived rows', async () => {
+      const { id: liveId } = await createDepartment();
+      const { id: archivedId } = await createDepartment();
+      await archive(archivedId, {
+        archivedById: PLATFORM_ADMIN_USER.id,
+        archivedRoleSnapshot: [
+          {
+            userId: HEAD_OF_DEPARTMENT_USER.id,
+            role: ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+            fullName: 'Hank Head',
+          },
+        ],
+      });
+
+      const res = await request(httpServer)
+        .get('/v1/department?archiveStatus=ALL')
+        .expect(200);
+      const rows = res.body.rows as Record<string, any>[];
+
+      const archivedRow = rows.find((d) => d.id === archivedId);
+      expect(archivedRow?.archivedBy).toEqual({
+        id: PLATFORM_ADMIN_USER.id,
+        fullName: `${PLATFORM_ADMIN_USER.firstName} ${PLATFORM_ADMIN_USER.lastName}`,
+      });
+      expect(archivedRow?.archivedRoles).toEqual([
+        {
+          userId: HEAD_OF_DEPARTMENT_USER.id,
+          role: ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+          fullName: 'Hank Head',
+        },
+      ]);
+      // The raw columns are not on the wire — one representation only.
+      expect(archivedRow).not.toHaveProperty('archivedById');
+      expect(archivedRow).not.toHaveProperty('archivedRoleSnapshot');
+
+      // A live row reports the empty shape rather than omitting the fields.
+      const liveRow = rows.find((d) => d.id === liveId);
+      expect(liveRow?.archivedBy).toBeNull();
+      expect(liveRow?.archivedRoles).toEqual([]);
+    });
+
+    // ─── Upgrade eligibility (AOP-6910 AC 3.a) ───────────────────────────────
+
+    /**
+     * Inserts a live OP plan straight into Mongo — the same sanctioned exception
+     * this block uses for archiving. Going through `POST /v1/operation-plan`
+     * would need a published template plus a scoped role assignment, which is
+     * more machinery than the `canUpgrade` flag needs.
+     */
+    async function seedOpPlan(
+      entityId: number,
+      status: EOperationPlanStatus,
+      year = new Date().getFullYear(),
+    ): Promise<void> {
+      await opModel.create({
+        entityType: EOperationPlanEntityType.DEPARTMENT,
+        entityId,
+        year,
+        title: `Plan ${entityId}/${year}`,
+        status,
+        sections: {},
+        createdByUser: PLATFORM_ADMIN_USER.id,
+      });
+    }
+
+    it('flags a non-upgradable department', async () => {
+      const { id: upgradableId } = await createDepartment();
+      const { id: archivedId } = await createDepartment();
+      const { id: unapprovedId } = await createDepartment();
+      await archive(archivedId);
+      // Exercises the real batched Mongo read end to end: a projection or
+      // map-keying bug would make this row report canUpgrade: true.
+      await seedOpPlan(unapprovedId, EOperationPlanStatus.DRAFT);
+
+      const res = await request(httpServer)
+        .get('/v1/department?archiveStatus=ALL')
+        .expect(200);
+      const rows = res.body.rows as Record<string, any>[];
+
+      // No OP plans at all ⇒ nothing blocks the upgrade.
+      expect(rows.find((d) => d.id === upgradableId)?.canUpgrade).toBe(true);
+
+      // A plan that is not yet Cleared / Executive Review / Approved blocks it.
+      const unapprovedRow = rows.find((d) => d.id === unapprovedId);
+      expect(unapprovedRow?.canUpgrade).toBe(false);
+      expect(unapprovedRow?.upgradeBlockReason).toBe('UNAPPROVED_OP_PLANS');
+
+      // Already converted ⇒ can never be upgraded again.
+      const archivedRow = rows.find((d) => d.id === archivedId);
+      expect(archivedRow?.canUpgrade).toBe(false);
+      expect(archivedRow?.upgradeBlockReason).toBe('ALREADY_ARCHIVED');
+    });
+
+    it('does not block on an approved plan, of any year', async () => {
+      const { id: clearedId } = await createDepartment();
+      const { id: pastApprovedId } = await createDepartment();
+      await seedOpPlan(clearedId, EOperationPlanStatus.CLEARED);
+      await seedOpPlan(
+        pastApprovedId,
+        EOperationPlanStatus.APPROVED,
+        new Date().getFullYear() - 2,
+      );
+
+      const res = await request(httpServer).get('/v1/department').expect(200);
+      const rows = res.body.rows as Record<string, any>[];
+
+      expect(rows.find((d) => d.id === clearedId)?.canUpgrade).toBe(true);
+      expect(rows.find((d) => d.id === pastApprovedId)?.canUpgrade).toBe(true);
+    });
+
+    it('blocks on an unapproved PAST-year plan (AC 2.b widening)', async () => {
+      const { id } = await createDepartment();
+      await seedOpPlan(
+        id,
+        EOperationPlanStatus.DRAFT,
+        new Date().getFullYear() - 2,
+      );
+
+      const res = await request(httpServer).get('/v1/department').expect(200);
+      const row = (res.body.rows as Record<string, any>[]).find(
+        (d) => d.id === id,
+      );
+
+      expect(row?.canUpgrade).toBe(false);
+      expect(row?.upgradeBlockReason).toBe('UNAPPROVED_OP_PLANS');
     });
   });
 });

@@ -9,4 +9,9 @@ export const DIVISION_ERROR_VOCABULARY = {
     error_code: 14,
     message: 'Division with associations can not be deleted',
   },
+  DIVISION_LINKED_TO_ARCHIVED_DEPARTMENT_CANNOT_DELETE: {
+    error_code: 284,
+    message:
+      'This Division was created by upgrading a Department that owns historical operation plans; deleting it would orphan them',
+  },
 } as const satisfies IErrorVocabulary;

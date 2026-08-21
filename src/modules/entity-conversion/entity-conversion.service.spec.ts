@@ -1,5 +1,9 @@
 import { Test } from '@nestjs/testing';
-import { BadRequestException, HttpException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Sequelize } from 'sequelize-typescript';
 import { EntityConversionService } from './entity-conversion.service';
 import { EntityConversionRepository } from './entity-conversion.repository';
@@ -22,6 +26,9 @@ import { EDepartmentType } from '@common/enums/department';
 import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '@common/error-vocabularies/entity-conversion.error.vocabulary';
 import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
 import { DIVISION_ERROR_VOCABULARY } from '@common/error-vocabularies/division.error.vocabulary';
+import { CLUSTER_ERROR_VOCABULARY } from '@common/error-vocabularies/cluster.error.vocabulary';
+import { ConvertDepartmentToDivisionDto } from './dto/convert-department-to-division.dto';
+import { UPGRADE_PREFLIGHT_EARLIEST_YEAR } from './utils/upgrade-preflight.util';
 
 const standaloneDepartment = () => ({
   id: 1,
@@ -42,6 +49,25 @@ const activeDivision = () => ({
   fullName: 'Division Full Name',
   canHasAnOpPlan: true,
 });
+
+// AOP-6910: the upgrade endpoint now carries a body. `clusterId: 5` matches the
+// fixture department's own cluster so the pre-existing create assertions hold.
+const upgradeDto = (
+  overrides: Partial<ConvertDepartmentToDivisionDto> = {},
+): ConvertDepartmentToDivisionDto => ({ clusterId: 5, ...overrides });
+
+/** Every year the missing-plans check looks at — i.e. no gaps, backstop passes. */
+const fullyCoveredYears = (): number[] => {
+  const years: number[] = [];
+  for (
+    let year = UPGRADE_PREFLIGHT_EARLIEST_YEAR;
+    year <= new Date().getFullYear();
+    year++
+  ) {
+    years.push(year);
+  }
+  return years;
+};
 
 describe('EntityConversionService', () => {
   let service: EntityConversionService;
@@ -114,6 +140,8 @@ describe('EntityConversionService', () => {
           provide: DepartmentRepository,
           useFactory: () => ({
             create: jest.fn().mockResolvedValue({ id: 200 }),
+            // AOP-6910: the upgrade preflight reads the source department here.
+            findOne: jest.fn(),
           }),
         },
         {
@@ -151,6 +179,13 @@ describe('EntityConversionService', () => {
           provide: OperationPlanService,
           useFactory: () => ({
             assertEntityConvertible: jest.fn().mockResolvedValue(undefined),
+            // AOP-6910: the fixture department has `canHasAnOpPlan: true`, so the
+            // convert-time missing-years backstop runs on every upgrade path.
+            // Default to a fully covered window so only the tests that opt in
+            // exercise the 282 branch.
+            getOpPlanYearsAcrossConversionChain: jest
+              .fn()
+              .mockResolvedValue(fullyCoveredYears()),
           }),
         },
         {
@@ -186,24 +221,180 @@ describe('EntityConversionService', () => {
     conversionRepository.lockDepartmentForUpdate.mockResolvedValue(null);
 
     await expectVocabulary(
-      service.convertDepartmentToDivision(1),
+      service.convertDepartmentToDivision(1, upgradeDto()),
       DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_NOT_FOUND,
     );
     expect(divisionRepository.create).not.toHaveBeenCalled();
     expect(transaction.rollback).toHaveBeenCalled();
   });
 
-  it('rejects a Management Unit source', async () => {
+  // AOP-6910 AC 1.d — a Management Unit is now a valid upgrade source.
+  it('converts a Management Unit to a Division', async () => {
     conversionRepository.lockDepartmentForUpdate.mockResolvedValue({
       ...standaloneDepartment(),
       type: EDepartmentType.MANAGEMENT_UNIT,
+      shortName: 'MGU',
+    });
+    conversionRepository.getEntityRoleAssignments.mockResolvedValue([
+      { userId: 1, role: ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT },
+    ]);
+
+    const result = await service.convertDepartmentToDivision(1, upgradeDto(), {
+      id: 9,
+    } as never);
+
+    expect(divisionRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ shortName: 'MGU' }),
+      transaction,
+    );
+    // The combined HoD/MU role maps through UPGRADE_ROLE_MAP unchanged.
+    expect(userService.addRolesAndAssignment).toHaveBeenCalledWith(
+      [1],
+      ERole.MANAGING_DIRECTOR,
+      EUserAssignment.DIVISION,
+      100,
+      transaction,
+    );
+    expect(transaction.commit).toHaveBeenCalled();
+    expect(result).toEqual({ id: 100 });
+  });
+
+  it('rejects a non-convertible source type', async () => {
+    // Only Department / Management Unit are convertible; the guard stays as a
+    // defence against an unrecognised `type` reaching the flow.
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue({
+      ...standaloneDepartment(),
+      type: 'Subsidiary' as EDepartmentType,
     });
 
     await expectVocabulary(
-      service.convertDepartmentToDivision(1),
+      service.convertDepartmentToDivision(1, upgradeDto()),
       ENTITY_CONVERSION_ERROR_VOCABULARY.SOURCE_ENTITY_NOT_CONVERTIBLE,
     );
     expect(divisionRepository.create).not.toHaveBeenCalled();
+  });
+
+  // AOP-6910 AC 2.b/3.a — the upgrade opts into the all-years scan. The flag is
+  // threaded (not hardcoded inside assertEntityConvertible) because the P5
+  // demotion shares that method and must keep the current-or-future rule.
+  it('widens the approval gate to past years for an upgrade', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+
+    await service.convertDepartmentToDivision(1, upgradeDto(), {
+      id: 9,
+    } as never);
+
+    expect(operationPlanService.assertEntityConvertible).toHaveBeenCalledWith(
+      EOperationPlanEntityType.DEPARTMENT,
+      1,
+      true,
+    );
+  });
+
+  // AOP-6910 AC 4.a backstop.
+  it('blocks the upgrade when OP-plan years are missing and unacknowledged', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+    // 2024 covered, everything after it missing.
+    operationPlanService.getOpPlanYearsAcrossConversionChain.mockResolvedValue([
+      UPGRADE_PREFLIGHT_EARLIEST_YEAR,
+    ]);
+
+    const error = (await service
+      .convertDepartmentToDivision(1, upgradeDto())
+      .catch((e) => e)) as HttpException;
+
+    // The missing years ride along so the FE can render them without a second call.
+    expect(error.getResponse()).toMatchObject({
+      error_code:
+        ENTITY_CONVERSION_ERROR_VOCABULARY
+          .MISSING_OP_PLAN_YEARS_NOT_ACKNOWLEDGED.error_code,
+      missingYears: expect.arrayContaining([
+        UPGRADE_PREFLIGHT_EARLIEST_YEAR + 1,
+      ]),
+    });
+    expect(divisionRepository.create).not.toHaveBeenCalled();
+    expect(transaction.rollback).toHaveBeenCalled();
+  });
+
+  it('proceeds with missing years once acknowledged', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+    // Owns plans WITH a gap — the exact state the backstop rejects when
+    // unacknowledged, so this proves the acknowledgement is what lets it past.
+    operationPlanService.getOpPlanYearsAcrossConversionChain.mockResolvedValue([
+      UPGRADE_PREFLIGHT_EARLIEST_YEAR,
+    ]);
+
+    await service.convertDepartmentToDivision(
+      1,
+      upgradeDto({ acknowledgeMissingPlans: true }),
+      { id: 9 } as never,
+    );
+
+    expect(transaction.commit).toHaveBeenCalled();
+  });
+
+  it('skips the missing-years check for a contributing department', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue({
+      ...standaloneDepartment(),
+      canHasAnOpPlan: false,
+    });
+
+    await service.convertDepartmentToDivision(1, upgradeDto(), {
+      id: 9,
+    } as never);
+
+    // Toggle off ⇒ AC 4.a.i short-circuits, so the years read never happens.
+    expect(
+      operationPlanService.getOpPlanYearsAcrossConversionChain,
+    ).not.toHaveBeenCalled();
+    expect(transaction.commit).toHaveBeenCalled();
+  });
+
+  // AC 4.a.ii — a toggle-on department that has never planned has no history for
+  // a gap to exist in, so it upgrades without an acknowledgement.
+  it('skips the missing-years check for a department with no plans at all', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+    operationPlanService.getOpPlanYearsAcrossConversionChain.mockResolvedValue(
+      [],
+    );
+
+    await service.convertDepartmentToDivision(
+      1,
+      upgradeDto({ acknowledgeMissingPlans: false }),
+      { id: 9 } as never,
+    );
+
+    expect(transaction.commit).toHaveBeenCalled();
+  });
+
+  it('counts years held by an archived conversion predecessor', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+    // The chain-aware read is what supplies these — a flat per-entity read on a
+    // demoted-then-promoted department would return [] and 282 spuriously.
+    operationPlanService.getOpPlanYearsAcrossConversionChain.mockResolvedValue(
+      fullyCoveredYears(),
+    );
+
+    await service.convertDepartmentToDivision(
+      1,
+      upgradeDto({ acknowledgeMissingPlans: false }),
+      { id: 9 } as never,
+    );
+
+    expect(
+      operationPlanService.getOpPlanYearsAcrossConversionChain,
+    ).toHaveBeenCalledWith(EOperationPlanEntityType.DEPARTMENT, 1);
+    expect(transaction.commit).toHaveBeenCalled();
   });
 
   it('aborts when the source carries a role outside the conversion map', async () => {
@@ -215,7 +406,7 @@ describe('EntityConversionService', () => {
     ]);
 
     await expectVocabulary(
-      service.convertDepartmentToDivision(1),
+      service.convertDepartmentToDivision(1, upgradeDto()),
       ENTITY_CONVERSION_ERROR_VOCABULARY.UNMAPPED_ROLE_ON_CONVERSION,
     );
     expect(divisionRepository.create).not.toHaveBeenCalled();
@@ -233,12 +424,14 @@ describe('EntityConversionService', () => {
     );
 
     await expectVocabulary(
-      service.convertDepartmentToDivision(1),
+      service.convertDepartmentToDivision(1, upgradeDto()),
       ENTITY_CONVERSION_ERROR_VOCABULARY.CONVERSION_BLOCKED_UNAPPROVED_PLANS,
     );
+    // Third arg = AOP-6910's all-years widening for the upgrade direction.
     expect(operationPlanService.assertEntityConvertible).toHaveBeenCalledWith(
       EOperationPlanEntityType.DEPARTMENT,
       1,
+      true,
     );
     expect(divisionRepository.create).not.toHaveBeenCalled();
     expect(transaction.rollback).toHaveBeenCalled();
@@ -254,7 +447,9 @@ describe('EntityConversionService', () => {
       { userId: 5, role: ERole.STANDARD_USER },
     ]);
 
-    await service.convertDepartmentToDivision(1, { id: 9 } as never);
+    await service.convertDepartmentToDivision(1, upgradeDto(), {
+      id: 9,
+    } as never);
 
     expect(userService.addRolesAndAssignment).toHaveBeenCalledWith(
       [4],
@@ -281,7 +476,9 @@ describe('EntityConversionService', () => {
       new Error('boom'),
     );
 
-    await expect(service.convertDepartmentToDivision(1)).rejects.toThrow();
+    await expect(
+      service.convertDepartmentToDivision(1, upgradeDto()),
+    ).rejects.toThrow();
     expect(transaction.rollback).toHaveBeenCalled();
     expect(transaction.commit).not.toHaveBeenCalled();
   });
@@ -295,7 +492,7 @@ describe('EntityConversionService', () => {
       { userId: 2, role: ERole.PERSONAL_ASSISTANT },
     ]);
 
-    const result = await service.convertDepartmentToDivision(1, {
+    const result = await service.convertDepartmentToDivision(1, upgradeDto(), {
       id: 9,
     } as never);
 
@@ -336,9 +533,143 @@ describe('EntityConversionService', () => {
       1,
       100,
       transaction,
+      expect.objectContaining({ archivedById: 9 }),
     );
     expect(transaction.commit).toHaveBeenCalled();
     expect(result).toEqual({ id: 100 });
+  });
+
+  // AOP-6910 AC 12.d / 12.g — archive provenance.
+
+  it('records who archived the department', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+
+    await service.convertDepartmentToDivision(1, upgradeDto(), {
+      id: 77,
+    } as never);
+
+    expect(conversionRepository.archiveDepartment).toHaveBeenCalledWith(
+      1,
+      100,
+      transaction,
+      expect.objectContaining({ archivedById: 77 }),
+    );
+  });
+
+  it('archives with a null archiver when there is no session user', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+
+    await service.convertDepartmentToDivision(1, upgradeDto());
+
+    expect(conversionRepository.archiveDepartment).toHaveBeenCalledWith(
+      1,
+      100,
+      transaction,
+      expect.objectContaining({ archivedById: null }),
+    );
+  });
+
+  it('snapshots personnel roles at archive time', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+    conversionRepository.getEntityRoleAssignments.mockResolvedValue([
+      { userId: 11, role: ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT },
+      { userId: 12, role: ERole.OFFICE_MANAGER },
+    ]);
+    userService.findAllByIds.mockResolvedValue([
+      { id: 11, firstName: 'Hank', lastName: 'Head' },
+      { id: 12, firstName: 'Olive', lastName: 'Manager' },
+    ]);
+
+    await service.convertDepartmentToDivision(1, upgradeDto(), {
+      id: 9,
+    } as never);
+
+    expect(conversionRepository.archiveDepartment).toHaveBeenCalledWith(
+      1,
+      100,
+      transaction,
+      {
+        archivedById: 9,
+        archivedRoleSnapshot: [
+          {
+            userId: 11,
+            role: ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+            fullName: 'Hank Head',
+          },
+          { userId: 12, role: ERole.OFFICE_MANAGER, fullName: 'Olive Manager' },
+        ],
+      },
+    );
+  });
+
+  it('captures the snapshot before the role remap moves the assignments', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+    conversionRepository.getEntityRoleAssignments.mockResolvedValue([
+      { userId: 11, role: ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT },
+    ]);
+
+    await service.convertDepartmentToDivision(1, upgradeDto(), {
+      id: 9,
+    } as never);
+
+    // The snapshot must be built from the DEPARTMENT-side roles; if it were read
+    // after applyRoleRemap it would capture MANAGING_DIRECTOR instead.
+    const [, , , provenance] =
+      conversionRepository.archiveDepartment.mock.calls[0];
+    expect(provenance.archivedRoleSnapshot).toEqual([
+      expect.objectContaining({
+        role: ERole.HEAD_OF_DEPARTMENT_OR_MANAGEMENT_UNIT,
+      }),
+    ]);
+    expect(userService.findAllByIds.mock.invocationCallOrder[0]).toBeLessThan(
+      userService.addRolesAndAssignment.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('falls back to a placeholder name for an unresolvable user', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+    conversionRepository.getEntityRoleAssignments.mockResolvedValue([
+      { userId: 404, role: ERole.OFFICE_MANAGER },
+    ]);
+    userService.findAllByIds.mockResolvedValue([]);
+
+    await service.convertDepartmentToDivision(1, upgradeDto(), {
+      id: 9,
+    } as never);
+
+    const [, , , provenance] =
+      conversionRepository.archiveDepartment.mock.calls[0];
+    expect(provenance.archivedRoleSnapshot).toEqual([
+      { userId: 404, role: ERole.OFFICE_MANAGER, fullName: '#404' },
+    ]);
+  });
+
+  it('stores a null snapshot when the department had no assignments', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+    conversionRepository.getEntityRoleAssignments.mockResolvedValue([]);
+
+    await service.convertDepartmentToDivision(1, upgradeDto(), {
+      id: 9,
+    } as never);
+
+    expect(conversionRepository.archiveDepartment).toHaveBeenCalledWith(
+      1,
+      100,
+      transaction,
+      { archivedById: 9, archivedRoleSnapshot: null },
+    );
   });
 
   it('re-homes units to the division (manpower unit linkages survive)', async () => {
@@ -346,7 +677,9 @@ describe('EntityConversionService', () => {
       standaloneDepartment(),
     );
 
-    await service.convertDepartmentToDivision(1, { id: 9 } as never);
+    await service.convertDepartmentToDivision(1, upgradeDto(), {
+      id: 9,
+    } as never);
 
     expect(conversionRepository.moveUnitsToDivision).toHaveBeenCalledWith(
       1,
@@ -355,12 +688,70 @@ describe('EntityConversionService', () => {
     );
   });
 
+  // AOP-6910 AC 6 — global unit choice; keeping them is opt-in.
+  it('keeps units on the department when requested', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+
+    await service.convertDepartmentToDivision(
+      1,
+      upgradeDto({ keepUnitsOnDepartment: true }),
+      { id: 9 } as never,
+    );
+
+    expect(conversionRepository.moveUnitsToDivision).not.toHaveBeenCalled();
+    // The units stay pointed at the archived department and stay active — the
+    // conversion never writes isArchived on a unit.
+    expect(transaction.commit).toHaveBeenCalled();
+  });
+
+  // AOP-6910 AC 4.c.i — the new division lands in the admin-selected cluster.
+  it('creates the division in the requested cluster', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+
+    await service.convertDepartmentToDivision(
+      1,
+      upgradeDto({ clusterId: 11 }),
+      { id: 9 } as never,
+    );
+
+    // Validated inside the conversion transaction before the division is created.
+    expect(clusterService.findById).toHaveBeenCalledWith(11, true, transaction);
+    expect(divisionRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ clusterId: 11 }),
+      transaction,
+    );
+    // The auto-derive fallback must not run when a cluster was requested.
+    expect(divisionRepository.findOne).not.toHaveBeenCalled();
+  });
+
+  it('propagates a cluster-not-found for an unknown requested cluster', async () => {
+    conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
+      standaloneDepartment(),
+    );
+    clusterService.findById.mockRejectedValue(
+      new NotFoundException(CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND),
+    );
+
+    await expectVocabulary(
+      service.convertDepartmentToDivision(1, upgradeDto({ clusterId: 999 })),
+      CLUSTER_ERROR_VOCABULARY.CLUSTER_NOT_FOUND,
+    );
+    expect(divisionRepository.create).not.toHaveBeenCalled();
+    expect(transaction.rollback).toHaveBeenCalled();
+  });
+
   it('moves the department objective junctions to the division (tiers unchanged)', async () => {
     conversionRepository.lockDepartmentForUpdate.mockResolvedValue(
       standaloneDepartment(),
     );
 
-    await service.convertDepartmentToDivision(1, { id: 9 } as never);
+    await service.convertDepartmentToDivision(1, upgradeDto(), {
+      id: 9,
+    } as never);
 
     // Ownership moves to the division; objective tiers/edges are left untouched.
     expect(conversionRepository.moveObjectivesToDivision).toHaveBeenCalledWith(
@@ -402,7 +793,9 @@ describe('EntityConversionService', () => {
       actorRoles: [ERole.PLATFORM_ADMINISTRATOR],
     });
 
-    await service.convertDepartmentToDivision(1, { id: 9 } as never);
+    await service.convertDepartmentToDivision(1, upgradeDto(), {
+      id: 9,
+    } as never);
 
     expect(auditLogService.logAction).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -443,7 +836,9 @@ describe('EntityConversionService', () => {
       actorRoles: [ERole.PLATFORM_ADMINISTRATOR],
     });
 
-    await service.convertDepartmentToDivision(1, { id: 9 } as never);
+    await service.convertDepartmentToDivision(1, upgradeDto(), {
+      id: 9,
+    } as never);
 
     expect(auditLogService.logCreate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -455,6 +850,8 @@ describe('EntityConversionService', () => {
     );
   });
 
+  // Fallback path only — the HTTP DTO requires `clusterId`, so this covers a
+  // programmatic caller that supplies none (AOP-6910 keeps the auto-derive).
   it('resolves the target cluster from the parent division for a reporting department', async () => {
     conversionRepository.lockDepartmentForUpdate.mockResolvedValue({
       ...standaloneDepartment(),
@@ -463,13 +860,111 @@ describe('EntityConversionService', () => {
     });
     divisionRepository.findOne.mockResolvedValue({ id: 42, clusterId: 77 });
 
-    await service.convertDepartmentToDivision(1, { id: 9 } as never);
+    await service.convertDepartmentToDivision(
+      1,
+      {} as ConvertDepartmentToDivisionDto,
+      { id: 9 } as never,
+    );
 
     expect(divisionRepository.findOne).toHaveBeenCalledWith(42, transaction);
     expect(divisionRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({ clusterId: 77 }),
       transaction,
     );
+  });
+
+  // AOP-6910 AC 4.a — preflight (read-only, no transaction)
+
+  describe('getUpgradePreflight', () => {
+    it('reports missing years for a department that owns its plans', async () => {
+      departmentRepository.findOne.mockResolvedValue(standaloneDepartment());
+      operationPlanService.getOpPlanYearsAcrossConversionChain.mockResolvedValue(
+        [UPGRADE_PREFLIGHT_EARLIEST_YEAR],
+      );
+
+      const result = await service.getUpgradePreflight(1);
+
+      expect(result.hasOwnOpPlan).toBe(true);
+      expect(result.missingYears).toContain(
+        UPGRADE_PREFLIGHT_EARLIEST_YEAR + 1,
+      );
+      expect(result.missingYears).not.toContain(
+        UPGRADE_PREFLIGHT_EARLIEST_YEAR,
+      );
+    });
+
+    it('skips the check for a department that contributes to its parent', async () => {
+      departmentRepository.findOne.mockResolvedValue({
+        ...standaloneDepartment(),
+        canHasAnOpPlan: false,
+      });
+
+      const result = await service.getUpgradePreflight(1);
+
+      expect(result).toEqual({ hasOwnOpPlan: false, missingYears: [] });
+      expect(
+        operationPlanService.getOpPlanYearsAcrossConversionChain,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('reports no gaps when every year is covered', async () => {
+      departmentRepository.findOne.mockResolvedValue(standaloneDepartment());
+      operationPlanService.getOpPlanYearsAcrossConversionChain.mockResolvedValue(
+        fullyCoveredYears(),
+      );
+
+      const result = await service.getUpgradePreflight(1);
+
+      expect(result).toEqual({ hasOwnOpPlan: true, missingYears: [] });
+    });
+
+    // AC 4.a.ii — the toggle only says the department MAY own plans. One that
+    // never planned reports hasOwnOpPlan: false and raises no warning, so the
+    // field means "has", not "may have".
+    it('reports hasOwnOpPlan false for a toggle-on department that never planned', async () => {
+      departmentRepository.findOne.mockResolvedValue(standaloneDepartment());
+      operationPlanService.getOpPlanYearsAcrossConversionChain.mockResolvedValue(
+        [],
+      );
+
+      const result = await service.getUpgradePreflight(1);
+
+      expect(result).toEqual({ hasOwnOpPlan: false, missingYears: [] });
+    });
+
+    it('reads years across the conversion chain, not just the entity', async () => {
+      departmentRepository.findOne.mockResolvedValue(standaloneDepartment());
+      operationPlanService.getOpPlanYearsAcrossConversionChain.mockResolvedValue(
+        fullyCoveredYears(),
+      );
+
+      await service.getUpgradePreflight(1);
+
+      expect(
+        operationPlanService.getOpPlanYearsAcrossConversionChain,
+      ).toHaveBeenCalledWith(EOperationPlanEntityType.DEPARTMENT, 1);
+    });
+
+    it('rejects an archived source so both halves of the flow agree', async () => {
+      departmentRepository.findOne.mockResolvedValue({
+        ...standaloneDepartment(),
+        isArchived: true,
+      });
+
+      await expectVocabulary(
+        service.getUpgradePreflight(1),
+        ENTITY_CONVERSION_ERROR_VOCABULARY.ENTITY_ARCHIVED,
+      );
+    });
+
+    it('throws when the department does not exist', async () => {
+      departmentRepository.findOne.mockResolvedValue(null);
+
+      await expectVocabulary(
+        service.getUpgradePreflight(404),
+        DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_NOT_FOUND,
+      );
+    });
   });
 
   // Downgrade: Division -> Department (AOP-4875 P5)
@@ -543,6 +1038,8 @@ describe('EntityConversionService', () => {
         service.convertDivisionToDepartment(2, { clusterId: 7 }),
         ENTITY_CONVERSION_ERROR_VOCABULARY.CONVERSION_BLOCKED_UNAPPROVED_PLANS,
       );
+      // No third argument — AOP-6910's all-years widening is upgrade-only, so
+      // the demotion keeps the original current-or-future gate (AOP-6754).
       expect(operationPlanService.assertEntityConvertible).toHaveBeenCalledWith(
         EOperationPlanEntityType.DIVISION,
         2,

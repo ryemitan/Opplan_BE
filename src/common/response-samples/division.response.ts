@@ -50,6 +50,9 @@ export const divisionBase: IDivisionBaseResponse = {
   departments: [departmentBaseWithoutJoins],
   officeManager: [userBaseWithoutJoins],
   assignmentsOnUserLevelCount: 3,
+  // AOP-6910 AC 13 — advisory; DivisionService.deleteById is authoritative.
+  canDelete: false,
+  deleteBlockReason: 'HAS_ASSIGNED_USERS',
 };
 
 export const getDivisionsListResponse: IBaseResponseSample & {

@@ -291,9 +291,10 @@ describe('OpPlanTemplate budget element (e2e)', () => {
     it('allows hiddenForEntities on a Revenue category — 200 (AC 7.1)', async () => {
       const { templateId, name, sectionUid } = await setup();
       const cats = validCategories();
+      // cats[0] is the Revenue category.
       (cats[0] as any).hiddenForEntities = [
-        { id: 1, type: EOperationPlanEntityType.DEPARTMENT },
-        { id: 2, type: EOperationPlanEntityType.DIVISION },
+        { type: EOperationPlanEntityType.DEPARTMENT, id: 1 },
+        { type: EOperationPlanEntityType.DIVISION, id: 2 },
       ];
 
       const res = await putItems(templateId, name, sectionUid, [
@@ -306,8 +307,9 @@ describe('OpPlanTemplate budget element (e2e)', () => {
     it('rejects hiddenForEntities on a non-Revenue category — 400 (AC 7.1)', async () => {
       const { templateId, name, sectionUid } = await setup();
       const cats = validCategories();
+      // cats[1] is Expenditure — visibility overrides are Revenue-only.
       (cats[1] as any).hiddenForEntities = [
-        { id: 5, type: EOperationPlanEntityType.DEPARTMENT },
+        { type: EOperationPlanEntityType.DEPARTMENT, id: 5 },
       ];
 
       const res = await putItems(templateId, name, sectionUid, [
@@ -316,6 +318,22 @@ describe('OpPlanTemplate budget element (e2e)', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error_code).toBe(227);
+    });
+
+    it('rejects an unknown entity type in hiddenForEntities — 400', async () => {
+      const { templateId, name, sectionUid } = await setup();
+      const cats = validCategories();
+      // Subsidiaries are excluded — the Budget element is not part of a
+      // Subsidiary OP Plan, so @IsIn rejects it before the service runs.
+      (cats[0] as any).hiddenForEntities = [
+        { type: EOperationPlanEntityType.SUBSIDIARY, id: 1 },
+      ];
+
+      const res = await putItems(templateId, name, sectionUid, [
+        makeBudget({ categories: cats }),
+      ]);
+
+      expect(res.status).toBe(400);
     });
 
     it('rejects duplicate uids in the budget subtree — 400', async () => {

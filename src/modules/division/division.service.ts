@@ -365,6 +365,15 @@ export class DivisionService {
         DIVISION_ERROR_VOCABULARY.DIVISION_CAN_NOT_BE_DELETED,
       );
     }
+    // AOP-6910 AC 13 — a division created by upgrading a Department inherits
+    // responsibility for that department's historical OP plans. Deleting it
+    // would leave those plans reachable only through an archived row whose
+    // successor no longer exists.
+    if (divisionWithDepartments.convertedFromDepartment?.hasAnOpPlan) {
+      throw new BadRequestException(
+        DIVISION_ERROR_VOCABULARY.DIVISION_LINKED_TO_ARCHIVED_DEPARTMENT_CANNOT_DELETE,
+      );
+    }
 
     const assignees = await this.userRepository.getUsersByAssignment(
       id,
@@ -728,6 +737,15 @@ export class DivisionService {
   }
 
   /** Whether a division is archived (AOP-4875 OP view-only guard). */
+  /**
+   * AOP-6910 AC 10.a.vi — a division upgraded from a Department is *restricted*:
+   * it cannot create past-year OP plans (those years belong to the archived
+   * predecessor's history). A manually-created division is unaffected.
+   */
+  async isConvertedFromDepartment(id: number): Promise<boolean> {
+    return this.divisionRepository.isConvertedFromDepartmentById(id);
+  }
+
   async isArchivedById(id: number): Promise<boolean> {
     return this.divisionRepository.isArchivedById(id);
   }

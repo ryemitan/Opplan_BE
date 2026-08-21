@@ -13,6 +13,7 @@ import {
 } from 'class-validator';
 import { GetAllClustersDto } from '@modules/cluster/dto/cluster.dto';
 import { EDepartmentType } from '@common/enums/department';
+import { EDepartmentArchiveFilter } from '@modules/department/enums/department-archive-filter.enum';
 
 export class CreateDepartmentDto {
   @ApiProperty({
@@ -156,15 +157,16 @@ export class GetAllDepartmentsDto extends GetAllClustersDto {
   canHasAnOpPlan?: boolean;
 
   @ApiProperty({
-    example: true,
+    enum: EDepartmentArchiveFilter,
+    example: EDepartmentArchiveFilter.ALL,
     description:
-      'AOP-4875: include archived (converted) departments in the list; hidden by default',
+      'AOP-6910: archive filter. ALL (default) returns active + archived departments, ACTIVE only live ones, ARCHIVED only converted ones. Replaces the removed `includeArchived` flag.',
     required: false,
+    default: EDepartmentArchiveFilter.ALL,
   })
   @IsOptional()
-  @IsBoolean()
-  @Transform(({ value }) => value === 'true' || value === true)
-  includeArchived?: boolean;
+  @IsEnum(EDepartmentArchiveFilter)
+  archiveStatus?: EDepartmentArchiveFilter = EDepartmentArchiveFilter.ALL;
 }
 
 export class UpdateDepartmentDto {

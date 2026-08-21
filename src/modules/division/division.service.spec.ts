@@ -497,6 +497,48 @@ describe('DivisionService', () => {
       );
     });
 
+    // AOP-6910 AC 13 — a division upgraded from a Department that owns
+    // historical OP plans cannot be deleted; those plans would be orphaned.
+
+    it('should throw when the archived predecessor department has OP plans', async () => {
+      divisionRepository.getDivisionWithRelations.mockResolvedValue({
+        id: 1,
+        shortName: 'TEST-DIV',
+        departments: [],
+        units: [],
+        hasAnOpPlan: false,
+        convertedToDivisionId: 1,
+        convertedFromDepartment: { id: 42, hasAnOpPlan: true },
+      });
+      userRoleService.checkIsAnyRolesAssignedToEntity.mockResolvedValue(
+        undefined,
+      );
+
+      await expect(divisionService.deleteById(1)).rejects.toThrow(
+        new BadRequestException(
+          DIVISION_ERROR_VOCABULARY.DIVISION_LINKED_TO_ARCHIVED_DEPARTMENT_CANNOT_DELETE,
+        ),
+      );
+    });
+
+    it('allows deleting a converted division whose predecessor never planned', async () => {
+      divisionRepository.getDivisionWithRelations.mockResolvedValue({
+        id: 1,
+        shortName: 'TEST-DIV',
+        departments: [],
+        units: [],
+        hasAnOpPlan: false,
+        convertedToDivisionId: 1,
+        convertedFromDepartment: { id: 42, hasAnOpPlan: false },
+      });
+      userRoleService.checkIsAnyRolesAssignedToEntity.mockResolvedValue(
+        undefined,
+      );
+      divisionRepository.delete.mockResolvedValue(1);
+
+      await expect(divisionService.deleteById(1)).resolves.toBeDefined();
+    });
+
     it('should successfully delete division when conditions are met', async () => {
       const divisionWithRelations = {
         id: 1,

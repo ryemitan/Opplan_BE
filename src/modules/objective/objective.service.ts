@@ -1,4 +1,5 @@
 import { EAssessmentLevelIdObjective } from '@common/enums/assessment-level.enum';
+import { EDepartmentArchiveFilter } from '@modules/department/enums/department-archive-filter.enum';
 import { TCreatedResponse } from '@common/types/common.types';
 import { DepartmentRepository } from '@modules/department/department.repository';
 import {
@@ -2654,6 +2655,10 @@ export class ObjectiveService {
       canGetAllDepartments: hasAdminAccess,
       objectiveRung,
       excludeRelations: true,
+      // AOP-6910: the list default flipped to ALL, so live-scope callers must
+      // now ask for ACTIVE explicitly. An archived department is frozen and can
+      // never be an objective target.
+      archiveStatus: EDepartmentArchiveFilter.ACTIVE,
     });
 
     return res.rows;

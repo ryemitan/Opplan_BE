@@ -57,6 +57,68 @@ describe('findBlockingConversionPlans', () => {
     expect(blocking).toHaveLength(0);
   });
 
+  // AOP-6910 AC 2.b/3.a — the upgrade direction widens to every year.
+
+  it('ignores past-year plans by default', () => {
+    const plans: IConversionGatePlan[] = [
+      { year: CURRENT_YEAR - 2, status: EOperationPlanStatus.DRAFT },
+    ];
+
+    // Explicit `false` and the omitted argument must behave identically — the
+    // P5 demotion gate relies on the default staying narrow.
+    expect(findBlockingConversionPlans(plans, CURRENT_YEAR)).toHaveLength(0);
+    expect(
+      findBlockingConversionPlans(plans, CURRENT_YEAR, false),
+    ).toHaveLength(0);
+  });
+
+  it('blocks a past-year plan when includePastYears is set', () => {
+    const pastDraft: IConversionGatePlan = {
+      year: CURRENT_YEAR - 2,
+      status: EOperationPlanStatus.DRAFT,
+    };
+
+    const blocking = findBlockingConversionPlans(
+      [pastDraft],
+      CURRENT_YEAR,
+      true,
+    );
+
+    expect(blocking).toEqual([pastDraft]);
+  });
+
+  it('still lets an approved past-year plan through when includePastYears is set', () => {
+    const plans: IConversionGatePlan[] = [
+      { year: CURRENT_YEAR - 3, status: EOperationPlanStatus.APPROVED },
+      { year: CURRENT_YEAR - 1, status: EOperationPlanStatus.CLEARED },
+    ];
+
+    expect(findBlockingConversionPlans(plans, CURRENT_YEAR, true)).toHaveLength(
+      0,
+    );
+  });
+
+  it('returns past and current blockers together when includePastYears is set', () => {
+    const pastBlocker: IConversionGatePlan = {
+      year: CURRENT_YEAR - 4,
+      status: EOperationPlanStatus.DEPARTMENT_REVIEW,
+    };
+    const currentBlocker: IConversionGatePlan = {
+      year: CURRENT_YEAR,
+      status: EOperationPlanStatus.DRAFT,
+    };
+    const plans: IConversionGatePlan[] = [
+      pastBlocker,
+      { year: CURRENT_YEAR - 1, status: EOperationPlanStatus.APPROVED },
+      currentBlocker,
+    ];
+
+    expect(findBlockingConversionPlans(plans, CURRENT_YEAR, true)).toEqual([
+      pastBlocker,
+      currentBlocker,
+    ]);
+  });
+
   it('passes when the entity has no plans', () => {
     expect(findBlockingConversionPlans([], CURRENT_YEAR)).toHaveLength(0);
   });

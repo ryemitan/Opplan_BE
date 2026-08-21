@@ -167,10 +167,17 @@ describe('Convert Division to Department (e2e)', () => {
       .post(`/v1/division/${divisionId}/convert-to-department`)
       .send(body);
 
-  const promote = (departmentId: number) =>
-    request(httpServer).post(
-      `/v1/department/${departmentId}/convert-to-division`,
-    );
+  /**
+   * AOP-6910: the promotion endpoint now requires a body (target cluster), and
+   * `acknowledgeMissingPlans` is needed because this suite's source departments
+   * own plans only for OP_YEAR — leaving 2024..current as gaps that the AC 4.a
+   * backstop would otherwise reject. Promotion is only a fixture step here; the
+   * backstop itself is covered in `convert-department-to-division.e2e-spec.ts`.
+   */
+  const promote = (departmentId: number, clusterId: number) =>
+    request(httpServer)
+      .post(`/v1/department/${departmentId}/convert-to-division`)
+      .send({ clusterId, acknowledgeMissingPlans: true });
 
   // ─── Happy path ───────────────────────────────────────────────────────────
 
@@ -373,7 +380,7 @@ describe('Convert Division to Department (e2e)', () => {
     );
 
     // Promote: department -> division (P4 endpoint).
-    const promoted = await promote(originalDeptId);
+    const promoted = await promote(originalDeptId, clusterId);
     expect(promoted.status).toBe(201);
     const intermediateDivisionId = promoted.body.id as number;
 

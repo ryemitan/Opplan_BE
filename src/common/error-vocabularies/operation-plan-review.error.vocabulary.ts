@@ -120,4 +120,15 @@ export const OPERATION_PLAN_REVIEW_ERROR_VOCABULARY = {
     message:
       'Executive can approve or reject reviews for entities that belong to the cluster they are assigned to',
   },
+  /**
+   * AOP-6910 AC 10.a.iii.1 — one code for both ways a frozen entity's plan
+   * could be moved back into an editable state: reopen (from Approved) and
+   * recall (from an open review, reachable because EXECUTIVE_REVIEW is an
+   * allowed conversion-gate status). Per-action tooltip copy is FE-owned.
+   */
+  CANNOT_REOPEN_ARCHIVED_ENTITY_OP: {
+    error_code: 283,
+    message:
+      'This OP Plan belongs to an archived entity and can no longer be reopened or recalled',
+  },
 } as const satisfies IErrorVocabulary;

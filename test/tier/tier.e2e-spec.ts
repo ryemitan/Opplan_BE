@@ -50,6 +50,12 @@ const clearCreatedTiers = async (app: INestApplication): Promise<void> => {
  *  - PATCH /v1/tier/:id/reactivate — reactivate (Phase 9): un-retires a tier and
  *    returns it to the objective dropdown, not-retired block (280),
  *    Platform-Admin-only, 404 on unknown id.
+ *  - DELETE /v1/tier/:id — delete (Phase 6): hard-deletes an unlinked tier +
+ *    children (204), linked/used block (277), Platform-Admin-only, 404 on
+ *    unknown id.
+ *  - PATCH /v1/tier/:id/reactivate — reactivate (Phase 9): un-retires a tier and
+ *    returns it to the objective dropdown, not-retired block (280),
+ *    Platform-Admin-only, 404 on unknown id.
  *
  * The 4 legacy tiers (Tier 1/2/2.5/3) + their org-level mapping are reference
  * data seeded by migration and preserved across test cleans, so the list is

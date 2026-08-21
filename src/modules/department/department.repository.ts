@@ -8,6 +8,7 @@ import {
   IDepartmentByShortName,
 } from '@common/interfaces/department.interface';
 import { DEPARTMENT_RELATIONS } from '@modules/department/constants/constants';
+import { buildArchiveStatusFilter } from '@modules/department/utils/archive-status-filter.util';
 import { RoleAssignment } from '@common/database/models/role-assignment.model';
 import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
 import { UserRole } from '@common/database/models/user-role.model';
@@ -108,16 +109,15 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       canHasAnOpPlan,
       objectiveRung,
       excludeRelations,
-      includeArchived,
+      archiveStatus,
     } = params;
     const offset = (page - 1) * limit;
     const and: WhereOptions[] = [];
     const orFilters: WhereOptions[] = [];
 
-    // AOP-4875: archived departments never appear in list surfaces unless an
-    // admin screen explicitly opts in via `includeArchived=true` (P6).
-    if (!includeArchived) {
-      and.push({ isArchived: false });
+    const archiveFilter = buildArchiveStatusFilter(archiveStatus);
+    if (archiveFilter) {
+      and.push(archiveFilter);
     }
 
     if (search) {
@@ -217,13 +217,24 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
   async countAllDepartments(
     params: ICountAllDepartmentsOptions,
   ): Promise<number> {
-    const { search, transaction, idsArr, objectiveRung, canGetAllDepartments } =
-      params;
+    const {
+      search,
+      transaction,
+      idsArr,
+      objectiveRung,
+      canGetAllDepartments,
+      archiveStatus,
+    } = params;
     const and: WhereOptions[] = [];
     const orFilters: WhereOptions[] = [];
 
-    // AOP-4875: archived departments never appear in list surfaces.
-    and.push({ isArchived: false });
+    // AOP-6910: honour the same 3-way filter as the rows query. This previously
+    // hardcoded `isArchived: false`, so the count disagreed with the rows
+    // whenever archived departments were listed.
+    const archiveFilter = buildArchiveStatusFilter(archiveStatus);
+    if (archiveFilter) {
+      and.push(archiveFilter);
+    }
 
     if (search) {
       and.push({

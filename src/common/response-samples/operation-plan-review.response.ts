@@ -182,3 +182,29 @@ export const reviewFeedbackResponse: IBaseResponseSample = {
     },
   },
 };
+
+/**
+ * AOP-6910 — the reopen/recall 400s in the vocabulary envelope. Swagger keys
+ * responses by status, so the reachable business codes share one entry instead
+ * of the generic `commonValidationErrorResponse`, whose example is the
+ * ValidationPipe shape (`message: string[]`) rather than `{error_code, message}`.
+ */
+export const reopenRecallBlockedResponse: IBaseResponseSample = {
+  status: 400,
+  description: [
+    'Cannot reopen / recall. Causes:',
+    `${OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_REOPEN_OP.error_code} — the plan is not Approved (reopen only);`,
+    `${OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_REOPEN_ARCHIVED_ENTITY_OP.error_code} — the owning Department/Division has been archived by a conversion;`,
+    `${OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.OPERATIONAL_PLAN_DOCUMENT_NOT_FOUND.error_code} — no such plan.`,
+  ].join(' '),
+  schema: {
+    example: {
+      error_code:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_REOPEN_ARCHIVED_ENTITY_OP
+          .error_code,
+      message:
+        OPERATION_PLAN_REVIEW_ERROR_VOCABULARY.CANNOT_REOPEN_ARCHIVED_ENTITY_OP
+          .message,
+    },
+  },
+};
