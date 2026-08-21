@@ -8,6 +8,7 @@ import {
 } from '@common/enums/assessment-level.enum';
 import { EObjectiveRung } from '@common/enums/objective-rung.enum';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
+import { ObjectiveAuthoringTierEntity } from '@modules/assessment-level/entities/objective-authoring-tier.entity';
 import { IPaginationOutput } from '@common/interfaces/pagination-output.interface';
 import { User } from '@common/database/models/user.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
@@ -36,11 +37,15 @@ export class AssessmentLevelService {
    * Objective-only by construction: the scoping intersects with the objective
    * tier set (`listObjectiveTiers`), so there is no `type` parameter — the OP
    * dropdown is served by `findAllByTypeOP`.
+   *
+   * AOP-6914: each row carries its `rung` + `organizationalLayer` so the client
+   * can derive an objective's required shape from the hierarchy position rather
+   * than from the tier id (which only works for the legacy ids 5/6/7).
    */
   async findObjectiveAuthoringTiers(
     user: User,
     transaction?: Transaction,
-  ): Promise<IPaginationOutput<AssessmentLevel>> {
+  ): Promise<IPaginationOutput<ObjectiveAuthoringTierEntity>> {
     const { rows: assessmentLevels } =
       await this.assessmentLevelRepository.findAllByType(
         EAssessmentLevelType.OBJECTIVE,
@@ -57,15 +62,28 @@ export class AssessmentLevelService {
     // newly-created tier's objective child enters the dropdown.
     const objectiveTiers =
       await this.objectiveTierResolver.listObjectiveTiers(transaction);
-    const accessibleTierIds = new Set(
+    const accessibleTiers = new Map(
       objectiveTiers
         .filter((tier) => !tier.isRetired && accessibleRungs.has(tier.rung))
-        .map((tier) => tier.tierId),
+        .map((tier) => [tier.tierId, tier]),
     );
 
     const result = assessmentLevels
-      .filter((level) => accessibleTierIds.has(level.id))
-      .sort((a, b) => a.id - b.id);
+      .filter((level) => accessibleTiers.has(level.id))
+      .sort((a, b) => a.id - b.id)
+      .map((level) => {
+        // Non-null: `filter` above kept only ids present in the map.
+        const tier = accessibleTiers.get(level.id) as NonNullable<
+          ReturnType<typeof accessibleTiers.get>
+        >;
+        return {
+          id: level.id,
+          title: level.title,
+          type: level.type,
+          rung: tier.rung,
+          organizationalLayer: tier.orgLayer,
+        };
+      });
 
     return {
       rows: result,

@@ -33,6 +33,7 @@ import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective
 import { GetObjectiveListDto } from '@modules/objective/dto/get.objective.list.dto';
 import { ObjectivePermissionEntity } from '@common/permissions/entities';
 import { GetObjectiveByTierDto } from './dto/get.objective.by-tier.dto';
+import { GetParentObjectivesDto } from './dto/get-parent-objectives.dto';
 import { ObjectiveAssessmentLevelDto } from '@modules/objective/dto/objective-assessment-level.dto';
 import { IdDtoPG } from '@common/validation/common.dto';
 import { GetAllEntitiesDto } from '@modules/objective/dto/get-all-entities.dto';
@@ -126,6 +127,37 @@ export class ObjectiveController {
     @Param() idDto: IdDtoPG,
   ): Promise<void> {
     return this.objectiveService.reactivate(idDto.id, user.roles, user);
+  }
+
+  /**
+   * AOP-7083 AC-4.4.1 / AC-5.4.1 — candidate parents for a child objective,
+   * spanning every active tier at the parent layer. Distinct from
+   * `by-tier/:tierId`, which can only speak about one tier.
+   *
+   * Declared before `@Get(':id')`: Nest matches in declaration order, so the
+   * param route would otherwise swallow this literal path.
+   */
+  @Get('/parent-candidates')
+  @ApiHttpExceptionRes(
+    ForbiddenException,
+    OBJECTIVE_ERROR_VOCABULARY.NOT_ALLOWED_TO_ACCESS_OBJECTIVE.message,
+  )
+  @ApiHttpExceptionRes(
+    BadRequestException,
+    OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+  )
+  @CheckPermission(EPermissionAction.VIEW, ObjectivePermissionEntity)
+  async findParentCandidates(
+    @GetUser() user: User,
+    @Query() dto: GetParentObjectivesDto,
+  ): Promise<PaginationOutputEntity<ObjectiveBriefDto>> {
+    const { childOrganizationalLayer, ...params } = dto;
+
+    return this.objectiveService.findParentObjectiveCandidates(
+      childOrganizationalLayer,
+      params,
+      user.roles,
+    );
   }
 
   @Get(':id')

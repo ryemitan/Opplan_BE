@@ -1,3 +1,4 @@
+import { EObjectiveRung } from '@common/enums/objective-rung.enum';
 import { IClusterBaseResponse } from '@common/interfaces/cluster.interface';
 import { EDepartmentType } from '@common/enums/department';
 import { IDivisionWithoutJoins } from '@common/interfaces/division.interface';
@@ -78,7 +79,8 @@ export interface ICountAllDepartmentsOptions {
   transaction?: Transaction;
   search?: string;
   idsArr?: number[];
-  tierId?: number;
+  /** See `IFindAndCountAllDepartmentsOptions.objectiveRung` (AOP-7083). */
+  objectiveRung?: EObjectiveRung;
   canGetAllDepartments: boolean;
   /** AOP-6910: must mirror the rows query's filter or the count drifts. */
   archiveStatus?: EDepartmentArchiveFilter;

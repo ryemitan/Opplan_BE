@@ -26,6 +26,7 @@ import {
   WorkProgrammeRow,
 } from '@modules/operation-plan/utils/work-programmes-section.util';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
+import { FIRST_TEMPLATE_YEAR } from '@modules/op-plan-template/op-plan-template.constants';
 import {
   TemplateItem,
   WorkProgrammePillar,
@@ -43,6 +44,14 @@ export interface MaterializationTemplateSection {
 
 /** The published template fields materialization reads. */
 export interface MaterializationTemplate {
+  /**
+   * The planning year the template is published for; `null`/absent on an
+   * Unpublished one. Only used to tell the migration-seeded legacy-year
+   * templates apart from real (2027+) ones when dispatching Work Programmes —
+   * every other year-dependent value comes from the `year` argument, which the
+   * preview flow substitutes for a yearless template.
+   */
+  year?: number | null;
   opPlanTitleFormat?: TitleFormat | null;
   sections?: MaterializationTemplateSection[];
 }
@@ -227,6 +236,8 @@ export const materializeTemplate = (
     entityTypeLabel,
   };
   const isSubsidiary = entityType === EOperationPlanEntityType.SUBSIDIARY;
+  const isLegacyYearTemplate =
+    template.year != null && template.year < FIRST_TEMPLATE_YEAR;
 
   const sections: Record<string, MaterializedSection> = {};
 
@@ -297,12 +308,18 @@ export const materializeTemplate = (
           if (item.label) {
             section.subtitle = item.label;
           }
-          // Dispatch by payload presence (AOP-6181): a configured element
-          // (2027+) carries pillars → build them filtered by assignment; an
-          // empty payload (2024–2026 seeded templates) falls back to the
-          // byte-identical legacy hardcoded 12-pillar section.
+          // Dispatch by the template's own year, then by payload presence
+          // (AOP-6181): a real (2027+) or still-Unpublished template carries
+          // pillars → build them filtered by assignment. The migration-seeded
+          // legacy-year templates fall back to the byte-identical hardcoded
+          // 12-pillar section — they do carry pillars (AOP-7079, so the builder
+          // renders the section instead of an empty state), but those pillars are
+          // unassigned by design and the 2024–2026 OP document must stay
+          // identical to the pre-template era. Keyed on `template.year`, not the
+          // `year` argument, which the preview flow fills in from the calendar
+          // year for a yearless template.
           const pillars = item.pillars ?? [];
-          if (pillars.length === 0) {
+          if (isLegacyYearTemplate || pillars.length === 0) {
             section.workPrograms = buildWorkProgrammesSection(workProgrammes);
           } else {
             section.workPrograms = buildConfigurableWorkProgrammes(

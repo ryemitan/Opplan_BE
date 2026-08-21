@@ -1,5 +1,5 @@
 import { EObjectiveRung } from '@common/enums/objective-rung.enum';
-import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
+import { EOrganizationalLayer } from '@common/enums/organizational-layer.enum';
 
 /**
  * What the objective code needs to know about the managed Tier behind an
@@ -14,9 +14,9 @@ export interface IObjectiveTierInfo {
   tierId: number;
   /** The managed tier's display name — the label shown for this tier. */
   tierName: string;
-  /** The managed tier's organizational levels. */
-  orgLevels: EOrganizationalLevel[];
-  /** Where this tier sits in the objective hierarchy, derived from `orgLevels`. */
+  /** The managed tier's organizational layer. */
+  orgLayer: EOrganizationalLayer;
+  /** Where this tier sits in the objective hierarchy, derived from `orgLayer`. */
   rung: EObjectiveRung;
   /** Whether the managed tier is retired (not selectable for new objectives). */
   isRetired: boolean;

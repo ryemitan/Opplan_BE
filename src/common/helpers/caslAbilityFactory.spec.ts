@@ -15,20 +15,23 @@ import { EObjectiveRung } from '../enums/objective-rung.enum';
  * that tier inherit the identical role scope.
  */
 interface TierScope {
-  tier2Ids: number[];
-  tier25Ids: number[];
+  divisionRungTierIds: number[];
+  reportingRungTierIds: number[];
 }
 
-const LEGACY_SCOPE: TierScope = { tier2Ids: [6], tier25Ids: [7] };
+const LEGACY_SCOPE: TierScope = {
+  divisionRungTierIds: [6],
+  reportingRungTierIds: [7],
+};
 
 /** The `listObjectiveTiers()` shape the factory derives its rung sets from. */
 const toTierInfos = (scope: TierScope) => [
-  ...scope.tier2Ids.map((tierId) => ({
+  ...scope.divisionRungTierIds.map((tierId) => ({
     tierId,
     rung: EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
     isRetired: false,
   })),
-  ...scope.tier25Ids.map((tierId) => ({
+  ...scope.reportingRungTierIds.map((tierId) => ({
     tierId,
     rung: EObjectiveRung.REPORTING_DEPARTMENT,
     isRetired: false,
@@ -163,7 +166,7 @@ describe('CaslAbilityFactory — objective tier permission scoping (AOP-1234 P4)
         EPermissionAction.CREATE,
       );
 
-      // id 30 is not in tier2Ids ({6}) → must be denied.
+      // id 30 is not in divisionRungTierIds ({6}) → must be denied.
       expect(
         ability.can(
           EPermissionAction.CREATE,
@@ -177,8 +180,8 @@ describe('CaslAbilityFactory — objective tier permission scoping (AOP-1234 P4)
     it('lets a division admin create objectives for a NEW Division-rung tier under the Tier-2 rule', async () => {
       // A new Division tier materialized objective assessment-level id 30.
       const scope: TierScope = {
-        tier2Ids: [6, 30],
-        tier25Ids: [7],
+        divisionRungTierIds: [6, 30],
+        reportingRungTierIds: [7],
       };
       const { factory } = makeFactory(scope, [50]);
       const ability = await factory.defineAbility(
@@ -212,8 +215,8 @@ describe('CaslAbilityFactory — objective tier permission scoping (AOP-1234 P4)
 
     it('lets a head of department create objectives for a new same-rung tier', async () => {
       const scope: TierScope = {
-        tier2Ids: [6, 30],
-        tier25Ids: [7],
+        divisionRungTierIds: [6, 30],
+        reportingRungTierIds: [7],
       };
       const { factory } = makeFactory(scope);
       const ability = await factory.defineAbility(

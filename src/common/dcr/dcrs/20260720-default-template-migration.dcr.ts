@@ -5,6 +5,7 @@ import { AppLogger } from '@modules/app-logger/app-logger.service';
 import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-template-status.enum';
 import { OpPlanTemplateRepository } from '@modules/op-plan-template/repositories/op-plan-template.repository';
 import { buildDefaultTemplateStructure } from '@modules/op-plan-template/utils/default-template-structure.util';
+import { WorkProgramService } from '@modules/work-program/work-program.service';
 import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 import { OperationalPlanVersion } from '@common/database/schemas/operation-plan-version.schema';
@@ -61,6 +62,19 @@ async function seedDefaultTemplates(
   logger: AppLogger,
 ): Promise<void> {
   const opPlanTemplateRepository = app.get(OpPlanTemplateRepository);
+  // The Work Programmes element's pillars are seeded from the organizational
+  // work programmes (AOP-7079) — read live so a name changed through Manage
+  // Work Programmes is carried into the blueprint.
+  const workProgrammeNames = (await app.get(WorkProgramService).findMany()).map(
+    ({ name }) => name,
+  );
+  if (workProgrammeNames.length === 0) {
+    logger.error(
+      'DCR',
+      'No work programmes found — the seeded templates would carry a Work ' +
+        'Programmes element with no pillars.',
+    );
+  }
 
   // --- Standard Template (Unpublished, no year) ---
   const standardTemplate = await opPlanTemplateRepository.findByName(
@@ -68,7 +82,7 @@ async function seedDefaultTemplates(
   );
 
   if (!standardTemplate) {
-    const structure = buildDefaultTemplateStructure();
+    const structure = buildDefaultTemplateStructure(workProgrammeNames);
     await opPlanTemplateRepository.create({
       name: STANDARD_TEMPLATE_NAME,
       status: EOpPlanTemplateStatus.UNPUBLISHED,
@@ -82,7 +96,7 @@ async function seedDefaultTemplates(
     !standardTemplate.sections ||
     standardTemplate.sections.length === 0
   ) {
-    const structure = buildDefaultTemplateStructure();
+    const structure = buildDefaultTemplateStructure(workProgrammeNames);
     await opPlanTemplateRepository.updateById(standardTemplate.id, {
       opPlanTitleFormat: structure.opPlanTitleFormat,
       sections: structure.sections as unknown as Record<string, unknown>[],
@@ -104,7 +118,7 @@ async function seedDefaultTemplates(
       continue;
     }
 
-    const structure = buildDefaultTemplateStructure();
+    const structure = buildDefaultTemplateStructure(workProgrammeNames);
     await opPlanTemplateRepository.create({
       name,
       status: EOpPlanTemplateStatus.PUBLISHED,

@@ -4,6 +4,7 @@ import { EOpPlanTemplateStatus } from '@modules/op-plan-template/enums/op-plan-t
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import { OpPlanTemplateRepository } from '@modules/op-plan-template/repositories/op-plan-template.repository';
 import { buildDefaultTemplateStructure } from '@modules/op-plan-template/utils/default-template-structure.util';
+import { WorkProgramService } from '@modules/work-program/work-program.service';
 
 const STANDARD_TEMPLATE_NAME = 'Standard Template';
 
@@ -85,7 +86,11 @@ export const DCR_20260810_RESTORE_STANDARD_TEMPLATE_STRUCTURE = {
         return;
       }
 
-      const structure = buildDefaultTemplateStructure();
+      // Pillar names for the Work Programmes element (AOP-7079).
+      const workProgrammeNames = (
+        await app.get(WorkProgramService).findMany()
+      ).map(({ name }) => name);
+      const structure = buildDefaultTemplateStructure(workProgrammeNames);
       const expected = domainItemTypes(structure.sections);
       const stored = collectItemTypes(template.sections);
       const present = expected.filter((type) => stored.has(type));

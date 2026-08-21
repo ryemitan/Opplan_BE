@@ -3,11 +3,11 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 /**
  * One Manpower Table column as materialized onto a plan section (AOP-6968).
  * Carried verbatim from the template element's column: `mandatory` marks the
- * predefined columns (org entity, current/required staff, totals) that the
- * builder locks and computes, admin-added ones are non-mandatory. `label` keeps
- * the raw template text — the dynamic headers (`{Organization Entity Short
- * Name}`, `Total {OP Year}`) are resolved for display by the FE, exactly as they
- * are on the template itself.
+ * predefined columns (org entity, division/department, current/required staff,
+ * totals) that the builder locks and computes, admin-added ones are
+ * non-mandatory. `label` keeps the raw template text — the dynamic headers
+ * (`{Organization Entity Short Name}`, `Total {OP Year}`) are resolved for
+ * display by the FE, exactly as they are on the template itself.
  */
 @Schema({ _id: false })
 export class ManpowerColumn {

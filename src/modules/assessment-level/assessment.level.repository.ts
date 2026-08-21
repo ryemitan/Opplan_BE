@@ -4,7 +4,6 @@ import { InjectModel } from '@nestjs/sequelize';
 import { Transaction } from 'sequelize';
 import { AssessmentLevel } from '@common/database/models/assessment-level.model';
 import { Tier } from '@common/database/models/tier.model';
-import { TierOrganizationalLevel } from '@common/database/models/tier-organizational-level.model';
 import {
   EAssessmentLevelOP,
   EAssessmentLevelType,
@@ -70,14 +69,7 @@ export class AssessmentLevelRepository extends PostgresAbstractRepository<Assess
   ): Promise<AssessmentLevel[]> {
     return this.assessmentLevel.findAll({
       where: { type },
-      include: [
-        {
-          model: Tier,
-          include: [
-            { model: TierOrganizationalLevel, as: 'organizationalLevels' },
-          ],
-        },
-      ],
+      include: [{ model: Tier }],
       order: [['id', 'ASC']],
       transaction,
     });

@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { EAssessmentLevelType } from '@common/enums/assessment-level.enum';
 import { EObjectiveRung } from '@common/enums/objective-rung.enum';
-import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
+import { EOrganizationalLayer } from '@common/enums/organizational-layer.enum';
 import { AssessmentLevelRepository } from '@modules/assessment-level/assessment.level.repository';
 import { ObjectiveTierResolver } from '@modules/assessment-level/objective-tier.resolver';
 
@@ -14,7 +14,7 @@ const row = (params: {
   id: number;
   tierPk: number;
   name: string;
-  orgLevels: EOrganizationalLevel[];
+  orgLayer: EOrganizationalLayer;
   isRetired?: boolean;
 }) => ({
   id: params.id,
@@ -25,7 +25,7 @@ const row = (params: {
     id: params.tierPk,
     name: params.name,
     isRetired: params.isRetired ?? false,
-    organizationalLevels: params.orgLevels.map((orgLevel) => ({ orgLevel })),
+    organizationalLayer: params.orgLayer,
   },
 });
 
@@ -35,22 +35,19 @@ const LEGACY_ROWS = [
     id: 5,
     tierPk: 1,
     name: 'Tier 1',
-    orgLevels: [EOrganizationalLevel.CLUSTER],
+    orgLayer: EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
   }),
   row({
     id: 6,
     tierPk: 2,
     name: 'Tier 2',
-    orgLevels: [
-      EOrganizationalLevel.DIVISION,
-      EOrganizationalLevel.STANDALONE_DEPARTMENT,
-    ],
+    orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
   }),
   row({
     id: 7,
     tierPk: 3,
     name: 'Tier 2.5',
-    orgLevels: [EOrganizationalLevel.REPORTING_DEPARTMENT],
+    orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_L1,
   }),
 ];
 
@@ -81,10 +78,7 @@ describe('ObjectiveTierResolver', () => {
       expect(info).toEqual({
         tierId: 6,
         tierName: 'Tier 2',
-        orgLevels: [
-          EOrganizationalLevel.DIVISION,
-          EOrganizationalLevel.STANDALONE_DEPARTMENT,
-        ],
+        orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         rung: EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
         isRetired: false,
       });
@@ -124,7 +118,7 @@ describe('ObjectiveTierResolver', () => {
           id: 8,
           tierPk: 4,
           name: 'Tier 3',
-          orgLevels: [EOrganizationalLevel.UNIT],
+          orgLayer: EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
         }),
       ]);
 
@@ -137,7 +131,7 @@ describe('ObjectiveTierResolver', () => {
           id: 9,
           tierPk: 5,
           name: 'Retired Division tier',
-          orgLevels: [EOrganizationalLevel.DIVISION],
+          orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
           isRetired: true,
         }),
       ]);
@@ -204,7 +198,7 @@ describe('ObjectiveTierResolver', () => {
           id: 10,
           tierPk: 6,
           name: 'Custom Division tier',
-          orgLevels: [EOrganizationalLevel.DIVISION],
+          orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
         }),
       ]);
 
@@ -222,7 +216,7 @@ describe('ObjectiveTierResolver', () => {
           id: 11,
           tierPk: 7,
           name: 'Retired Division tier',
-          orgLevels: [EOrganizationalLevel.DIVISION],
+          orgLayer: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
           isRetired: true,
         }),
       ]);

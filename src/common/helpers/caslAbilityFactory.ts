@@ -48,10 +48,16 @@ import { EObjectiveRung } from '@common/enums/objective-rung.enum';
  * The objective tier-id sets the CASL rules scope by, keyed on the org-level
  * rung (AOP-1234 Phase 4). Retired tiers are included — an objective on a
  * retired tier still needs its permission scope resolved.
+ *
+ * Named by rung rather than by the legacy tiers that used to occupy each one:
+ * every tier at a rung lands in its set, so a name like `tier2Ids` misread as a
+ * hardcoded id-6 scope when the derivation had long since stopped being one.
  */
 interface ObjectiveTierScope {
-  tier2Ids: number[];
-  tier25Ids: number[];
+  /** Tiers at the Division / Standalone-Department rung (legacy: Tier 2). */
+  divisionRungTierIds: number[];
+  /** Tiers at the Reporting-Department rung (legacy: Tier 2.5). */
+  reportingRungTierIds: number[];
 }
 
 @Injectable()
@@ -66,18 +72,18 @@ export class CaslAbilityFactory {
   ) {}
 
   /**
-   * The Division/Standalone-Department and Reporting-Department tier-id sets, in
-   * a single tier read (derive both rung views from one `listObjectiveTiers`).
+   * Both rung views from a single `listObjectiveTiers` read, rather than one
+   * query per rung.
    */
   private async resolveObjectiveTierScope(): Promise<ObjectiveTierScope> {
     const tiers = await this.objectiveTierResolver.listObjectiveTiers();
     return {
-      tier2Ids: tierIdsAtRungFrom(
+      divisionRungTierIds: tierIdsAtRungFrom(
         tiers,
         EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
         true,
       ),
-      tier25Ids: tierIdsAtRungFrom(
+      reportingRungTierIds: tierIdsAtRungFrom(
         tiers,
         EObjectiveRung.REPORTING_DEPARTMENT,
         true,
@@ -170,13 +176,13 @@ export class CaslAbilityFactory {
     );
 
     can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-      tierId: { $in: tierScope.tier2Ids },
+      tierId: { $in: tierScope.divisionRungTierIds },
       divisionIds: { $in: divisionIds },
     });
 
     // Departments under divisions can create Tier 2.5 objectives
     can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-      tierId: { $in: tierScope.tier25Ids },
+      tierId: { $in: tierScope.reportingRungTierIds },
       departmentIds: {
         $in: await this.departmentService.getDepartmentIdsByDivisionIdsArr(
           divisionIds,
@@ -197,13 +203,13 @@ export class CaslAbilityFactory {
 
     // Departments can create Tier 2 objectives (if directly under cluster)
     can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-      tierId: { $in: tierScope.tier2Ids },
+      tierId: { $in: tierScope.divisionRungTierIds },
       departmentIds: { $in: departmentIds },
     });
 
     // Departments can create Tier 2.5 objectives (if under division)
     can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-      tierId: { $in: tierScope.tier25Ids },
+      tierId: { $in: tierScope.reportingRungTierIds },
       departmentIds: { $in: departmentIds },
     });
   }
@@ -515,7 +521,7 @@ export class CaslAbilityFactory {
           // on that hot path.
           const tierScope: ObjectiveTierScope =
             action === EPermissionAction.VIEW
-              ? { tier2Ids: [], tier25Ids: [] }
+              ? { divisionRungTierIds: [], reportingRungTierIds: [] }
               : await this.resolveObjectiveTierScope();
 
           switch (action) {
@@ -610,7 +616,7 @@ export class CaslAbilityFactory {
                   );
 
                 can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
-                  tierId: { $in: tierScope.tier2Ids },
+                  tierId: { $in: tierScope.divisionRungTierIds },
                   objectiveIds: {
                     $in: await this.getObjectiveIdsByDivisionIds(divisionIds),
                   },
@@ -618,7 +624,7 @@ export class CaslAbilityFactory {
 
                 // Departments under divisions can update Tier 2.5 objectives
                 can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
-                  tierId: { $in: tierScope.tier25Ids },
+                  tierId: { $in: tierScope.reportingRungTierIds },
                   objectiveIds: {
                     $in: await this.getObjectiveIdsByDepartmentIds(
                       departmentIds,
@@ -634,7 +640,7 @@ export class CaslAbilityFactory {
 
               if (roleGroupOneRoleUpdate) {
                 can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
-                  tierId: { $in: tierScope.tier2Ids },
+                  tierId: { $in: tierScope.divisionRungTierIds },
                   objectiveIds: {
                     $in: await this.getObjectiveIdsByDepartmentIds(
                       roleGroupOneRoleUpdate.roleAssignments.map(
@@ -663,7 +669,7 @@ export class CaslAbilityFactory {
                         );
 
                       can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
-                        tierId: { $in: tierScope.tier2Ids },
+                        tierId: { $in: tierScope.divisionRungTierIds },
                         objectiveIds: {
                           $in: await this.getObjectiveIdsByDivisionIds(
                             divisionIds,
@@ -673,7 +679,7 @@ export class CaslAbilityFactory {
 
                       // Departments under divisions can update Tier 2.5 objectives
                       can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
-                        tierId: { $in: tierScope.tier25Ids },
+                        tierId: { $in: tierScope.reportingRungTierIds },
                         objectiveIds: {
                           $in: await this.getObjectiveIdsByDepartmentIds(
                             departmentIds,
@@ -689,13 +695,13 @@ export class CaslAbilityFactory {
 
                       // Departments can create Tier 2 objectives (if directly under cluster)
                       can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-                        tierId: { $in: tierScope.tier2Ids },
+                        tierId: { $in: tierScope.divisionRungTierIds },
                         departmentIds: { $in: departmentIdsPA },
                       });
 
                       // Departments can create Tier 2.5 objectives (if under division)
                       can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-                        tierId: { $in: tierScope.tier25Ids },
+                        tierId: { $in: tierScope.reportingRungTierIds },
                         departmentIds: { $in: departmentIdsPA },
                       });
                       break;
@@ -803,13 +809,13 @@ export class CaslAbilityFactory {
 
                       // Departments can create Tier 2 objectives (if directly under cluster)
                       can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-                        tierId: { $in: tierScope.tier2Ids },
+                        tierId: { $in: tierScope.divisionRungTierIds },
                         departmentIds: { $in: departmentIdsPADelete },
                       });
 
                       // Departments can create Tier 2.5 objectives (if under division)
                       can(EPermissionAction.CREATE, ObjectivePermissionEntity, {
-                        tierId: { $in: tierScope.tier25Ids },
+                        tierId: { $in: tierScope.reportingRungTierIds },
                         departmentIds: { $in: departmentIdsPADelete },
                       });
                       break;

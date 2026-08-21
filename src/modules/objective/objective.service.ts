@@ -74,8 +74,10 @@ import { normalizeMultiValueNameList } from '@modules/audit-log/helpers/audit-lo
 import { IAuditLogChange } from '@modules/audit-log/interfaces/seq.interface';
 import { User } from '@common/database/models/user.model';
 import { EObjectiveRung } from '@common/enums/objective-rung.enum';
+import { EOrganizationalLayer } from '@common/enums/organizational-layer.enum';
 import {
   isValidOrgEntityShapeForRung,
+  layerToRung,
   parentRungFor,
   parentMustBeInOwnDivision,
 } from '@common/helpers/objective-hierarchy.helper';
@@ -156,6 +158,77 @@ export class ObjectiveService {
         OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
       );
     }
+  }
+
+  /**
+   * The rung an objective tier sits at, or `UNKNOWN_TIER_ID` if it has none.
+   *
+   * Callers that have already run `assertObjectiveTierExists` still go through
+   * this: existence and objective-usability are different questions, and a tier
+   * with no rung must not reach the rung-keyed scoping below.
+   */
+  private async resolveObjectiveTierRung(
+    tierId: number,
+  ): Promise<EObjectiveRung> {
+    const info = await this.objectiveTierResolver.resolve(tierId);
+
+    if (!info) {
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+      );
+    }
+
+    return info.rung;
+  }
+
+  /**
+   * Candidate parent objectives for a child at `childLayer` (AOP-7083
+   * AC-4.4.1 / AC-5.4.1).
+   *
+   * Spans **every active tier** at the parent layer, which is the whole point:
+   * the previous per-tier lookup could only ask about one tier id, so a second
+   * tier sharing that layer had its objectives silently omitted.
+   *
+   * `parentDivisionId` applies the AC-5.4.1 constraint — a Reporting-Department
+   * objective may only parent to objectives of its department's parent Division.
+   * Retired objectives are always excluded: the AC asks for active ones.
+   */
+  public async findParentObjectiveCandidates(
+    childLayer: EOrganizationalLayer,
+    params: IGetObjectiveByTier,
+    userRoles: UserRole[],
+  ): Promise<PaginationOutputEntity<ObjectiveBriefDto>> {
+    const childRung = layerToRung(childLayer);
+
+    if (childRung === null) {
+      // An Individual-Contributor tier carries no objectives, so it has no
+      // parent layer to look up.
+      throw new BadRequestException(
+        OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
+      );
+    }
+
+    const parentRung = parentRungFor(childRung);
+
+    if (parentRung === null) {
+      // Cluster-rung objectives are the top of the ladder.
+      return { rows: [], count: 0 };
+    }
+
+    const { entityId: parentDivisionId, ...rest } = params;
+
+    const parentTierIds = await this.objectiveTierResolver.tierIdsAtRung(
+      parentRung,
+      false,
+    );
+
+    return this.findManyByTierIds(
+      { ...rest, excludeRetired: true },
+      parentTierIds,
+      parentRung,
+      userRoles,
+      parentDivisionId ? [parentDivisionId] : undefined,
+    );
   }
 
   /**
@@ -254,6 +327,10 @@ export class ObjectiveService {
     // Rung, not tier id: an admin-created tier dispatches like whichever legacy
     // tier shares its organizational level (AOP-6922).
     const rung = await this.resolveRungForWrite(params.tierId);
+    // Emitted into the audit snapshot below. The projection prefers a name over
+    // an id; without it the detail view falls back to a map of the legacy ids
+    // 5/6/7 and renders nothing at all for an admin-created tier.
+    const [tierName] = await this.formatTierNames([params.tierId]);
 
     // Every rung below Cluster needs a parent. Formerly a DTO `@IsNotEmpty`
     // gated by a fixed-tier-id `@ValidateIf`; now derived from the rung so
@@ -335,6 +412,7 @@ export class ObjectiveService {
         }),
         snapshot: {
           tierId: params.tierId,
+          tierName,
           name: params.name,
           divisionId: params.divisionId,
           departmentId: params.departmentId,
@@ -449,53 +527,91 @@ export class ObjectiveService {
       }));
   }
 
-  async findManyByTierId(
+  /**
+   * Brief objectives across a set of objective tiers that all sit at `rung`,
+   * scoped to what `userRoles` may read (AOP-7083).
+   *
+   * Keyed on the **rung**, not on tier ids. The previous `switch (tierId)` over
+   * the legacy 5/6/7 ended in `default: throw UNKNOWN_TIER_ID`, so a non-admin
+   * asking for an admin-created tier got a 400 — while a Platform Admin, who
+   * short-circuits above, saw it work. Rungs are exhaustive, so that whole class
+   * of failure disappears.
+   *
+   * Takes a tier *set* because a parent-objective lookup is by organizational
+   * layer, and several tiers can share a layer (AC-4.4.1).
+   *
+   * `restrictToDivisionIds` narrows the result to objectives assigned to those
+   * divisions, intersected with the caller's own scope. It backs AC-5.4.1: a
+   * Reporting-Department objective may only parent to objectives of its
+   * department's parent Division.
+   */
+  async findManyByTierIds(
     params: IGetObjectiveByTier,
-    tierId: EAssessmentLevelIdObjective,
+    tierIds: number[],
+    rung: EObjectiveRung,
     userRoles: UserRole[],
+    restrictToDivisionIds?: number[],
   ): Promise<PaginationOutputEntity<ObjectiveBriefDto>> {
-    const isPlatformAdmin =
-      this.checkIfExecutiveOrPlatformAdministrator(userRoles);
+    if (!tierIds.length) {
+      return { rows: [], count: 0 };
+    }
 
-    if (isPlatformAdmin) {
+    const toOutput = ({
+      count,
+      rows,
+    }: {
+      count: number;
+      rows: IDbObjective[];
+    }) => ({
+      count,
+      rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
+    });
+
+    /** A role-derived division scope, intersected with an explicit restriction. */
+    const narrowDivisions = (divisionIds: number[]): number[] =>
+      restrictToDivisionIds
+        ? divisionIds.filter((id) => restrictToDivisionIds.includes(id))
+        : divisionIds;
+
+    /** The filter for callers whose role imposes no scope of its own. */
+    const unscopedFilter = restrictToDivisionIds
+      ? { divisionIds: restrictToDivisionIds, departmentIds: [] }
+      : undefined;
+
+    if (this.checkIfExecutiveOrPlatformAdministrator(userRoles)) {
       return await this.objectiveRepository
-        .findManyBrief(tierId, params)
-        .then(({ count, rows }) => ({
-          count,
-          rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
-        }));
+        .findManyBrief(tierIds, params, unscopedFilter)
+        .then(toOutput);
     }
 
     if (this.checkIfExecutiveOrDelegatedAuthority(userRoles)) {
-      if (tierId === EAssessmentLevelIdObjective.TIER_1) {
+      if (rung === EObjectiveRung.CLUSTER) {
         return await this.objectiveRepository
-          .findManyBrief(tierId, params)
-          .then(({ count, rows }) => ({
-            count,
-            rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
-          }));
+          .findManyBrief(tierIds, params, unscopedFilter)
+          .then(toOutput);
       }
+
       const { divisionIds: execDivIds, departmentIds: execDepIds } =
         await this.getExecutiveScopeFilter(userRoles);
-      if (!execDivIds.length && !execDepIds.length) {
+      const divisionIds = narrowDivisions(execDivIds);
+      const departmentIds = restrictToDivisionIds ? [] : execDepIds;
+
+      if (!divisionIds.length && !departmentIds.length) {
         return { rows: [], count: 0 };
       }
+
       return await this.objectiveRepository
-        .findManyBrief(tierId, params, {
-          divisionIds: execDivIds,
-          departmentIds: execDepIds,
-        })
-        .then(({ count, rows }) => ({
-          count,
-          rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
-        }));
+        .findManyBrief(tierIds, params, { divisionIds, departmentIds })
+        .then(toOutput);
     }
 
-    let allowedEntities: Set<number>;
-    let entityFilter = {} as { [x: string]: number[] };
-    switch (tierId) {
-      case EAssessmentLevelIdObjective.TIER_2:
-        // Tier 2 can be Division OR Department (directly under Cluster)
+    let entityFilter: { divisionIds: number[]; departmentIds: number[] };
+
+    switch (rung) {
+      case EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT: {
+        // This rung covers a Division and a Department directly under a Cluster
+        // alike, so a department's objectives are reached through its parent
+        // division wherever it has one.
         const allowedDivisions = this.getAllowedDivisionIds(userRoles);
         const allowedDepartments =
           await this.getAllowedDepartmentIds(userRoles);
@@ -518,16 +634,23 @@ export class ObjectiveService {
         }
 
         entityFilter = {
-          divisionIds: [...allowedDivisions, ...parentDivisionIds],
-          departmentIds: standaloneDepartmentIds,
+          divisionIds: narrowDivisions([
+            ...allowedDivisions,
+            ...parentDivisionIds,
+          ]),
+          departmentIds: restrictToDivisionIds ? [] : standaloneDepartmentIds,
         };
         break;
-      case EAssessmentLevelIdObjective.TIER_2_5:
-        // Tier 2.5 is for Department → Division → Cluster
-        allowedEntities = await this.getAllowedDepartmentIds(userRoles);
-        entityFilter = { departmentIds: [...allowedEntities] };
+      }
+      case EObjectiveRung.REPORTING_DEPARTMENT: {
+        const allowedEntities = await this.getAllowedDepartmentIds(userRoles);
+        entityFilter = {
+          divisionIds: [],
+          departmentIds: [...allowedEntities],
+        };
         break;
-      case EAssessmentLevelIdObjective.TIER_1: {
+      }
+      case EObjectiveRung.CLUSTER: {
         const isDivisionLevelManagement =
           this.checkIfDivisionLevelManagement(userRoles);
         const isDepartmentLevelManagement =
@@ -540,27 +663,29 @@ export class ObjectiveService {
           (isDepartmentLevelManagement && isStandaLoneDepartment)
         ) {
           return await this.objectiveRepository
-            .findManyBrief(tierId, params)
-            .then(({ count, rows }) => ({
-              count,
-              rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
-            }));
-        } else {
-          return { rows: [], count: 0 };
+            .findManyBrief(tierIds, params)
+            .then(toOutput);
         }
+        return { rows: [], count: 0 };
       }
       default:
+        // Defensive: the cases above are exhaustive over EObjectiveRung, so this
+        // only fires on a tier that resolved to no rung at all.
         throw new BadRequestException(
           OBJECTIVE_ERROR_VOCABULARY.UNKNOWN_TIER_ID.message,
         );
     }
 
+    if (
+      !entityFilter.divisionIds.length &&
+      !entityFilter.departmentIds.length
+    ) {
+      return { rows: [], count: 0 };
+    }
+
     return await this.objectiveRepository
-      .findManyBrief(tierId, params, entityFilter)
-      .then(({ count, rows }) => ({
-        count,
-        rows: rows.map((row) => ObjectiveBriefDto.fromDbObjective(row)),
-      }));
+      .findManyBrief(tierIds, params, entityFilter)
+      .then(toOutput);
   }
 
   async assignObjectiveToOP(
@@ -841,6 +966,7 @@ export class ObjectiveService {
         changes,
         snapshot: {
           tierId,
+          tierName: tierInfo?.tierName,
           name: name ?? before.name,
           divisionId: snapIds.divisionId,
           departmentId: snapIds.departmentId,
@@ -1250,16 +1376,24 @@ export class ObjectiveService {
       }
     }
 
-    if (filter.tierId === EAssessmentLevelIdObjective.TIER_1) {
-      return this.buildObjectiveListOutput({ ...filter });
-    }
+    // Cluster-rung objectives are org-wide, so an Executive sees them unscoped;
+    // everything below is narrowed to their own divisions/departments. Keyed on
+    // the rung, not the legacy id 5 — a Cluster-rung tier created by an admin was
+    // otherwise wrongly narrowed (AOP-7083 AC-1).
+    if (filter.tierId) {
+      const isClusterRung =
+        (await this.resolveObjectiveTierRung(filter.tierId)) ===
+        EObjectiveRung.CLUSTER;
 
-    if (filter.tierId && filter.tierId !== EAssessmentLevelIdObjective.TIER_1) {
-      return this.buildObjectiveListOutput({
-        ...filter,
-        divisionIds: execDivIds,
-        departmentIds: execDepIds,
-      });
+      return this.buildObjectiveListOutput(
+        isClusterRung
+          ? { ...filter }
+          : {
+              ...filter,
+              divisionIds: execDivIds,
+              departmentIds: execDepIds,
+            },
+      );
     }
 
     const [clusterRungObjectiveIds, orgScopedObjectiveIds] = await Promise.all([
@@ -1444,6 +1578,7 @@ export class ObjectiveService {
         snapshot: {
           name: existing.name,
           tierId: existing.tier?.id,
+          tierName: existing.tier?.title,
           divisionShortName: existing.divisions?.[0]?.shortName,
           departmentShortName: existing.departments?.[0]?.shortName,
         },
@@ -1487,6 +1622,7 @@ export class ObjectiveService {
         snapshot: {
           name: existing.name,
           tierId: existing.tier?.id,
+          tierName: existing.tier?.title,
           divisionShortName: existing.divisions?.[0]?.shortName,
           departmentShortName: existing.departments?.[0]?.shortName,
         },
@@ -1721,6 +1857,7 @@ export class ObjectiveService {
         }),
         snapshot: {
           tierId: existing.tier?.id,
+          tierName: existing.tier?.title,
           name: existing.name,
           divisionId,
           departmentId,
@@ -2200,23 +2337,23 @@ export class ObjectiveService {
   }
 
   public async findObjectivesByAssessmentLevel(
-    // Widened in AOP-6922 phase 3.4: the param DTO no longer caps this at the
-    // legacy 5/6/7, so the honest type is `number`. The body below still branches
-    // on legacy ids — that read-scoping genericization is phase 4 (AOP-6923), and
-    // this widening is what makes the compiler flag the branches that need it.
+    // Any managed objective tier id, not just the legacy 5/6/7. Read-scoping is
+    // rung-driven since AOP-7083, so an admin-created tier resolves like its rung
+    // peers instead of falling into the old `default: throw` branch.
     tierId: number,
     params: IGetObjectiveByTier,
     userRoles: UserRole[],
   ) {
     await this.assertObjectiveTierExists(tierId);
 
+    const rung = await this.resolveObjectiveTierRung(tierId);
     const { entityId } = params;
 
     if (!entityId) {
-      return this.findManyByTierId(params, tierId, userRoles);
+      return this.findManyByTierIds(params, [tierId], rung, userRoles);
     }
 
-    if (tierId === EAssessmentLevelIdObjective.TIER_2) {
+    if (rung === EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT) {
       const [division, department] = await Promise.all([
         this.divisionRepository.findOne(entityId),
         this.departmentRepository.findOne(entityId),
@@ -2267,13 +2404,25 @@ export class ObjectiveService {
     return this.findManyByDepartmentId(params, userRoles);
   }
 
+  /**
+   * The org entities a new objective at `tierId` may be assigned to — the
+   * Division/Department field of the objective form.
+   *
+   * Rung-keyed since AOP-7083 (AC-5.3). The Reporting-Department rung offers
+   * **departments only**; every other rung offers divisions and departments. The
+   * checks used to compare against the legacy id 7, so an admin-created tier at
+   * that same layer fell into the other branch and wrongly offered divisions.
+   */
   public async findObjectiveEntitiesByTier(
-    // Widened in phase 3.4 — see `findObjectivesByAssessmentLevel`.
     tierId: number,
     params: IGetObjectiveEntitiesParams,
     userRoles: UserRole[],
   ): Promise<IGetObjectiveEntitiesResult> {
     await this.assertObjectiveTierExists(tierId);
+
+    const objectiveRung = await this.resolveObjectiveTierRung(tierId);
+    const isReportingDepartmentRung =
+      objectiveRung === EObjectiveRung.REPORTING_DEPARTMENT;
 
     const hasAdminAccess =
       this.checkIfExecutiveOrPlatformAdministrator(userRoles);
@@ -2282,7 +2431,7 @@ export class ObjectiveService {
     const allowedDepartmentIds: number[] = [];
 
     if (!hasAdminAccess) {
-      if (tierId === EAssessmentLevelIdObjective.TIER_2_5) {
+      if (isReportingDepartmentRung) {
         allowedDepartmentIds.push(
           ...(await this.getAllowedDepartmentIds(userRoles)),
         );
@@ -2310,18 +2459,17 @@ export class ObjectiveService {
     const { divisionsCount, departmentsCount, totalCount } =
       await this.getAccessibleCounts({
         search,
-        tierId,
+        objectiveRung,
         allowedDivisionIds,
         allowedDepartmentIds,
         hasAdminAccess,
       });
 
-    const isTier25 = tierId === EAssessmentLevelIdObjective.TIER_2_5;
-    const divLimit = isTier25 ? 0 : Math.ceil(limit / 2);
-    const depLimit = isTier25 ? limit : limit - divLimit;
+    const divLimit = isReportingDepartmentRung ? 0 : Math.ceil(limit / 2);
+    const depLimit = isReportingDepartmentRung ? limit : limit - divLimit;
 
     const [divisionsPage, departmentsPage] = await Promise.all([
-      isTier25
+      isReportingDepartmentRung
         ? Promise.resolve([])
         : this.fetchDivisionsPage({
             page,
@@ -2335,7 +2483,7 @@ export class ObjectiveService {
         page,
         limit: depLimit,
         search,
-        tierId,
+        objectiveRung,
         allowedDepartmentIds,
         departmentsCount,
         hasAdminAccess,
@@ -2353,7 +2501,8 @@ export class ObjectiveService {
       const depAlreadyFetched =
         (page - 1) * depLimit + resultDepartments.length;
 
-      const canFetchMoreDivs = !isTier25 && divisionsCount > divAlreadyFetched;
+      const canFetchMoreDivs =
+        !isReportingDepartmentRung && divisionsCount > divAlreadyFetched;
       const canFetchMoreDeps = departmentsCount > depAlreadyFetched;
 
       if (canFetchMoreDivs) {
@@ -2371,7 +2520,7 @@ export class ObjectiveService {
           page: page + 1,
           limit: needMore,
           search,
-          tierId,
+          objectiveRung,
           allowedDepartmentIds,
           departmentsCount,
           hasAdminAccess,
@@ -2389,7 +2538,7 @@ export class ObjectiveService {
 
   private async getAccessibleCounts(args: {
     search?: string;
-    tierId: EAssessmentLevelIdObjective;
+    objectiveRung: EObjectiveRung;
     allowedDivisionIds: number[];
     allowedDepartmentIds: number[];
     hasAdminAccess: boolean;
@@ -2400,15 +2549,17 @@ export class ObjectiveService {
   }> {
     const {
       search,
-      tierId,
+      objectiveRung,
       allowedDivisionIds,
       allowedDepartmentIds,
       hasAdminAccess,
     } = args;
+    const isReportingDepartmentRung =
+      objectiveRung === EObjectiveRung.REPORTING_DEPARTMENT;
 
     const [divisionsCount, departmentsCount] = await Promise.all([
-      // TIER_2_5 is only for Departments, no divisions even with admin access
-      tierId === EAssessmentLevelIdObjective.TIER_2_5
+      // The Reporting-Department rung is departments-only, even for an admin.
+      isReportingDepartmentRung
         ? Promise.resolve(0)
         : allowedDivisionIds.length || hasAdminAccess
           ? this.divisionService.countAllDivisions(
@@ -2420,7 +2571,7 @@ export class ObjectiveService {
       allowedDepartmentIds.length || hasAdminAccess
         ? this.departmentService.countAllDepartments(
             search,
-            tierId,
+            objectiveRung,
             allowedDepartmentIds,
             hasAdminAccess,
           )
@@ -2474,7 +2625,7 @@ export class ObjectiveService {
     page: number;
     limit: number;
     search?: string;
-    tierId: EAssessmentLevelIdObjective;
+    objectiveRung: EObjectiveRung;
     allowedDepartmentIds: number[];
     departmentsCount: number;
     hasAdminAccess: boolean;
@@ -2483,7 +2634,7 @@ export class ObjectiveService {
       page,
       limit,
       search,
-      tierId,
+      objectiveRung,
       allowedDepartmentIds,
       departmentsCount,
       hasAdminAccess,
@@ -2502,7 +2653,7 @@ export class ObjectiveService {
       search,
       idsArr: allowedDepartmentIds,
       canGetAllDepartments: hasAdminAccess,
-      tierId,
+      objectiveRung,
       excludeRelations: true,
       // AOP-6910: the list default flipped to ALL, so live-scope callers must
       // now ask for ACTIVE explicitly. An archived department is frozen and can

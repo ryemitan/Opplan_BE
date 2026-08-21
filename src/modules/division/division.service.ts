@@ -215,13 +215,14 @@ export class DivisionService {
         true,
       );
 
-      // AOP-1234 Phase 4: the Division rung (Tier-2 semantics) is now any tier
-      // mapped to DIVISION/STANDALONE_DEPARTMENT, not the hardcoded id 6.
-      // includeRetired: objectives on a retired tier still resolve their scope.
-      const tier2Ids = await this.objectiveTierResolver.tierIdsAtRung(
-        EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
-        true,
-      );
+      // Any tier at the Division/Standalone-Department rung, not the hardcoded
+      // id 6 (AOP-1234 Phase 4). includeRetired: objectives on a retired tier
+      // still resolve their scope.
+      const divisionRungTierIds =
+        await this.objectiveTierResolver.tierIdsAtRung(
+          EObjectiveRung.DIVISION_OR_STANDALONE_DEPARTMENT,
+          true,
+        );
 
       for (const role of user.roles) {
         if (
@@ -245,7 +246,7 @@ export class DivisionService {
           for (const assignment of role.roleAssignments) {
             switch (assignment.entityType) {
               case EUserAssignment.DIVISION:
-                if (tier2Ids.includes(assessmentLevel.id)) {
+                if (divisionRungTierIds.includes(assessmentLevel.id)) {
                   divisionIds.push(assignment.entityId);
                 }
                 break;

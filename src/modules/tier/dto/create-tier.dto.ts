@@ -1,22 +1,17 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import {
-  ArrayNotEmpty,
-  IsArray,
-  IsEnum,
-  IsNotEmpty,
-  IsString,
-  MaxLength,
-} from 'class-validator';
-import { EOrganizationalLevel } from '@common/enums/organizational-level.enum';
-import { IsUniqueArray } from '@common/validation/custom-validation-functions';
+import { IsEnum, IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { EOrganizationalLayer } from '@common/enums/organizational-layer.enum';
 
 /**
- * `POST /v1/tier` payload (AOP-1234). The name is trimmed and checked for
- * case-insensitive uniqueness in the service (`TIER_NAME_EXISTS`, 274); the
- * org-level combination is validated in the service (`TIER_INVALID_ORG_LEVEL_
- * COMBINATION`, 275). Element-level shape (non-empty, valid enum, no dupes) is
- * enforced here.
+ * `POST /v1/tier` payload (AOP-1234, reshaped by AOP-6914). The name is trimmed
+ * and checked for case-insensitive uniqueness in the service
+ * (`TIER_NAME_EXISTS`, 274).
+ *
+ * `organizationalLayer` is a single value, so there is no combination to
+ * validate — the four layers *are* the four combinations the old multi-valued
+ * field permitted, which is why the former `TIER_INVALID_ORG_LEVEL_COMBINATION`
+ * (275) check is gone: `@IsEnum` now makes an invalid selection unrepresentable.
  */
 export class CreateTierDto {
   @ApiProperty({
@@ -31,20 +26,10 @@ export class CreateTierDto {
   name: string;
 
   @ApiProperty({
-    enum: EOrganizationalLevel,
-    isArray: true,
-    example: [
-      EOrganizationalLevel.DIVISION,
-      EOrganizationalLevel.STANDALONE_DEPARTMENT,
-    ],
-    description:
-      'Organizational levels this tier maps to. Valid combinations: Cluster ' +
-      'alone; Division and/or Standalone Department; Reporting Department ' +
-      'alone; Unit alone.',
+    enum: EOrganizationalLayer,
+    example: EOrganizationalLayer.FUNCTION_REPORTING_TO_EXECUTIVE,
+    description: 'The organizational layer this tier sits at.',
   })
-  @IsArray()
-  @ArrayNotEmpty()
-  @IsEnum(EOrganizationalLevel, { each: true })
-  @IsUniqueArray()
-  organizationalLevels: EOrganizationalLevel[];
+  @IsEnum(EOrganizationalLayer)
+  organizationalLayer: EOrganizationalLayer;
 }

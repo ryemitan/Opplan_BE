@@ -45,6 +45,16 @@ export type TProjectionContext = {
   entityType: EAuditEntity;
 };
 
+/**
+ * Tier labels for audit rows that carry only a tier **id**.
+ *
+ * A fallback for history, not the primary path: emitters send `tierName`
+ * alongside `tierId` since AOP-7083, and `tierDisplay` prefers it. This map
+ * cannot answer for an admin-created tier — the projection is a pure sync
+ * function with no DB access, which is exactly why the name is resolved at emit
+ * time instead. Audit rows are never rewritten, so rows written before that
+ * change still need these three.
+ */
 const TIER_ID_TO_NAME: Record<number, string> = {
   [EAssessmentLevelIdObjective.TIER_1]: 'Tier 1',
   [EAssessmentLevelIdObjective.TIER_2]: 'Tier 2',
@@ -168,6 +178,10 @@ function humanizeRolesValue(value: unknown): string | undefined {
   return String(value);
 }
 
+/**
+ * A tier's display label. A non-empty string is taken as-is (the `tierName` an
+ * emitter sends); a bare id falls back to `TIER_ID_TO_NAME` for historic rows.
+ */
 function tierDisplay(value: unknown): string | undefined {
   if (value === undefined || value === null) {
     return undefined;
@@ -180,6 +194,17 @@ function tierDisplay(value: unknown): string | undefined {
     return value;
   }
   return undefined;
+}
+
+/** Snapshot `name`, falling back to the event's `entityName` when unset. */
+function nameOrEntityName(
+  value: unknown,
+  ctx: TProjectionContext,
+): unknown | undefined {
+  if (typeof value === 'string' && value.trim()) {
+    return value;
+  }
+  return ctx.entityName;
 }
 
 function responsibleDisplay(
@@ -428,6 +453,27 @@ const OBJECTIVE_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
   ),
 ];
 
+// AOP-6912 — CRUD Tiers. Create/Delete/Retire/Reactivate all show the same
+// "Name + Organizational Layer" pair; Update shows only the current name and
+// lets `changes[]` carry what moved.
+const TIER_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  field('name', ['name'], nameOrEntityName),
+  // AOP-6914 renamed the field to a single `organizationalLayer`. The older
+  // source keys stay in the lookup so audit rows written before that rename
+  // still render — audit logs are historic and are never rewritten.
+  // `humanizeRolesValue` handles both shapes: the old array of org levels and
+  // the new scalar layer.
+  field(
+    'organizationalLayer',
+    ['organizationalLayer', 'organizationalLevels', 'organizationalLevel'],
+    humanizeRolesValue,
+  ),
+];
+
+const TIER_UPDATE_SNAPSHOT: TAuditLogDetailFieldSpec[] = [
+  field('name', ['name'], nameOrEntityName),
+];
+
 const WORK_ENTITY_CREATE: TAuditLogDetailFieldSpec[] = [
   field('name'),
   field(
@@ -538,6 +584,13 @@ const SUBSIDIARY_CHANGE_LABELS: Record<string, string> = {
   canHasAnOpPlan: 'Does this subsidiary have an OP Plan?',
   workProgramContribution:
     'Does this subsidiary contribute to the Work Programme Initiatives and Activities?',
+};
+
+const TIER_CHANGE_LABELS: Record<string, string> = {
+  ...USER_CHANGE_LABELS,
+  organizationalLayer: 'Organizational Layer',
+  // Retained for audit rows emitted before the AOP-6914 rename.
+  organizationalLevels: 'Organizational Level',
 };
 
 const WORK_ENTITY_CHANGE_LABELS: Record<string, string> = {
@@ -676,6 +729,26 @@ register(EAuditEntity.DEPARTMENT, EAuditAction.DOWNGRADE_TO_UNIT, {
 });
 
 registerCrud(EAuditEntity.JOB_TITLE, SHORT_FULL_PAIR);
+
+// AOP-6912 — Tier management (Platform-Admin only; no org metadata is emitted,
+// so the scope clauses never match a non-full-access admin).
+register(EAuditEntity.TIER, EAuditAction.CREATE, {
+  snapshotFields: TIER_SNAPSHOT,
+});
+register(EAuditEntity.TIER, EAuditAction.UPDATE, {
+  snapshotFields: TIER_UPDATE_SNAPSHOT,
+  changeFieldLabels: TIER_CHANGE_LABELS,
+  dropChangeFields: INTERNAL_CHANGE_FIELDS,
+});
+register(EAuditEntity.TIER, EAuditAction.DELETE, {
+  snapshotFields: TIER_SNAPSHOT,
+});
+register(EAuditEntity.TIER, EAuditAction.RETIRE, {
+  snapshotFields: TIER_SNAPSHOT,
+});
+register(EAuditEntity.TIER, EAuditAction.REACTIVATE, {
+  snapshotFields: TIER_SNAPSHOT,
+});
 
 // Objectives
 register(EAuditEntity.OBJECTIVE, EAuditAction.CREATE, {
