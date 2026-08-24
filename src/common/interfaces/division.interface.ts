@@ -2,6 +2,7 @@ import { Transaction } from 'sequelize';
 import { IClusterWithoutJoins } from '@common/interfaces/cluster.interface';
 import { IDepartmentBaseResponseWithoutJoins } from '@common/interfaces/department.interface';
 import { IUserWithoutJoinsResponse } from '@common/interfaces/user.interface';
+import { EDivisionArchiveFilter } from '@modules/division/enums/division-archive-filter.enum';
 
 export interface IDivisionWithoutJoins {
   id: number;
@@ -73,4 +74,10 @@ export interface ICountAllDivisionsOptions {
   search?: string;
   idsArr?: number[];
   canGetAllDivisions: boolean;
+  /**
+   * AOP-7082 AC 12.e — absent means ALL (archived included). Every caller of
+   * this count is a selection/summary surface rather than the admin list, so
+   * they pin `ACTIVE` explicitly; see `DivisionService.countAllDivisions`.
+   */
+  archiveStatus?: EDivisionArchiveFilter;
 }

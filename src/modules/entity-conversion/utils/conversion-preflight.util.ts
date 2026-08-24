@@ -1,14 +1,15 @@
 /**
- * AOP-6910 AC 4.a — the earliest planning year the "Missing Operational Plans"
- * pre-upgrade check looks back to. Pinned by the AC ("every year 2024 → current"),
- * deliberately NOT read from `generalSettings.opYears.earliest` (2023 in the test
- * config): the AC names a fixed floor, and moving the window must not silently
- * change which years the upgrade warning covers.
+ * AOP-6910 / AOP-7082 AC 4.a — the earliest planning year the "Missing Operational
+ * Plans" pre-conversion check looks back to, in BOTH directions. Pinned by the AC
+ * ("every year 2024 → current"), deliberately NOT read from
+ * `generalSettings.opYears.earliest` (2023 in the test config): the AC names a
+ * fixed floor, and moving the window must not silently change which years the
+ * warning covers.
  */
-export const UPGRADE_PREFLIGHT_EARLIEST_YEAR = 2024;
+export const CONVERSION_PREFLIGHT_EARLIEST_YEAR = 2024;
 
 /**
- * The years in `UPGRADE_PREFLIGHT_EARLIEST_YEAR..currentYear` (inclusive) that
+ * The years in `CONVERSION_PREFLIGHT_EARLIEST_YEAR..currentYear` (inclusive) that
  * the entity has no OP plan for. Pure — the caller supplies `currentYear` and
  * the years actually present. Ascending; empty when every year is covered.
  *
@@ -23,7 +24,7 @@ export function computeMissingOpPlanYears(
   const missing: number[] = [];
 
   for (
-    let year = UPGRADE_PREFLIGHT_EARLIEST_YEAR;
+    let year = CONVERSION_PREFLIGHT_EARLIEST_YEAR;
     year <= currentYear;
     year++
   ) {

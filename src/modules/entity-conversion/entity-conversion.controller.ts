@@ -15,7 +15,7 @@ import {
 } from '@common/response-samples/entity-conversion.response';
 import { EntityConversionService } from '@modules/entity-conversion/entity-conversion.service';
 import { ConvertDepartmentToDivisionDto } from '@modules/entity-conversion/dto/convert-department-to-division.dto';
-import { UpgradePreflightEntity } from '@modules/entity-conversion/entities/upgrade-preflight.entity';
+import { ConversionPreflightEntity } from '@modules/entity-conversion/entities/conversion-preflight.entity';
 
 /**
  * AOP-4875 P4 / AOP-6910 — promote a Department **or Management Unit** to a
@@ -35,12 +35,12 @@ export class EntityConversionController {
    * the two routes are read together; path shapes do not collide.
    */
   @Get(':id/convert-to-division/preflight')
-  @ApiOkResponse({ type: UpgradePreflightEntity })
+  @ApiOkResponse({ type: ConversionPreflightEntity })
   @ApiResponse(upgradePreflightNotFoundResponse)
   @CheckPermission(EPermissionAction.CONVERT, DepartmentPermissionEntity)
   getUpgradePreflight(
     @Param() idDto: IdDtoPG,
-  ): Promise<UpgradePreflightEntity> {
+  ): Promise<ConversionPreflightEntity> {
     return this.entityConversionService.getUpgradePreflight(idDto.id);
   }
 

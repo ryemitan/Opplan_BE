@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { PostgresAbstractRepository } from '@common/helpers/postgres-abstract.repository';
 import { Department } from '@common/database/models/department.model';
+import { Division } from '@common/database/models/division.model';
 import { IncludeOptions, Op, Transaction, WhereOptions } from 'sequelize';
 import {
   ICountAllDepartmentsOptions,
@@ -362,6 +363,31 @@ export class DepartmentRepository extends PostgresAbstractRepository<Department>
       attributes: ['isArchived'],
     });
     return Boolean(row?.isArchived);
+  }
+
+  /**
+   * AOP-7082 AC 10.d — was this department created by downgrading a Division?
+   *
+   * Answered by a **reverse** lookup: the predecessor is the division whose
+   * `convertedToDepartmentId` points here. Reading `department.convertedToDivisionId`
+   * instead would always be NULL for a downgrade successor — that column belongs
+   * to the promotion direction — which would silently disable this whole
+   * restriction. `required: true` makes the join an INNER JOIN, so no row ⇒ not
+   * converted. Indexed by `division_converted_to_department_id`.
+   */
+  async isConvertedFromDivisionById(id: number): Promise<boolean> {
+    const row = await this.departmentModel.findByPk(id, {
+      attributes: ['id'],
+      include: [
+        {
+          model: Division,
+          as: 'convertedFromDivision',
+          required: true,
+          attributes: ['id'],
+        },
+      ],
+    });
+    return row !== null;
   }
 
   async findStandAloneDepartmentsByIds(ids: number[]): Promise<Department[]> {

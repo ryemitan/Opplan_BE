@@ -24,6 +24,8 @@ import { User } from '@common/database/models/user.model';
 import { Cluster } from '@common/database/models/cluster.model';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { Unit } from '@common/database/models/unit.model';
+import { EDivisionArchiveFilter } from '@modules/division/enums/division-archive-filter.enum';
+import { buildArchiveStatusFilter } from '@modules/division/utils/archive-status-filter.util';
 
 @Injectable()
 export class DivisionRepository extends PostgresAbstractRepository<Division> {
@@ -151,7 +153,7 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
     clusters?: number[];
     canHasAnOpPlan?: boolean;
     excludeRelations?: boolean;
-    includeArchived?: boolean;
+    archiveStatus?: EDivisionArchiveFilter;
   }): Promise<{ rows: Division[]; count: number }> {
     const {
       page = 1,
@@ -164,16 +166,18 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
       clusters,
       canHasAnOpPlan,
       excludeRelations,
-      includeArchived,
+      archiveStatus,
     } = data;
     const offset = (page - 1) * limit;
 
     // Build filters
     const and: WhereOptions[] = [];
-    // AOP-4875: archived divisions never appear in list surfaces unless an
-    // admin screen explicitly opts in via `includeArchived=true` (P6).
-    if (!includeArchived) {
-      and.push({ isArchived: false });
+    // AOP-7082 AC 12.e/12.f: archived divisions are visible by DEFAULT now; the
+    // caller narrows with `archiveStatus`. Shared with the count below so the two
+    // cannot disagree about which rows exist.
+    const archiveFilter = buildArchiveStatusFilter(archiveStatus);
+    if (archiveFilter) {
+      and.push(archiveFilter);
     }
     if (idsArr?.length && !canGetAllDivisions) {
       and.push({ id: { [Op.in]: idsArr } });
@@ -377,11 +381,18 @@ export class DivisionRepository extends PostgresAbstractRepository<Division> {
   }
 
   async countAllDivisions(params: ICountAllDivisionsOptions): Promise<number> {
-    const { transaction, search, idsArr, canGetAllDivisions } = params;
+    const { transaction, search, idsArr, canGetAllDivisions, archiveStatus } =
+      params;
 
     const and: WhereOptions[] = [];
-    // AOP-4875: archived divisions never appear in list surfaces.
-    and.push({ isArchived: false });
+    // AOP-7082 AC 12.e/12.f: honour the same filter as `findAndCountAllDivisions`.
+    // This previously hardcoded `isArchived: false` and ignored the flag, so with
+    // archived rows now shown by default the total would disagree with the rows
+    // and paginate wrongly — the same latent bug AOP-6910 fixed for departments.
+    const archiveFilter = buildArchiveStatusFilter(archiveStatus);
+    if (archiveFilter) {
+      and.push(archiveFilter);
+    }
     if (idsArr?.length && !canGetAllDivisions) {
       and.push({ id: { [Op.in]: idsArr } });
     }

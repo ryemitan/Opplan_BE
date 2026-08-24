@@ -1311,9 +1311,12 @@ describe('OperationPlanService.belongsToArchivedEntity', () => {
 });
 
 /**
- * AOP-6910 AC 10.a.vi — a Division created by upgrading a Department cannot
- * create PAST-year OP plans: those years belong to the archived predecessor's
- * history. Manually-created divisions keep the full window.
+ * AOP-6910 AC 10.a.vi / AOP-7082 AC 10.d — a **conversion successor in either
+ * direction** cannot create PAST-year OP plans: those years belong to the
+ * archived predecessor's history. Manually-created entities keep the full
+ * window, and the two directions must never read each other's flag — the
+ * predecessor lookup is a reverse association per direction, so a crossed wire
+ * would silently disable the restriction rather than fail loudly.
  */
 describe('OperationPlanService.getAllowedOpYearsByEntityIdAndType', () => {
   const CURRENT_YEAR = new Date().getFullYear();
@@ -1334,6 +1337,11 @@ describe('OperationPlanService.getAllowedOpYearsByEntityIdAndType', () => {
       },
       divisionService: {
         isConvertedFromDepartment: jest
+          .fn()
+          .mockResolvedValue(overrides.converted ?? false),
+      },
+      departmentService: {
+        isConvertedFromDivision: jest
           .fn()
           .mockResolvedValue(overrides.converted ?? false),
       },
@@ -1372,8 +1380,38 @@ describe('OperationPlanService.getAllowedOpYearsByEntityIdAndType', () => {
     expect(years).toEqual(WINDOW);
   });
 
-  it('never probes the converted flag for a DEPARTMENT', async () => {
-    const { service, mocks } = buildService({ converted: true });
+  it('restricts past years for both conversion directions', async () => {
+    const upgrade = buildService({ converted: true });
+    const downgrade = buildService({ converted: true });
+
+    const divisionYears = await allowedFor(
+      upgrade.service,
+      EOperationPlanEntityType.DIVISION,
+    );
+    const departmentYears = await allowedFor(
+      downgrade.service,
+      EOperationPlanEntityType.DEPARTMENT,
+    );
+
+    expect(divisionYears).toEqual([CURRENT_YEAR, CURRENT_YEAR + 1]);
+    expect(departmentYears).toEqual([CURRENT_YEAR, CURRENT_YEAR + 1]);
+    // Each direction asks its OWN reverse association, never the other's.
+    expect(
+      upgrade.mocks.divisionService.isConvertedFromDepartment,
+    ).toHaveBeenCalledWith(5);
+    expect(
+      upgrade.mocks.departmentService.isConvertedFromDivision,
+    ).not.toHaveBeenCalled();
+    expect(
+      downgrade.mocks.departmentService.isConvertedFromDivision,
+    ).toHaveBeenCalledWith(5);
+    expect(
+      downgrade.mocks.divisionService.isConvertedFromDepartment,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('keeps past years for a manual department', async () => {
+    const { service } = buildService({ converted: false });
 
     const years = await allowedFor(
       service,
@@ -1381,8 +1419,23 @@ describe('OperationPlanService.getAllowedOpYearsByEntityIdAndType', () => {
     );
 
     expect(years).toEqual(WINDOW);
+  });
+
+  it('never probes either flag for a SUBSIDIARY', async () => {
+    const { service, mocks } = buildService({ converted: true });
+
+    const years = await allowedFor(
+      service,
+      EOperationPlanEntityType.SUBSIDIARY,
+    );
+
+    // The predicate's fall-through: subsidiaries are never conversion successors.
+    expect(years).toEqual(WINDOW);
     expect(
       mocks.divisionService.isConvertedFromDepartment,
+    ).not.toHaveBeenCalled();
+    expect(
+      mocks.departmentService.isConvertedFromDivision,
     ).not.toHaveBeenCalled();
   });
 
@@ -1400,11 +1453,12 @@ describe('OperationPlanService.getAllowedOpYearsByEntityIdAndType', () => {
 });
 
 /**
- * AOP-6910 AC 10.a.vi, server-side half. The year picker hides past years for a
- * converted division; this refuses them, so a direct API call cannot back-fill
- * a year the UI never offered. Same `Object.create(prototype)` shape as above.
+ * AOP-6910 AC 10.a.vi / AOP-7082 AC 10.d, server-side half. The year picker
+ * hides past years for a conversion successor; this refuses them, so a direct
+ * API call cannot back-fill a year the UI never offered. Same
+ * `Object.create(prototype)` shape as above.
  */
-describe('OperationPlanService.create — converted-division past-year guard', () => {
+describe('OperationPlanService.create — conversion-successor past-year guard', () => {
   const CURRENT_YEAR = new Date().getFullYear();
 
   const buildService = (overrides: { converted?: boolean } = {}) => {
@@ -1414,6 +1468,11 @@ describe('OperationPlanService.create — converted-division past-year guard', (
     const mocks = {
       divisionService: {
         isConvertedFromDepartment: jest
+          .fn()
+          .mockResolvedValue(overrides.converted ?? false),
+      },
+      departmentService: {
+        isConvertedFromDivision: jest
           .fn()
           .mockResolvedValue(overrides.converted ?? false),
       },
@@ -1433,10 +1492,14 @@ describe('OperationPlanService.create — converted-division past-year guard', (
     return { service, mocks };
   };
 
-  const create = (service: OperationPlanService, year: number) =>
+  const create = (
+    service: OperationPlanService,
+    year: number,
+    entityType = EOperationPlanEntityType.DIVISION,
+  ) =>
     service.create(
       {
-        entityType: EOperationPlanEntityType.DIVISION,
+        entityType,
         entityId: 5,
         year,
       } as never,
@@ -1471,6 +1534,29 @@ describe('OperationPlanService.create — converted-division past-year guard', (
     await expect(create(service, CURRENT_YEAR - 1)).rejects.toThrow(
       'reached the duplicate-year check',
     );
+  });
+
+  it('rejects a past year for a downgraded department', async () => {
+    const { service, mocks } = buildService({ converted: true });
+
+    await expect(
+      create(service, CURRENT_YEAR - 1, EOperationPlanEntityType.DEPARTMENT),
+    ).rejects.toThrow(
+      new BadRequestException(
+        OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_YEAR_NOT_ALLOWED,
+      ),
+    );
+    expect(
+      mocks.departmentService.isConvertedFromDivision,
+    ).toHaveBeenCalledWith(5);
+  });
+
+  it('allows a past year for a manually-created department', async () => {
+    const { service } = buildService({ converted: false });
+
+    await expect(
+      create(service, CURRENT_YEAR - 1, EOperationPlanEntityType.DEPARTMENT),
+    ).rejects.toThrow('reached the duplicate-year check');
   });
 
   it('never probes the converted flag for a future year', async () => {

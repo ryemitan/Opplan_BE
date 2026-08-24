@@ -1,4 +1,5 @@
 import { ERole } from '@modules/user-role/enums/role.enum';
+import { formatUserFullName } from '@modules/audit-log/helpers/user-audit-context.helper';
 import { User } from '@common/database/models/user.model';
 import { Division } from '@common/database/models/division.model';
 import { TDivisionResponse } from '@common/types/division.types';
@@ -69,7 +70,28 @@ export const divisionMapper = (divisions: Division[]): TDivisionResponse[] => {
   }
 
   return divisions.map((division) => {
-    const { roleAssignments, ...divisionRest } = division.get({ plain: true });
+    const {
+      roleAssignments,
+      // AOP-7082: the raw provenance columns are replaced on the wire by the
+      // shaped `archivedBy` / `archivedRoles` below, so they are dropped here
+      // rather than exposed in two forms — same reason as `departmentMapper`.
+      // Dropping them in this one destructure covers both return branches, since
+      // each spreads `divisionRest`.
+      archivedById,
+      archivedRoleSnapshot,
+      archivedBy: archivedByUser,
+      ...divisionRest
+    } = division.get({ plain: true });
+
+    // Only archived rows carry provenance; live rows report null / [] so the FE
+    // does not have to branch on isArchived (AC 12.d / 12.g).
+    const archivedBy = archivedByUser
+      ? {
+          id: archivedByUser.id,
+          fullName: formatUserFullName(archivedByUser),
+        }
+      : null;
+    const archivedRoles = archivedRoleSnapshot ?? [];
 
     const personalAssistant: User[] = [];
     const officeManager: User[] = [];
@@ -82,6 +104,8 @@ export const divisionMapper = (divisions: Division[]): TDivisionResponse[] => {
         officeManager,
         managingDirector: null,
         assignmentsOnUserLevelCount: 0,
+        archivedBy,
+        archivedRoles,
         ...resolveDeleteEligibility(divisionRest, 0),
       };
     }
@@ -118,6 +142,8 @@ export const divisionMapper = (divisions: Division[]): TDivisionResponse[] => {
         ? managingDirector
         : null,
       assignmentsOnUserLevelCount: roleAssignments.length,
+      archivedBy,
+      archivedRoles,
       ...resolveDeleteEligibility(divisionRest, roleAssignments.length),
     };
   }) as TDivisionResponse[];

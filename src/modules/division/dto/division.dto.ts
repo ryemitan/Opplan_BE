@@ -3,6 +3,7 @@ import { Type, Transform } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
+  IsEnum,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -10,6 +11,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { GetAllClustersDto } from '@modules/cluster/dto/cluster.dto';
+import { EDivisionArchiveFilter } from '@modules/division/enums/division-archive-filter.enum';
 
 export class CreateDivisionDto {
   @ApiProperty({
@@ -130,15 +132,16 @@ export class GetAllDivisionsDto extends GetAllClustersDto {
   canHasAnOpPlan?: boolean;
 
   @ApiProperty({
-    example: true,
+    enum: EDivisionArchiveFilter,
+    example: EDivisionArchiveFilter.ALL,
     description:
-      'AOP-4875: include archived (converted) divisions in the list; hidden by default',
+      'AOP-7082: archive filter. ALL (default) returns active + archived divisions, ACTIVE only live ones, ARCHIVED only converted ones. Replaces the removed `includeArchived` flag. Selection surfaces (dropdowns, pickers) must pass ACTIVE explicitly — AC 12.a still hides archived divisions there.',
     required: false,
+    default: EDivisionArchiveFilter.ALL,
   })
   @IsOptional()
-  @IsBoolean()
-  @Transform(({ value }) => value === 'true' || value === true)
-  includeArchived?: boolean;
+  @IsEnum(EDivisionArchiveFilter)
+  archiveStatus?: EDivisionArchiveFilter = EDivisionArchiveFilter.ALL;
 }
 
 export class UpdateDivisionDto {

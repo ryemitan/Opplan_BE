@@ -61,6 +61,10 @@ export const departmentBase: IDepartmentBaseResponse = {
   archivedRoles: [],
   // List responses only — the detail route does not compute eligibility.
   canUpgrade: true,
+  // AOP-7082 AC 13 — derived by the mapper, so present on both list and detail.
+  // `deleteBlockReason` is omitted when `canDelete` is true.
+  canDelete: false,
+  deleteBlockReason: 'PREDECESSOR_HAS_OP_PLANS',
 };
 
 export const getDepartmentListResponse: IBaseResponseSample & {

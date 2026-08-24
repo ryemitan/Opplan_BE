@@ -107,3 +107,109 @@ describe('divisionMapper — delete eligibility (AOP-6910)', () => {
     );
   });
 });
+
+/**
+ * AOP-7082 AC 12.d / 12.g — the raw provenance columns must not reach the wire;
+ * they are replaced by the shaped `archivedBy` / `archivedRoles`. Exposing both
+ * forms is what `departmentMapper` deliberately avoids.
+ */
+describe('divisionMapper — archive provenance is not leaked (AOP-7082)', () => {
+  const rowWithProvenance = (roleAssignments: unknown[] = []) =>
+    ({
+      get: () => ({
+        id: 1,
+        shortName: 'DIV',
+        isArchived: true,
+        hasAnOpPlan: false,
+        departments: [],
+        allDepartments: [],
+        units: [],
+        archivedById: 9,
+        archivedRoleSnapshot: [
+          { userId: 21, role: 'managing_director', fullName: 'Mary Director' },
+        ],
+        roleAssignments,
+      }),
+    }) as unknown as Division;
+
+  it('drops the raw provenance columns on a row with no assignments', () => {
+    const result = divisionMapper([rowWithProvenance()])[0];
+
+    expect(result).not.toHaveProperty('archivedById');
+    expect(result).not.toHaveProperty('archivedRoleSnapshot');
+  });
+
+  it('drops the raw provenance columns on a row with assignments', () => {
+    // The mapper has two return branches, both spreading the same rest object —
+    // this pins the second one so a future edit cannot reintroduce the leak on
+    // only one path.
+    const result = divisionMapper([rowWithProvenance([{ userRole: null }])])[0];
+
+    expect(result).not.toHaveProperty('archivedById');
+    expect(result).not.toHaveProperty('archivedRoleSnapshot');
+  });
+});
+
+describe('divisionMapper — archive provenance shaping (AOP-7082)', () => {
+  const plain = (overrides: Record<string, unknown> = {}) => ({
+    id: 1,
+    shortName: 'DIV',
+    isArchived: false,
+    hasAnOpPlan: false,
+    departments: [],
+    allDepartments: [],
+    units: [],
+    roleAssignments: [],
+    ...overrides,
+  });
+
+  const mapOne = (overrides: Record<string, unknown> = {}) =>
+    divisionMapper([{ get: () => plain(overrides) } as unknown as Division])[0];
+
+  it('shapes archivedBy and archivedRoles on an archived division', () => {
+    const result = mapOne({
+      isArchived: true,
+      archivedBy: { id: 9, firstName: 'Ada', lastName: 'Admin' },
+      archivedRoleSnapshot: [
+        { userId: 21, role: 'managing_director', fullName: 'Mary Director' },
+      ],
+    });
+
+    expect(result.archivedBy).toEqual({ id: 9, fullName: 'Ada Admin' });
+    expect(result.archivedRoles).toEqual([
+      { userId: 21, role: 'managing_director', fullName: 'Mary Director' },
+    ]);
+  });
+
+  it('reports null provenance for a live division', () => {
+    const result = mapOne();
+
+    // null / [] rather than absent, so the FE need not branch on isArchived.
+    expect(result.archivedBy).toBeNull();
+    expect(result.archivedRoles).toEqual([]);
+  });
+
+  it('reports an empty role list for a row archived before the migration', () => {
+    // Pre-migration rows carry NULL in both columns and must not blow up.
+    const result = mapOne({
+      isArchived: true,
+      archivedBy: null,
+      archivedRoleSnapshot: null,
+    });
+
+    expect(result.archivedBy).toBeNull();
+    expect(result.archivedRoles).toEqual([]);
+  });
+
+  it('shapes provenance on the with-assignments branch too', () => {
+    const result = mapOne({
+      isArchived: true,
+      archivedBy: { id: 9, firstName: 'Ada', lastName: 'Admin' },
+      archivedRoleSnapshot: [],
+      roleAssignments: [{ userRole: null }],
+    });
+
+    expect(result.archivedBy).toEqual({ id: 9, fullName: 'Ada Admin' });
+    expect(result.archivedRoles).toEqual([]);
+  });
+});

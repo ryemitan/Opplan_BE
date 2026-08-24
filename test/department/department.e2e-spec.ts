@@ -13,7 +13,9 @@ import {
 import { seedTestUsers } from '../fixtures/db-seed';
 import { getModelToken } from '@nestjs/sequelize';
 import { Department } from '@common/database/models/department.model';
+import { Division } from '@common/database/models/division.model';
 import { ENTITY_CONVERSION_ERROR_VOCABULARY } from '@common/error-vocabularies/entity-conversion.error.vocabulary';
+import { DEPARTMENT_ERROR_VOCABULARY } from '@common/error-vocabularies/department.error.vocabulary';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { Model } from 'mongoose';
 import { getModelToken as getMongoModelToken } from '@nestjs/mongoose';
@@ -591,6 +593,114 @@ describe('Department (e2e)', () => {
 
       expect(row?.canUpgrade).toBe(false);
       expect(row?.upgradeBlockReason).toBe('UNAPPROVED_OP_PLANS');
+    });
+  });
+
+  /**
+   * AOP-7082 AC 13 — a Department created by downgrading a Division inherits
+   * responsibility for that Division's historical OP plans, so deleting it is
+   * refused with its own code (285) and the list row advertises the block ahead
+   * of the attempt. Mirror of the division-side AOP-6910 AC 13 coverage.
+   *
+   * No API archives a division into a department in this spec's scope, so the
+   * predecessor link is written straight onto the model — the same sanctioned
+   * exception the Archiving block above uses.
+   */
+  describe('Delete guard for downgrade successors (AOP-7082 AC 13)', () => {
+    let divisionModel: typeof Division;
+
+    beforeEach(() => {
+      divisionModel = app.get<typeof Division>(getModelToken(Division));
+    });
+
+    /**
+     * Archives a fresh Division pointing at `departmentId`. Only
+     * `convertedToDepartmentId` is written — a downgrade never touches the
+     * department's own `convertedToDivisionId`, which belongs to the promotion
+     * direction, so a guard reading that column would never fire.
+     */
+    async function linkPredecessor(
+      departmentId: number,
+      hasAnOpPlan: boolean,
+    ): Promise<number> {
+      const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+      const predecessor = await divisionModel.create({
+        shortName: `PRED-${suffix}`,
+        fullName: `Predecessor ${suffix}`,
+        canHasAnOpPlan: true,
+        hasAnOpPlan,
+        isArchived: true,
+        archivedAt: new Date(),
+        convertedToDepartmentId: departmentId,
+      });
+      return predecessor.id;
+    }
+
+    it('blocks deleting a department linked to an archived division with plans', async () => {
+      const { id } = await createDepartment();
+      await linkPredecessor(id, true);
+
+      const res = await request(httpServer).delete(`/v1/department/${id}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error_code).toBe(
+        DEPARTMENT_ERROR_VOCABULARY
+          .DEPARTMENT_LINKED_TO_ARCHIVED_DIVISION_CANNOT_DELETE.error_code,
+      );
+      // Still resolvable — the guard refused, it did not partially delete.
+      await request(httpServer).get(`/v1/department/${id}`).expect(200);
+    });
+
+    it('flags a department linked to an archived division as undeletable', async () => {
+      const { id } = await createDepartment();
+      await linkPredecessor(id, true);
+
+      const res = await request(httpServer).get('/v1/department').expect(200);
+      const row = (res.body.rows as Record<string, any>[]).find(
+        (d) => d.id === id,
+      );
+
+      expect(row?.canDelete).toBe(false);
+      expect(row?.deleteBlockReason).toBe('PREDECESSOR_HAS_OP_PLANS');
+    });
+
+    it('allows deleting a department whose predecessor had no plans', async () => {
+      const { id } = await createDepartment();
+      const predecessorId = await linkPredecessor(id, false);
+
+      const listed = await request(httpServer)
+        .get('/v1/department')
+        .expect(200);
+      const row = (listed.body.rows as Record<string, any>[]).find(
+        (d) => d.id === id,
+      );
+      expect(row?.canDelete).toBe(true);
+      expect(row?.deleteBlockReason).toBeUndefined();
+
+      await request(httpServer).delete(`/v1/department/${id}`).expect(200);
+      await request(httpServer).get(`/v1/department/${id}`).expect(404);
+
+      // `division.convertedToDepartmentId` is ON DELETE SET NULL, so the archived
+      // predecessor SURVIVES the delete with its link severed. Pinned explicitly:
+      // if that FK were ever changed to CASCADE, deleting a plan-less successor
+      // would destroy the archived row along with its `archivedBy` /
+      // `archivedRoleSnapshot` provenance — and an assertion that only checks the
+      // department is gone would still pass.
+      const predecessor = await divisionModel.findByPk(predecessorId);
+      expect(predecessor).not.toBeNull();
+      expect(predecessor?.isArchived).toBe(true);
+      expect(predecessor?.convertedToDepartmentId).toBeNull();
+    });
+
+    it('reports a clean manually-created department as deletable', async () => {
+      const { id } = await createDepartment();
+
+      const res = await request(httpServer).get('/v1/department').expect(200);
+      const row = (res.body.rows as Record<string, any>[]).find(
+        (d) => d.id === id,
+      );
+
+      expect(row?.canDelete).toBe(true);
     });
   });
 });

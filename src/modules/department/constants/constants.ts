@@ -23,6 +23,31 @@ export const DEPARTMENT_UPGRADE_BLOCK_REASON = {
 export type TDepartmentUpgradeBlockReason =
   (typeof DEPARTMENT_UPGRADE_BLOCK_REASON)[keyof typeof DEPARTMENT_UPGRADE_BLOCK_REASON];
 
+/**
+ * AOP-7082 AC 13 — why a department cannot be deleted. Stable **keys**, not
+ * prose, for the same reason as `DEPARTMENT_UPGRADE_BLOCK_REASON` above: the
+ * tooltip wording is FE-owned, so the API ships a discriminator the FE maps to
+ * copy and i18n.
+ *
+ * The order these are resolved in must track `DepartmentService.deleteById`'s
+ * guard order — see `resolveDeleteEligibility` in `department.mapper.ts`.
+ */
+export const DEPARTMENT_DELETE_BLOCK_REASON = {
+  /** Already converted — an archived department cannot be deleted. */
+  ALREADY_ARCHIVED: 'ALREADY_ARCHIVED',
+  /** Has users assigned to it (HoD/MU head, PA, OM, ...). */
+  HAS_ASSIGNED_USERS: 'HAS_ASSIGNED_USERS',
+  /** Has reporting units. */
+  HAS_ASSOCIATIONS: 'HAS_ASSOCIATIONS',
+  /** Owns OP plans of its own. */
+  HAS_OWN_OP_PLANS: 'HAS_OWN_OP_PLANS',
+  /** Created by downgrading a Division that owns historical OP plans (AC 13). */
+  PREDECESSOR_HAS_OP_PLANS: 'PREDECESSOR_HAS_OP_PLANS',
+} as const;
+
+export type TDepartmentDeleteBlockReason =
+  (typeof DEPARTMENT_DELETE_BLOCK_REASON)[keyof typeof DEPARTMENT_DELETE_BLOCK_REASON];
+
 export const DEPARTMENT_RELATIONS = [
   {
     model: Cluster,
@@ -37,6 +62,17 @@ export const DEPARTMENT_RELATIONS = [
     as: 'archivedBy',
     required: false,
     attributes: ['id', 'firstName', 'lastName'] satisfies (keyof User)[],
+  },
+  // AOP-7082 AC 13 — the archived predecessor Division whose historical OP plans
+  // block deletion of this successor. Read-only, minimally projected, and
+  // `required: false` so manually-created departments are not filtered out.
+  // Note it lives in DEPARTMENT_RELATIONS (not the EXTENDED set) so both the list
+  // and the detail response can derive `canDelete`.
+  {
+    model: Division,
+    as: 'convertedFromDivision',
+    required: false,
+    attributes: ['id', 'hasAnOpPlan'] satisfies (keyof Division)[],
   },
   {
     model: Division,

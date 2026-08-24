@@ -302,14 +302,26 @@ export class EntityConversionRepository {
     });
   }
 
-  /** Freeze the source division and link it to its successor department. */
+  /**
+   * Freeze the source division, link it to its successor department and record
+   * the archive provenance (AOP-7082 AC 12.d / 12.g): who archived it and the
+   * personnel roles as they stood *before* the remap moved them to the
+   * department. Mirrors `archiveDepartment`.
+   */
   async archiveDivision(
     divisionId: number,
     convertedToDepartmentId: number,
     transaction: Transaction,
+    provenance: IArchiveProvenance = {},
   ): Promise<void> {
     await this.divisionModel.update(
-      { isArchived: true, archivedAt: new Date(), convertedToDepartmentId },
+      {
+        isArchived: true,
+        archivedAt: new Date(),
+        convertedToDepartmentId,
+        archivedById: provenance.archivedById ?? null,
+        archivedRoleSnapshot: provenance.archivedRoleSnapshot ?? null,
+      },
       { where: { id: divisionId }, transaction },
     );
   }

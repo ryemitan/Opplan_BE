@@ -5,6 +5,7 @@ import {
 } from '@common/interfaces/department.interface';
 import { User } from '@common/database/models/user.model';
 import { Department } from '@common/database/models/department.model';
+import { TDepartmentDeleteBlockReason } from '@modules/department/constants/constants';
 
 /**
  * AOP-6910 — the raw provenance columns (`archivedById`, `archivedRoleSnapshot`)
@@ -28,6 +29,9 @@ export type TDepartmentResponse = Omit<
   /** AC 3.a — render-time upgrade eligibility; set by DepartmentService.findAll. */
   canUpgrade?: boolean;
   upgradeBlockReason?: string;
+  /** AOP-7082 AC 13 — render-time delete eligibility; derived by the mapper. */
+  canDelete: boolean;
+  deleteBlockReason?: TDepartmentDeleteBlockReason;
 };
 
 export type TChangeDepartmentRoleAssignment = {

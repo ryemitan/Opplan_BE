@@ -1,4 +1,11 @@
 import { Sequelize } from 'sequelize-typescript';
+import { DIVISION_DOWNGRADE_BLOCK_REASON } from '@modules/division/constants/constants';
+import {
+  findBlockingConversionPlans,
+  groupConversionGatePlansByEntity,
+} from '@modules/operation-plan/utils/conversion-approval-gate.util';
+import { OperationPlanRepository } from '@modules/operation-plan/repositories/operation-plan.repository';
+import { EDivisionArchiveFilter } from '@modules/division/enums/division-archive-filter.enum';
 import {
   BadRequestException,
   forwardRef,
@@ -73,6 +80,11 @@ export class DivisionService {
     private readonly auditActorContext: AuditActorContextService,
     private readonly userRepository: UserRepository,
     private readonly objectiveTierResolver: ObjectiveTierResolver,
+    // AOP-7082: the list needs one OP-plan status read for `canDowngrade`. The
+    // data-only module is deliberate — importing the full OperationPlanModule
+    // forms a module-level cycle that forwardRef cannot fix (see the note on
+    // OperationPlanDataModule).
+    private readonly operationPlanRepository: OperationPlanRepository,
   ) {}
 
   private async buildDivisionPersonnelFromCreate(
@@ -288,7 +300,7 @@ export class DivisionService {
       });
 
       return {
-        rows: divisionMapper(result.rows),
+        rows: await this.withDowngradeEligibility(divisionMapper(result.rows)),
         count: result.count,
       };
     }
@@ -297,9 +309,81 @@ export class DivisionService {
       await this.divisionRepository.findAndCountAllDivisions(paginationDto);
 
     return {
-      rows: divisionMapper(result.rows),
+      rows: await this.withDowngradeEligibility(divisionMapper(result.rows)),
       count: result.count,
     };
+  }
+
+  /**
+   * AOP-7082 AC 3 — stamp `canDowngrade` / `downgradeBlockReason` on a page of
+   * divisions so the FE can disable the "Downgrade to Department" menu item and
+   * show a tooltip without probing each row.
+   *
+   * One batched Mongo read for the whole page (not one per row), and the check is
+   * the non-throwing `findBlockingConversionPlans` with `includePastYears` — the
+   * same rule the convert endpoint enforces, so the flag and the 400 cannot
+   * disagree. `assertEntityConvertible` is deliberately not reused: it throws,
+   * which is wrong for a render-time flag.
+   *
+   * Reason precedence mirrors the service guard order in
+   * `EntityConversionService.convertDivisionToDepartment`: archived, then live
+   * child departments, then the plan gate.
+   */
+  private async withDowngradeEligibility(
+    rows: TDivisionResponse[],
+  ): Promise<TDivisionResponse[]> {
+    if (!rows.length) {
+      return rows;
+    }
+
+    const plansByEntity = groupConversionGatePlansByEntity(
+      await this.operationPlanRepository.getPlanYearStatusesByEntities(
+        EOperationPlanEntityType.DIVISION,
+        rows.map((row) => row.id),
+      ),
+    );
+    const currentYear = new Date().getFullYear();
+
+    return rows.map((row) => {
+      // An archived division is already converted — it can never be downgraded
+      // again, and that takes precedence over any other reason.
+      if (row.isArchived) {
+        return {
+          ...row,
+          canDowngrade: false,
+          downgradeBlockReason:
+            DIVISION_DOWNGRADE_BLOCK_REASON.ALREADY_ARCHIVED,
+        };
+      }
+
+      // `departments` (not `allDepartments`) — the association is already scoped
+      // to live rows, which is exactly what `countActiveChildDepartments` counts.
+      // Using the unfiltered set would block a downgrade on archived children,
+      // which the service guard permits.
+      if (row.departments?.length) {
+        return {
+          ...row,
+          canDowngrade: false,
+          downgradeBlockReason:
+            DIVISION_DOWNGRADE_BLOCK_REASON.HAS_CHILD_DEPARTMENTS,
+        };
+      }
+
+      const blocking = findBlockingConversionPlans(
+        plansByEntity.get(row.id) ?? [],
+        currentYear,
+        true,
+      );
+
+      return blocking.length
+        ? {
+            ...row,
+            canDowngrade: false,
+            downgradeBlockReason:
+              DIVISION_DOWNGRADE_BLOCK_REASON.UNAPPROVED_OP_PLANS,
+          }
+        : { ...row, canDowngrade: true };
+    });
   }
 
   /**
@@ -759,6 +843,10 @@ export class DivisionService {
       search,
       idsArr,
       canGetAllDivisions,
+      // AOP-7082: this count backs the objectives picker, which must stay
+      // live-only. The repository now honours the filter (it used to hardcode
+      // `isArchived: false`), so the intent is stated here rather than implied.
+      archiveStatus: EDivisionArchiveFilter.ACTIVE,
     });
   }
 }

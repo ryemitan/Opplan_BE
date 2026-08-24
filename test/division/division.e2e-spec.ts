@@ -365,7 +365,10 @@ describe('Division (e2e)', () => {
       );
     }
 
-    it('archived division is hidden from list but resolvable by id', async () => {
+    // AOP-7082 AC 12.b/12.f — the default flipped: archived divisions are now
+    // SHOWN on the admin list (greyed out by the FE) rather than hidden. Callers
+    // that need live-only must ask for it (AC 12.a).
+    it('archived division is listed by default and hidden under ACTIVE', async () => {
       const cluster = await createCluster();
       const { id } = await createDivision(cluster.id);
       await archive(id);
@@ -373,6 +376,13 @@ describe('Division (e2e)', () => {
       const list = await request(httpServer).get('/v1/division').expect(200);
       expect(
         (list.body.rows as { id: number }[]).find((d) => d.id === id),
+      ).toBeDefined();
+
+      const active = await request(httpServer)
+        .get('/v1/division?archiveStatus=ACTIVE')
+        .expect(200);
+      expect(
+        (active.body.rows as { id: number }[]).find((d) => d.id === id),
       ).toBeUndefined();
 
       const detail = await request(httpServer)
@@ -445,33 +455,174 @@ describe('Division (e2e)', () => {
       ).toBe(false);
     });
 
-    it('returns archived divisions only when includeArchived=true', async () => {
+    it('lists active and archived divisions by default', async () => {
       const cluster = await createCluster();
       const { id: liveId } = await createDivision(cluster.id);
       const { id: archivedId } = await createDivision(cluster.id);
       await archive(archivedId);
 
-      // Default list keeps hiding archived rows (behaviour unchanged).
-      const hidden = await request(httpServer).get('/v1/division').expect(200);
-      const hiddenIds = (hidden.body.rows as { id: number }[]).map((d) => d.id);
-      expect(hiddenIds).toContain(liveId);
-      expect(hiddenIds).not.toContain(archivedId);
+      const res = await request(httpServer).get('/v1/division').expect(200);
+      const rows = res.body.rows as { id: number; isArchived: boolean }[];
 
-      // Opt-in flag surfaces the archived row, flagged for the FE badge.
-      const surfaced = await request(httpServer)
-        .get('/v1/division?includeArchived=true')
-        .expect(200);
-      const surfacedRows = surfaced.body.rows as {
-        id: number;
-        isArchived: boolean;
-      }[];
-      expect(surfacedRows.map((d) => d.id)).toEqual(
+      expect(rows.map((d) => d.id)).toEqual(
         expect.arrayContaining([liveId, archivedId]),
       );
-      expect(surfacedRows.find((d) => d.id === archivedId)?.isArchived).toBe(
-        true,
+      expect(rows.find((d) => d.id === archivedId)?.isArchived).toBe(true);
+      expect(rows.find((d) => d.id === liveId)?.isArchived).toBe(false);
+    });
+
+    it('narrows the divisions list by archive status', async () => {
+      const cluster = await createCluster();
+      const { id: liveId } = await createDivision(cluster.id);
+      const { id: archivedId } = await createDivision(cluster.id);
+      await archive(archivedId);
+
+      const active = await request(httpServer)
+        .get('/v1/division?archiveStatus=ACTIVE')
+        .expect(200);
+      const activeIds = (active.body.rows as { id: number }[]).map((d) => d.id);
+      expect(activeIds).toContain(liveId);
+      expect(activeIds).not.toContain(archivedId);
+
+      const archived = await request(httpServer)
+        .get('/v1/division?archiveStatus=ARCHIVED')
+        .expect(200);
+      const archivedIds = (archived.body.rows as { id: number }[]).map(
+        (d) => d.id,
       );
-      expect(surfacedRows.find((d) => d.id === liveId)?.isArchived).toBe(false);
+      expect(archivedIds).toContain(archivedId);
+      expect(archivedIds).not.toContain(liveId);
+    });
+
+    it('counts divisions consistently with the archive filter', async () => {
+      const cluster = await createCluster();
+      const { id: liveId } = await createDivision(cluster.id);
+      const { id: archivedId } = await createDivision(cluster.id);
+      await archive(archivedId);
+
+      /**
+       * `count` alone is a weak assertion here: the endpoint derives it from the
+       * same where-clause as the rows in the same call (`allIds.length`), so
+       * `count === rows.length` holds for any filter that returns a full page —
+       * it cannot fail if a filter branch is wrong. What actually regresses is
+       * the PARTITION: ACTIVE and ARCHIVED must be disjoint and together cover
+       * ALL. That is what pins each branch of `buildArchiveStatusFilter`.
+       */
+      const listIds = async (query = ''): Promise<number[]> => {
+        const res = await request(httpServer)
+          .get(`/v1/division?limit=100${query ? `&${query}` : ''}`)
+          .expect(200);
+        expect(res.body.count).toBe((res.body.rows as unknown[]).length);
+        return (res.body.rows as { id: number }[]).map((d) => d.id);
+      };
+
+      // Sequential, matching the rest of the suite — one shared test DB.
+      const defaultIds = await listIds();
+      const allIds = await listIds('archiveStatus=ALL');
+      const activeIds = await listIds('archiveStatus=ACTIVE');
+      const archivedIds = await listIds('archiveStatus=ARCHIVED');
+
+      // Explicit ALL is the same thing as no filter at all.
+      expect([...allIds].sort()).toEqual([...defaultIds].sort());
+      // Disjoint…
+      expect(activeIds.filter((id) => archivedIds.includes(id))).toEqual([]);
+      // …and exhaustive.
+      expect([...activeIds, ...archivedIds].sort()).toEqual([...allIds].sort());
+      // And each side holds the row it should, so a filter that returns the
+      // empty set cannot satisfy the two set laws above vacuously.
+      expect(activeIds).toContain(liveId);
+      expect(archivedIds).toContain(archivedId);
+    });
+
+    // ─── Archive provenance + downgrade eligibility (AOP-7082 AC 3, 12.d, 12.g) ──
+
+    /** Real downgrade through the conversion endpoint, so provenance is written. */
+    const downgrade = (divisionId: number, clusterId: number) =>
+      request(httpServer)
+        .post(`/v1/division/${divisionId}/convert-to-department`)
+        .send({
+          targetType: 'Department',
+          clusterId,
+          acknowledgeMissingPlans: true,
+        });
+
+    const rowFor = async (id: number, query = '') => {
+      const res = await request(httpServer)
+        .get(`/v1/division${query || '?archiveStatus=ALL'}&limit=100`)
+        .expect(200);
+      return (res.body.rows as Record<string, any>[]).find((d) => d.id === id);
+    };
+
+    it('exposes archive provenance on an archived division', async () => {
+      const cluster = await createCluster();
+      const { id } = await createDivision(cluster.id);
+
+      expect((await downgrade(id, cluster.id)).status).toBe(201);
+
+      const row = await rowFor(id);
+      expect(row?.isArchived).toBe(true);
+      // AC 12.d — timestamp plus the full name of the archiving user.
+      expect(row?.archivedBy).toEqual({
+        id: PLATFORM_ADMIN_USER.id,
+        fullName: `${PLATFORM_ADMIN_USER.firstName} ${PLATFORM_ADMIN_USER.lastName}`,
+      });
+      expect(row?.archivedAt).toBeTruthy();
+      // The raw columns must not appear alongside the shaped pair.
+      expect(row).not.toHaveProperty('archivedById');
+      expect(row).not.toHaveProperty('archivedRoleSnapshot');
+    });
+
+    it('reports null provenance for a live division on the list', async () => {
+      const cluster = await createCluster();
+      const { id } = await createDivision(cluster.id);
+
+      const row = await rowFor(id);
+      expect(row?.archivedBy).toBeNull();
+      expect(row?.archivedRoles).toEqual([]);
+    });
+
+    it('reports canDowngrade false with ALREADY_ARCHIVED for an archived division', async () => {
+      const cluster = await createCluster();
+      const { id } = await createDivision(cluster.id);
+      await archive(id);
+
+      const row = await rowFor(id);
+      expect(row?.canDowngrade).toBe(false);
+      expect(row?.downgradeBlockReason).toBe('ALREADY_ARCHIVED');
+    });
+
+    it('reports canDowngrade false with HAS_CHILD_DEPARTMENTS for a parent division', async () => {
+      const cluster = await createCluster();
+      const { id } = await createDivision(cluster.id);
+      const dept = await request(httpServer)
+        .post('/v1/department')
+        .send({
+          shortName: `DEP-${Date.now().toString(36).slice(-5).toUpperCase()}`,
+          fullName: 'Child Department',
+          divisionId: id,
+        });
+      expect(dept.status).toBe(201);
+
+      const row = await rowFor(id);
+      expect(row?.canDowngrade).toBe(false);
+      expect(row?.downgradeBlockReason).toBe('HAS_CHILD_DEPARTMENTS');
+    });
+
+    it('reports canDowngrade true for a clean division', async () => {
+      const cluster = await createCluster();
+      const { id } = await createDivision(cluster.id);
+
+      const row = await rowFor(id);
+      expect(row?.canDowngrade).toBe(true);
+      expect(row?.downgradeBlockReason).toBeUndefined();
+    });
+
+    it('rejects the removed includeArchived flag', async () => {
+      // Global ValidationPipe runs forbidNonWhitelisted, so the retired flag is
+      // a 400 rather than being silently ignored — FE finds out immediately.
+      await request(httpServer)
+        .get('/v1/division?includeArchived=true')
+        .expect(400);
     });
 
     // AOP-4875 P6 regression: the conversion feature must not weaken the

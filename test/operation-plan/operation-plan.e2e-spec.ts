@@ -845,6 +845,83 @@ describe('Operation Plan (e2e)', () => {
       });
     });
 
+    /**
+     * AOP-7082 AC 10.d — the downgrade direction of the past-year restriction.
+     * A Department created by demoting a Division must not be able to back-fill
+     * the predecessor's years: the picker hides them and create refuses them.
+     * A manually-created Department is unaffected, which is the AC's explicit
+     * carve-out.
+     */
+    describe('Downgraded-department past-year restriction (AOP-7082 AC 10.d)', () => {
+      // Always inside the window: getAllowedOpYears starts at currentYear - 2.
+      const PAST_YEAR = new Date().getFullYear() - 1;
+
+      /**
+       * Marks `departmentId` as a downgrade successor by archiving a fresh
+       * Division whose `convertedToDepartmentId` points at it. The reverse
+       * association is the only thing that identifies a successor — the
+       * department's own `convertedToDivisionId` belongs to the promotion
+       * direction and stays NULL.
+       */
+      const makeDowngradeSuccessor = async (): Promise<number> => {
+        const divisionModel = app.get<typeof Division>(getModelToken(Division));
+        const suffix = Math.random().toString(36).slice(2, 7).toUpperCase();
+        const predecessor = await divisionModel.create({
+          shortName: `PRED-${suffix}`,
+          fullName: `Predecessor ${suffix}`,
+          canHasAnOpPlan: true,
+          hasAnOpPlan: true,
+          isArchived: true,
+          archivedAt: new Date(),
+          convertedToDepartmentId: departmentId,
+        });
+        return predecessor.id;
+      };
+
+      const allowedYears = async (entityId: number): Promise<number[]> => {
+        const res = await request(httpServer)
+          .get(`/v1/operation-plan/available/years/${entityId}`)
+          .query({ entityType: EOperationPlanEntityType.DEPARTMENT })
+          .expect(200);
+        return res.body as number[];
+      };
+
+      it('omits past years for a department converted from a division', async () => {
+        await makeDowngradeSuccessor();
+
+        const years = await allowedYears(departmentId);
+
+        expect(years).not.toContain(PAST_YEAR);
+        expect(years).toContain(new Date().getFullYear());
+        expect(Math.min(...years)).toBe(new Date().getFullYear());
+      });
+
+      it('keeps past years for a manually created department', async () => {
+        // No predecessor division — the department was created by the API in
+        // beforeEach, so nothing points at it.
+        const years = await allowedYears(departmentId);
+
+        expect(years).toContain(PAST_YEAR);
+      });
+
+      it('rejects a past-year plan for a department converted from a division', async () => {
+        await makeDowngradeSuccessor();
+        asOpUser(departmentId);
+
+        const res = await request(httpServer).post('/v1/operation-plan').send({
+          entityType: EOperationPlanEntityType.DEPARTMENT,
+          entityId: departmentId,
+          year: PAST_YEAR,
+        });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error_code).toBe(
+          OPERATION_PLAN_ERROR_VOCABULARY.OPERATION_PLAN_YEAR_NOT_ALLOWED
+            .error_code,
+        );
+      });
+    });
+
     // ── GET /v1/operation-plan/:id (findById) ────────────────────────────────
 
     describe('GET /v1/operation-plan/:id (findById)', () => {

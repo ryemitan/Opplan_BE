@@ -696,6 +696,54 @@ describe('DepartmentService', () => {
         userRoleService.checkIsAnyRolesAssignedToEntity,
       ).not.toHaveBeenCalled();
     });
+
+    /**
+     * AOP-7082 AC 13 — the successor of a downgrade inherits responsibility for
+     * the archived Division's historical OP plans, so deleting it is refused
+     * with its own code (285) rather than the generic 99: the FE needs to tell
+     * "has associations" apart from "would orphan history".
+     */
+    it('rejects delete of a department whose predecessor division owns plans', async () => {
+      departmentService.findById = jest.fn().mockResolvedValue({
+        id: 1,
+        shortName: 'TEST-DEPT',
+        units: [],
+        hasAnOpPlan: false,
+        isArchived: false,
+        convertedFromDivision: { id: 7, hasAnOpPlan: true },
+      });
+      userRoleService.checkIsAnyRolesAssignedToEntity.mockResolvedValue(
+        undefined,
+      );
+
+      await expect(departmentService.deleteById(1)).rejects.toThrow(
+        new BadRequestException(
+          DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_LINKED_TO_ARCHIVED_DIVISION_CANNOT_DELETE,
+        ),
+      );
+    });
+
+    it('allows delete when the predecessor division owns no plans', async () => {
+      departmentService.findById = jest.fn().mockResolvedValue({
+        id: 1,
+        shortName: 'TEST-DEPT',
+        units: [],
+        hasAnOpPlan: false,
+        isArchived: false,
+        convertedFromDivision: { id: 7, hasAnOpPlan: false },
+      });
+      userRoleService.checkIsAnyRolesAssignedToEntity.mockResolvedValue(
+        undefined,
+      );
+
+      // Reaching the repository delete proves every guard let it through — the
+      // point of the case is that a *present but plan-less* predecessor does not
+      // block, so the negative branch of the new guard is covered too.
+      await expect(departmentService.deleteById(1)).resolves.not.toThrow();
+      expect(departmentRepository.delete).toHaveBeenCalledWith({
+        where: { id: 1 },
+      });
+    });
   });
 
   describe('updateById()', () => {

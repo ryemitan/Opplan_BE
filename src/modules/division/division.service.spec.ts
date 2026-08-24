@@ -25,6 +25,10 @@ import { AuditLogService } from '../audit-log/audit-log.service';
 import { AuditActorContextService } from '../audit-log/audit-actor-context.service';
 import { UserRepository } from '../user/user.repository';
 import { ObjectiveTierResolver } from '../assessment-level/objective-tier.resolver';
+import { OperationPlanRepository } from '../operation-plan/repositories/operation-plan.repository';
+import { EOperationPlanEntityType } from '../../common/enums/operation-plan.enum';
+import { EOperationPlanStatus } from '../operation-plan/enums/operation-plan-status.enum';
+import { DIVISION_DOWNGRADE_BLOCK_REASON } from './constants/constants';
 
 const mockDivisionRepository = () => ({
   create: jest.fn(),
@@ -76,6 +80,11 @@ const mockUserRepository = () => ({
   getUsersByAssignment: jest.fn().mockResolvedValue([]),
 });
 
+// AOP-7082: backs the list's `canDowngrade` flag with ONE batched read per page.
+const mockOperationPlanRepository = () => ({
+  getPlanYearStatusesByEntities: jest.fn().mockResolvedValue([]),
+});
+
 describe('DivisionService', () => {
   let divisionService: DivisionService;
   let divisionRepository: any;
@@ -85,6 +94,7 @@ describe('DivisionService', () => {
   let userRoleService: any;
   let assessmentLevelService: any;
   let sequelize: any;
+  let operationPlanRepository: any;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -134,6 +144,10 @@ describe('DivisionService', () => {
         },
         { provide: UserRepository, useFactory: mockUserRepository },
         {
+          provide: OperationPlanRepository,
+          useFactory: mockOperationPlanRepository,
+        },
+        {
           provide: AuditActorContextService,
           useValue: {
             forUser: jest.fn().mockResolvedValue(null),
@@ -161,6 +175,9 @@ describe('DivisionService', () => {
       AssessmentLevelService,
     );
     sequelize = module.get<Sequelize>(Sequelize);
+    operationPlanRepository = module.get<OperationPlanRepository>(
+      OperationPlanRepository,
+    );
   });
 
   it('should be defined', () => {
@@ -726,5 +743,207 @@ describe('DivisionService', () => {
         departments: [],
       });
     });
+  });
+});
+
+/**
+ * AOP-7082 AC 3 — `canDowngrade` / `downgradeBlockReason` on the divisions list.
+ * Precedence must mirror the guard order in
+ * `EntityConversionService.convertDivisionToDepartment`: archived, then live
+ * child departments, then the all-years plan gate.
+ */
+describe('DivisionService — downgrade eligibility (AOP-7082)', () => {
+  let divisionService: DivisionService;
+  let divisionRepository: any;
+  let operationPlanRepository: any;
+
+  /** A repository row shaped the way `divisionMapper` consumes it. */
+  const row = (overrides: Record<string, unknown> = {}) => {
+    const plain = {
+      id: 1,
+      shortName: 'DIV',
+      isArchived: false,
+      hasAnOpPlan: false,
+      departments: [],
+      allDepartments: [],
+      units: [],
+      roleAssignments: [],
+      ...overrides,
+    };
+    return { ...plain, get: () => plain };
+  };
+
+  const listOne = async (overrides: Record<string, unknown> = {}) => {
+    divisionRepository.findAndCountAllDivisions.mockResolvedValue({
+      rows: [row(overrides)],
+      count: 1,
+    });
+    const res = await divisionService.findAll(
+      {} as GetAllDivisionsDto,
+      {} as never,
+    );
+    return res.rows[0];
+  };
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        DivisionService,
+        { provide: DivisionRepository, useFactory: mockDivisionRepository },
+        { provide: UserService, useFactory: mockUserService },
+        { provide: ClusterService, useFactory: mockClusterService },
+        {
+          provide: ManagementUnitService,
+          useFactory: mockManagementUnitService,
+        },
+        { provide: UserRoleService, useFactory: mockUserRoleService },
+        {
+          provide: AssessmentLevelService,
+          useFactory: mockAssessmentLevelService,
+        },
+        { provide: Sequelize, useFactory: mockSequelize },
+        { provide: EventEmitter2, useValue: { emit: jest.fn() } },
+        {
+          provide: AuditLogService,
+          useValue: {
+            logCreate: jest.fn(),
+            logUpdate: jest.fn(),
+            logDelete: jest.fn(),
+            logAction: jest.fn(),
+            diffChanges: jest.fn().mockReturnValue([]),
+          },
+        },
+        { provide: UserRepository, useFactory: mockUserRepository },
+        {
+          provide: AuditActorContextService,
+          useValue: { forUser: jest.fn().mockResolvedValue(null) },
+        },
+        {
+          provide: ObjectiveTierResolver,
+          useValue: { tierIdsAtRung: jest.fn().mockResolvedValue([6]) },
+        },
+        {
+          provide: OperationPlanRepository,
+          useFactory: mockOperationPlanRepository,
+        },
+      ],
+    }).compile();
+
+    divisionService = module.get<DivisionService>(DivisionService);
+    divisionRepository = module.get<DivisionRepository>(DivisionRepository);
+    operationPlanRepository = module.get<OperationPlanRepository>(
+      OperationPlanRepository,
+    );
+  });
+
+  it('allows downgrade for a clean division', async () => {
+    const result = await listOne();
+
+    expect(result.canDowngrade).toBe(true);
+    expect(result.downgradeBlockReason).toBeUndefined();
+  });
+
+  it('blocks downgrade for a division with live child departments', async () => {
+    const result = await listOne({ departments: [{ id: 7 }] });
+
+    expect(result.canDowngrade).toBe(false);
+    expect(result.downgradeBlockReason).toBe(
+      DIVISION_DOWNGRADE_BLOCK_REASON.HAS_CHILD_DEPARTMENTS,
+    );
+  });
+
+  it('ignores archived child departments, matching the service guard', async () => {
+    // `departments` is scoped to live rows by DIVISION_RELATIONS; the unfiltered
+    // `allDepartments` must NOT drive this flag or the flag and the 400 disagree.
+    const result = await listOne({
+      departments: [],
+      allDepartments: [{ id: 7 }],
+    });
+
+    expect(result.canDowngrade).toBe(true);
+  });
+
+  it('blocks downgrade for a division with unapproved plans', async () => {
+    operationPlanRepository.getPlanYearStatusesByEntities.mockResolvedValue([
+      { entityId: 1, year: 2024, status: EOperationPlanStatus.DRAFT },
+    ]);
+
+    const result = await listOne();
+
+    expect(result.canDowngrade).toBe(false);
+    expect(result.downgradeBlockReason).toBe(
+      DIVISION_DOWNGRADE_BLOCK_REASON.UNAPPROVED_OP_PLANS,
+    );
+  });
+
+  it('scans past years, not just current and future', async () => {
+    operationPlanRepository.getPlanYearStatusesByEntities.mockResolvedValue([
+      {
+        entityId: 1,
+        year: new Date().getFullYear() - 1,
+        status: EOperationPlanStatus.DRAFT,
+      },
+    ]);
+
+    const result = await listOne();
+
+    // Without `includePastYears: true` this row would report canDowngrade: true.
+    expect(result.downgradeBlockReason).toBe(
+      DIVISION_DOWNGRADE_BLOCK_REASON.UNAPPROVED_OP_PLANS,
+    );
+  });
+
+  it('does not block on an approved plan', async () => {
+    operationPlanRepository.getPlanYearStatusesByEntities.mockResolvedValue([
+      { entityId: 1, year: 2024, status: EOperationPlanStatus.APPROVED },
+    ]);
+
+    expect((await listOne()).canDowngrade).toBe(true);
+  });
+
+  it('prefers ALREADY_ARCHIVED over plan-status reasons', async () => {
+    operationPlanRepository.getPlanYearStatusesByEntities.mockResolvedValue([
+      { entityId: 1, year: 2024, status: EOperationPlanStatus.DRAFT },
+    ]);
+
+    const result = await listOne({
+      isArchived: true,
+      departments: [{ id: 7 }],
+    });
+
+    // Archived wins over BOTH other reasons.
+    expect(result.canDowngrade).toBe(false);
+    expect(result.downgradeBlockReason).toBe(
+      DIVISION_DOWNGRADE_BLOCK_REASON.ALREADY_ARCHIVED,
+    );
+  });
+
+  it('reads plan statuses once per page', async () => {
+    divisionRepository.findAndCountAllDivisions.mockResolvedValue({
+      rows: [row({ id: 1 }), row({ id: 2 }), row({ id: 3 })],
+      count: 3,
+    });
+
+    await divisionService.findAll({} as GetAllDivisionsDto, {} as never);
+
+    expect(
+      operationPlanRepository.getPlanYearStatusesByEntities,
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      operationPlanRepository.getPlanYearStatusesByEntities,
+    ).toHaveBeenCalledWith(EOperationPlanEntityType.DIVISION, [1, 2, 3]);
+  });
+
+  it('skips the plan read entirely for an empty page', async () => {
+    divisionRepository.findAndCountAllDivisions.mockResolvedValue({
+      rows: [],
+      count: 0,
+    });
+
+    await divisionService.findAll({} as GetAllDivisionsDto, {} as never);
+
+    expect(
+      operationPlanRepository.getPlanYearStatusesByEntities,
+    ).not.toHaveBeenCalled();
   });
 });
