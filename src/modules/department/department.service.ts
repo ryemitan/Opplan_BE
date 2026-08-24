@@ -541,6 +541,15 @@ export class DepartmentService {
         DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_CAN_NOT_BE_DELETED,
       );
     }
+    // AOP-7082 AC 13 — a department created by downgrading a Division inherits
+    // responsibility for that division's historical OP plans. Deleting it would
+    // leave those plans reachable only through an archived row whose successor no
+    // longer exists. Mirrors the division-side guard (AOP-6910 AC 13).
+    if (department?.convertedFromDivision?.hasAnOpPlan) {
+      throw new BadRequestException(
+        DEPARTMENT_ERROR_VOCABULARY.DEPARTMENT_LINKED_TO_ARCHIVED_DIVISION_CANNOT_DELETE,
+      );
+    }
 
     const assignees = await this.userRepository.getUsersByAssignment(
       id,
@@ -956,6 +965,16 @@ export class DepartmentService {
   /** Whether a department is archived (AOP-4875 OP view-only guard). */
   async isArchivedById(id: number): Promise<boolean> {
     return this.departmentRepository.isArchivedById(id);
+  }
+
+  /**
+   * AOP-7082 AC 10.d — whether this department is a downgrade successor, i.e.
+   * whether an archived Division points at it. Consumed by
+   * `OperationPlanService.isPastYearRestrictedEntity`; see the repository method
+   * for why this cannot be answered from a column on `Department`.
+   */
+  async isConvertedFromDivision(id: number): Promise<boolean> {
+    return this.departmentRepository.isConvertedFromDivisionById(id);
   }
 
   private async reassignObjectives(

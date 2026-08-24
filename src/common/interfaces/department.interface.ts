@@ -62,6 +62,14 @@ export interface IDepartmentBaseResponse
   // AC 3.a render-time upgrade eligibility — list responses only.
   canUpgrade?: boolean;
   upgradeBlockReason?: string;
+  /**
+   * AOP-7082 AC 13 render-time delete eligibility. Optional here, unlike on
+   * `TDepartmentResponse`, because this interface is also reused for *nested*
+   * departments (cluster/division/objective responses), which come from plain
+   * Sequelize includes and never pass through the mapper.
+   */
+  canDelete?: boolean;
+  deleteBlockReason?: string;
 }
 
 export interface IChangeDepartmentRoleAssignment {

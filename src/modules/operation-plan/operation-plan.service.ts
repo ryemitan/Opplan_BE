@@ -6069,24 +6069,30 @@ export class OperationPlanService {
   }
 
   /**
-   * AOP-6910 AC 10.a.vi — is this entity barred from owning PAST-year OP plans?
-   * True only for a Division created by upgrading a Department: those years
-   * belong to the archived predecessor's history, and back-filling them on the
-   * successor would fabricate a plan the department never had. Manually-created
-   * divisions, departments and subsidiaries keep the full window.
+   * AOP-6910 AC 10.a.vi / AOP-7082 AC 10.d — is this entity barred from owning
+   * PAST-year OP plans? True for a **conversion successor in either direction**:
+   * a Division created by upgrading a Department, or a Department created by
+   * downgrading a Division. Those years belong to the archived predecessor's
+   * history, and back-filling them on the successor would fabricate a plan the
+   * predecessor never had. Manually-created divisions, departments, management
+   * units and subsidiaries keep the full window — which is why each branch asks
+   * the *reverse* association, not a column on the successor.
    *
    * Shared by the year picker (`getAllowedOpYearsByEntityIdAndType`) and the
    * create gate (`assertPastYearAllowedForEntity`) so the two cannot drift on
-   * *which* entities are restricted.
+   * *which* entities are restricted. Extend this predicate, never either caller.
    */
   private async isPastYearRestrictedEntity(
     entityType: EOperationPlanEntityType,
     entityId: number,
   ): Promise<boolean> {
-    return (
-      entityType === EOperationPlanEntityType.DIVISION &&
-      (await this.divisionService.isConvertedFromDepartment(entityId))
-    );
+    if (entityType === EOperationPlanEntityType.DIVISION) {
+      return this.divisionService.isConvertedFromDepartment(entityId);
+    }
+    if (entityType === EOperationPlanEntityType.DEPARTMENT) {
+      return this.departmentService.isConvertedFromDivision(entityId);
+    }
+    return false;
   }
 
   /**

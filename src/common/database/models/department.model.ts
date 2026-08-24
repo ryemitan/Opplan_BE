@@ -7,6 +7,7 @@ import {
   DataType,
   ForeignKey,
   HasMany,
+  HasOne,
   Model,
   Table,
 } from 'sequelize-typescript';
@@ -82,6 +83,22 @@ export class Department extends Model {
   // must null-guard before mapping — the type makes that a compile error.
   @Column({ allowNull: true, type: DataType.JSONB })
   archivedRoleSnapshot: IArchivedRoleSnapshot[] | null;
+
+  /**
+   * AOP-7082 — the archived Division this department was **downgraded from**,
+   * i.e. the row whose `convertedToDepartmentId` points here.
+   *
+   * This is the OPPOSITE direction to `convertedToDivision` above, and the two
+   * are easy to confuse: `convertedToDivisionId` is written by `archiveDepartment`
+   * when a **department** is promoted (department → division), so it is NULL on a
+   * department created by a downgrade. The downgrade only ever writes
+   * `division.convertedToDepartmentId`, which is why the predecessor must be
+   * reached from this side. Anything asking "did this department come from a
+   * division?" (AC 10.d past-year restriction, AC 13 delete guard) must use THIS
+   * association, never a column on `Department`.
+   */
+  @HasOne(() => Division, 'convertedToDepartmentId')
+  convertedFromDivision: Division;
 
   @Column({ allowNull: false, defaultValue: true })
   canHasAnOpPlan: boolean;

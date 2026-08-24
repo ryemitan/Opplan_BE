@@ -12,6 +12,27 @@ import { WorkProgram } from '@common/database/models/work-program.model';
  * tooltip wording is FE-owned (AOP-6911), so the API ships a discriminator.
  * Mirrors `DEPARTMENT_UPGRADE_BLOCK_REASON`.
  */
+/**
+ * AOP-7082 AC 3 — why a division cannot be downgraded. Stable **keys**, not
+ * prose: the tooltip wording is FE-owned (AOP-7085), so the API ships a
+ * discriminator the FE maps to copy and i18n. Mirrors
+ * `DEPARTMENT_UPGRADE_BLOCK_REASON`.
+ *
+ * Order matters — see `DivisionService.withDowngradeEligibility`, which reports
+ * them in the same precedence as the service guard chain.
+ */
+export const DIVISION_DOWNGRADE_BLOCK_REASON = {
+  /** Already converted — an archived division cannot be downgraded again. */
+  ALREADY_ARCHIVED: 'ALREADY_ARCHIVED',
+  /** Has live reporting departments that must be re-homed first. */
+  HAS_CHILD_DEPARTMENTS: 'HAS_CHILD_DEPARTMENTS',
+  /** >=1 OP plan (any year, past included) is not yet Cleared / Exec Review / Approved. */
+  UNAPPROVED_OP_PLANS: 'UNAPPROVED_OP_PLANS',
+} as const;
+
+export type TDivisionDowngradeBlockReason =
+  (typeof DIVISION_DOWNGRADE_BLOCK_REASON)[keyof typeof DIVISION_DOWNGRADE_BLOCK_REASON];
+
 export const DIVISION_DELETE_BLOCK_REASON = {
   /** Has reporting departments and/or units. */
   HAS_ASSOCIATIONS: 'HAS_ASSOCIATIONS',
@@ -29,6 +50,15 @@ export type TDivisionDeleteBlockReason =
   (typeof DIVISION_DELETE_BLOCK_REASON)[keyof typeof DIVISION_DELETE_BLOCK_REASON];
 
 export const DIVISION_RELATIONS = [
+  // AOP-7082 AC 12.d — who archived the division. `required: false` so live rows
+  // (archivedById NULL) are not filtered out; only id/names are selected because
+  // the list renders `archivedBy: { id, fullName }`.
+  {
+    model: User,
+    as: 'archivedBy',
+    required: false,
+    attributes: ['id', 'firstName', 'lastName'] satisfies (keyof User)[],
+  },
   {
     model: RoleAssignment,
     as: 'roleAssignments',

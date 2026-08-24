@@ -1,7 +1,7 @@
 import {
   computeMissingOpPlanYears,
-  UPGRADE_PREFLIGHT_EARLIEST_YEAR,
-} from './upgrade-preflight.util';
+  CONVERSION_PREFLIGHT_EARLIEST_YEAR,
+} from './conversion-preflight.util';
 
 describe('computeMissingOpPlanYears', () => {
   const CURRENT_YEAR = 2026;
@@ -56,17 +56,17 @@ describe('computeMissingOpPlanYears', () => {
 
   it('covers only the floor year when the current year is the floor', () => {
     expect(
-      computeMissingOpPlanYears([], UPGRADE_PREFLIGHT_EARLIEST_YEAR),
-    ).toEqual([UPGRADE_PREFLIGHT_EARLIEST_YEAR]);
+      computeMissingOpPlanYears([], CONVERSION_PREFLIGHT_EARLIEST_YEAR),
+    ).toEqual([CONVERSION_PREFLIGHT_EARLIEST_YEAR]);
   });
 
   it('returns an empty list when the current year predates the floor', () => {
     expect(
-      computeMissingOpPlanYears([], UPGRADE_PREFLIGHT_EARLIEST_YEAR - 1),
+      computeMissingOpPlanYears([], CONVERSION_PREFLIGHT_EARLIEST_YEAR - 1),
     ).toEqual([]);
   });
 
   it('pins the AC-mandated window floor', () => {
-    expect(UPGRADE_PREFLIGHT_EARLIEST_YEAR).toBe(2024);
+    expect(CONVERSION_PREFLIGHT_EARLIEST_YEAR).toBe(2024);
   });
 });

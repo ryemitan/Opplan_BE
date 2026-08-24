@@ -4,6 +4,7 @@ import {
   BelongsTo,
   BelongsToMany,
   Column,
+  DataType,
   ForeignKey,
   HasMany,
   HasOne,
@@ -11,6 +12,8 @@ import {
   Table,
 } from 'sequelize-typescript';
 import { Cluster } from '@common/database/models/cluster.model';
+import { User } from '@common/database/models/user.model';
+import { IArchivedRoleSnapshot } from '@common/interfaces/department.interface';
 import { Department } from '@common/database/models/department.model';
 import { Unit } from '@common/database/models/unit.model';
 import { Objective } from '@common/database/models/objective.model';
@@ -53,6 +56,24 @@ export class Division extends Model {
 
   @BelongsTo(() => Department, 'convertedToDepartmentId')
   convertedToDepartment: Department;
+
+  // AOP-7082 archive provenance (AC 12.d / 12.g), mirroring the department
+  // columns. Both are written once, inside the conversion transaction, and are
+  // NULL on rows archived before that migration (no backfill).
+  // `archivedRoleSnapshot` is display-only — CASL and the Users screen read live
+  // `role_assignment` rows, never this column.
+  @ForeignKey(() => User)
+  @Column({ allowNull: true })
+  archivedById: number;
+
+  @BelongsTo(() => User, 'archivedById')
+  archivedBy: User;
+
+  // Explicitly nullable: NULL both for rows archived before this migration (no
+  // backfill) and for a division that had no assignments to freeze. Readers must
+  // null-guard before mapping — the type makes that a compile error.
+  @Column({ allowNull: true, type: DataType.JSONB })
+  archivedRoleSnapshot: IArchivedRoleSnapshot[] | null;
 
   /**
    * AOP-6910 — the archived Department this division was **upgraded from**, i.e.
