@@ -66,6 +66,7 @@ import { AuditLogService } from '@modules/audit-log/audit-log.service';
 import { AuditActorContextService } from '@modules/audit-log/audit-actor-context.service';
 import { EAuditEntity } from '@modules/audit-log/enums/audit-entity.enum';
 import { EAuditAction } from '@modules/audit-log/enums/audit-action.enum';
+import { templatePreviewYear } from '@modules/op-plan-template/utils/template-preview-year.util';
 
 type StoredSection = Record<string, unknown>;
 
@@ -1491,6 +1492,7 @@ export class OpPlanTemplateService {
   private toDetailsEntity(doc: OpPlanTemplate): OpPlanTemplateDetailsEntity {
     return {
       ...this.toEntity(doc),
+      previewYear: templatePreviewYear(doc.year),
       sections: this.toSectionEntities((doc.sections as StoredSection[]) ?? []),
     };
   }

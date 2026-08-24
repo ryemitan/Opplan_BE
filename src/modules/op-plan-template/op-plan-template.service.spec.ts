@@ -335,6 +335,31 @@ describe('OpPlanTemplateService', () => {
       );
     });
 
+    it('reports previewYear so clients need not decide the sample year', async () => {
+      // AOP-6995: an unpublished template has no year, and the preview used to
+      // sample the current one on each client. The rule itself is pinned in
+      // `template-preview-year.util.spec.ts`; this pins that the details
+      // response actually carries it.
+      repository.findById.mockResolvedValue(makeDoc({ year: null }));
+      redis.getTemplateEditLock.mockResolvedValue(null);
+
+      const result = await service.findOne('abc123');
+
+      expect(result.year).toBeNull();
+      expect(result.previewYear).toBe(new Date().getFullYear() + 1);
+    });
+
+    it('reports previewYear as the published year for a published template', async () => {
+      repository.findById.mockResolvedValue(
+        makeDoc({ status: EOpPlanTemplateStatus.PUBLISHED, year: 2025 }),
+      );
+      redis.getTemplateEditLock.mockResolvedValue(null);
+
+      const result = await service.findOne('abc123');
+
+      expect(result.previewYear).toBe(2025);
+    });
+
     it('returns table items typed and does not count them in subsection serial numbers', async () => {
       const sections = [
         {

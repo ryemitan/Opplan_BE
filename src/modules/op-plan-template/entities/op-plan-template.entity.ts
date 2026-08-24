@@ -572,4 +572,14 @@ export class TemplateSectionEntity {
 export class OpPlanTemplateDetailsEntity extends OpPlanTemplateEntity {
   @ApiProperty({ type: [TemplateSectionEntity] })
   sections: TemplateSectionEntity[];
+
+  @ApiProperty({
+    description:
+      'The year a preview of this template presents. Equals `year` for a ' +
+      'published template; for an unpublished one — which has no year yet — ' +
+      'it is the year such a template would realistically be published for, ' +
+      'the current year + 1 (AOP-6995). Derived, never stored: clients render ' +
+      'this instead of deciding the sample year themselves.',
+  })
+  previewYear: number;
 }

@@ -150,6 +150,7 @@ import {
   materializeTemplate,
   MaterializationTemplate,
 } from '@modules/operation-plan/utils/materialize-template.util';
+import { templatePreviewYear } from '@modules/op-plan-template/utils/template-preview-year.util';
 import { ETemplateItemType } from '@modules/op-plan-template/enums/template-item-type.enum';
 import {
   WorkProgrammePillar,
@@ -2367,8 +2368,9 @@ export class OperationPlanService {
     const opPlanEntity = await this.getOpPlanEntity(entityType, entityId);
     const workPrograms = await this.workProgramService.findMany();
     // Published templates carry a year; unpublished ones do not, so the preview
-    // falls back to the current calendar year for CURRENT_YEAR/FUTURE_YEAR tokens.
-    const year = template.year ?? new Date().getFullYear();
+    // samples one for the CURRENT_YEAR/FUTURE_YEAR tokens — see the util for why
+    // that sample is next year rather than this one (AOP-6995).
+    const year = templatePreviewYear(template.year);
 
     const assignedShortNamesByPillarUid =
       await this.buildAssignedShortNamesByPillar(template);
