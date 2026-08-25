@@ -37,7 +37,8 @@ const clearCreatedTiers = async (app: INestApplication): Promise<void> => {
 
 /**
  * E2E for the Tier management surface (AOP-1234):
- *  - GET /v1/tier — Active/Retired tabs, tab counts, name + org-layer search (Phase 2).
+ *  - GET /v1/tier — Active/Retired tabs, tab counts, name + rendered
+ *    organizational-layer-label search (Phase 2).
  *  - GET /v1/tier/:id — single tier, 404 on unknown id (Phase 2).
  *  - POST /v1/tier — create (Phase 5): child rows per layer, duplicate-name (274)
  *    and organizational-layer enum rejection, Platform-Admin-only.
@@ -127,7 +128,7 @@ describe('Tier read surface (e2e)', () => {
     }
   });
 
-  it('filters tiers by name and org-level', async () => {
+  it('filters tiers by name and organizational-layer label', async () => {
     // Name substring: "Tier 2" matches Tier 2 and Tier 2.5.
     const byNameRes = await request(httpServer).get('/v1/tier').query({
       search: 'Tier 2',
@@ -139,13 +140,61 @@ describe('Tier read surface (e2e)', () => {
     ]);
     expect(byNameRes.body.count).toBe(2);
 
-    // Organizational-layer label: only Tier 3 is Individual Contributor. The
-    // needle spans the humanized underscores, which is what the search does.
+    // Organizational-layer label: only Tier 3 is Individual Contributor.
     const byOrgLayerRes = await request(httpServer).get('/v1/tier').query({
       search: 'individual contributor',
     });
     expect(byOrgLayerRes.status).toBe(200);
     expect(byOrgLayerRes.body.rows.map((r: any) => r.name)).toEqual(['Tier 3']);
+  });
+
+  /**
+   * The Organizational Layer column search. Every layer must be reachable by the
+   * exact string the column renders — that is the contract the FE's typed text
+   * arrives as, and the one the pre-fix matcher broke for three of four layers
+   * (the haystack was the enum token, so needles carrying "/", "(L1)" or the
+   * trailing "Function" could never be a substring of it).
+   *
+   * This runs through HTTP on purpose: it is where a divergence between the BE
+   * `ORGANIZATIONAL_LAYER_LABEL` map and the FE i18n copy surfaces as a red test
+   * instead of as a silent QA finding.
+   */
+  it('searches tiers by the rendered organizational layer label', async () => {
+    const searchByLabel = async (label: string) => {
+      const res = await request(httpServer)
+        .get('/v1/tier')
+        .query({ search: label });
+      expect(res.status).toBe(200);
+      return res.body.rows.map((r: any) => r.name).sort();
+    };
+
+    // The two needles the BA reported as returning "No Search Results".
+    expect(await searchByLabel('Function Reporting to L1 Function')).toEqual([
+      'Tier 2.5',
+    ]);
+    expect(await searchByLabel('Executive/Enterprise')).toEqual(['Tier 1']);
+
+    // The full labels for all four seeded layers, verbatim from the column.
+    expect(await searchByLabel('Executive/Enterprise Level (L0)')).toEqual([
+      'Tier 1',
+    ]);
+    expect(await searchByLabel('Function Reporting to Executive (L1)')).toEqual(
+      ['Tier 2'],
+    );
+    expect(await searchByLabel('Individual Contributor')).toEqual(['Tier 3']);
+  });
+
+  it('keeps tab counts consistent with a layer search', async () => {
+    // Search is applied before the active/retired split, so the tab counts must
+    // describe the searched set — not the whole table.
+    const res = await request(httpServer)
+      .get('/v1/tier')
+      .query({ search: 'Function Reporting to L1 Function' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.rows.map((r: any) => r.name)).toEqual(['Tier 2.5']);
+    expect(res.body.count).toBe(res.body.rows.length);
+    expect(res.body.activeCount + res.body.retiredCount).toBe(res.body.count);
   });
 
   it('returns a single tier and 404 for an unknown id', async () => {

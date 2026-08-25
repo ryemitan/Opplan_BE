@@ -34,6 +34,7 @@ import {
   computeTierCapabilityFlags,
   TierCapabilityFlags,
 } from '@modules/tier/helpers/tier-usage.helper';
+import { matchesTierSearch } from '@modules/tier/utils/tier-search.util';
 
 /** The fields a Tier audit event needs from a stored or freshly created tier. */
 type TTierAuditTarget = {
@@ -433,7 +434,7 @@ export class TierService {
   /**
    * The Tier management list: newest-first, with the Active/Retired tab counts
    * and the server-computed capability flags. Search matches the tier name and
-   * organizational-level labels. The tier set is small, so search/status/paging
+   * the organizational-layer label as rendered. The tier set is small, so search/status/paging
    * are applied in memory over the full set (one query + the shared usage scan).
    */
   async findAll(dto: GetTierListDto): Promise<TierListEntity> {
@@ -533,18 +534,13 @@ export class TierService {
       .map((child) => child.id);
   }
 
-  /** Match the term (case-insensitive substring) against the name or the layer label. */
+  /**
+   * Match the term against the tier name or its **rendered** organizational-layer
+   * label, ignoring case and punctuation. Delegates to the pure util so the
+   * matching rules are unit-tested in isolation.
+   */
   private matchesSearch(tier: Tier, term: string): boolean {
-    const needle = term.trim().toLowerCase();
-    if (tier.name.toLowerCase().includes(needle)) {
-      return true;
-    }
-    return this.orgLayerLabel(tier.organizationalLayer).includes(needle);
-  }
-
-  /** `function_reporting_to_l1` → `function reporting to l1` for human-facing search. */
-  private orgLayerLabel(orgLayer: EOrganizationalLayer): string {
-    return (orgLayer ?? '').replace(/_/g, ' ').toLowerCase();
+    return matchesTierSearch(tier, term);
   }
 
   private toEntity(tier: Tier, flags?: TierCapabilityFlags): TierEntity {

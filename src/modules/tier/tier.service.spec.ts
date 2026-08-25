@@ -165,7 +165,7 @@ describe('TierService', () => {
       expect(retired.count).toBe(1);
     });
 
-    it('matches search on tier name and organizational level', async () => {
+    it('matches search on tier name and organizational layer label', async () => {
       const tiers = [
         makeTier({
           id: 1,
@@ -187,7 +187,7 @@ describe('TierService', () => {
           await service.findAll({ search: 'Tier 1' } as GetTierListDto)
         ).rows.map((r) => r.id),
       ).toEqual([1]);
-      // by organizational-layer label (humanized underscores)
+      // by a PARTIAL organizational-layer term (worked before the fix too)
       expect(
         (
           await service.findAll({
@@ -195,6 +195,50 @@ describe('TierService', () => {
           } as GetTierListDto)
         ).rows.map((r) => r.id),
       ).toEqual([2]);
+      // by the layer label exactly as the column renders it. This is the case
+      // the bug broke: the old haystack was the enum token, so a needle carrying
+      // "/" or the trailing "(L1)" could never be a substring of it.
+      expect(
+        (
+          await service.findAll({
+            search: 'Executive/Enterprise Level (L0)',
+          } as GetTierListDto)
+        ).rows.map((r) => r.id),
+      ).toEqual([1]);
+      expect(
+        (
+          await service.findAll({
+            search: 'Function Reporting to Executive (L1)',
+          } as GetTierListDto)
+        ).rows.map((r) => r.id),
+      ).toEqual([2]);
+    });
+
+    it('keeps tab counts consistent with a layer-label search', async () => {
+      // Search runs BEFORE the active/retired split, so the tab counts describe
+      // the searched set — a layer search must narrow both, not just the rows.
+      tierRepository.findAllWithRelations.mockResolvedValue([
+        makeTier({
+          id: 1,
+          name: 'Tier 1',
+          organizationalLayer: EOrganizationalLayer.EXECUTIVE_ENTERPRISE,
+        }),
+        makeTier({
+          id: 2,
+          name: 'Tier 3',
+          organizationalLayer: EOrganizationalLayer.INDIVIDUAL_CONTRIBUTOR,
+          isRetired: true,
+        }),
+      ]);
+
+      const res = await service.findAll({
+        search: 'Individual Contributor',
+      } as GetTierListDto);
+
+      expect(res.rows.map((r) => r.id)).toEqual([2]);
+      expect(res.count).toBe(1);
+      expect(res.activeCount).toBe(0);
+      expect(res.retiredCount).toBe(1);
     });
 
     it('computes capability flags from linkage and usage', async () => {

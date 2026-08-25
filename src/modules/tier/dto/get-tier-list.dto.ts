@@ -6,10 +6,13 @@ import { ETierStatus } from '@modules/tier/enums/tier-status.enum';
 
 export class GetTierListDto extends PaginationDto {
   @ApiProperty({
-    example: 'Tier 2',
+    example: 'Function Reporting to L1 Function',
     description:
-      'Case-insensitive search matching the tier name or an organizational ' +
-      'level label (e.g. "division", "standalone department").',
+      'Case- and punctuation-insensitive search matching the tier name or the ' +
+      'organizational-layer label exactly as the UI renders it — one of ' +
+      '"Executive/Enterprise Level (L0)", "Function Reporting to Executive (L1)", ' +
+      '"Function Reporting to L1 Function", "Individual Contributor". Partial ' +
+      'terms work ("reporting to l1"), and so does the raw enum value.',
     required: false,
   })
   @IsOptional()
