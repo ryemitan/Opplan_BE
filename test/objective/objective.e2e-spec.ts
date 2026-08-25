@@ -1,6 +1,8 @@
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { Sequelize } from 'sequelize-typescript';
+import { Model as MongooseModel } from 'mongoose';
+import { getModelToken as getMongoModelToken } from '@nestjs/mongoose';
 import { QueryTypes } from 'sequelize';
 import {
   activeTestUser,
@@ -8,10 +10,17 @@ import {
   createAuthenticatedTestApp,
 } from '../app-test.factory';
 import {
+  HEAD_OF_DEPARTMENT_USER,
   MANAGING_DIRECTOR_USER,
   PLATFORM_ADMIN_USER,
   STANDARD_USER_FIXTURE,
 } from '../fixtures/user.fixtures';
+import { EUserAssignment } from '@modules/user/enums/user-assignment.enum';
+import { ObjectivesToOperationPlans } from '@common/database/models/objectives-to-operation-plans.model';
+import { OperationPlan } from '@common/database/schemas/operation-plan.schema';
+import { EOperationPlanEntityType } from '@common/enums/operation-plan.enum';
+import { EOperationPlanStatus } from '@modules/operation-plan/enums/operation-plan-status.enum';
+import { OBJECTIVE_ERROR_VOCABULARY } from '@common/error-vocabularies/objective.error.vocabulary';
 import { seedTestUsers } from '../fixtures/db-seed';
 import {
   EAssessmentLevelIdObjective,
@@ -33,6 +42,8 @@ import { AssessmentLevel } from '@common/database/models/assessment-level.model'
  *   GET    /v1/objective/:id
  *   PUT    /v1/objective/:id
  *   DELETE /v1/objective/:id
+ *   POST   /v1/objective/:id/retire
+ *   POST   /v1/objective/:id/reactivate
  *   GET    /v1/objective/by-tier/:tierId
  *   GET    /v1/objective/entities/:tierId
  *
@@ -909,6 +920,319 @@ describe('Objective (e2e)', () => {
         });
 
       expect(res.status).toBe(400);
+    });
+  });
+
+  /**
+   * Retire / reactivate permissions.
+   *
+   * Regression cover for the bug where HoD and MD got 403 retiring objectives of
+   * their own department/division: both routes reused `EPermissionAction.UPDATE`,
+   * whose CASL subject reads the target `tierId` from the request BODY. They are
+   * bodyless, so every grant carrying a `tierId` condition could never match and
+   * only Platform Admin got through. They now use `RETIRE_OBJECTIVE` /
+   * `REACTIVATE_OBJECTIVE`, scoped by objective id alone like DELETE.
+   *
+   * These routes had NO e2e coverage at all, which is how the bug shipped.
+   */
+  describe('POST /v1/objective/:id/retire and /reactivate', () => {
+    /**
+     * A user fixture scoped to a real org entity. `activeTestUser` is what the
+     * mocked Okta guard puts on `request.user`, and both gates — the CASL factory
+     * and the service's `checkAccessToObjective` — read `user.roles[*]
+     * .roleAssignments`, so overriding `roles` exercises both for real.
+     */
+    const scopedUser = (
+      base: typeof PLATFORM_ADMIN_USER,
+      role: string,
+      entityType: EUserAssignment,
+      entityId: number,
+    ) =>
+      ({
+        ...base,
+        roles: [
+          {
+            role,
+            roleAssignments: [{ entityType, entityId, isMainAssignment: true }],
+          },
+        ],
+      }) as unknown as typeof activeTestUser.value;
+
+    const retire = (id: number) =>
+      request(httpServer).post(`/v1/objective/${id}/retire`);
+    const reactivate = (id: number) =>
+      request(httpServer).post(`/v1/objective/${id}/reactivate`);
+
+    /**
+     * Makes `objectiveId` retire-eligible: `canRetire` requires usage in a PAST
+     * (or archived) OP and none in an active one. That needs a Mongo OP document
+     * for a past year plus the Postgres junction row pointing at it — the OP
+     * publish walk that would create both is far more machinery than this
+     * permission test needs.
+     */
+    async function linkToPastYearOpPlan(objectiveId: number): Promise<void> {
+      const opModel = app.get<MongooseModel<OperationPlan>>(
+        getMongoModelToken(OperationPlan.name),
+      );
+      const plan = await opModel.create({
+        entityType: EOperationPlanEntityType.DEPARTMENT,
+        entityId: 1,
+        year: new Date().getFullYear() - 1,
+        title: `Past plan ${randomSuffix()}`,
+        status: EOperationPlanStatus.APPROVED,
+        sections: {},
+        createdByUser: PLATFORM_ADMIN_USER.id,
+      });
+      await app
+        .get(Sequelize)
+        .getRepository(ObjectivesToOperationPlans)
+        .create({ objectiveId, operationPlanId: String(plan._id) });
+    }
+
+    /** A division-rung (Tier 2) objective owned by a division. */
+    async function seedDivisionObjective(): Promise<{
+      divisionId: number;
+      objectiveId: number;
+    }> {
+      const cluster = await createCluster();
+      const division = await createDivision(cluster.id);
+      const parent = await createObjective();
+      const res = await request(httpServer)
+        .post('/v1/objective')
+        .send({
+          tierId: EAssessmentLevelIdObjective.TIER_2,
+          name: `Division objective ${randomSuffix()}`,
+          divisionId: division.id,
+          parentIds: [parent.id],
+        });
+      expect(res.status).toBe(201);
+      return { divisionId: division.id, objectiveId: res.body.id as number };
+    }
+
+    /** A reporting-rung (Tier 2.5) objective owned by a department under a division. */
+    async function seedReportingObjective(): Promise<{
+      divisionId: number;
+      departmentId: number;
+      parentObjectiveId: number;
+      objectiveId: number;
+    }> {
+      const cluster = await createCluster();
+      const division = await createDivision(cluster.id);
+      const department = await createDepartment({ divisionId: division.id });
+      const parent = await createObjective();
+      const tier2 = await request(httpServer)
+        .post('/v1/objective')
+        .send({
+          tierId: EAssessmentLevelIdObjective.TIER_2,
+          name: `Division objective ${randomSuffix()}`,
+          divisionId: division.id,
+          parentIds: [parent.id],
+        });
+      expect(tier2.status).toBe(201);
+
+      const res = await request(httpServer)
+        .post('/v1/objective')
+        .send({
+          tierId: EAssessmentLevelIdObjective.TIER_2_5,
+          name: `Reporting objective ${randomSuffix()}`,
+          departmentId: department.id,
+          parentIds: [tier2.body.id],
+        });
+      expect(res.status).toBe(201);
+      return {
+        divisionId: division.id,
+        departmentId: department.id,
+        parentObjectiveId: tier2.body.id as number,
+        objectiveId: res.body.id as number,
+      };
+    }
+
+    it('lets a managing director retire and reactivate their own objective', async () => {
+      const { divisionId, objectiveId } = await seedDivisionObjective();
+      await linkToPastYearOpPlan(objectiveId);
+
+      activeTestUser.value = scopedUser(
+        MANAGING_DIRECTOR_USER,
+        'managing_director',
+        EUserAssignment.DIVISION,
+        divisionId,
+      );
+
+      await retire(objectiveId).expect(204);
+      const retired = await request(httpServer)
+        .get(`/v1/objective/${objectiveId}`)
+        .expect(200);
+      expect(retired.body.isRetired).toBe(true);
+
+      await reactivate(objectiveId).expect(204);
+      const active = await request(httpServer)
+        .get(`/v1/objective/${objectiveId}`)
+        .expect(200);
+      expect(active.body.isRetired).toBe(false);
+    });
+
+    it('lets a head of department retire and reactivate their own objective', async () => {
+      const { departmentId, objectiveId } = await seedReportingObjective();
+      await linkToPastYearOpPlan(objectiveId);
+
+      activeTestUser.value = scopedUser(
+        HEAD_OF_DEPARTMENT_USER,
+        'head_of_department_or_management_unit',
+        EUserAssignment.DEPARTMENT,
+        departmentId,
+      );
+
+      await retire(objectiveId).expect(204);
+      await reactivate(objectiveId).expect(204);
+    });
+
+    it('retires a reporting-rung objective for the managing director above it', async () => {
+      // The MD holds the division, not the department — the grant has to reach
+      // objectives of child departments, which is where Tier 2.5 objectives live.
+      const { divisionId, objectiveId } = await seedReportingObjective();
+      await linkToPastYearOpPlan(objectiveId);
+
+      activeTestUser.value = scopedUser(
+        MANAGING_DIRECTOR_USER,
+        'managing_director',
+        EUserAssignment.DIVISION,
+        divisionId,
+      );
+
+      await retire(objectiveId).expect(204);
+    });
+
+    it('passes the guard for an in-scope objective that is not retire-eligible', async () => {
+      // No OP link, so the service refuses on business grounds. The point is the
+      // status: a 400 proves both the CASL guard and `checkAccessToObjective`
+      // admitted the request — before the fix this was a 403 at the guard.
+      const { divisionId, objectiveId } = await seedDivisionObjective();
+
+      activeTestUser.value = scopedUser(
+        MANAGING_DIRECTOR_USER,
+        'managing_director',
+        EUserAssignment.DIVISION,
+        divisionId,
+      );
+
+      const res = await retire(objectiveId);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(
+        OBJECTIVE_ERROR_VOCABULARY.OBJECTIVE_CANNOT_RETIRE_NEVER_USED_IN_OP
+          .message,
+      );
+    });
+
+    it('forbids retiring an objective outside the user org scope', async () => {
+      const { objectiveId } = await seedDivisionObjective();
+      await linkToPastYearOpPlan(objectiveId);
+
+      // Scoped to some other division — the fix must not have made the actions
+      // unconditional.
+      activeTestUser.value = scopedUser(
+        MANAGING_DIRECTOR_USER,
+        'managing_director',
+        EUserAssignment.DIVISION,
+        999999,
+      );
+
+      await retire(objectiveId).expect(403);
+      await reactivate(objectiveId).expect(403);
+    });
+
+    it('still forbids retiring a cluster-rung objective', async () => {
+      // Tier 1 objectives carry no division/department linkage, so they stay out
+      // of reach for HoD/MD — matching the authoring scope these roles have.
+      // Pinned so the fix provably did not widen permissions here.
+      const cluster = await createCluster();
+      const division = await createDivision(cluster.id);
+      const clusterObjective = await createObjective();
+
+      activeTestUser.value = scopedUser(
+        MANAGING_DIRECTOR_USER,
+        'managing_director',
+        EUserAssignment.DIVISION,
+        division.id,
+      );
+
+      await retire(clusterObjective.id).expect(403);
+    });
+
+    it('forbids a standard user from retiring or reactivating', async () => {
+      activeTestUser.value = STANDARD_USER_FIXTURE;
+
+      await retire(1).expect(403);
+      await reactivate(1).expect(403);
+    });
+
+    /**
+     * The reporting-rung UPDATE gap, fixed alongside the retire 403.
+     *
+     * `CREATE` covered both rungs for HoD / Department Administrator, `UPDATE`
+     * only the division rung — so a Head of Department could create a Tier 2.5
+     * objective through the API and then get a 403 renaming it.
+     */
+    it('lets a head of department update its own reporting-rung objective', async () => {
+      const { departmentId, parentObjectiveId, objectiveId } =
+        await seedReportingObjective();
+
+      activeTestUser.value = scopedUser(
+        HEAD_OF_DEPARTMENT_USER,
+        'head_of_department_or_management_unit',
+        EUserAssignment.DEPARTMENT,
+        departmentId,
+      );
+
+      // `parentIds` is required in practice for a non-cluster rung: the service
+      // reads `parentIds.length` unguarded, so omitting it is a 500 rather than a
+      // 400. Pre-existing and unrelated to the grant — noted, not fixed here.
+      const renamed = `Renamed ${randomSuffix()}`;
+      await request(httpServer)
+        .put(`/v1/objective/${objectiveId}`)
+        .send({
+          tierId: EAssessmentLevelIdObjective.TIER_2_5,
+          name: renamed,
+          departmentId,
+          parentIds: [parentObjectiveId],
+        })
+        .expect(200);
+
+      const after = await request(httpServer)
+        .get(`/v1/objective/${objectiveId}`)
+        .expect(200);
+      expect(after.body.name).toBe(renamed);
+    });
+
+    it('still forbids a head of department updating another department objective', async () => {
+      // The rung grant must not have widened the org scope.
+      const { parentObjectiveId, objectiveId } = await seedReportingObjective();
+
+      activeTestUser.value = scopedUser(
+        HEAD_OF_DEPARTMENT_USER,
+        'head_of_department_or_management_unit',
+        EUserAssignment.DEPARTMENT,
+        999999,
+      );
+
+      await request(httpServer)
+        .put(`/v1/objective/${objectiveId}`)
+        .send({
+          tierId: EAssessmentLevelIdObjective.TIER_2_5,
+          name: `Nope ${randomSuffix()}`,
+          departmentId: 999999,
+          parentIds: [parentObjectiveId],
+        })
+        .expect(403);
+    });
+
+    it('lets a platform administrator retire and reactivate', async () => {
+      const { objectiveId } = await seedDivisionObjective();
+      await linkToPastYearOpPlan(objectiveId);
+
+      activeTestUser.value = PLATFORM_ADMIN_USER;
+
+      await retire(objectiveId).expect(204);
+      await reactivate(objectiveId).expect(204);
     });
   });
 });

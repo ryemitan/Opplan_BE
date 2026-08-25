@@ -58,4 +58,11 @@ export enum EPermissionAction {
   DELETE_OP_PLAN_TEMPLATE = 'DELETE_OP_PLAN_TEMPLATE',
   PUBLISH_OP_PLAN_TEMPLATE = 'PUBLISH_OP_PLAN_TEMPLATE',
   CONVERT = 'CONVERT',
+  // AOP-1234 follow-up: retire/reactivate used to reuse UPDATE, whose CASL
+  // subject is built from the request BODY (it carries the target `tierId`).
+  // Both routes are bodyless, so every conditional UPDATE grant silently failed
+  // and only Platform Admin could retire. These actions are scoped by objective
+  // id alone, like DELETE.
+  RETIRE_OBJECTIVE = 'RETIRE_OBJECTIVE',
+  REACTIVATE_OBJECTIVE = 'REACTIVATE_OBJECTIVE',
 }

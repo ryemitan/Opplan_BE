@@ -102,7 +102,16 @@ export class ObjectiveController {
     NotFoundException,
     OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND.message,
   )
-  @CheckPermission(EPermissionAction.UPDATE, ObjectivePermissionEntity)
+  /**
+   * `RETIRE_OBJECTIVE`, not `UPDATE`: this route has no body, and the UPDATE
+   * guard subject reads the target `tierId` from the body, so every role whose
+   * UPDATE grant carries a tier condition was denied here — only Platform Admin
+   * could retire. Scoped by objective id alone, like DELETE.
+   */
+  @CheckPermission(
+    EPermissionAction.RETIRE_OBJECTIVE,
+    ObjectivePermissionEntity,
+  )
   async retire(@GetUser() user: User, @Param() idDto: IdDtoPG): Promise<void> {
     return this.objectiveService.retire(idDto.id, user.roles, user);
   }
@@ -121,7 +130,11 @@ export class ObjectiveController {
     NotFoundException,
     OBJECTIVE_ERROR_VOCABULARY.NOT_FOUND.message,
   )
-  @CheckPermission(EPermissionAction.UPDATE, ObjectivePermissionEntity)
+  /** `REACTIVATE_OBJECTIVE` — bodyless, same reasoning as `retire` above. */
+  @CheckPermission(
+    EPermissionAction.REACTIVATE_OBJECTIVE,
+    ObjectivePermissionEntity,
+  )
   async reactivate(
     @GetUser() user: User,
     @Param() idDto: IdDtoPG,

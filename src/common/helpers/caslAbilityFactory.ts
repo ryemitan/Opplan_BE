@@ -165,6 +165,123 @@ export class CaslAbilityFactory {
     );
   }
 
+  /**
+   * Grants for the two bodyless objective lifecycle actions (AOP-1234 follow-up
+   * bug fix). Scoped by **objective id only**, deliberately carrying no `tierId`
+   * condition:
+   *
+   *  - the guard cannot supply a `tierId` for these routes (no request body), and
+   *    a condition on a field the subject never has can never match — that is the
+   *    bug being fixed;
+   *  - the `tierId` on the UPDATE grants is the *target* rung from the payload,
+   *    so it exists to police rung CHANGES. Retiring never changes an objective's
+   *    rung, so there is nothing here for it to guard.
+   *
+   * Org scoping is the same as `DELETE`: you may act on an objective linked to a
+   * division or department you hold. Cluster-rung objectives have no such linkage
+   * and so stay out of reach for everyone but Platform Admin — matching the
+   * authoring scope these roles already have.
+   *
+   * One implementation for both actions on purpose: the surrounding switch grew
+   * to ~900 lines by copy-pasting near-identical blocks per action, and two more
+   * copies would make the next change worse.
+   */
+  private async grantObjectiveRetirementAbility(
+    action:
+      | EPermissionAction.RETIRE_OBJECTIVE
+      | EPermissionAction.REACTIVATE_OBJECTIVE,
+    userRolesWithAccess: UserRole[],
+    can: any,
+  ): Promise<void> {
+    if (
+      userRolesWithAccess.some(
+        (role) => role.role === ERole.PLATFORM_ADMINISTRATOR,
+      )
+    ) {
+      can(action, ObjectivePermissionEntity);
+      return;
+    }
+
+    const scopeToObjectiveIds = (objectiveIds: number[]) =>
+      can(action, ObjectivePermissionEntity, {
+        objectiveIds: { $in: objectiveIds },
+      });
+
+    // MD / Division Administrator — their division, plus the departments under it
+    // (which is where reporting-rung objectives hang).
+    const divisionLevelRole =
+      this.findDivisionAdministratorOrManagingDirectorRole(userRolesWithAccess);
+
+    if (divisionLevelRole) {
+      const divisionIds = divisionLevelRole.roleAssignments.map(
+        (assignment) => assignment.entityId,
+      );
+      const departmentIds =
+        await this.departmentService.getDepartmentIdsByDivisionIdsArr(
+          divisionIds,
+        );
+
+      scopeToObjectiveIds(await this.getObjectiveIdsByDivisionIds(divisionIds));
+      scopeToObjectiveIds(
+        await this.getObjectiveIdsByDepartmentIds(departmentIds),
+      );
+    }
+
+    // HoD / Department Administrator — their own department.
+    const departmentLevelRole =
+      this.findDepartmentAdministratorOrHeadRole(userRolesWithAccess);
+
+    if (departmentLevelRole) {
+      scopeToObjectiveIds(
+        await this.getObjectiveIdsByDepartmentIds(
+          departmentLevelRole.roleAssignments.map(
+            (assignment) => assignment.entityId,
+          ),
+        ),
+      );
+    }
+
+    // Personal Assistant — scoped by whichever entity type they are assigned to.
+    // NOTE this intentionally does NOT mirror the DELETE case, whose DEPARTMENT
+    // arm grants `CREATE` inside the DELETE branch (a copy-paste slip that makes
+    // it dead code, so a department-assigned PA silently cannot delete). Carrying
+    // that across would ship a grant that can never be checked; the slip itself
+    // is left alone as a separate pre-existing issue.
+    const personalAssistantRole =
+      this.findPersonalAssistantRole(userRolesWithAccess);
+
+    if (personalAssistantRole) {
+      const paDivisionIds = personalAssistantRole.roleAssignments
+        .filter(
+          (assignment) => assignment.entityType === EUserAssignment.DIVISION,
+        )
+        .map((assignment) => assignment.entityId);
+      const paDepartmentIds = personalAssistantRole.roleAssignments
+        .filter(
+          (assignment) => assignment.entityType === EUserAssignment.DEPARTMENT,
+        )
+        .map((assignment) => assignment.entityId);
+
+      if (paDivisionIds.length) {
+        scopeToObjectiveIds(
+          await this.getObjectiveIdsByDivisionIds(paDivisionIds),
+        );
+        scopeToObjectiveIds(
+          await this.getObjectiveIdsByDepartmentIds(
+            await this.departmentService.getDepartmentIdsByDivisionIdsArr(
+              paDivisionIds,
+            ),
+          ),
+        );
+      }
+      if (paDepartmentIds.length) {
+        scopeToObjectiveIds(
+          await this.getObjectiveIdsByDepartmentIds(paDepartmentIds),
+        );
+      }
+    }
+  }
+
   // ERole.MANAGING_DIRECTOR && DIVISION_ADMINISTRATOR
   async defineRoleGroupTwoAbilityToObjective(
     userRole: UserRole,
@@ -639,15 +756,31 @@ export class CaslAbilityFactory {
                 );
 
               if (roleGroupOneRoleUpdate) {
+                const roleGroupOneDepartmentIds =
+                  roleGroupOneRoleUpdate.roleAssignments.map(
+                    (assignment) => assignment.entityId,
+                  );
+                const roleGroupOneObjectiveIds =
+                  await this.getObjectiveIdsByDepartmentIds(
+                    roleGroupOneDepartmentIds,
+                  );
+
+                // Departments can update Tier 2 objectives (if directly under cluster)
                 can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
                   tierId: { $in: tierScope.divisionRungTierIds },
-                  objectiveIds: {
-                    $in: await this.getObjectiveIdsByDepartmentIds(
-                      roleGroupOneRoleUpdate.roleAssignments.map(
-                        (assignment) => assignment.entityId,
-                      ),
-                    ),
-                  },
+                  objectiveIds: { $in: roleGroupOneObjectiveIds },
+                });
+
+                // Departments can update Tier 2.5 objectives (if under division).
+                // This companion grant was missing: CREATE has covered both rungs
+                // since AOP-1234 P4 (see the pair in
+                // `defineRoleGroupOneAbilityToObjective`), so a Head of Department
+                // could create a reporting-rung objective and then get a 403
+                // editing it. The objective-id scope is identical — only the
+                // permitted target rung differs.
+                can(EPermissionAction.UPDATE, ObjectivePermissionEntity, {
+                  tierId: { $in: tierScope.reportingRungTierIds },
+                  objectiveIds: { $in: roleGroupOneObjectiveIds },
                 });
               }
 
@@ -825,6 +958,17 @@ export class CaslAbilityFactory {
                 }
               }
               break;
+            // AOP-1234 follow-up. Braced on purpose: the arms above declare
+            // `const`s without a block, which leaks them across the whole switch.
+            case EPermissionAction.RETIRE_OBJECTIVE:
+            case EPermissionAction.REACTIVATE_OBJECTIVE: {
+              await this.grantObjectiveRetirementAbility(
+                action,
+                usersRolesWithAccessToObjective,
+                can,
+              );
+              break;
+            }
             case EPermissionAction.VIEW:
               this.assignAllActions(can, [ObjectivePermissionEntity]);
               break;

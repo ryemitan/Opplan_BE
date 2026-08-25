@@ -1,3 +1,4 @@
+import { Op } from 'sequelize';
 import { CaslAbilityFactory } from './caslAbilityFactory';
 import { ObjectivePermissionEntity } from '../permissions/entities';
 import { EPermissionAction } from '../enums/permission-action.enum';
@@ -38,17 +39,45 @@ const toTierInfos = (scope: TierScope) => [
   })),
 ];
 
+/**
+ * A junction-table mock that honours the queried ids, so a grant scoped by
+ * `objectiveIds` is genuinely exercised: a mock returning one fixed list would
+ * pass for any scoping, correct or not.
+ */
+const junctionMock = (
+  fkColumn: 'departmentId' | 'divisionId',
+  objectivesByOwnerId: Record<number, number[]>,
+) => ({
+  findAll: jest.fn(async ({ where }: any) => {
+    // `Op.in` is a Symbol, so it is invisible to Object.keys — read it directly.
+    const requested: number[] = where?.[fkColumn]?.[Op.in] ?? [];
+    return requested.flatMap((ownerId) =>
+      (objectivesByOwnerId[ownerId] ?? []).map((objectiveId) => ({
+        objectiveId,
+      })),
+    );
+  }),
+});
+
 const makeFactory = (
   scope: TierScope = LEGACY_SCOPE,
   departmentIdsUnderDivision: number[] = [],
+  objectivesByDepartmentId: Record<number, number[]> = {},
+  objectivesByDivisionId: Record<number, number[]> = {},
 ) => {
   const departmentService = {
     getDepartmentIdsByDivisionIdsArr: jest
       .fn()
       .mockResolvedValue(departmentIdsUnderDivision),
   };
-  const objectiveToDepartment = { findAll: jest.fn().mockResolvedValue([]) };
-  const objectiveToDivision = { findAll: jest.fn().mockResolvedValue([]) };
+  const objectiveToDepartment = junctionMock(
+    'departmentId',
+    objectivesByDepartmentId,
+  );
+  const objectiveToDivision = junctionMock(
+    'divisionId',
+    objectivesByDivisionId,
+  );
   const objectiveTierResolver = {
     listObjectiveTiers: jest.fn().mockResolvedValue(toTierInfos(scope)),
   };
@@ -229,6 +258,229 @@ describe('CaslAbilityFactory — objective tier permission scoping (AOP-1234 P4)
         ability.can(
           EPermissionAction.CREATE,
           subject({ tierId: 30, departmentIds: [5] }),
+        ),
+      ).toBe(true);
+    });
+  });
+
+  /**
+   * AOP-1234 follow-up bug — HoD and MD got 403 retiring objectives of their own
+   * department/division. Retire/reactivate reused `UPDATE`, whose CASL subject
+   * carries the target `tierId` read from the request BODY; both routes are
+   * bodyless, so every grant with a `tierId` condition could never match and only
+   * Platform Admin (whose grant is unconditional) got through.
+   *
+   * These actions are therefore scoped by objective id alone, like DELETE. The
+   * tests below assert the scoping is real, not just permissive.
+   */
+  describe('objective retire/reactivate scoping (bodyless actions)', () => {
+    const RETIREMENT_ACTIONS = [
+      EPermissionAction.RETIRE_OBJECTIVE,
+      EPermissionAction.REACTIVATE_OBJECTIVE,
+    ];
+
+    const managingDirector = (divisionId: number) =>
+      ({
+        roles: [
+          {
+            role: ERole.MANAGING_DIRECTOR,
+            roleAssignments: [
+              { entityId: divisionId, entityType: EUserAssignment.DIVISION },
+            ],
+          },
+        ],
+      }) as any;
+
+    const platformAdmin = () =>
+      ({
+        roles: [{ role: ERole.PLATFORM_ADMINISTRATOR, roleAssignments: [] }],
+      }) as any;
+
+    it.each(RETIREMENT_ACTIONS)(
+      'grants %s to a managing director for their division',
+      async (action) => {
+        // Division 10 owns objective 100; department 50 (under it) owns 200.
+        const { factory } = makeFactory(
+          LEGACY_SCOPE,
+          [50],
+          { 50: [200] },
+          { 10: [100] },
+        );
+        const ability = await factory.defineAbility(
+          managingDirector(10),
+          ObjectivePermissionEntity,
+          action,
+        );
+
+        expect(ability.can(action, subject({ objectiveIds: 100 }))).toBe(true);
+        // Reporting-rung objectives of child departments are in reach too.
+        expect(ability.can(action, subject({ objectiveIds: 200 }))).toBe(true);
+        // An objective of some other division is not.
+        expect(ability.can(action, subject({ objectiveIds: 999 }))).toBe(false);
+      },
+    );
+
+    it.each(RETIREMENT_ACTIONS)(
+      'grants %s to a head of department for their own department',
+      async (action) => {
+        const { factory } = makeFactory(LEGACY_SCOPE, [], { 5: [300] });
+        const ability = await factory.defineAbility(
+          headOfDepartment(5),
+          ObjectivePermissionEntity,
+          action,
+        );
+
+        expect(ability.can(action, subject({ objectiveIds: 300 }))).toBe(true);
+        expect(ability.can(action, subject({ objectiveIds: 999 }))).toBe(false);
+      },
+    );
+
+    it.each(RETIREMENT_ACTIONS)(
+      'grants %s unconditionally to a platform administrator',
+      async (action) => {
+        const { factory } = makeFactory();
+        const ability = await factory.defineAbility(
+          platformAdmin(),
+          ObjectivePermissionEntity,
+          action,
+        );
+
+        expect(ability.can(action, subject({ objectiveIds: 12345 }))).toBe(
+          true,
+        );
+      },
+    );
+
+    it.each(RETIREMENT_ACTIONS)(
+      'carries no tierId condition for %s, so a subject without one still matches',
+      async (action) => {
+        // The regression that caused the bug: the guard cannot supply a tierId
+        // for a bodyless route, so a grant conditioned on one denies everything.
+        const { factory } = makeFactory(LEGACY_SCOPE, [], { 5: [300] });
+        const ability = await factory.defineAbility(
+          headOfDepartment(5),
+          ObjectivePermissionEntity,
+          action,
+        );
+
+        expect(
+          ability.can(
+            action,
+            subject({ objectiveIds: 300, tierId: undefined }),
+          ),
+        ).toBe(true);
+      },
+    );
+
+    it.each(RETIREMENT_ACTIONS)(
+      'denies %s to a role with no assignment on the objective',
+      async (action) => {
+        const { factory } = makeFactory(LEGACY_SCOPE, [], { 5: [300] });
+        const ability = await factory.defineAbility(
+          headOfDepartment(77),
+          ObjectivePermissionEntity,
+          action,
+        );
+
+        expect(ability.can(action, subject({ objectiveIds: 300 }))).toBe(false);
+      },
+    );
+  });
+
+  /**
+   * The reporting-rung UPDATE gap, found while tracing the retire 403.
+   *
+   * `CREATE` has covered both the division and reporting rungs for HoD /
+   * Department Administrator since AOP-1234 P4, but `UPDATE` only ever granted
+   * the division rung — so a Head of Department could create a Tier 2.5
+   * objective and then get a 403 editing it. MD / Division Administrator always
+   * had both.
+   */
+  describe('objective UPDATE rung coverage', () => {
+    it('lets a head of department update BOTH rungs of their own department', async () => {
+      const { factory } = makeFactory(LEGACY_SCOPE, [], { 5: [300] });
+      const ability = await factory.defineAbility(
+        headOfDepartment(5),
+        ObjectivePermissionEntity,
+        EPermissionAction.UPDATE,
+      );
+
+      // Division rung (Tier 2) — worked before.
+      expect(
+        ability.can(
+          EPermissionAction.UPDATE,
+          subject({ tierId: 6, objectiveIds: 300 }),
+        ),
+      ).toBe(true);
+      // Reporting rung (Tier 2.5) — this is the grant that was missing.
+      expect(
+        ability.can(
+          EPermissionAction.UPDATE,
+          subject({ tierId: 7, objectiveIds: 300 }),
+        ),
+      ).toBe(true);
+    });
+
+    it('still scopes a head of department to their own department objectives', async () => {
+      // The org scope must be untouched by adding the rung: a foreign
+      // objective stays denied on both rungs.
+      const { factory } = makeFactory(LEGACY_SCOPE, [], { 5: [300] });
+      const ability = await factory.defineAbility(
+        headOfDepartment(5),
+        ObjectivePermissionEntity,
+        EPermissionAction.UPDATE,
+      );
+
+      expect(
+        ability.can(
+          EPermissionAction.UPDATE,
+          subject({ tierId: 7, objectiveIds: 999 }),
+        ),
+      ).toBe(false);
+      expect(
+        ability.can(
+          EPermissionAction.UPDATE,
+          subject({ tierId: 6, objectiveIds: 999 }),
+        ),
+      ).toBe(false);
+    });
+
+    it('does not let a head of department update a cluster-rung objective', async () => {
+      // Neither rung set contains the cluster tier (id 5), so moving an
+      // objective onto it stays denied — the grant added must not widen this.
+      const { factory } = makeFactory(LEGACY_SCOPE, [], { 5: [300] });
+      const ability = await factory.defineAbility(
+        headOfDepartment(5),
+        ObjectivePermissionEntity,
+        EPermissionAction.UPDATE,
+      );
+
+      expect(
+        ability.can(
+          EPermissionAction.UPDATE,
+          subject({ tierId: 5, objectiveIds: 300 }),
+        ),
+      ).toBe(false);
+    });
+
+    it('lets a head of department update a NEW reporting-rung tier', async () => {
+      // Keyed on the rung set, not literal id 7, so an admin-created tier at the
+      // reporting rung inherits the same scope.
+      const scope: TierScope = {
+        divisionRungTierIds: [6],
+        reportingRungTierIds: [7, 31],
+      };
+      const { factory } = makeFactory(scope, [], { 5: [300] });
+      const ability = await factory.defineAbility(
+        headOfDepartment(5),
+        ObjectivePermissionEntity,
+        EPermissionAction.UPDATE,
+      );
+
+      expect(
+        ability.can(
+          EPermissionAction.UPDATE,
+          subject({ tierId: 31, objectiveIds: 300 }),
         ),
       ).toBe(true);
     });

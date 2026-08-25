@@ -58,7 +58,14 @@ export class CheckPermissionGuard implements CanActivate {
                 objectiveIds: Number(request.params.id),
               }),
             );
+          // The bodyless objective mutations. Their subject is the route param
+          // ONLY: reading `request.body.tierId` here (as the UPDATE branch above
+          // must, to check the target rung) is what made retire/reactivate 403
+          // for every role whose grant carries a `tierId` condition, since these
+          // routes send no body at all.
           case EPermissionAction.DELETE:
+          case EPermissionAction.RETIRE_OBJECTIVE:
+          case EPermissionAction.REACTIVATE_OBJECTIVE:
             return ability.can(
               action,
               new entity({
