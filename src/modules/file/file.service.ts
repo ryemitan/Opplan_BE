@@ -48,6 +48,7 @@ import { Readable } from 'stream';
 import { ERole } from '@modules/user-role/enums/role.enum';
 import { OperationPlanCopy } from '@common/database/schemas/operation-plan-copy.schema';
 import { EFileType } from '@modules/file/enums/file-type.enum';
+import { IUploadUserFromCSV } from '@modules/user/interfaces/user.interface';
 import { UploadedFileRepository } from '@modules/file/uploaded-file.repository';
 import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -324,7 +325,7 @@ export class FileService {
     const transaction = await this.sequelize.transaction();
 
     try {
-      const records = parse(file.buffer, {
+      const records = parse<IUploadUserFromCSV>(file.buffer, {
         columns: true,
         relax_column_count: true,
         skip_empty_lines: true,

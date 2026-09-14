@@ -41,7 +41,7 @@ export const validateCsvData = async <T extends object>(
 
   const csvContent = file.buffer;
   const parsedData: T[] = await new Promise((resolve, reject) => {
-    csv.parse(
+    csv.parse<T>(
       csvContent,
       {
         columns: true,
