@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import {
   ForbiddenException,
   InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
 import { AuditLogService } from './audit-log.service';
 import { AuditLogExportTransformer } from './presenters/audit-log-export.transformer';
@@ -27,7 +28,12 @@ describe('AuditLogService', () => {
     getUserWithNestedAssignments: jest.Mock;
   };
   let departmentService: { getDepartmentIdsByDivisionIdsArr: jest.Mock };
-  let config: { seqApiKey: string; seqApiUrl: string };
+  let config: {
+    seqApiKey: string;
+    seqApiUrl: string;
+    seqServiceName: string;
+    appEnv: string;
+  };
 
   const fetchMock = jest.fn();
   const originalFetch = global.fetch;
@@ -44,6 +50,8 @@ describe('AuditLogService', () => {
     config = {
       seqApiKey: 'test-api-key',
       seqApiUrl: 'http://seq.local',
+      seqServiceName: 'operation-plan-be',
+      appEnv: 'testing',
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -348,6 +356,24 @@ describe('AuditLogService', () => {
       expect(query).toContain(`auditLogType = '${ELogType.AUDIT_LOG}'`);
     });
 
+    it('always pins the query to this service and environment', () => {
+      const query = service.buildSeqQuery({
+        ...baseScope,
+        hasFullAccess: true,
+      });
+      expect(query).toContain("serviceName = 'operation-plan-be'");
+      expect(query).toContain("env = 'testing'");
+    });
+
+    it('escapes quotes in the configured service name', () => {
+      config.seqServiceName = "op'plan";
+      const query = service.buildSeqQuery({
+        ...baseScope,
+        hasFullAccess: true,
+      });
+      expect(query).toContain("serviceName = 'op''plan'");
+    });
+
     it('excludes CRR events for a non-CRR Platform Administrator', () => {
       const query = service.buildSeqQuery({
         ...baseScope,
@@ -365,7 +391,7 @@ describe('AuditLogService', () => {
         isOnlyCrrAdmin: true,
       });
       expect(query).toBe(
-        `auditLogType = '${ELogType.AUDIT_LOG}' AND @Properties.entityType = '${EAuditEntity.CRR}'`,
+        `auditLogType = '${ELogType.AUDIT_LOG}' AND serviceName = 'operation-plan-be' AND env = 'testing' AND @Properties.entityType = '${EAuditEntity.CRR}'`,
       );
     });
 
@@ -823,6 +849,8 @@ describe('AuditLogService', () => {
         Timestamp: '2026-02-02T00:00:00Z',
         Properties: [
           { Name: 'auditLogType', Value: ELogType.AUDIT_LOG },
+          { Name: 'serviceName', Value: 'operation-plan-be' },
+          { Name: 'env', Value: 'testing' },
           { Name: 'actorId', Value: 5 },
           { Name: 'actorFullName', Value: 'Jane Doe' },
           { Name: 'actionType', Value: EAuditAction.UPDATE },
@@ -874,6 +902,8 @@ describe('AuditLogService', () => {
         Timestamp: '2026-05-25T00:00:00Z',
         Properties: [
           { Name: 'auditLogType', Value: ELogType.AUDIT_LOG },
+          { Name: 'serviceName', Value: 'operation-plan-be' },
+          { Name: 'env', Value: 'testing' },
           { Name: 'actorId', Value: 5 },
           { Name: 'actorFullName', Value: 'Jane Doe' },
           { Name: 'actionType', Value: EAuditAction.CREATE },
@@ -903,6 +933,8 @@ describe('AuditLogService', () => {
         Timestamp: '2026-05-25T00:00:00Z',
         Properties: [
           { Name: 'auditLogType', Value: ELogType.AUDIT_LOG },
+          { Name: 'serviceName', Value: 'operation-plan-be' },
+          { Name: 'env', Value: 'testing' },
           { Name: 'actorId', Value: 5 },
           { Name: 'actorFullName', Value: 'Jane Doe' },
           { Name: 'actionType', Value: EAuditAction.UPDATE },
@@ -940,6 +972,9 @@ describe('AuditLogService', () => {
         Id: 'event-99',
         Timestamp: '2026-02-02T00:00:00Z',
         Properties: [
+          { Name: 'auditLogType', Value: ELogType.AUDIT_LOG },
+          { Name: 'serviceName', Value: 'operation-plan-be' },
+          { Name: 'env', Value: 'testing' },
           { Name: 'actorId', Value: 5 },
           { Name: 'actionType', Value: EAuditAction.UPDATE },
           { Name: 'entityType', Value: EAuditEntity.OBJECTIVE },
@@ -957,6 +992,54 @@ describe('AuditLogService', () => {
         service.getAuditLogDetails('event-99', divisionAdmin),
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
+
+    it.each([
+      [
+        'another service',
+        { serviceName: 'infopool-be', env: 'testing' },
+        ELogType.AUDIT_LOG,
+      ],
+      [
+        'another environment',
+        { serviceName: 'operation-plan-be', env: 'production' },
+        ELogType.AUDIT_LOG,
+      ],
+      [
+        'a non-audit event',
+        { serviceName: 'operation-plan-be', env: 'testing' },
+        undefined,
+      ],
+    ])(
+      'throws NotFoundException for an event from %s',
+      async (_label, identity, auditLogType) => {
+        const event = {
+          Id: 'event-foreign',
+          Timestamp: '2026-02-02T00:00:00Z',
+          Properties: [
+            ...(auditLogType
+              ? [{ Name: 'auditLogType', Value: auditLogType }]
+              : []),
+            { Name: 'serviceName', Value: identity.serviceName },
+            { Name: 'env', Value: identity.env },
+            { Name: 'actorId', Value: 5 },
+            { Name: 'actionType', Value: EAuditAction.UPDATE },
+            { Name: 'entityType', Value: EAuditEntity.OBJECTIVE },
+          ],
+        };
+
+        fetchMock.mockResolvedValueOnce({
+          ok: true,
+          statusText: 'OK',
+          json: async () => event,
+        });
+
+        await expect(
+          service.getAuditLogDetails('event-foreign', platformAdmin),
+        ).rejects.toThrow(
+          new NotFoundException(AUDIT_LOG_ERROR_VOCABULARY.AUDIT_LOG_NOT_FOUND),
+        );
+      },
+    );
 
     it('throws NotFoundException when Seq returns 404', async () => {
       fetchMock.mockResolvedValueOnce({

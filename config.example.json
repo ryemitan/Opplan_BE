@@ -9,7 +9,9 @@
   "seqLogger": {
     "apiKey": "your_api_key",
     "serverUrl": "http://localhost:5341",
-    "apiUrl": "http://localhost:5341"
+    "apiUrl": "http://localhost:5341",
+    "serviceName": "operation-plan-be",
+    "applicationName": "Operation Plan"
   },
   "mongoDatabase": {
     "name": "operation_plan_db",

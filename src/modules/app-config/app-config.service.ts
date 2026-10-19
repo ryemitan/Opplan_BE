@@ -11,6 +11,11 @@ import {
   SupersetConfig,
 } from '@modules/app-config/config.interface';
 
+// Fallbacks so audit events always carry a Seq identity, even when the
+// deployment secret omits the seqLogger keys (reads filter on serviceName).
+const DEFAULT_SEQ_SERVICE_NAME = 'operation-plan-be';
+const DEFAULT_SEQ_APPLICATION_NAME = 'Operation Plan';
+
 @Injectable()
 export class AppConfigService {
   constructor(private readonly configService: ConfigService) {}
@@ -37,6 +42,21 @@ export class AppConfigService {
 
   get seqApiUrl(): string {
     return this.configService.get<string>('seqLogger.apiUrl');
+  }
+
+  get seqServiceName(): string {
+    return (
+      this.configService.get<string>('seqLogger.serviceName') ||
+      this.appName ||
+      DEFAULT_SEQ_SERVICE_NAME
+    );
+  }
+
+  get seqApplicationName(): string {
+    return (
+      this.configService.get<string>('seqLogger.applicationName') ||
+      DEFAULT_SEQ_APPLICATION_NAME
+    );
   }
 
   get mongoConfig(): string {

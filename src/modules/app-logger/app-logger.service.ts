@@ -39,7 +39,8 @@ export class AppLogger implements LoggerService {
 
     this.winston = createLogger({
       defaultMeta: {
-        application: this.config.appName,
+        serviceName: this.config.seqServiceName,
+        applicationName: this.config.seqApplicationName,
         env: this.config.appEnv,
       },
       transports: baseTransports,

@@ -14,6 +14,9 @@ export const configValidationSchema = Joi.object({
   seqLogger: Joi.object({
     apiKey: Joi.string().required(),
     serverUrl: Joi.string().required(),
+    apiUrl: Joi.string().required(),
+    serviceName: Joi.string().optional(),
+    applicationName: Joi.string().optional(),
   }),
   mongoDatabase: Joi.object({
     name: Joi.string().required(),

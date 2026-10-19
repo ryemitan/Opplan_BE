@@ -9,7 +9,9 @@
   "seqLogger": {
     "apiKey": "test-seq-api-key",
     "serverUrl": "http://localhost:5341",
-    "apiUrl": "http://localhost:5341"
+    "apiUrl": "http://localhost:5341",
+    "serviceName": "operation-plan-be-test",
+    "applicationName": "Operation Plan"
   },
   "mongoDatabase": {
     "name": "operation_plan_test_db",

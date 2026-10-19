@@ -59,6 +59,10 @@ export interface IAuditLogActor {
 
 export interface ISeqAuditLogProperties {
   auditLogType?: string;
+  /** Logger default meta: identifies the writing service in a shared Seq. */
+  serviceName?: string;
+  applicationName?: string;
+  env?: string;
   actionType?: EAuditAction;
   entityType?: EAuditEntity;
   entityId?: string | number;

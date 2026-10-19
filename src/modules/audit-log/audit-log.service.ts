@@ -44,6 +44,7 @@ import {
   appendSearchAndDateFilters,
   applyAuditLogSearchIndexToProps,
   AuditLogSeqFilterOptions,
+  escapeSeqLiteral,
   formatActorRoleDisplay,
 } from '@modules/audit-log/helpers/audit-log-search.helper';
 import {
@@ -229,7 +230,7 @@ export class AuditLogService {
 
     const props = this.convertPropertiesToObject(event.Properties ?? []);
 
-    if (props.auditLogType && props.auditLogType !== ELogType.AUDIT_LOG) {
+    if (!this.isOwnAuditEvent(props)) {
       throw new NotFoundException(
         AUDIT_LOG_ERROR_VOCABULARY.AUDIT_LOG_NOT_FOUND,
       );
@@ -267,7 +268,10 @@ export class AuditLogService {
     scope: AuditLogScope,
     options?: AuditLogSeqFilterOptions,
   ): string {
-    const conditions: string[] = [`auditLogType = '${ELogType.AUDIT_LOG}'`];
+    const conditions: string[] = [
+      `auditLogType = '${ELogType.AUDIT_LOG}'`,
+      ...this.getOwnServiceConditions(),
+    ];
 
     // CRR carve-out: Platform Admin who is NOT CRR Admin should not see CRR logs.
     if (scope.hasFullAccess && !scope.isCrrAdmin) {
@@ -1001,6 +1005,24 @@ export class AuditLogService {
     actor: AuditLogActorDto,
   ): Record<string, unknown> {
     return projectAuditLogDetails({ props, actor });
+  }
+
+  /**
+   * Seq is shared with other applications and environments that may emit
+   * events of the same shape, so every read is pinned to this service + env.
+   */
+  private getOwnServiceConditions(): string[] {
+    const serviceName = escapeSeqLiteral(this.config.seqServiceName ?? '');
+    const env = escapeSeqLiteral(this.config.appEnv ?? '');
+    return [`serviceName = '${serviceName}'`, `env = '${env}'`];
+  }
+
+  private isOwnAuditEvent(props: ISeqAuditLogProperties): boolean {
+    return (
+      props.auditLogType === ELogType.AUDIT_LOG &&
+      props.serviceName === this.config.seqServiceName &&
+      props.env === this.config.appEnv
+    );
   }
 
   private getSeqHeaders(): Record<string, string> {
